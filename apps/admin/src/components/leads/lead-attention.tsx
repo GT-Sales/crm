@@ -4,6 +4,7 @@ import {
   isActiveTaskStatus,
   leadCountdownField,
   leadTypeEntry,
+  requiredDocumentsFor,
   type LeadDocument,
   type LeadOrder,
   type LeadTask,
@@ -66,7 +67,11 @@ export function leadAttention(input: {
     });
   }
 
-  const required = lead.order?.plan?.requiredDocuments ?? [];
+  const required = requiredDocumentsFor(
+    lead.leadType,
+    input.formPayload,
+    lead.order?.plan?.requiredDocuments ?? [],
+  );
   const present = new Set(documents.map((document) => document.documentType));
   const missing = required.filter((key) => !present.has(key));
   const rejected = documents

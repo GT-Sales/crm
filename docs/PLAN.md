@@ -114,6 +114,7 @@ package names.
 | Nov 2026    | A backup run that completes with documents missing from storage stays green with a warning and one owner alert.                           |
 | 21 Nov 2026 | When a member's access is reduced, their saved Ask AI chats follow the rule in [design/ai-chat.md](design/ai-chat.md) §2.                 |
 | 21 Nov 2026 | Testing: no staging environment exists yet, traffic is low, no site takes card payments ([TESTING-PLAN.md](TESTING-PLAN.md)).             |
+| 7 Dec 2026  | A SIM order whose permit type is Tourist (Super Visa included) needs only the passport.                                                   |
 
 ## 2. Sources
 

@@ -406,7 +406,9 @@ documents. `planStageMove` (`leads/stage-move.ts`) decides a move.
 The **documents check** (`leads/documents-check.ts`) needs every document
 type in the order's frozen plan's `requiredDocuments` to have a current file
 whose latest review is `approved`. It is derived on every move, never stored;
-a lead with no frozen plan requires nothing. The **override** moves an order
+a lead with no frozen plan requires nothing. A SIM order whose current permit
+type is Tourist (including Super Visa) skips the visa requirement.
+The **override** moves an order
 on without them: action `order.override` and a reason of 1–2000 characters,
 recorded as a `documents_override` timeline entry and a
 `lead.documents_overridden` audit. Moving a stage still needs `lead.manage`,
@@ -474,7 +476,8 @@ route answers neutrally and sends nothing and the others answer
   the frozen plan, quantity, delivery, dispatch details, SIM number, the
   customer's own answers, each document's state (never a link) and the
   pending change request. Never payment status, commission, notes, tasks,
-  assignee or custom values.
+  assignee or custom values. Tourist SIM orders (including Super Visa)
+  require only a passport, and a customer may also upload a visa.
 - **A change request** (`app.change_requests`) is a customer's ask to change
   a `sim_order` at `pending`, `verified` or `on_hold`: name, phone, plan,
   delivery, arrival date, permit type, addresses, flight booked and a new

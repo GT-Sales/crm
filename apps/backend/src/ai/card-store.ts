@@ -15,6 +15,7 @@ import {
   isOrderLeadType,
   isSiteTemplateKey,
   leadFormSchema,
+  requiredDocumentsFor,
   leadStageLabel,
   stageGates,
   updateWorkspaceLeadRequestSchema,
@@ -605,7 +606,11 @@ export class DatabaseAiCardStore implements AiCardStore {
           const missing = await findMissingDocuments(tx, {
             workspaceId: input.workspaceId,
             leadId: input.leadId,
-            required: current.plan?.requiredDocuments ?? [],
+            required: requiredDocumentsFor(
+              lead.leadType,
+              { ...formPayload(lead.payload), ...changes.form },
+              current.plan?.requiredDocuments ?? [],
+            ),
           });
           // Never an override: the documents are approved on the lead page first.
           if (missing.length > 0) return { status: 'documents', missing };

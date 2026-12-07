@@ -15,7 +15,9 @@ import {
   codePropertyCatalog,
   emailTemplateLabel,
   allowedStageMoves,
+  leadFormSchema,
   leadStageLabel,
+  requiredDocumentsFor,
   type AiActionDraft,
   leadTypeEntry,
   type EmailFillInName,
@@ -373,6 +375,7 @@ export class DatabaseLeadWorkStore implements LeadWorkStore {
           fullName: leads.fullName,
           phone: leads.phone,
           orderDetails: leads.orderDetails,
+          payload: leads.payload,
           version: sql<string>`updated_at::text`,
         })
         .from(leads)
@@ -392,6 +395,7 @@ export class DatabaseLeadWorkStore implements LeadWorkStore {
         // order edit, no override), so a gate the assistant cannot satisfy is
         // named before a card is made rather than refused after Confirm.
         const current = toLeadOrder(row.orderDetails);
+        const form = leadFormSchema.safeParse(row.payload).data?.payload;
         const today = todayInToronto(new Date());
         let missing: string[] | undefined;
         for (const value of allowedStageMoves(row.leadType, row.stage)) {
@@ -416,7 +420,11 @@ export class DatabaseLeadWorkStore implements LeadWorkStore {
             missing ??= await findMissingDocuments(tx, {
               workspaceId: input.workspaceId,
               leadId: input.leadId,
-              required: current.plan?.requiredDocuments ?? [],
+              required: requiredDocumentsFor(
+                row.leadType,
+                form,
+                current.plan?.requiredDocuments ?? [],
+              ),
             });
             if (missing.length > 0) {
               choice.needs = 'documents';

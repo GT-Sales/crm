@@ -16,6 +16,7 @@ import {
   TRACKING_MAX_ATTEMPTS,
   orderDateSchema,
   orderLeadTypeSchema,
+  requiredDocumentsFor,
   trackingCodeJobPayloadSchema,
   trackingOrderSchema,
   trackingStageWord,
@@ -212,15 +213,19 @@ function customerDocuments(
 }
 
 /**
- * The documents a customer is asked for: on a SIM order always the passport
- * and visa (as the website has always asked), whatever the plan lists; the
- * plan's own list drives only staff's documents check. Other types: the plan's.
+ * SIM orders use the checkout's document list with the current permit rule.
+ * Other order types use the frozen plan's required documents.
  */
 function customerRequiredDocuments(
   leadType: string,
+  form: unknown,
   planRequired: readonly string[],
 ): readonly string[] {
-  return leadType === 'sim_order' ? CHANGE_REQUEST_DOCUMENTS : planRequired;
+  return requiredDocumentsFor(
+    leadType,
+    form,
+    leadType === 'sim_order' ? CHANGE_REQUEST_DOCUMENTS : planRequired,
+  );
 }
 
 interface TrackedLeadRow extends Record<string, unknown> {
@@ -290,7 +295,7 @@ function toTrackingOrder(
       websitePlanLabel: order.plan ? null : read(textValue, form['planLabel']),
     },
     documents: customerDocuments(
-      customerRequiredDocuments(leadType.data, order.plan?.requiredDocuments ?? []),
+      customerRequiredDocuments(leadType.data, form, order.plan?.requiredDocuments ?? []),
       documents.success ? documents.data : [],
     ),
     canRequestChange: leadType.data === 'sim_order' && isChangeStage(row.stage),
