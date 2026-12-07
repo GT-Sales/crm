@@ -47,9 +47,9 @@ the notes below.
 
 ## Migrations
 
-48 tracker rows on 2026-11-21: 0000 to 0047 are applied (rows 1 to 38 were
-checked against their files' hashes on 2026-11-19). **0048 is not applied**
-([below](#0048-not-applied-yet)).
+52 tracker rows on 2026-12-07: 0000 to 0051 are applied (rows 1 to 38 were
+checked against their files' hashes on 2026-11-19; 0048 and 0049 by hash on
+2026-12-07).
 
 | Migration    | What it adds                                                                                                                                                    | Applied                 |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
@@ -86,10 +86,10 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0045         | `file_object_deletions`: every storage copy of a document is deleted and retried until storage confirms                                                         | 2026-11-21              |
 | 0046         | `leads.submitted_at` (order tracking dates an order by its submission)                                                                                          | 2026-11-21, pre-deploy  |
 | 0047         | One current file per lead and document type (`files_one_current_per_slot`)                                                                                      | 2026-11-21, post-deploy |
-| 0048         | The Get Canada Sim mirror also copies a rescued order once its name and email are complete                                                                      | **Not applied**         |
-| 0049         | `lead_activities_opened_idx`: which leads have been opened (the sidebar count and the New badge stay fast as the timeline grows)                                | **Not applied**         |
-| 0050         | The `tracking_order_links` table and tenant and backup read policies                                                                                            | **Not applied**         |
-| 0051         | Order-link runtime privileges, FORCE RLS and operational pruning                                                                                                | **Not applied**         |
+| 0048         | The Get Canada Sim mirror also copies a rescued order once its name and email are complete                                                                      | by 2026-12-07           |
+| 0049         | `lead_activities_opened_idx`: which leads have been opened (the sidebar count and the New badge stay fast as the timeline grows)                                | by 2026-12-07           |
+| 0050         | The `tracking_order_links` table and tenant and backup read policies                                                                                            | 2026-12-07              |
+| 0051         | Order-link runtime privileges, FORCE RLS and operational pruning                                                                                                | 2026-12-07              |
 
 "By 2026-11-19" means the migration was found applied when the whole
 database was checked that day. What each migration contains is its SQL file
@@ -99,7 +99,7 @@ Every `prune_operational_rows` version, grant and policy is in the migration
 files. On a rebuilt database, run the migrator and then the role settings
 below.
 
-### 0048, not applied yet
+### 0048 (applied by 2026-12-07)
 
 `0048_getcanadasim_mirror_when_eligible`: a rescued Get Canada Sim order
 reaches the old admin once its contact is complete. 0041 skips a submitted
@@ -146,7 +146,7 @@ as `create or replace`, then `drop trigger leads_mirror_getcanadasim_legacy on
 app.leads;` and 0041's `create trigger`; delete the tracker row. Rows already
 copied stay in `public.orders`.
 
-### 0049, not applied yet
+### 0049 (applied by 2026-12-07)
 
 `0049_lead_activities_opened_index`: one partial index on
 `app.lead_activities (workspace_id, lead_id)` for the `opened` system
@@ -158,9 +158,14 @@ order, with its tracker row: hash
 `70b094dad2eea8c7659805780d7598e7f35616e0bfa7e58446e12d144f19076c`,
 `created_at` `1795303383597` (50 rows).
 
-### 0050 and 0051, not applied yet
+### 0050 and 0051 (applied 2026-12-07)
 
-Apply both after 0048 and 0049. Use the Supabase SQL editor as `postgres`.
+Applied on 2026-12-07 as `postgres`, in one transaction, after 0048 and 0049
+were confirmed by hash; production's `app.prune_operational_rows` was first
+checked to hold exactly the nine steps 0051 keeps. Verified after: FORCE RLS,
+both policies, `app_runtime` SELECT, INSERT and UPDATE (no DELETE), both
+foreign keys, the index, the pruning step, 52 tracker rows. The procedure, for
+a rebuilt database: apply both after 0048 and 0049. Use the Supabase SQL editor as `postgres`.
 In one transaction, paste the statements from
 [`0050_tracking_order_links.sql`](../../packages/db/drizzle/0050_tracking_order_links.sql)
 followed by
@@ -306,7 +311,6 @@ legacy-side error skips the copy and logs
 
 ```sql
 -- Every submitted Get Canada Sim order has its public.orders row. Expect no rows
--- (until 0048 is applied, an order rescued without a name or email may be listed).
 select l.id, l.external_ref, l.stage, l.created_at
   from app.leads l join app.workspaces w on w.id = l.workspace_id
  where w.slug = 'getcanadasim' and l.lead_type = 'sim_order' and l.status = 'submitted'

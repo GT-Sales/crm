@@ -143,8 +143,8 @@ then stands. Drafts are never copied: the old table requires a name, email
 and phone. Once copied, the row is never written by the CRM again.
 
 **A rescued order completed later.** Staff can rescue a checkout that has no
-name or email yet; 0041 skips it. Migration 0048 (**not applied yet**,
-[database.md](database.md#0048-not-applied-yet)) makes the trigger also watch
+name or email yet; 0041 skips it. Migration 0048 (applied,
+[database.md](database.md#0048-applied-by-2026-12-07)) makes the trigger also watch
 the lead's `full_name` and `email`, so such an order is copied the moment
 both are present for the first time.
 

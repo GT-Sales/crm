@@ -81,8 +81,9 @@ ENV.md and set on Railway, Vercel or GitHub.
   merged to `main` and deployed to Railway and Vercel. Migrations 0000 to
   0047 are applied on the hosted project (48 tracker rows); 0046 went in
   before the deploy and 0047 after it, as each requires. A fresh backup ran
-  successfully right before the release. **Migration 0048 is not applied**
-  (§3).
+  successfully right before the release. 0048 and 0049 were applied later;
+  0050 and 0051 (one-click order links) on 2026-12-07, so 0000 to 0051 are in
+  (52 tracker rows).
 - **Intake.** CanadaWide's internet and mobility forms send to the CRM since
   2026-10-27; the 0002 mirror copies each lead into the old `public` tables
   so the old admin and the ID step keep working. Get Canada Sim's checkout
@@ -126,19 +127,10 @@ ENV.md and set on Railway, Vercel or GitHub.
 
 ## 3. Waiting for the owner
 
-- **Migration 0048**. Not applied: the tool asked for the owner's confirmation
-  and got no answer. Nothing breaks without it; a rescued Get Canada Sim order
-  whose name or email is completed later is still not copied to the old admin.
-  On 2026-11-21 no existing order needed the backfill. _How:_
-  [RUNBOOKS/database.md](RUNBOOKS/database.md#0048-not-applied-yet): paste in
-  the SQL editor, with its tracker row (49 rows).
-- **Migration 0049** (an index for the new-leads count). Not applied; it
-  follows 0048 so the tracker stays in order. Nothing depends on it. _How:_
-  [RUNBOOKS/database.md](RUNBOOKS/database.md#0049-not-applied-yet).
-- **Migration 0050 and its runtime companion 0051**. Neither has been
-  applied to the hosted database. Apply both after 0048 and 0049 before
-  enabling confirmation links on Get Canada Sim.
-  [RUNBOOKS/database.md](RUNBOOKS/database.md#0050-and-0051-not-applied-yet).
+- **One-click order links on Get Canada Sim**. The CRM side is ready (0050
+  and 0051 applied 2026-12-07). _How:_ confirm `CRM_TRACKING=on` and the site
+  key's `tracking` scope, then set `CRM_ORDER_LINKS=on` on Vercel and
+  redeploy.
 - **Does either site have a contact form?** `contact_message` is on all four
   active keys as a precaution. _How:_ Confirm; remove the type from a key that
   does not need it.
