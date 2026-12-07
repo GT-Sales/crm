@@ -25,6 +25,8 @@ const messages: Partial<Record<ApiErrorCode, string>> = {
   terms_version_unsupported: 'The accepted terms do not match the quoted terms.',
   persistence_unavailable: 'The order could not be saved. Retry with the same idempotency key.',
   order_not_found: 'The order does not exist in this workspace.',
+  order_link_invalid: 'This order link has expired or is unavailable.',
+  verification_required: 'Verify your email to request a change to your order.',
   job_not_found: 'The job does not exist in this workspace.',
   job_not_retryable: 'Only definitively failed jobs can be retried.',
   job_not_uncertain: 'Only jobs with an uncertain outcome can be resolved.',

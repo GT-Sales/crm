@@ -33,6 +33,7 @@ import { taskDueDay, writeTimers } from '../automations/timers.js';
 import type { StaffNotificationEnvironment } from '../automations/staff-notification.js';
 import { type CustomerEmailEnvironment } from '../email/senders.js';
 import { loadPlanForFreeze } from '../plans/store.js';
+import { revokeOrderLinks } from '../tracking/order-links.js';
 import { findMissingDocuments } from './documents-check.js';
 import { isPlanAvailable, submittedOrder, toLeadOrder } from './order.js';
 import { planStageMove, todayInToronto } from './stage-move.js';
@@ -726,6 +727,9 @@ export async function applyLeadUpdate(
     .update(leads)
     .set({ ...set, updatedAt: new Date() })
     .where(and(eq(leads.workspaceId, input.workspaceId), eq(leads.id, input.leadId)));
+  if (lead.leadType === 'sim_order' && changed.includes('email')) {
+    await revokeOrderLinks(tx, input.workspaceId, input.leadId);
+  }
   const inserted = await tx
     .insert(leadActivities)
     .values(

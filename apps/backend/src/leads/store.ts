@@ -1,3 +1,4 @@
+import { issueOrderLink } from '../tracking/order-links.js';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import {
   auditEvents,
@@ -182,8 +183,13 @@ export interface CreateLeadResult {
 }
 
 export type UpdateLeadOutcome =
-  /** `replayed`: the idempotency key had already submitted this lead; nothing was written. */
-  | { status: 'updated'; lead: LeadSummary; replayed?: true }
+  /** `replayed`: the idempotency key had already submitted this lead. */
+  | {
+      status: 'updated';
+      lead: LeadSummary;
+      replayed?: true;
+      orderLink?: { token: string; expiresAt: string } | null;
+    }
   | { status: 'grant_invalid' }
   | { status: 'grant_expired' }
   | { status: 'draft_submitted' }
@@ -218,6 +224,8 @@ export interface UpdateLeadInput {
   order?: LeadOrderIntake;
   /** Submit the draft with this save: its plan is frozen and the grant edits nothing more. */
   submit?: boolean;
+  /** Present when a submitting website credential has tracking scope and asks for a link. */
+  orderLinkSecret?: string | undefined;
   /** As on `CreateLeadInput`: the saving website key, whose lead types must include the draft's. */
   websiteCredentialId?: string;
   /** As on `CreateLeadInput`; honoured only with `submit: true`. */
@@ -800,6 +808,8 @@ export class DatabaseLeadStore implements LeadStore {
         // the same submit waits for the first and then replays it. Every
         // refusal below throws `UpdateRefused`, rolling the claim back.
         const now = new Date();
+        const orderLinkSecret =
+          input.submit && grant.leadType === 'sim_order' ? input.orderLinkSecret : undefined;
         const idempotency = input.submit ? input.idempotency : undefined;
         let claimId: string | undefined;
         if (idempotency) {
@@ -822,7 +832,10 @@ export class DatabaseLeadStore implements LeadStore {
               externalRef: grant.leadExternalRef,
               updatedAt: grant.leadUpdatedAt,
             });
-            return { status: 'updated', lead, replayed: true };
+            const orderLink = orderLinkSecret
+              ? await issueOrderLink(tx, { ...input, secret: orderLinkSecret, now, replayed: true })
+              : null;
+            return { status: 'updated', lead, replayed: true, orderLink };
           }
           claimId = claim.id;
         }
@@ -1008,7 +1021,10 @@ export class DatabaseLeadStore implements LeadStore {
           });
         }
 
-        return { status: 'updated', lead: toSummary(row) };
+        const orderLink = orderLinkSecret
+          ? await issueOrderLink(tx, { ...input, secret: orderLinkSecret, now })
+          : null;
+        return { status: 'updated', lead: toSummary(row), orderLink };
       },
     );
     await this.runSubmitFlows(input, queued);

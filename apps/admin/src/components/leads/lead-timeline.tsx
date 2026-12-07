@@ -363,6 +363,13 @@ function describeEntry(
           ),
         };
       }
+      if (activity.event === 'order_link_opened') {
+        return {
+          icon: <InboxIcon />,
+          actor: null,
+          text: 'Customer opened their order from the email link',
+        };
+      }
       if (activity.event === 'customer_replied') {
         return {
           icon: <MailIcon />,

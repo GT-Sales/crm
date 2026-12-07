@@ -81,6 +81,12 @@ databaseTest('operational retention (app.prune_operational_rows)', () => {
       returning id
     `;
     if (!lead) throw new Error('the lead was not inserted');
+    await admin`
+      insert into app.tracking_order_links (workspace_id, lead_id, token_hash, expires_at)
+      values
+        (${WORKSPACE}, ${lead.id}, ${'a'.repeat(64)}, ${daysAgo(31)}),
+        (${WORKSPACE}, ${lead.id}, ${'b'.repeat(64)}, ${daysAgo(29)})
+    `;
     const automationRun = (reason: string, createdAt: Date) => admin`
       insert into app.automation_runs (workspace_id, automation_key, lead_id, outcome, reason, created_at)
       values (${WORKSPACE}, 'order_received', ${lead.id}, 'skipped', ${reason}, ${createdAt})
@@ -189,6 +195,7 @@ databaseTest('operational retention (app.prune_operational_rows)', () => {
     expect(result).toContainEqual({ tableName: 'automation_runs', deleted: 2 });
     expect(result).toContainEqual({ tableName: 'automation_timers', deleted: 2 });
     expect(result).toContainEqual({ tableName: 'tracking_challenges', deleted: 1 });
+    expect(result).toContainEqual({ tableName: 'tracking_order_links', deleted: 1 });
     expect(result).toContainEqual({ tableName: 'ai_turns', deleted: 1 });
     expect(result.map((row) => row.tableName).sort()).toEqual(
       [
@@ -201,6 +208,7 @@ databaseTest('operational retention (app.prune_operational_rows)', () => {
         'outbox_job_alerts',
         'outbox_jobs',
         'tracking_challenges',
+        'tracking_order_links',
       ].sort(),
     );
     const remaining = await admin<{ dedupe_key: string }[]>`

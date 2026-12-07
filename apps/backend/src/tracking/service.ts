@@ -109,12 +109,19 @@ export class TrackingService {
     return identity?.workspaceId === workspaceId ? identity : undefined;
   }
 
-  /** The verified email's orders on the site, newest first. */
+  async redeemOrderLink(scope: WebsiteScope, token: string) {
+    const secret = this.dependencies.secret;
+    if (secret === undefined || !/^gtol_[A-Za-z0-9_-]{43}$/.test(token)) return undefined;
+    return this.dependencies.store.redeemOrderLink({ ...scope, token, secret, now: this.now() });
+  }
+
+  /** Orders on the site permitted by the grant, newest first. */
   async listOrders(scope: WebsiteScope, identity: TrackingGrantIdentity): Promise<TrackingOrder[]> {
     if (identity.workspaceId !== scope.workspaceId) return [];
     return this.dependencies.store.listOrders({
       ...scope,
       normalizedEmail: identity.normalizedEmail,
+      ...(identity.leadId ? { leadId: identity.leadId } : {}),
     });
   }
 
@@ -125,10 +132,12 @@ export class TrackingService {
     reference: string,
   ): Promise<TrackedLeadRef | undefined> {
     if (identity.workspaceId !== scope.workspaceId) return undefined;
-    return this.dependencies.store.resolveLead({
+    const lead = await this.dependencies.store.resolveLead({
       ...scope,
       normalizedEmail: identity.normalizedEmail,
       reference,
+      ...(identity.leadId ? { leadId: identity.leadId } : {}),
     });
+    return identity.leadId && lead?.leadId !== identity.leadId ? undefined : lead;
   }
 }

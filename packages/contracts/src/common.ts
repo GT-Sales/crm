@@ -68,6 +68,8 @@ export const domainErrorCodeSchema = z.enum([
   'quote_withdrawn',
   'quote_consumed',
   'order_not_found',
+  'order_link_invalid',
+  'verification_required',
   'job_not_found',
   'job_not_retryable',
   'job_not_uncertain',

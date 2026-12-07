@@ -32,6 +32,7 @@ import { LATEST_REVIEW, currentLeadDocuments } from '../leads/documents-check.js
 import { toLeadOrder } from '../leads/order.js';
 import { submittedAtReady } from '../leads/submitted-at-schema.js';
 import { pendingForLeads, toTrackingPendingChange } from './change-request-rows.js';
+import { redeemOrderLink } from './order-links.js';
 import { hashesEqual } from './secrets.js';
 
 /**
@@ -71,6 +72,7 @@ export interface TrackedLeadRef {
 
 export interface TrackingStore {
   hasTrackableLeads(input: WebsiteScope & { normalizedEmail: string }): Promise<boolean>;
+  redeemOrderLink(input: Parameters<typeof redeemOrderLink>[1]): ReturnType<typeof redeemOrderLink>;
   /** Supersedes the email's pending challenge and its unsent job, then inserts one challenge and one job. */
   createChallengeAndQueue(input: QueueChallengeInput): Promise<'queued' | 'no_leads'>;
   consume(
@@ -81,9 +83,11 @@ export interface TrackingStore {
       now: Date;
     },
   ): Promise<ConsumeOutcome>;
-  listOrders(input: WebsiteScope & { normalizedEmail: string }): Promise<TrackingOrder[]>;
+  listOrders(
+    input: WebsiteScope & { normalizedEmail: string; leadId?: string },
+  ): Promise<TrackingOrder[]>;
   resolveLead(
-    input: WebsiteScope & { normalizedEmail: string; reference: string },
+    input: WebsiteScope & { normalizedEmail: string; reference: string; leadId?: string },
   ): Promise<TrackedLeadRef | undefined>;
 }
 
@@ -492,7 +496,15 @@ export class DatabaseTrackingStore implements TrackingStore {
     });
   }
 
-  listOrders(input: WebsiteScope & { normalizedEmail: string }): Promise<TrackingOrder[]> {
+  redeemOrderLink(
+    input: Parameters<typeof redeemOrderLink>[1],
+  ): ReturnType<typeof redeemOrderLink> {
+    return this.tx(input, (tx) => redeemOrderLink(tx, input));
+  }
+
+  listOrders(
+    input: WebsiteScope & { normalizedEmail: string; leadId?: string },
+  ): Promise<TrackingOrder[]> {
     return this.tx(input, async (tx) => {
       const ready = await submittedAtReady(tx);
       const rows = await tx.execute<TrackedLeadRow>(sql`
@@ -521,6 +533,7 @@ export class DatabaseTrackingStore implements TrackingStore {
           ) as documents
         from app.leads l
         where ${trackable(input.workspaceId, input.normalizedEmail)}
+          ${input.leadId ? sql`and l.id = ${input.leadId}` : sql``}
         order by ${submittedDate(ready)} desc, l.id desc
         limit ${MAX_TRACKED_ORDERS}
       `);
@@ -558,7 +571,7 @@ export class DatabaseTrackingStore implements TrackingStore {
   }
 
   resolveLead(
-    input: WebsiteScope & { normalizedEmail: string; reference: string },
+    input: WebsiteScope & { normalizedEmail: string; reference: string; leadId?: string },
   ): Promise<TrackedLeadRef | undefined> {
     const qualified = parseQualifiedReference(input.reference);
     return this.tx(input, async (tx) => {
@@ -572,6 +585,7 @@ export class DatabaseTrackingStore implements TrackingStore {
         select l.id as "leadId", l.lead_type as "leadType", l.stage
         from app.leads l
         where ${trackable(input.workspaceId, input.normalizedEmail)}
+          ${input.leadId ? sql`and l.id = ${input.leadId}` : sql``}
           and (
             l.external_ref = ${input.reference}
             or (l.external_ref is null and l.id::text = ${input.reference})
