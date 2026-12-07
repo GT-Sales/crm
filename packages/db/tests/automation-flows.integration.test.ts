@@ -184,7 +184,7 @@ databaseTest('automation flows tables and migrations 0019 and 0020', () => {
     }
   });
 
-  it('the four tables have RLS enabled and forced, two policies each, and 50 read policies in all', async () => {
+  it('the four tables have RLS enabled and forced, two policies each, and 51 read policies in all', async () => {
     const tables = await admin<{ name: string; rowSecurity: boolean; forced: boolean }[]>`
       select c.relname::text as name,
              c.relrowsecurity as "rowSecurity",
@@ -213,7 +213,7 @@ databaseTest('automation flows tables and migrations 0019 and 0020', () => {
       where schemaname = 'app' and policyname like '%\\_backup\\_reader\\_read'
         and 'backup_reader' = any (roles)
     `;
-    expect(backupPolicies?.count).toBe(50);
+    expect(backupPolicies?.count).toBe(51);
   });
 
   it('app_runtime may select, insert and update versions, waits and timers, update five columns of runs, insert step runs, and never delete; backup_reader reads all four', async () => {

@@ -123,6 +123,7 @@ describe('createBackendClient transport', () => {
         externalRef: null,
         updatedAt: '2026-09-14T00:00:00.000Z',
       },
+      orderLink: null,
       requestId: UUID,
     });
     await client.leads.update(
@@ -154,16 +155,18 @@ describe('createBackendClient transport', () => {
     expect(created.calls[1]?.headers.get('idempotency-key')).toBe('cp_9f2c:retry.1');
     expect(created.calls[1]?.headers.get('x-turnstile-token')).toBe('proof');
 
-    const updated = harness(200, { lead: summary, replayed: true, requestId: UUID });
+    const orderLink = { token: `gtol_${'A'.repeat(43)}`, expiresAt: '2026-10-14T00:00:00.000Z' };
+    const updated = harness(200, { lead: summary, replayed: true, orderLink, requestId: UUID });
     await updated.client.leads.update(UUID, { submit: true }, { draftGrant: 'g' });
     const replay = await updated.client.leads.update(
       UUID,
-      { submit: true },
+      { submit: true, issueOrderLink: true },
       { draftGrant: 'g', idempotencyKey: 'cp_9f2c:retry.1' },
     );
     expect(updated.calls[0]?.headers.has('idempotency-key')).toBe(false);
     expect(updated.calls[1]?.headers.get('idempotency-key')).toBe('cp_9f2c:retry.1');
     expect(replay.replayed).toBe(true);
+    expect(replay.orderLink).toEqual(orderLink);
   });
 
   it('refuses a malformed idempotency key before sending', async () => {
