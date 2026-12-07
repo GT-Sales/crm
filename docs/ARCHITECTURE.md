@@ -28,7 +28,7 @@ contracts in `packages/contracts/src/`, rendered in `docs/api/openapi.json`.
                  │ postgres (pooler, app_runtime)                │ Auth API (getUser)            │ S3 API
                  ▼                                               ▼                               ▼
       Supabase Postgres, schema `app`                     Supabase Auth                  Supabase Storage
-      50 tables, FORCE RLS, SECURITY DEFINER functions   email+password sessions         bucket `documents`
+      51 tables, FORCE RLS, SECURITY DEFINER functions   email+password sessions         bucket `documents`
                  ▲
                  │ NEXT_PUBLIC_SUPABASE_* (browser signs in directly with Supabase Auth, nothing else)
  ┌───────────────┴────────── admin: apps/admin (Next.js 16, Vercel iad1) ───────────────┐
@@ -137,11 +137,13 @@ line gives the routes and the action needed.
 | GET    | `/plans`                                                                 | `leads:write`      | The site's active plans for its storefront, optionally one `?leadType=`. Never cached.                                                                                                                       |
 | POST   | `/leads`                                                                 | `leads:write`      | Creates a lead of one of the key's permitted lead types (else `403 lead_type_not_permitted`, nothing written). Returns a draft grant `gtdg_…`. Optional `externalRef`, `leadId`, `order`, `Idempotency-Key`. |
 | GET    | `/leads/:leadId`                                                         | `leads:write`      | Resume a draft with its grant.                                                                                                                                                                               |
-| PATCH  | `/leads/:leadId`                                                         | `leads:write`      | Save or submit (`submit: true`) the draft. A save that changes something writes one `draft_saved` timeline entry.                                                                                            |
+| PATCH  | `/leads/:leadId`                                                         | `leads:write`      | Save or submit (`submit: true`) the draft. A submitted SIM order can request `issueOrderLink: true` with the tracking scope. A changed draft writes `draft_saved`.                                           |
 | POST   | `/uploads/intents`, `/uploads/:uploadId/finalize`                        | `uploads:customer` | Signed upload target, then verification of the real bytes and the link to the lead.                                                                                                                          |
 | POST   | `/files/:fileId/download-link`                                           | `uploads:customer` | The customer's own document.                                                                                                                                                                                 |
 | POST   | `/leads/:leadId/identity/uploads`, `/leads/:leadId/identity`             | `leads:write`      | The ID step of a mobility lead under 24 hours old: a licence photo, or a SIN sealed under `SENSITIVE_FIELDS_KEY`. For CanadaWide it is also written to the old admin's table and bucket.                     |
 | POST   | `/tracking/code`, `/tracking/verify`                                     | `tracking`         | A customer's email gets a six-digit code; the right code gives a 30-minute grant (§6.6).                                                                                                                     |
+| POST   | `/tracking/order-links/redeem`                                           | `tracking`         | Redeem a confirmation link for a 30-minute grant for one order.                                                                                                                                              |
+| POST   | `/tracking/orders/:reference/code`, `…/verify`                           | `tracking`         | A link session sends and verifies a code to upgrade to a full tracking grant.                                                                                                                                |
 | GET    | `/tracking/orders`                                                       | `tracking`         | With `X-Customer-Grant`: the email's submitted orders on this site.                                                                                                                                          |
 | POST   | `/tracking/orders/:reference/changes`, `…/uploads/intents`, `…/finalize` | `tracking`         | A change request and its held passport or visa upload.                                                                                                                                                       |
 
@@ -189,16 +191,16 @@ logs its code once (`scheduler_scope_missing`, …) and the others run.
 Schema `app`. Every table carries `workspace_id` except `contacts` and
 `rate_limit_buckets`. A workspace **is a site**.
 
-| Group        | Tables                                                                                                                                                                                                                                                    |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sites, staff | `workspaces`, `memberships` (pending, active or revoked; `display_name`, `notification_email`), `roles`, `membership_roles`, `permissions`, `membership_permissions`, `service_credentials` (`scopes`, `lead_types`)                                      |
-| CRM          | `contacts` (global, unique by `lower(btrim(email))`), `leads`, `lead_activities` (the append-only timeline), `lead_tasks`, `draft_grants`, `lead_identities` (append-only), `site_counters`, `idempotency_keys`, `change_requests`, `tracking_challenges` |
-| Properties   | `properties` (built-in overrides and custom properties; tombstones keep keys reserved), `property_layouts`, `saved_views`, `plans`                                                                                                                        |
-| Documents    | `files`, `file_revisions`, `file_review_events`, `file_object_deletions`                                                                                                                                                                                  |
-| Email        | `workspace_email_settings`, `email_templates`, `email_template_versions` (append-only), `email_messages`, `email_provider_events`, `email_suppressions`, `marketing_consents`, `follow_up_schedules`, `deleted_email_messages`                            |
-| Automations  | `automations`, `automation_versions`, `automation_runs`, `automation_step_runs` (append-only), `automation_waits`, `automation_timers`                                                                                                                    |
-| Ask AI       | `ai_turns` (counts per turn, no text, 90 days), `ai_automation_proposals`, `ai_conversations`, `ai_messages` (written once), `ai_attachments` (rows only; bytes in the `documents` bucket), `ai_model_settings`                                           |
-| Operations   | `outbox_jobs`, `outbox_job_alerts`, `audit_events` (redaction-only updates), `rate_limit_buckets`                                                                                                                                                         |
+| Group        | Tables                                                                                                                                                                                                                                                                            |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sites, staff | `workspaces`, `memberships` (pending, active or revoked; `display_name`, `notification_email`), `roles`, `membership_roles`, `permissions`, `membership_permissions`, `service_credentials` (`scopes`, `lead_types`)                                                              |
+| CRM          | `contacts` (global, unique by `lower(btrim(email))`), `leads`, `lead_activities` (the append-only timeline), `lead_tasks`, `draft_grants`, `lead_identities` (append-only), `site_counters`, `idempotency_keys`, `change_requests`, `tracking_challenges`, `tracking_order_links` |
+| Properties   | `properties` (built-in overrides and custom properties; tombstones keep keys reserved), `property_layouts`, `saved_views`, `plans`                                                                                                                                                |
+| Documents    | `files`, `file_revisions`, `file_review_events`, `file_object_deletions`                                                                                                                                                                                                          |
+| Email        | `workspace_email_settings`, `email_templates`, `email_template_versions` (append-only), `email_messages`, `email_provider_events`, `email_suppressions`, `marketing_consents`, `follow_up_schedules`, `deleted_email_messages`                                                    |
+| Automations  | `automations`, `automation_versions`, `automation_runs`, `automation_step_runs` (append-only), `automation_waits`, `automation_timers`                                                                                                                                            |
+| Ask AI       | `ai_turns` (counts per turn, no text, 90 days), `ai_automation_proposals`, `ai_conversations`, `ai_messages` (written once), `ai_attachments` (rows only; bytes in the `documents` bucket), `ai_model_settings`                                                                   |
+| Operations   | `outbox_jobs`, `outbox_job_alerts`, `audit_events` (redaction-only updates), `rate_limit_buckets`                                                                                                                                                                                 |
 
 **Tenancy.** `withTenantTx` opens a transaction and sets `app.workspace_id`
 and `app.actor_id` with `set_config(…, true)`; every `tenantPolicy` requires
@@ -406,7 +408,9 @@ documents. `planStageMove` (`leads/stage-move.ts`) decides a move.
 The **documents check** (`leads/documents-check.ts`) needs every document
 type in the order's frozen plan's `requiredDocuments` to have a current file
 whose latest review is `approved`. It is derived on every move, never stored;
-a lead with no frozen plan requires nothing. The **override** moves an order
+a lead with no frozen plan requires nothing. A SIM order whose current permit
+type is Tourist (including Super Visa) skips the visa requirement.
+The **override** moves an order
 on without them: action `order.override` and a reason of 1–2000 characters,
 recorded as a `documents_override` timeline entry and a
 `lead.documents_overridden` audit. Moving a stage still needs `lead.manage`,
@@ -468,13 +472,21 @@ route answers neutrally and sends nothing and the others answer
 - `POST /tracking/verify` turns the right code into a **grant**: a signed
   token the website keeps server-side and sends as `X-Customer-Grant`, valid
   30 minutes, for this site and the normalized email only.
+- **Confirmation order links** use a keyed hash in `app.tracking_order_links`.
+  A link works for one submitted SIM order for up to 30 days. It stops
+  redeeming when the order is completed, cancelled, archived or restricted,
+  and a staff email correction revokes its links. Each click grants 30
+  minutes of order access and document uploads. An emailed code is required
+  to change details or view the email's other orders. A successful open
+  writes at most one timeline entry per order per hour.
 - **What is listed**: the email's submitted `sim_order`, `internet` and
   `mobility` leads on this site, not archived or restricted, newest
   submission first, at most 50: reference, the stage in the customer's words,
   the frozen plan, quantity, delivery, dispatch details, SIM number, the
   customer's own answers, each document's state (never a link) and the
   pending change request. Never payment status, commission, notes, tasks,
-  assignee or custom values.
+  assignee or custom values. Tourist SIM orders (including Super Visa)
+  require only a passport, and a customer may also upload a visa.
 - **A change request** (`app.change_requests`) is a customer's ask to change
   a `sim_order` at `pending`, `verified` or `on_hold`: name, phone, plan,
   delivery, arrival date, permit type, addresses, flight booked and a new

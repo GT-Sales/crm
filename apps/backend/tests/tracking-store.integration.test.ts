@@ -551,7 +551,7 @@ databaseTest('tracking store and service (challenges and the customer’s orders
       expect(JSON.stringify(orders)).not.toContain('carrierCommission');
     });
 
-    it('names an imported order’s plan from its form, and asks for the passport and visa whatever the plan needs', async () => {
+    it('takes an imported plan label and the document requirements from the current permit type', async () => {
       const ines = 'ines@example.com';
       const imported = await insertLead({
         stage: 'pending',
@@ -563,6 +563,7 @@ databaseTest('tracking store and service (challenges and the customer’s orders
           planId: 'unlimited-data-rogers',
           planLabel: 'Unlimited Data Rogers',
           delivery: 'esim',
+          permitType: 'tourist',
         },
         orderDetails: { quantity: 1, paymentStatus: 'pending' },
       });
@@ -572,7 +573,11 @@ databaseTest('tracking store and service (challenges and the customer’s orders
         email: ines,
         externalRef: 'MS-6521',
         createdAt: days(3),
-        form: { planId: 'unlimited-data-rogers', planLabel: 'Unlimited Data Rogers' },
+        form: {
+          planId: 'unlimited-data-rogers',
+          planLabel: 'Unlimited Data Rogers',
+          permitType: 'student',
+        },
         orderDetails: { planId: PLAN, plan: { ...frozenPlan, requiredDocuments: [] }, quantity: 1 },
       });
       // A label of the wrong shape is read as absent, never refused.
@@ -595,10 +600,7 @@ databaseTest('tracking store and service (challenges and the customer’s orders
           websitePlanSlug: 'unlimited-data-rogers',
           websitePlanLabel: 'Unlimited Data Rogers',
         },
-        documents: [
-          { documentType: 'passport', state: 'missing' },
-          { documentType: 'visa', state: 'missing' },
-        ],
+        documents: [{ documentType: 'passport', state: 'missing' }],
       });
       expect(byRef.get('MS-6521')).toMatchObject({
         plan: { id: PLAN },

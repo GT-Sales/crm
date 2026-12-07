@@ -187,6 +187,7 @@ export const createLeadResponseSchema = z.object({
 export type CreateLeadResponse = z.infer<typeof createLeadResponseSchema>;
 
 export const updateLeadRequestSchema = z.object({
+  issueOrderLink: z.literal(true).optional(),
   contact: leadContactSchema.optional(),
   form: leadFormSchema.optional(),
   attribution: rawAttributionSchema.optional(),
@@ -207,6 +208,9 @@ export type UpdateLeadRequest = z.infer<typeof updateLeadRequestSchema>;
 export type UpdateLeadRequestInput = z.input<typeof updateLeadRequestSchema>;
 
 export const updateLeadResponseSchema = z.object({
+  orderLink: z
+    .object({ token: z.string().regex(/^gtol_[A-Za-z0-9_-]{43}$/), expiresAt: z.iso.datetime() })
+    .nullable(),
   lead: leadSummarySchema,
   /** `true` when an `Idempotency-Key` retry returned the submission already made. */
   replayed: z.literal(true).optional(),

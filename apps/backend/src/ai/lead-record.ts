@@ -94,6 +94,7 @@ const SYSTEM_EVENT_WORDS: Readonly<Record<string, string>> = {
   draft_saved: 'customer changed their unfinished form',
   customer_emailed: 'email sent',
   customer_replied: 'customer replied',
+  order_link_opened: 'Customer opened their order from the email link',
   change_requested: 'change requested',
   change_approved: 'change approved',
   change_rejected: 'change rejected',

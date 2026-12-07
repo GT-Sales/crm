@@ -47,6 +47,23 @@ export const SIM_ORDER_DELIVERIES = ['esim', 'pickup'] as const;
 /** Get Canada Sim's visa / permit types. */
 export const SIM_ORDER_PERMIT_TYPES = ['newcomer', 'student', 'worker', 'tourist'] as const;
 
+/** Super Visa orders also use the tourist permit type. */
+export const SIM_ORDER_PASSPORT_ONLY_PERMIT_TYPES = ['tourist'] as const;
+
+/** Apply the permit rule to one lead's required documents, preserving the list's order. */
+export function requiredDocumentsFor(
+  leadType: string,
+  form: unknown,
+  required: readonly string[],
+): string[] {
+  const permitType =
+    typeof form === 'object' && form !== null && 'permitType' in form ? form.permitType : undefined;
+  const passportOnly =
+    leadType === 'sim_order' &&
+    SIM_ORDER_PASSPORT_ONLY_PERMIT_TYPES.some((type) => type === permitType);
+  return [...new Set(passportOnly ? required.filter((document) => document !== 'visa') : required)];
+}
+
 /**
  * Get Canada Sim's SIM order (`sim_order`), the website's two-step checkout.
  * Every key is optional so a draft saves whatever step 1 has; what a

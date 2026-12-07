@@ -19,6 +19,9 @@ import {
   trackingCodeResponseSchema,
   trackingOrdersResponseSchema,
   trackingVerifyResponseSchema,
+  trackingOrderLinkResponseSchema,
+  trackingOrderVerifyResponseSchema,
+  updateLeadResponseSchema,
 } from '@gt-sales/contracts';
 import { createDatabaseClient, type DatabaseClient } from '@gt-sales/db';
 import { applyMigrations } from '@gt-sales/db/migrations';
@@ -45,7 +48,7 @@ import {
   DatabaseChangeRequestStore,
 } from '../src/tracking/change-requests.js';
 import { createTrackingCodeHandler } from '../src/tracking/delivery.js';
-import { loadTrackingSecret } from '../src/tracking/secrets.js';
+import { loadTrackingSecret, orderLinkHash } from '../src/tracking/secrets.js';
 import { TrackingService } from '../src/tracking/service.js';
 import { DatabaseTrackingStore } from '../src/tracking/store.js';
 import { generateServiceSecret } from '../src/website/credential.js';
@@ -62,6 +65,11 @@ const LEADS_MEMBER = '00000000-0000-4000-8000-000000007211';
 /** Holds the Orders role only: reviews documents (`order.manage`), cannot decide requests. */
 const ORDERS_MEMBER = '00000000-0000-4000-8000-000000007212';
 const CREDENTIAL = '00000000-0000-4000-8000-000000007221';
+const OTHER_SITE = '00000000-0000-4000-8000-000000007202';
+const OTHER_CREDENTIAL = '00000000-0000-4000-8000-000000007222';
+const NO_TRACKING_CREDENTIAL = '00000000-0000-4000-8000-000000007223';
+const otherWebsite = generateServiceSecret();
+const noTrackingWebsite = generateServiceSecret();
 /** The scheduler's identity for the outbox runs. */
 const OUTBOX_ACTOR = '00000000-0000-4000-8000-000000007231';
 const CONTACT_SECRET = 'tracking-flow-contact-hash-secret-0123';
@@ -180,6 +188,15 @@ databaseTest('a customer change request, from the tracking code to approval on t
       values (${CREDENTIAL}, ${SITE}, ${website.secretHash}, array['leads:write', 'tracking'])
     `;
 
+    await admin`delete from app.workspaces where id = ${OTHER_SITE}`;
+    await admin`insert into app.workspaces (id, slug, name) values (${OTHER_SITE}, 'tracking-flow-7202', 'Other site')`;
+    await admin`
+      insert into app.service_credentials (id, workspace_id, secret_hash, scopes)
+      values
+        (${OTHER_CREDENTIAL}, ${OTHER_SITE}, ${otherWebsite.secretHash}, array['tracking']),
+        (${NO_TRACKING_CREDENTIAL}, ${SITE}, ${noTrackingWebsite.secretHash}, array['leads:write'])
+    `;
+
     const runtimeUrl = new URL(migrationUrl);
     runtimeUrl.username = 'app_runtime';
     runtimeUrl.password = TEST_RUNTIME_PASSWORD;
@@ -280,7 +297,12 @@ databaseTest('a customer change request, from the tracking code to approval on t
         emailSettingsStore: emailSettings,
         changeRequests,
       },
-      website: { auth, leads: { store: leadStore }, plans: { store: planStore } },
+      website: {
+        auth,
+        leads: { store: leadStore },
+        plans: { store: planStore },
+        orderLinkSecret: secret,
+      },
       tracking: {
         auth,
         secret,
@@ -567,5 +589,192 @@ databaseTest('a customer change request, from the tracking code to approval on t
     for (const row of trail) {
       for (const spelling of spellings) expect(row.text).not.toContain(spelling);
     }
+  });
+
+  it('issues and replays a link, limits its grant to one order, upgrades by code, and revokes it', async () => {
+    const address = 'jordan@example.com';
+    const websiteLeads = '/api/v1/website/leads';
+    const tracking = '/api/v1/website/tracking';
+    const openPath = `${tracking}/order-links/redeem`;
+    const order = {
+      leadType: 'sim_order',
+      contact: { fullName: 'Jordan Fixture', email: address },
+      form: { schemaVersion: 1, payload: { delivery: 'esim', permitType: 'tourist' } },
+      consentVersion: 'ci',
+    };
+    const submit = async (bearer: string, issue: boolean) => {
+      const created = await call('POST', websiteLeads, bearer, order);
+      expect(created.status).toBe(201);
+      const { lead, draftGrant } = createLeadResponseSchema.parse(created.body);
+      if (!draftGrant) throw new Error('expected draft grant');
+      const send = () =>
+        call(
+          'PATCH',
+          `${websiteLeads}/${lead.id}`,
+          bearer,
+          {
+            submit: true,
+            order: { planId },
+            ...(issue ? { issueOrderLink: true } : {}),
+          },
+          { 'X-Draft-Grant': draftGrant.token, 'Idempotency-Key': `fixture-${lead.id}` },
+        );
+      const response = await send();
+      expect(response.status).toBe(200);
+      return { ...updateLeadResponseSchema.parse(response.body), send };
+    };
+
+    const own = await submit(website.secret, true);
+    const other = await submit(noTrackingWebsite.secret, true);
+    expect(other.orderLink).toBeNull();
+    if (!own.orderLink || !own.lead.externalRef || !other.lead.externalRef)
+      throw new Error('expected a link and references');
+    const { token, expiresAt } = own.orderLink;
+    expect(Date.parse(expiresAt) - Date.now()).toBeGreaterThan(29 * 24 * 60 * 60 * 1000);
+    const replay = updateLeadResponseSchema.parse((await own.send()).body);
+    expect(replay.replayed).toBe(true);
+    const replayToken = replay.orderLink?.token;
+    if (!replayToken) throw new Error('expected a fresh link');
+    expect(replayToken).not.toBe(token);
+    const stored = await admin<{ token_hash: string }[]>`
+      select token_hash from app.tracking_order_links where workspace_id = ${SITE} and lead_id = ${own.lead.id}
+    `;
+    expect(stored.map((row) => row.token_hash).sort()).toEqual(
+      [
+        orderLinkHash(TRACKING_SECRET, SITE, token),
+        orderLinkHash(TRACKING_SECRET, SITE, replayToken),
+      ].sort(),
+    );
+
+    const open = (value: string, bearer = website.secret, headers = {}) =>
+      call('POST', openPath, bearer, { token: value }, headers);
+    const firstOpen = await open(token);
+    expect(firstOpen.status).toBe(200);
+    const opened = trackingOrderLinkResponseSchema.parse(firstOpen.body);
+    expect(opened).toMatchObject({
+      reference: own.lead.externalRef,
+      maskedEmail: 'j•••@example.com',
+    });
+    expect(JSON.stringify(firstOpen.body)).not.toContain(address);
+    expect((await open(replayToken)).status).toBe(200);
+    const entries = await admin<{ data: unknown; body: string | null }[]>`
+      select data, body from app.lead_activities
+      where lead_id = ${own.lead.id} and data ->> 'event' = 'order_link_opened'
+    `;
+    expect(entries).toEqual([{ data: { event: 'order_link_opened' }, body: null }]);
+
+    const restricted = { [TRACKING_GRANT_HEADER]: opened.grant.token };
+    const list = async (headers: Record<string, string>) =>
+      trackingOrdersResponseSchema.parse(
+        (await call('GET', `${tracking}/orders`, website.secret, undefined, headers)).body,
+      ).orders;
+    expect((await list(restricted)).map((item) => item.reference)).toEqual([own.lead.externalRef]);
+    const orderPath = `${tracking}/orders/${own.lead.externalRef}`;
+    const otherPath = `${tracking}/orders/${other.lead.externalRef}`;
+    const change = { fields: { phone: NEW_PHONE } };
+    expect(
+      await call('POST', `${orderPath}/changes`, website.secret, change, restricted),
+    ).toMatchObject({
+      status: 403,
+      body: { error: { code: 'verification_required' } },
+    });
+    expect(
+      await call('POST', `${otherPath}/changes`, website.secret, change, restricted),
+    ).toMatchObject({
+      status: 404,
+      body: { error: { code: 'order_not_found' } },
+    });
+    const intentBody = {
+      documentType: 'passport',
+      contentType: 'application/pdf',
+      sizeBytes: PDF.byteLength,
+    };
+    expect(
+      (await call('POST', `${otherPath}/uploads/intents`, website.secret, intentBody, restricted))
+        .status,
+    ).toBe(404);
+    const intent = await call(
+      'POST',
+      `${orderPath}/uploads/intents`,
+      website.secret,
+      intentBody,
+      restricted,
+    );
+    expect(intent.status).toBe(201);
+    const upload = z.object({ uploadId: z.uuid(), url: z.string() }).parse(intent.body);
+    objects.putStagingObject(upload.url.replace(`memory://${SITE}/`, ''), PDF);
+    const finalized = await call(
+      'POST',
+      `${orderPath}/uploads/${upload.uploadId}/finalize`,
+      website.secret,
+      { checksumSha256: sha256Hex(PDF) },
+      restricted,
+    );
+    expect(finalized.status).toBe(200);
+    expect(trackedChangeResponseSchema.parse(finalized.body).changeRequest).toMatchObject({
+      fields: {},
+      documents: ['passport'],
+    });
+
+    expect((await call('POST', `${otherPath}/code`, website.secret, {}, restricted)).status).toBe(
+      404,
+    );
+    expect(
+      (await call('POST', `${otherPath}/verify`, website.secret, { code: '000000' }, restricted))
+        .status,
+    ).toBe(404);
+    expect((await call('POST', `${orderPath}/code`, website.secret, {}, restricted)).status).toBe(
+      200,
+    );
+    await runOutbox();
+    const mail = email.deliveries.findLast(
+      (delivery) => delivery.template === 'tracking_code' && delivery.toAddress === address,
+    );
+    const code = /tracking code is \*?\*?(\d{6})/.exec(mail?.rendered?.text ?? '')?.[1];
+    if (!code) throw new Error('expected an upgrade code');
+    const incorrect = `${code[0] === '0' ? '1' : '0'}${code.slice(1)}`;
+    expect(
+      (await call('POST', `${orderPath}/verify`, website.secret, { code: incorrect }, restricted))
+        .status,
+    ).toBe(400);
+    const upgrade = await call('POST', `${orderPath}/verify`, website.secret, { code }, restricted);
+    expect(upgrade.status).toBe(200);
+    const verified = trackingOrderVerifyResponseSchema.parse(upgrade.body);
+    expect(verified.email).toBe(address);
+    const full = { [TRACKING_GRANT_HEADER]: verified.grant.token };
+    expect((await list(full)).map((item) => item.reference).sort()).toEqual(
+      [own.lead.externalRef, other.lead.externalRef].sort(),
+    );
+    expect((await call('POST', `${orderPath}/code`, website.secret, {}, full)).status).toBe(404);
+    expect((await call('POST', `${orderPath}/verify`, website.secret, { code }, full)).status).toBe(
+      404,
+    );
+    expect(
+      trackingOrderLinkResponseSchema.parse((await open(token, website.secret, full)).body)
+        .keepCurrentGrant,
+    ).toBe(true);
+
+    const invalid = { status: 404, body: { error: { code: 'order_link_invalid' } } };
+    expect(await open(token, otherWebsite.secret)).toMatchObject(invalid);
+    expect(await open('gtol_' + 'x'.repeat(43))).toMatchObject(invalid);
+    await admin`update app.tracking_order_links set expires_at = now() - interval '1 hour' where token_hash = ${orderLinkHash(TRACKING_SECRET, SITE, replayToken)}`;
+    expect(await open(replayToken)).toMatchObject(invalid);
+    for (const stage of ['completed', 'cancelled']) {
+      await admin`update app.leads set stage = ${stage} where id = ${own.lead.id}`;
+      expect(await open(token)).toMatchObject(invalid);
+    }
+    await admin`update app.leads set stage = 'pending', deleted_at = now() where id = ${own.lead.id}`;
+    expect(await open(token)).toMatchObject(invalid);
+    await admin`update app.leads set deleted_at = null where id = ${own.lead.id}`;
+    const correction = await call('PATCH', leadPath(own.lead.id), 'tracking-flow-leads', {
+      contact: { email: 'corrected@example.com' },
+    });
+    expect(correction.status).toBe(200);
+    expect(await open(token)).toMatchObject(invalid);
+    const restrictedOrder = await submit(website.secret, true);
+    if (!restrictedOrder.orderLink) throw new Error('expected an order link');
+    await admin`update app.leads set customer_data_restricted_at = now() where id = ${restrictedOrder.lead.id}`;
+    expect(await open(restrictedOrder.orderLink.token)).toMatchObject(invalid);
+    expect(updateLeadResponseSchema.parse((await own.send()).body).orderLink).toBeNull();
   });
 });

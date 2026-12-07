@@ -150,7 +150,7 @@ describe('tracking grant', () => {
     expect(Object.keys(bodyOf(grant.token)).sort()).toEqual(
       ['emailHash', 'exp', 'sealedEmail', 'v', 'workspaceId'].sort(),
     );
-    expect(bodyOf(grant.token)['v']).toBe(1);
+    expect(bodyOf(grant.token)['v']).toBe(2);
 
     const identity = {
       workspaceId: SITE_A,
@@ -162,6 +162,31 @@ describe('tracking grant', () => {
       identity,
     );
     expect(verifyTrackingGrant(SECRET, grant.token, NOW + 1_800_000)).toBeUndefined();
+  });
+
+  it('verifies a legacy v1 grant without assigning it to an order', () => {
+    const legacy = resign({ ...bodyOf(sign().token), v: 1 });
+    expect(verifyTrackingGrant(SECRET, legacy, NOW)).toMatchObject({
+      workspaceId: SITE_A,
+      normalizedEmail: NADIA,
+    });
+    expect(verifyTrackingGrant(SECRET, legacy, NOW)?.leadId).toBeUndefined();
+    expect(
+      verifyTrackingGrant(SECRET, resign({ ...bodyOf(legacy), leadId: CHALLENGE_1 }), NOW),
+    ).toBeUndefined();
+  });
+
+  it('verifies the v2 order binding only when the lead id was signed', () => {
+    const grant = signTrackingGrant(
+      SECRET,
+      { workspaceId: SITE_A, normalizedEmail: NADIA, leadId: CHALLENGE_1 },
+      NOW,
+    );
+    expect(verifyTrackingGrant(SECRET, grant.token, NOW)?.leadId).toBe(CHALLENGE_1);
+    const changed = resign({ ...bodyOf(grant.token), leadId: CHALLENGE_2 }).split('.')[0];
+    expect(
+      verifyTrackingGrant(SECRET, `${changed}.${grant.token.split('.')[1]}`, NOW),
+    ).toBeUndefined();
   });
 
   it('names its own site, which the caller compares with the site asking', () => {
@@ -222,11 +247,11 @@ describe('tracking grant', () => {
     expect(verifyTrackingGrant(SECRET, resign(body, SECRET), NOW)).toBeUndefined();
   });
 
-  it('refuses an extra key, another version and an order-bound grant', () => {
+  it('refuses an extra key, another version and unrecognized order fields', () => {
     const body = bodyOf(sign().token);
     expect(verifyTrackingGrant(SECRET, resign(body), NOW)).toBeDefined();
     expect(verifyTrackingGrant(SECRET, resign({ ...body, extra: 1 }), NOW)).toBeUndefined();
-    expect(verifyTrackingGrant(SECRET, resign({ ...body, v: 2 }), NOW)).toBeUndefined();
+    expect(verifyTrackingGrant(SECRET, resign({ ...body, v: 3 }), NOW)).toBeUndefined();
     expect(
       verifyTrackingGrant(
         SECRET,

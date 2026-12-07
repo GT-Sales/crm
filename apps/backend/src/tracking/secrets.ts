@@ -77,7 +77,12 @@ export function hashesEqual(a: string, b: string): boolean {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-const grantBodySchema = z
+/** The keyed hash of an opaque order link, scoped to the issuing site. */
+export function orderLinkHash(secret: string, workspaceId: string, token: string): string {
+  return hmac(secret, `order-link:v1\n${workspaceId}\n${token}`);
+}
+
+const grantBodyV1 = z
   .object({
     v: z.literal(1),
     workspaceId: z.uuid(),
@@ -86,12 +91,17 @@ const grantBodySchema = z
     exp: z.int().positive(),
   })
   .strict();
+const grantBodySchema = z.discriminatedUnion('v', [
+  grantBodyV1,
+  grantBodyV1.extend({ v: z.literal(2), leadId: z.uuid().optional() }),
+]);
 
-/** What a valid grant proves: a visitor of this site verified this email. */
+/** What a grant proves: access to the verified email's orders or to one order. */
 export interface TrackingGrantIdentity {
   workspaceId: string;
   normalizedEmail: string;
   emailHash: string;
+  leadId?: string;
 }
 
 /** The grant's signing key, derived for this purpose only, as the cipher derives its keys. */
@@ -106,7 +116,7 @@ function sign(secret: string, body: string): string {
 /** Signs a stateless 30-minute grant bound to the site and the verified email. */
 export function signTrackingGrant(
   secret: string,
-  input: { workspaceId: string; normalizedEmail: string },
+  input: { workspaceId: string; normalizedEmail: string; leadId?: string },
   nowMs: number,
 ): { token: string; expiresAt: string } {
   const exp = nowMs + TRACKING_GRANT_TTL_MS;
@@ -117,7 +127,14 @@ export function signTrackingGrant(
     input.normalizedEmail,
   );
   const body = Buffer.from(
-    JSON.stringify({ v: 1, workspaceId: input.workspaceId, emailHash, sealedEmail, exp }),
+    JSON.stringify({
+      v: 2,
+      workspaceId: input.workspaceId,
+      emailHash,
+      sealedEmail,
+      exp,
+      leadId: input.leadId,
+    }),
     'utf8',
   ).toString('base64url');
   return { token: `${body}.${sign(secret, body)}`, expiresAt: new Date(exp).toISOString() };
@@ -153,7 +170,8 @@ export function verifyTrackingGrant(
   if (!hashesEqual(emailBindingHash(secret, workspaceId, normalizedEmail), emailHash)) {
     return undefined;
   }
-  return { workspaceId, normalizedEmail, emailHash };
+  const leadId = parsed.data.v === 2 ? parsed.data.leadId : undefined;
+  return { workspaceId, normalizedEmail, emailHash, ...(leadId === undefined ? {} : { leadId }) };
 }
 
 /** `TRACKING_HASH_SECRET`, trimmed; unset or under 32 characters means tracking is unconfigured. */

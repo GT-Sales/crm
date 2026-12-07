@@ -131,6 +131,7 @@ const cases: ReadonlyArray<readonly [string, z.ZodType, unknown]> = [
         externalRef: null,
         updatedAt: NOW,
       },
+      orderLink: null,
       requestId: UUID_C,
     },
   ],
@@ -650,7 +651,9 @@ describe('phase 4 stage moves and idempotent intake', () => {
     expect(createLeadResponseSchema.parse(response(null)).lead.externalRef).toBeNull();
     expect(createLeadResponseSchema.safeParse(response()).success).toBe(false);
     expect(createLeadResponseSchema.safeParse(response('')).success).toBe(false);
-    expect(updateLeadResponseSchema.safeParse({ lead, requestId: UUID_C }).success).toBe(false);
+    expect(
+      updateLeadResponseSchema.safeParse({ lead, orderLink: null, requestId: UUID_C }).success,
+    ).toBe(false);
   });
 
   it('marks a replayed create or update, and only with true', () => {
@@ -662,11 +665,20 @@ describe('phase 4 stage moves and idempotent intake', () => {
       updatedAt: NOW,
     };
     expect(
-      updateLeadResponseSchema.parse({ lead: summary, replayed: true, requestId: UUID_C }).replayed,
+      updateLeadResponseSchema.parse({
+        lead: summary,
+        replayed: true,
+        orderLink: null,
+        requestId: UUID_C,
+      }).replayed,
     ).toBe(true);
     expect(
-      updateLeadResponseSchema.safeParse({ lead: summary, replayed: false, requestId: UUID_C })
-        .success,
+      updateLeadResponseSchema.safeParse({
+        lead: summary,
+        replayed: false,
+        orderLink: null,
+        requestId: UUID_C,
+      }).success,
     ).toBe(false);
   });
 });

@@ -167,6 +167,7 @@ export {
 
 export {
   SIM_ORDER_DELIVERIES,
+  SIM_ORDER_PASSPORT_ONLY_PERMIT_TYPES,
   SIM_ORDER_PERMIT_TYPES,
   SIM_ORDER_REF_PREFIX,
   allowedStageMoves,
@@ -182,6 +183,7 @@ export {
   leadTypeLabel,
   mobilityLeadPayloadSchema,
   parseSimOrderRef,
+  requiredDocumentsFor,
   simOrderLeadPayloadSchema,
   simOrderRef,
   stageGates,
@@ -732,6 +734,10 @@ export {
   trackingCodeResponseSchema,
   trackingDocumentStateSchema,
   trackingGrantSchema,
+  trackingOrderLinkRequestSchema,
+  trackingOrderLinkResponseSchema,
+  trackingOrderVerifyRequestSchema,
+  trackingOrderVerifyResponseSchema,
   trackingOrderSchema,
   trackingOrdersResponseSchema,
   trackingPendingChangeSchema,

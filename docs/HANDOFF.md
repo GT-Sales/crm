@@ -135,6 +135,10 @@ ENV.md and set on Railway, Vercel or GitHub.
 - **Migration 0049** (an index for the new-leads count). Not applied; it
   follows 0048 so the tracker stays in order. Nothing depends on it. _How:_
   [RUNBOOKS/database.md](RUNBOOKS/database.md#0049-not-applied-yet).
+- **Migration 0050 and its runtime companion 0051**. Neither has been
+  applied to the hosted database. Apply both after 0048 and 0049 before
+  enabling confirmation links on Get Canada Sim.
+  [RUNBOOKS/database.md](RUNBOOKS/database.md#0050-and-0051-not-applied-yet).
 - **Does either site have a contact form?** `contact_message` is on all four
   active keys as a precaution. _How:_ Confirm; remove the type from a key that
   does not need it.

@@ -153,7 +153,7 @@ for (const width of [375, 1440]) {
     expect(saved).toHaveLength(1);
     expect(saved[0]).toMatchObject({
       assignedActorId: '20000000-0000-4000-8000-0000000e2e01',
-      dueAt: '2026-12-01T12:00:00.000Z',
+      dueAt: '2099-12-01T12:00:00.000Z',
     });
     await page.getByRole('button', { name: 'Close Ask AI' }).click();
     await page.getByRole('tab', { name: 'Tasks', exact: true }).click();

@@ -88,6 +88,8 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0047         | One current file per lead and document type (`files_one_current_per_slot`)                                                                                      | 2026-11-21, post-deploy |
 | 0048         | The Get Canada Sim mirror also copies a rescued order once its name and email are complete                                                                      | **Not applied**         |
 | 0049         | `lead_activities_opened_idx`: which leads have been opened (the sidebar count and the New badge stay fast as the timeline grows)                                | **Not applied**         |
+| 0050         | The `tracking_order_links` table and tenant and backup read policies                                                                                            | **Not applied**         |
+| 0051         | Order-link runtime privileges, FORCE RLS and operational pruning                                                                                                | **Not applied**         |
 
 "By 2026-11-19" means the migration was found applied when the whole
 database was checked that day. What each migration contains is its SQL file
@@ -155,6 +157,29 @@ today's size. Apply it **after 0048**, so the tracker rows stay in journal
 order, with its tracker row: hash
 `70b094dad2eea8c7659805780d7598e7f35616e0bfa7e58446e12d144f19076c`,
 `created_at` `1795303383597` (50 rows).
+
+### 0050 and 0051, not applied yet
+
+Apply both after 0048 and 0049. Use the Supabase SQL editor as `postgres`.
+In one transaction, paste the statements from
+[`0050_tracking_order_links.sql`](../../packages/db/drizzle/0050_tracking_order_links.sql)
+followed by
+[`0051_tracking_order_links_runtime.sql`](../../packages/db/drizzle/0051_tracking_order_links_runtime.sql).
+Remove the `--> statement-breakpoint` markers. Append these tracker rows
+before committing the transaction (52 rows in total):
+
+```sql
+insert into drizzle.__drizzle_migrations (hash, created_at)
+values
+  ('c64617e84b528a23bce674eace4843b60e1646fb177c3b0988f8640623e19347', 1796678286963),
+  ('b7b51cc9086741984ca5ab5891894a49912efa4bad7eca866671145af4988699', 1796678288499);
+```
+
+Verify FORCE RLS and the two policies on `app.tracking_order_links`.
+Verify that `app_runtime` has SELECT, INSERT and UPDATE and that
+`app.prune_operational_rows` removes links 30 days after expiry when
+operational pruning is enabled. Enable the website switch only after the
+CRM is deployed and the site key has tracking scope.
 
 ## Operating notes for applied migrations
 

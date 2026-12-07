@@ -16,6 +16,7 @@ import {
   isLeadStage,
   isOrderLeadType,
   leadFormSchema,
+  requiredDocumentsFor,
   type LeadActivity,
   type LeadDetail,
   type LeadForm,
@@ -32,6 +33,7 @@ import { taskDueDay, writeTimers } from '../automations/timers.js';
 import type { StaffNotificationEnvironment } from '../automations/staff-notification.js';
 import { type CustomerEmailEnvironment } from '../email/senders.js';
 import { loadPlanForFreeze } from '../plans/store.js';
+import { revokeOrderLinks } from '../tracking/order-links.js';
 import { findMissingDocuments } from './documents-check.js';
 import { isPlanAvailable, submittedOrder, toLeadOrder } from './order.js';
 import { planStageMove, todayInToronto } from './stage-move.js';
@@ -591,13 +593,25 @@ export async function applyLeadUpdate(
   if (storedOrder === undefined && base.orderDetails !== lead.orderDetails) {
     storedOrder = storedObject(base.orderDetails);
   }
+  const form = storedForm(lead.payload);
+  let nextFormPayload = form.payload;
+  const changedForm: string[] = [];
+  if (input.form && Object.keys(input.form).length > 0) {
+    const edit = applyLeadFormEdit(lead.leadType, form.payload, input.form);
+    if (!edit.ok) return { status: 'invalid_field', field: edit.field };
+    if (edit.changed.length > 0) {
+      nextFormPayload = edit.payload;
+      set.payload = { schemaVersion: form.schemaVersion, payload: nextFormPayload };
+      changedForm.push(...edit.changed);
+    }
+  }
   if (checkDocuments) {
     // What that frozen plan requires; no plan, or a plan from before the field, requires nothing.
     const plan = toLeadOrder(storedOrder ?? base.orderDetails).plan;
     const missing = await findMissingDocuments(tx, {
       workspaceId: input.workspaceId,
       leadId: input.leadId,
-      required: plan?.requiredDocuments ?? [],
+      required: requiredDocumentsFor(lead.leadType, nextFormPayload, plan?.requiredDocuments ?? []),
     });
     if (missing.length > 0) {
       if (reason === undefined) return { status: 'documents_incomplete', missing };
@@ -645,17 +659,6 @@ export async function applyLeadUpdate(
         phone: next.phone ?? undefined,
         countryCode: lead.countryCode ?? undefined,
       });
-    }
-  }
-
-  const changedForm: string[] = [];
-  if (input.form && Object.keys(input.form).length > 0) {
-    const form = storedForm(lead.payload);
-    const edit = applyLeadFormEdit(lead.leadType, form.payload, input.form);
-    if (!edit.ok) return { status: 'invalid_field', field: edit.field };
-    if (edit.changed.length > 0) {
-      set.payload = { schemaVersion: form.schemaVersion, payload: edit.payload };
-      changedForm.push(...edit.changed);
     }
   }
 
@@ -724,6 +727,9 @@ export async function applyLeadUpdate(
     .update(leads)
     .set({ ...set, updatedAt: new Date() })
     .where(and(eq(leads.workspaceId, input.workspaceId), eq(leads.id, input.leadId)));
+  if (lead.leadType === 'sim_order' && changed.includes('email')) {
+    await revokeOrderLinks(tx, input.workspaceId, input.leadId);
+  }
   const inserted = await tx
     .insert(leadActivities)
     .values(

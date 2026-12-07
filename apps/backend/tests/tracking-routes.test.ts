@@ -271,6 +271,7 @@ beforeEach(async () => {
     ),
     createChallengeAndQueue: vi.fn<TrackingStore['createChallengeAndQueue']>(async () => 'queued'),
     consume: vi.fn<TrackingStore['consume']>(async (): Promise<ConsumeOutcome> => 'verified'),
+    redeemOrderLink: vi.fn<TrackingStore['redeemOrderLink']>(async () => undefined),
     listOrders: vi.fn<TrackingStore['listOrders']>(async () => [order]),
     resolveLead: vi.fn<TrackingStore['resolveLead']>(async () => resolvedLead),
   };
