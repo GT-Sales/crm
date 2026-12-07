@@ -172,6 +172,7 @@ export const leadActivitySchema = z.discriminatedUnion('kind', [
       'draft_saved',
       'customer_emailed',
       'customer_replied',
+      'order_link_opened',
       'change_requested',
       'change_approved',
       'change_rejected',

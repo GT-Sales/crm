@@ -35,14 +35,21 @@ export interface DocumentReviewQueueStore {
 const iso = (column: string) =>
   sql.raw(`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`);
 
-/** The queue's rows before the status filter: current documents on active leads (the dashboard counts them too). */
+/** The queue's rows before the status filter. The permit exception mirrors requiredDocumentsFor. */
 export const QUEUE_ROWS = sql`
   select
     f.id, f.document_type, f.detected_mime, f.size_bytes, f.revision, f.created_at,
     review.decision, review.created_at as reviewed_at,
     l.id as lead_id, l.lead_type, l.stage, l.external_ref,
     coalesce(l.full_name, l.email) as lead_name,
-    coalesce(l.order_details -> 'plan' -> 'requiredDocuments' ? f.document_type, false) as required
+    (
+      coalesce(l.order_details -> 'plan' -> 'requiredDocuments' ? f.document_type, false)
+      and not (
+        l.lead_type = 'sim_order'
+        and (l.payload -> 'payload' ->> 'permitType') is not distinct from 'tourist'
+        and f.document_type = 'visa'
+      )
+    ) as required
   from app.leads l
   join app.files f on ${currentLeadDocuments(sql`l.workspace_id`, sql`l.id`)}
   ${LATEST_REVIEW}

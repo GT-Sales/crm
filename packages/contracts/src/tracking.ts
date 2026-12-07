@@ -287,6 +287,25 @@ export const trackingVerifyResponseSchema = z.object({
 });
 export type TrackingVerifyResponse = z.infer<typeof trackingVerifyResponseSchema>;
 
+export const trackingOrderLinkRequestSchema = z
+  .object({
+    token: z.string().min(1).max(205),
+  })
+  .strict();
+
+export const trackingOrderLinkResponseSchema = z.object({
+  grant: trackingGrantSchema,
+  reference: trackingReferenceSchema,
+  maskedEmail: z.string().min(1).max(257),
+  keepCurrentGrant: z.literal(true).optional(),
+  requestId: z.string(),
+});
+
+export const trackingOrderVerifyRequestSchema = trackingVerifyRequestSchema.pick({ code: true });
+export const trackingOrderVerifyResponseSchema = trackingVerifyResponseSchema.extend({
+  email: trackingEmailSchema,
+});
+
 /** `GET /website/tracking/orders`. */
 export const trackingOrdersResponseSchema = z.object({
   orders: z.array(trackingOrderSchema).max(MAX_TRACKED_ORDERS),

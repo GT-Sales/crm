@@ -22,7 +22,8 @@ const CHECK_VIOLATION = '23514';
 const FOREIGN_KEY_VIOLATION = '23503';
 const INSUFFICIENT_PRIVILEGE = '42501';
 
-const NEW_TABLES = ['change_requests', 'tracking_challenges'] as const;
+const ORIGINAL_TRACKING_TABLES = ['change_requests', 'tracking_challenges'] as const;
+const TRACKING_TABLES = [...ORIGINAL_TRACKING_TABLES, 'tracking_order_links'] as const;
 
 const HASH_A = 'a'.repeat(64);
 const HASH_B = 'b'.repeat(64);
@@ -146,24 +147,26 @@ databaseTest('customer tracking tables, held files and migration 0018', () => {
     }
   });
 
-  it('both tables have RLS enabled and forced, their two policies each, and 50 read policies in all', async () => {
+  it('tracking tables have forced RLS, two policies each, and 51 backup read policies in all', async () => {
     const tables = await admin<{ name: string; rowSecurity: boolean; forced: boolean }[]>`
       select c.relname::text as name,
              c.relrowsecurity as "rowSecurity",
              c.relforcerowsecurity as forced
       from pg_class c
-      where c.relnamespace = 'app'::regnamespace and c.relname in ${admin(NEW_TABLES)}
+      where c.relnamespace = 'app'::regnamespace and c.relname in ${admin(TRACKING_TABLES)}
       order by c.relname
     `;
-    expect(tables).toEqual(NEW_TABLES.map((name) => ({ name, rowSecurity: true, forced: true })));
+    expect(tables).toEqual(
+      TRACKING_TABLES.map((name) => ({ name, rowSecurity: true, forced: true })),
+    );
 
     const policies = await admin<{ table: string; policy: string }[]>`
       select tablename::text as table, policyname::text as policy from pg_policies
-      where schemaname = 'app' and tablename in ${admin(NEW_TABLES)}
+      where schemaname = 'app' and tablename in ${admin(TRACKING_TABLES)}
       order by tablename, policyname
     `;
     expect(policies).toEqual(
-      NEW_TABLES.flatMap((table) => [
+      TRACKING_TABLES.flatMap((table) => [
         { table, policy: `${table}_backup_reader_read` },
         { table, policy: `${table}_tenant_policy` },
       ]),
@@ -174,11 +177,11 @@ databaseTest('customer tracking tables, held files and migration 0018', () => {
       where schemaname = 'app' and policyname like '%\\_backup\\_reader\\_read'
         and 'backup_reader' = any (roles)
     `;
-    expect(backupPolicies?.count).toBe(50);
+    expect(backupPolicies?.count).toBe(51);
   });
 
-  it('app_runtime may select, insert and update both but never delete; backup_reader reads both', async () => {
-    for (const table of NEW_TABLES) {
+  it('app_runtime may select, insert and update the tracking tables; backup_reader may read them', async () => {
+    for (const table of TRACKING_TABLES) {
       const [privileges] = await admin<
         { select: boolean; insert: boolean; update: boolean; delete: boolean; backup: boolean }[]
       >`
@@ -410,7 +413,7 @@ databaseTest('customer tracking tables, held files and migration 0018', () => {
       for (const statement of statements) await tx.unsafe(statement);
       const forced = await tx<{ forced: boolean }[]>`
         select relforcerowsecurity as forced from pg_class
-        where relnamespace = 'app'::regnamespace and relname in ${tx(NEW_TABLES)}
+        where relnamespace = 'app'::regnamespace and relname in ${tx(ORIGINAL_TRACKING_TABLES)}
       `;
       expect(forced).toEqual([{ forced: true }, { forced: true }]);
       const [function_] = await tx<{ source: string }[]>`

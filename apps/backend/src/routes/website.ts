@@ -51,6 +51,7 @@ import {
 import { parseDraftGrantToken } from '../leads/token.js';
 import { checkLeadIntake } from '../leads/types.js';
 import { DatabasePlanStore, type PlanStore } from '../plans/store.js';
+import { loadTrackingSecret } from '../tracking/secrets.js';
 import { createTurnstileVerifier } from '../website/turnstile.js';
 import {
   loadEndpointRateLimits,
@@ -67,6 +68,7 @@ const endpointRateLimits = loadEndpointRateLimits();
 export interface WebsiteRouteDependencies {
   auth: WebsiteAuthDependencies;
   leads: { store: LeadStore };
+  orderLinkSecret?: string | undefined;
   documents?: {
     service: Pick<
       DocumentService,
@@ -143,6 +145,7 @@ export function createDefaultWebsiteRouteDependencies(): WebsiteRouteDependencie
           : (req, action) => verifiers.get(action)?.(req.get('x-turnstile-token')) ?? false,
     },
     leads: { store: new DatabaseLeadStore() },
+    orderLinkSecret: loadTrackingSecret(),
     plans: { store: new DatabasePlanStore() },
     ...documentsDependencies(),
     ...identityDependencies(),
@@ -390,13 +393,15 @@ export function createWebsiteRouter(dependencies: WebsiteRouteDependencies): Rou
         sendDomainError(res, req.id, 'validation_error', 400, { field: IDEMPOTENCY_KEY_HEADER });
         return;
       }
+      // Requesting a link does not change the submitted order's fingerprint.
+      const { issueOrderLink, ...orderUpdate } = body.data;
       // Only a submission is made once; a plain save is already repeatable.
       const idempotency: IdempotencyInput | undefined =
         key.keyHash === undefined || body.data.submit !== true
           ? undefined
           : {
               keyHash: key.keyHash,
-              fingerprint: requestFingerprint({ leadId: leadId.data, body: body.data }),
+              fingerprint: requestFingerprint({ leadId: leadId.data, body: orderUpdate }),
             };
 
       const grantToken = requireDraftGrant(req);
@@ -420,6 +425,10 @@ export function createWebsiteRouter(dependencies: WebsiteRouteDependencies): Rou
           order: body.data.order,
           submit: body.data.submit,
           websiteCredentialId: ctx.credentialId,
+          orderLinkSecret:
+            issueOrderLink && ctx.scopes.includes('tracking')
+              ? dependencies.orderLinkSecret
+              : undefined,
           idempotency,
         });
 
@@ -461,6 +470,7 @@ export function createWebsiteRouter(dependencies: WebsiteRouteDependencies): Rou
         res.json({
           lead: outcome.lead,
           ...(outcome.replayed ? { replayed: true } : {}),
+          orderLink: outcome.orderLink ?? null,
           requestId: req.id,
         });
       } catch (error) {

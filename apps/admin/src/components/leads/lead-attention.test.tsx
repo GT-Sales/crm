@@ -71,6 +71,16 @@ describe('leadAttention', () => {
     ]);
   });
 
+  it('does not warn about a missing tourist visa when the passport is approved', () => {
+    expect(
+      leadAttention({
+        ...base,
+        formPayload: { permitType: 'tourist' },
+        documents: [doc('passport', { decision: 'approved', at: NOW.toISOString() })],
+      }),
+    ).toEqual([]);
+  });
+
   it('says nothing about approved documents or a lead with no frozen plan', () => {
     expect(
       leadAttention({

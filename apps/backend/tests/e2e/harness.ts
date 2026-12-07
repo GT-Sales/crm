@@ -839,7 +839,9 @@ const assistantEngine: AssistantEngine = {
           : {
               leadId,
               title: question.slice('Create a task:'.length).trim(),
-              dueDate: '2026-12-01',
+              // Far ahead: a date that has passed makes these tasks overdue, and
+              // the follow-ups-due counts that leads.spec.ts asserts would grow.
+              dueDate: '2099-12-01',
               assignee: 'me',
             },
       );

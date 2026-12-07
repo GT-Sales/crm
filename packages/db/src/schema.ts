@@ -2511,6 +2511,37 @@ export const trackingChallenges = appSchema
   )
   .enableRLS();
 
+/** A reusable link to one submitted order. Only its keyed hash is stored. */
+export const trackingOrderLinks = appSchema
+  .table(
+    'tracking_order_links',
+    {
+      id: uuid('id').defaultRandom().primaryKey(),
+      workspaceId: uuid('workspace_id')
+        .notNull()
+        .references(() => workspaces.id, { onDelete: 'cascade' }),
+      leadId: uuid('lead_id').notNull(),
+      tokenHash: text('token_hash').notNull().unique(),
+      expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'date' }).notNull(),
+      lastOpenedAt: timestamp('last_opened_at', { withTimezone: true, mode: 'date' }),
+      revokedAt: timestamp('revoked_at', { withTimezone: true, mode: 'date' }),
+      createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' })
+        .default(sql`clock_timestamp()`)
+        .notNull(),
+    },
+    (table) => [
+      foreignKey({
+        name: 'tracking_order_links_workspace_lead_fk',
+        columns: [table.workspaceId, table.leadId],
+        foreignColumns: [leads.workspaceId, leads.id],
+      }).onDelete('cascade'),
+      index('tracking_order_links_workspace_lead_idx').on(table.workspaceId, table.leadId),
+      tenantPolicy('tracking_order_links_tenant_policy', table.workspaceId),
+      backupReadPolicy('tracking_order_links'),
+    ],
+  )
+  .enableRLS();
+
 /**
  * A customer's request to change their order, made on the website's `/track`
  * and decided by staff. `requested` holds the values asked for: personal
@@ -2976,5 +3007,6 @@ export const schema = {
   automations,
   automationRuns,
   trackingChallenges,
+  trackingOrderLinks,
   changeRequests,
 };
