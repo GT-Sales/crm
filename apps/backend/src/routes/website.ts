@@ -5,7 +5,6 @@ import {
   websiteBotActions,
   type WebsiteBotAction,
 } from '@gt-sales/contracts';
-import { loadTrackingSecret } from '../tracking/secrets.js';
 import { Router, type Request, type Response } from 'express';
 import { rateLimitHit, resolveWebsiteCredential } from '@gt-sales/db';
 import {
@@ -52,6 +51,7 @@ import {
 import { parseDraftGrantToken } from '../leads/token.js';
 import { checkLeadIntake } from '../leads/types.js';
 import { DatabasePlanStore, type PlanStore } from '../plans/store.js';
+import { loadTrackingSecret } from '../tracking/secrets.js';
 import { createTurnstileVerifier } from '../website/turnstile.js';
 import {
   loadEndpointRateLimits,

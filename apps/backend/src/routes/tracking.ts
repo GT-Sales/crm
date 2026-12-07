@@ -334,7 +334,9 @@ export function createTrackingRouter(dependencies: TrackingRouteDependencies): R
             if (upgrade) {
               await queued;
             } else {
-              // Keep the timing of the public email request independent of whether it found an order.
+              // Not awaited past the floor: a known email's lock and writes, or
+              // a slow database, must not make its answer later than an
+              // unknown email's. A failure is logged by code, never surfaced.
               void queued.catch(() =>
                 logRequestError({
                   requestId: req.id,
@@ -427,7 +429,9 @@ export function createTrackingRouter(dependencies: TrackingRouteDependencies): R
           sendWebsiteError(res, req.id, 'rate_limited', 429, { 'retry-after': String(retryAfter) });
           return;
         }
-        // The daily ceiling counts only attempts the short budgets let through.
+        // The daily ceiling counts only attempts the short budgets let through,
+        // so refused ones cannot spend it. After it, this email's verification
+        // stays refused until the day window ends, however many visitors ask.
         const byDay = await allowed(
           emailRateBucket(secret, ctx.workspaceId, normalizedEmail, 'verify_day'),
           TRACKING_VERIFICATIONS_PER_EMAIL_PER_DAY,
@@ -453,6 +457,7 @@ export function createTrackingRouter(dependencies: TrackingRouteDependencies): R
           });
           return;
         }
+        // One answer for every other outcome: a guesser never learns how it ended.
         sendDomainError(res, req.id, 'tracking_challenge_invalid', 400);
       } catch (error) {
         failRequest(req, res, route, error);
