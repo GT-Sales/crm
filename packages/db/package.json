@@ -29,6 +29,6 @@
   "dependencies": {
     "@gt-sales/types": "workspace:*",
     "drizzle-orm": "catalog:",
-    "postgres": "3.4.9"
+    "postgres": "4.2.0"
   }
 }
