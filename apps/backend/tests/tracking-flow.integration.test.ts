@@ -653,9 +653,9 @@ databaseTest('a customer change request, from the tracking code to approval on t
     const opened = trackingOrderLinkResponseSchema.parse(firstOpen.body);
     expect(opened).toMatchObject({
       reference: own.lead.externalRef,
+      email: address,
       maskedEmail: 'j•••@example.com',
     });
-    expect(JSON.stringify(firstOpen.body)).not.toContain(address);
     expect((await open(replayToken)).status).toBe(200);
     const entries = await admin<{ data: unknown; body: string | null }[]>`
       select data, body from app.lead_activities

@@ -130933,11 +130933,16 @@
                       "additionalProperties": false
                     },
                     "reference": { "type": "string", "minLength": 1, "maxLength": 128 },
+                    "email": {
+                      "type": "string",
+                      "maxLength": 254,
+                      "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+                    },
                     "maskedEmail": { "type": "string", "minLength": 1, "maxLength": 257 },
                     "keepCurrentGrant": { "type": "boolean", "const": true },
                     "requestId": { "type": "string" }
                   },
-                  "required": ["grant", "reference", "maskedEmail", "requestId"],
+                  "required": ["grant", "reference", "email", "maskedEmail", "requestId"],
                   "additionalProperties": false
                 }
               }

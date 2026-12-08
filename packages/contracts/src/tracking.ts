@@ -299,6 +299,9 @@ export const trackingOrderLinkRequestSchema = z
 export const trackingOrderLinkResponseSchema = z.object({
   grant: trackingGrantSchema,
   reference: trackingReferenceSchema,
+  /** The order's email, which the site shows in full. */
+  email: trackingEmailSchema,
+  /** The same email masked (`j•••@example.com`), for a site that predates `email`. */
   maskedEmail: z.string().min(1).max(257),
   keepCurrentGrant: z.literal(true).optional(),
   requestId: z.string(),
