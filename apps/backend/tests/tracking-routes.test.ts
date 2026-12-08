@@ -314,61 +314,71 @@ afterEach(async () => {
 });
 
 describe('the code request', () => {
-  it('answers a known and an unknown email the same, each after the floor', async () => {
-    const bodies: unknown[] = [];
+  it('sends a code to a known email and says when an email has no orders, each after the floor', async () => {
+    const statuses: string[] = [];
     for (const email of [JANE, UNKNOWN]) {
       const started = Date.now();
       const response = await request('POST', '/tracking/code', { email });
       expect(response.status).toBe(200);
       expect(Date.now() - started).toBeGreaterThanOrEqual(MIN_LATENCY_MS - 5);
-      const body = trackingCodeResponseSchema.parse(await response.json());
-      expect(body.status).toBe('code_sent');
-      const { requestId: _requestId, ...rest } = body;
-      bodies.push(rest);
+      statuses.push(trackingCodeResponseSchema.parse(await response.json()).status);
     }
-    expect(bodies[0]).toEqual(bodies[1]);
+    expect(statuses).toEqual(['code_sent', 'no_orders']);
     expect(trackingStore.createChallengeAndQueue).toHaveBeenCalledTimes(1);
   });
 
-  it('never answers a slow known email later than the floor, nor an unknown one sooner', async () => {
+  it('says no orders when the orders go between the check and the write', async () => {
+    trackingStore.createChallengeAndQueue.mockResolvedValue('no_leads');
+    const response = await request('POST', '/tracking/code', { email: JANE });
+    expect(response.status).toBe(200);
+    expect(trackingCodeResponseSchema.parse(await response.json()).status).toBe('no_orders');
+  });
+
+  it('answers a slow known email once its code is queued', async () => {
     trackingStore.createChallengeAndQueue.mockImplementation(
       () => new Promise((resolve) => setTimeout(() => resolve('queued'), 1_500)),
     );
-    let started = Date.now();
+    const started = Date.now();
     expect((await request('POST', '/tracking/code', { email: JANE })).status).toBe(200);
-    const known = Date.now() - started;
-    started = Date.now();
-    expect((await request('POST', '/tracking/code', { email: UNKNOWN })).status).toBe(200);
-    const unknown = Date.now() - started;
-    expect(known).toBeGreaterThanOrEqual(MIN_LATENCY_MS - 5);
-    expect(known).toBeLessThan(1_200);
-    expect(unknown).toBeGreaterThanOrEqual(MIN_LATENCY_MS - 5);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(1_500 - 5);
   });
 
-  it('still answers the sixth request in a window, but asks for a code only five times', async () => {
-    for (let index = 0; index < 6; index += 1) {
+  it('answers a store failure with an error, not a code it never queued', async () => {
+    trackingStore.createChallengeAndQueue.mockRejectedValue(new Error('boom'));
+    const response = await request('POST', '/tracking/code', { email: JANE });
+    expect(response.status).toBeGreaterThanOrEqual(500);
+  });
+
+  it('refuses the sixth request in a window with 429, asking for a code only five times', async () => {
+    for (let index = 0; index < 5; index += 1) {
       expect((await request('POST', '/tracking/code', { email: JANE })).status).toBe(200);
     }
-    // The per-email bucket counts the unknown path too, so the store is asked five times.
+    const sixth = await request('POST', '/tracking/code', { email: JANE });
+    expect(sixth.status).toBe(429);
+    expect(sixth.headers.get('retry-after')).toBe('42');
     expect(trackingStore.hasTrackableLeads).toHaveBeenCalledTimes(5);
     expect(trackingStore.createChallengeAndQueue).toHaveBeenCalledTimes(5);
   });
 
   it('counts an email with no orders against its own budget too', async () => {
+    const statuses: number[] = [];
     for (let index = 0; index < 6; index += 1) {
-      await request('POST', '/tracking/code', { email: UNKNOWN });
+      statuses.push((await request('POST', '/tracking/code', { email: UNKNOWN })).status);
     }
+    expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
     expect(trackingStore.hasTrackableLeads).toHaveBeenCalledTimes(5);
   });
 
-  it('asks for at most 20 codes per visitor in 10 minutes, still answering neutrally', async () => {
+  it('asks for at most 20 codes per visitor in 10 minutes, refusing the 21st', async () => {
     // At once, so the floor is waited for once: each email is a different one.
     const responses = await Promise.all(
       Array.from({ length: 21 }, (_, index) =>
         request('POST', '/tracking/code', { email: `visitor-${index}@example.test` }),
       ),
     );
-    expect(responses.map((response) => response.status)).toEqual(Array(21).fill(200));
+    const statuses = responses.map((response) => response.status);
+    expect(statuses.filter((status) => status === 200)).toHaveLength(20);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(1);
     // Each email is under its own budget; the visitor's 20 stop the 21st.
     expect(trackingStore.hasTrackableLeads).toHaveBeenCalledTimes(20);
     const visitorHits = limiter.inputs.filter((input) =>

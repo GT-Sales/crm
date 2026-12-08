@@ -244,6 +244,13 @@ describe('the tracking API shapes', () => {
       status: 'code_sent',
       requestId: UUID_A,
     });
+    expect(trackingCodeResponseSchema.parse({ status: 'no_orders', requestId: UUID_A })).toEqual({
+      status: 'no_orders',
+      requestId: UUID_A,
+    });
+    expect(
+      trackingCodeResponseSchema.safeParse({ status: 'sent', requestId: UUID_A }).success,
+    ).toBe(false);
   });
 
   it('verifies six digits and answers with a grant', () => {
