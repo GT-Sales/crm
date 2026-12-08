@@ -468,12 +468,11 @@ export function createTrackingRouter(dependencies: TrackingRouteDependencies): R
       return;
     }
     try {
+      // A confirmation-link session may ask for changes to its one order:
+      // trackedLead holds it to that order, and staff decide every request
+      // (an owner decision of December 2026; until then it needed a code).
       const lead = await trackedLead(req, res, verified);
       if (!lead) return;
-      if (verified.leadId) {
-        sendDomainError(res, req.id, 'verification_required', 403);
-        return;
-      }
       if (!(await writeAllowed(req, res, verified))) return;
       const ctx = websiteContext(req);
       const outcome = await changeRequests.requestChange({

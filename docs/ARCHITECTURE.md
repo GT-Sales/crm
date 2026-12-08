@@ -478,8 +478,10 @@ route answers neutrally and sends nothing and the others answer
   A link works for one submitted SIM order for up to 30 days. It stops
   redeeming when the order is completed, cancelled, archived or restricted,
   and a staff email correction revokes its links. Each click grants 30
-  minutes of order access and document uploads. An emailed code is required
-  to change details or view the email's other orders. A successful open
+  minutes of order access, document uploads and change requests for that
+  order, which staff decide like any other (an owner decision of December
+  2026; until then changes needed a code). An emailed code is required to
+  view the email's other orders. A successful open
   writes at most one timeline entry per order per hour.
 - **What is listed**: the email's submitted `sim_order`, `internet` and
   `mobility` leads on this site, not archived or restricted, newest

@@ -71,7 +71,9 @@ export async function revokeOrderLinks(
 export async function redeemOrderLink(
   tx: TenantTransaction,
   input: WebsiteScope & { secret: string; token: string; now: Date },
-): Promise<{ grant: TrackingGrant; reference: string; maskedEmail: string } | undefined> {
+): Promise<
+  { grant: TrackingGrant; reference: string; email: string; maskedEmail: string } | undefined
+> {
   if (!(await linksReady(tx))) return undefined;
   const tokenHash = orderLinkHash(input.secret, input.workspaceId, input.token);
   // Serialize with contact updates and other link opens on this lead.
@@ -139,6 +141,9 @@ export async function redeemOrderLink(
       input.now.getTime(),
     ),
     reference: reference.data,
+    // The site shows the order's email in full (an owner decision of
+    // December 2026); the masked form stays for a site that still reads it.
+    email: normalizedEmail,
     maskedEmail: `${initial}•••${normalizedEmail.slice(at)}`,
   };
 }

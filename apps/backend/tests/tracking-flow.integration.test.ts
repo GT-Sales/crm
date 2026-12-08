@@ -653,9 +653,9 @@ databaseTest('a customer change request, from the tracking code to approval on t
     const opened = trackingOrderLinkResponseSchema.parse(firstOpen.body);
     expect(opened).toMatchObject({
       reference: own.lead.externalRef,
+      email: address,
       maskedEmail: 'j•••@example.com',
     });
-    expect(JSON.stringify(firstOpen.body)).not.toContain(address);
     expect((await open(replayToken)).status).toBe(200);
     const entries = await admin<{ data: unknown; body: string | null }[]>`
       select data, body from app.lead_activities
@@ -672,12 +672,6 @@ databaseTest('a customer change request, from the tracking code to approval on t
     const orderPath = `${tracking}/orders/${own.lead.externalRef}`;
     const otherPath = `${tracking}/orders/${other.lead.externalRef}`;
     const change = { fields: { phone: NEW_PHONE } };
-    expect(
-      await call('POST', `${orderPath}/changes`, website.secret, change, restricted),
-    ).toMatchObject({
-      status: 403,
-      body: { error: { code: 'verification_required' } },
-    });
     expect(
       await call('POST', `${otherPath}/changes`, website.secret, change, restricted),
     ).toMatchObject({
@@ -714,6 +708,19 @@ databaseTest('a customer change request, from the tracking code to approval on t
     expect(trackedChangeResponseSchema.parse(finalized.body).changeRequest).toMatchObject({
       fields: {},
       documents: ['passport'],
+    });
+
+    // The link session may ask for a change to its own order, for staff to decide.
+    const linkChange = await call(
+      'POST',
+      `${orderPath}/changes`,
+      website.secret,
+      change,
+      restricted,
+    );
+    expect(linkChange.status).toBe(201);
+    expect(trackedChangeResponseSchema.parse(linkChange.body).changeRequest).toMatchObject({
+      fields: { phone: NEW_PHONE },
     });
 
     expect((await call('POST', `${otherPath}/code`, website.secret, {}, restricted)).status).toBe(
