@@ -23,7 +23,6 @@ import { z } from 'zod';
 import { createDocumentServiceFromEnv } from '../documents/factory.js';
 import type { DocumentService } from '../documents/service.js';
 import { sendDomainError } from '../http/domain-errors.js';
-import { logRequestError } from '../http/logger.js';
 import { sendWebsiteError } from '../http/website-errors.js';
 import { customerEmailEnvironmentFromEnv } from '../email/senders.js';
 import {
@@ -312,6 +311,7 @@ export function createTrackingRouter(dependencies: TrackingRouteDependencies): R
           }
           email = body.data.email;
         }
+        let outcome: 'queued' | 'no_orders' | 'off' = 'off';
         if (secret !== undefined) {
           const normalizedEmail = normalizeTrackingEmail(email);
           // The original and upgrade paths share the per-email and visitor budgets.
@@ -325,29 +325,7 @@ export function createTrackingRouter(dependencies: TrackingRouteDependencies): R
               CODE_REQUESTS_PER_VISITOR,
             ),
           ]);
-          if (byEmail.allowed && byVisitor.allowed) {
-            const queued = tracking.requestCode({
-              workspaceId: ctx.workspaceId,
-              actorId: ctx.credentialId,
-              email,
-            });
-            if (upgrade) {
-              await queued;
-            } else {
-              // Not awaited past the floor: a known email's lock and writes, or
-              // a slow database, must not make its answer later than an
-              // unknown email's. A failure is logged by code, never surfaced.
-              void queued.catch(() =>
-                logRequestError({
-                  requestId: req.id,
-                  workspaceId: ctx.workspaceId,
-                  route,
-                  code: 'tracking_code_request_failed',
-                  flag: 'not_retryable',
-                }),
-              );
-            }
-          } else if (upgrade) {
+          if (!byEmail.allowed || !byVisitor.allowed) {
             const retryAfter = byEmail.allowed
               ? byVisitor.retryAfterSeconds
               : byEmail.retryAfterSeconds;
@@ -356,23 +334,24 @@ export function createTrackingRouter(dependencies: TrackingRouteDependencies): R
             });
             return;
           }
+          outcome = await tracking.requestCode({
+            workspaceId: ctx.workspaceId,
+            actorId: ctx.credentialId,
+            email,
+          });
         }
-      } catch (error) {
-        if (upgrade) {
-          failRequest(req, res, route, error);
-          return;
-        }
-        logRequestError({
+        // The answer says whether the email has orders (an owner decision of
+        // December 2026: the site tells the customer), so it need not hide
+        // its timing; the floor stays as a brake on rapid probing.
+        const remaining = startedAt + minLatencyMs - Date.now();
+        if (remaining > 0) await sleep(remaining);
+        res.status(200).json({
+          status: outcome === 'no_orders' ? 'no_orders' : 'code_sent',
           requestId: req.id,
-          workspaceId: ctx.workspaceId,
-          route,
-          code: 'tracking_code_limit_failed',
-          flag: 'not_retryable',
         });
+      } catch (error) {
+        failRequest(req, res, route, error);
       }
-      const remaining = startedAt + minLatencyMs - Date.now();
-      if (remaining > 0) await sleep(remaining);
-      res.status(200).json({ status: 'code_sent', requestId: req.id });
     },
   );
 

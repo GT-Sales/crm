@@ -458,9 +458,11 @@ Through the website's key with the `tracking` scope; needs
 route answers neutrally and sends nothing and the others answer
 `409 feature_not_ready`).
 
-- `POST /tracking/code` always answers `200 { status: 'code_sent' }` after at
-  least 500 ms, so an email with no orders looks the same as one with orders;
-  only the latter gets a code. The **code** is six digits, lives 10 minutes
+- `POST /tracking/code` answers `200 { status: 'code_sent' }` when it queued a
+  code and `200 { status: 'no_orders' }` when the email has no order on the
+  site, so the site can tell the customer (an owner decision of December 2026;
+  until then the answer was the same either way). It answers no sooner than
+  500 ms, `429` past a limit and an error when the code cannot be queued. The **code** is six digits, lives 10 minutes
   and allows 5 tries; a new request replaces the pending one
   (`app.tracking_challenges` holds only keyed hashes). The code mail is the
   outbox job `tracking_code_email`, which carries the code sealed and is

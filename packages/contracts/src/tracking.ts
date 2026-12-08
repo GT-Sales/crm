@@ -21,8 +21,8 @@ import { leadStageSchema } from './workspace-leads';
  * the shape of one tracked order and the website API's requests and answers.
  *
  * Paths, all under `/api/v1/website/tracking`:
- * - `POST /code`, `POST /verify`: email only; the code request answers the
- *   same `code_sent` whether or not the email has orders on this site.
+ * - `POST /code`, `POST /verify`: email only; the code request answers
+ *   `code_sent`, or `no_orders` when the email has no order on this site.
  * - `GET /orders`: the verified email's orders, newest first.
  * - `POST /orders/:reference/changes`: a pending change request staff decide.
  * - `POST /orders/:reference/uploads/intents` and
@@ -261,9 +261,12 @@ const trackingEmailSchema = z
 export const trackingCodeRequestSchema = z.object({ email: trackingEmailSchema }).strict();
 export type TrackingCodeRequest = z.infer<typeof trackingCodeRequestSchema>;
 
-/** The neutral answer, the same whether or not the email has orders. */
+/**
+ * `code_sent`: a code is on its way. `no_orders`: the email has no order on
+ * this site to track, so nothing was sent (the site says so to the customer).
+ */
 export const trackingCodeResponseSchema = z.object({
-  status: z.literal('code_sent'),
+  status: z.enum(['code_sent', 'no_orders']),
   requestId: requestIdSchema,
 });
 export type TrackingCodeResponse = z.infer<typeof trackingCodeResponseSchema>;

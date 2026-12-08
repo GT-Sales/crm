@@ -130433,7 +130433,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "status": { "type": "string", "const": "code_sent" },
+                    "status": { "type": "string", "enum": ["code_sent", "no_orders"] },
                     "requestId": {
                       "type": "string",
                       "format": "uuid",
@@ -131165,7 +131165,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "status": { "type": "string", "const": "code_sent" },
+                    "status": { "type": "string", "enum": ["code_sent", "no_orders"] },
                     "requestId": {
                       "type": "string",
                       "format": "uuid",
