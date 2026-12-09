@@ -19,6 +19,7 @@ import {
   BackendError,
   addJobApplicationNote,
   createJobApplicationFileLink,
+  eraseJobApplication,
   getJobApplication,
   updateJobApplicationStage,
 } from '../../lib/api';
@@ -46,11 +47,14 @@ export function ApplicationDetail({
   applicationId,
   onChange,
   onOpen,
+  onErased,
 }: {
   workspaceId: string;
   applicationId: string;
   onChange(summary: JobApplicationSummary): void;
   onOpen(id: string): void;
+  /** After an erasure request is carried out: the list drops it and the panel closes. */
+  onErased(id: string): void;
 }): JSX.Element {
   const { accessToken } = useStaffSession();
   const load = useMemo(
@@ -62,6 +66,7 @@ export function ApplicationDetail({
   const [actionError, setActionError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
+  const [confirmErase, setConfirmErase] = useState(false);
 
   const application = resource.data?.application;
 
@@ -106,6 +111,19 @@ export function ApplicationDetail({
     } catch (error) {
       setActionError(describeError(error, 'save the note'));
     } finally {
+      setBusy(false);
+    }
+  };
+
+  const erase = async () => {
+    if (!accessToken || !application) return;
+    setBusy(true);
+    setActionError(undefined);
+    try {
+      await eraseJobApplication(accessToken, workspaceId, application.id);
+      onErased(application.id);
+    } catch (error) {
+      setActionError(describeError(error, 'erase the application'));
       setBusy(false);
     }
   };
@@ -277,6 +295,37 @@ export function ApplicationDetail({
       </section>
 
       <p className="text-xs text-muted-foreground">Consent: {application.consentVersion}</p>
+
+      <section className="flex flex-col gap-2 border-t pt-4">
+        <h4 className="font-medium">Erase on request</h4>
+        {confirmErase ? (
+          <>
+            <p>
+              This permanently deletes {application.fullName}’s application: answers, notes, CV,
+              voice note and any unsent email. It cannot be undone.
+            </p>
+            <div className="flex gap-2">
+              <Button size="sm" variant="destructive" disabled={busy} onClick={() => void erase()}>
+                Erase permanently
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setConfirmErase(false)}
+              >
+                Cancel
+              </Button>
+            </div>
+          </>
+        ) : (
+          <div>
+            <Button size="sm" variant="outline" onClick={() => setConfirmErase(true)}>
+              Erase application…
+            </Button>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

@@ -168,6 +168,7 @@ import {
   jobApplicationFileLinkResponseSchema,
   jobApplicationResponseSchema,
   jobPostingResponseSchema,
+  eraseJobApplicationResponseSchema,
   listJobApplicationsQuerySchema,
   listJobApplicationsResponseSchema,
   listJobPostingsResponseSchema,
@@ -922,6 +923,16 @@ export const endpoints: readonly EndpointDef[] = [
     successStatus: 201,
     request: addJobApplicationNoteRequestSchema,
     response: jobApplicationResponseSchema,
+  },
+  {
+    operationId: 'eraseJobApplication',
+    method: 'DELETE',
+    path: '/api/v1/staff/workspaces/{workspaceId}/hiring/applications/{applicationId}',
+    summary:
+      'Erase an application on the applicant’s request: answers, notes, CV, voice note and unsent email.',
+    auth: 'staff',
+    successStatus: 200,
+    response: eraseJobApplicationResponseSchema,
   },
   {
     operationId: 'createJobApplicationFileLink',

@@ -434,14 +434,28 @@ describe('DocumentService — download and permission scoping', () => {
 
 describe('DocumentService — job application files', () => {
   const APPLICATION = randomUUID();
-  // A Word document's zip header and the part only a .docx carries.
-  const DOCX = new Uint8Array([
-    0x50,
-    0x4b,
-    0x03,
-    0x04,
-    ...new TextEncoder().encode('....word/document.xml....'),
-  ]);
+  // A stored ZIP whose central directory lists a Word package's parts, as the
+  // sniffer reads a .docx (a mention of the part name alone is not enough).
+  const DOCX = (() => {
+    const le = (value: number, size: number) =>
+      Array.from({ length: size }, (_, n) => (value >>> (8 * n)) & 0xff);
+    const locals: number[] = [];
+    const central: number[] = [];
+    for (const name of ['[Content_Types].xml', 'word/document.xml']) {
+      const offset = locals.length;
+      const nameBytes = Array.from(new TextEncoder().encode(name));
+      const body = Array.from(new TextEncoder().encode('<w:document/>'));
+      locals.push(...le(0x04034b50, 4), ...le(20, 2), ...le(0, 12));
+      locals.push(...le(body.length, 4), ...le(body.length, 4), ...le(nameBytes.length, 2));
+      locals.push(0, 0, ...nameBytes, ...body);
+      central.push(...le(0x02014b50, 4), ...le(20, 2), ...le(20, 2), ...le(0, 12));
+      central.push(...le(body.length, 4), ...le(body.length, 4), ...le(nameBytes.length, 2));
+      central.push(...le(0, 12), ...le(offset, 4), ...nameBytes);
+    }
+    const end = [...le(0x06054b50, 4), ...le(0, 4), ...le(2, 2), ...le(2, 2)];
+    end.push(...le(central.length, 4), ...le(locals.length, 4), 0, 0);
+    return Uint8Array.from([...locals, ...central, ...end]);
+  })();
 
   function hiringService() {
     const built = buildService();

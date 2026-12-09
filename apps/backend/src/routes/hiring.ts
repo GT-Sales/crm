@@ -179,7 +179,12 @@ export function createHiringRoutes(dependencies: HiringRouteDependencies): Route
         sendDomainError(res, req.id, 'validation_error', 400);
         return;
       }
-      res.json({ ...(await store.listApplications(ctx, query.data)), requestId: req.id });
+      const page = await store.listApplications(ctx, query.data);
+      if (page === 'bad_cursor') {
+        sendDomainError(res, req.id, 'validation_error', 400, { field: 'cursor' });
+        return;
+      }
+      res.json({ ...page, requestId: req.id });
     } catch (error) {
       failed(req, res, error);
     }
@@ -225,6 +230,23 @@ export function createHiringRoutes(dependencies: HiringRouteDependencies): Route
           sendDomainError(res, req.id, 'version_conflict', 409);
           return;
       }
+    } catch (error) {
+      failed(req, res, error);
+    }
+  });
+
+  // An applicant's erasure request (privacy notice). Owner-only, like every
+  // hiring route; the store tombstones the files and cancels unsent mail.
+  router.delete(`${BASE}/applications/:applicationId`, async (req, res) => {
+    try {
+      const ctx = await owner(req, res);
+      if (!ctx) return;
+      const applicationId = idParam(req, 'applicationId');
+      if (!applicationId || !(await store.deleteApplication(ctx, applicationId, new Date()))) {
+        sendDomainError(res, req.id, 'application_not_found', 404);
+        return;
+      }
+      res.json({ applicationId, requestId: req.id });
     } catch (error) {
       failed(req, res, error);
     }

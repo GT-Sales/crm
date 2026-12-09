@@ -72,6 +72,7 @@ import {
   type ListPlansQueryInput,
   type ListPlansResponse,
   type CreateJobPostingRequest,
+  type EraseJobApplicationResponse,
   type JobApplicationFileLinkResponse,
   type JobApplicationResponse,
   type JobPostingResponse,
@@ -706,6 +707,14 @@ export async function updateJobApplicationStage(
   body: UpdateJobApplicationStageRequest,
 ): Promise<JobApplicationResponse> {
   return client(accessToken).staff.updateJobApplicationStage(workspaceId, applicationId, body);
+}
+
+export async function eraseJobApplication(
+  accessToken: string,
+  workspaceId: string,
+  applicationId: string,
+): Promise<EraseJobApplicationResponse> {
+  return client(accessToken).staff.eraseJobApplication(workspaceId, applicationId);
 }
 
 export async function addJobApplicationNote(

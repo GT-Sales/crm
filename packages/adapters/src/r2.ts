@@ -49,32 +49,28 @@ export function documentObjectKey(workspaceId: string, key: string): string {
 /** MP4 brands an audio recording carries: iPhone voice memos (`M4A `), Android recorders. */
 const MP4_AUDIO_BRANDS = new Set(['M4A ', 'M4B ', 'mp42', 'mp41', 'isom', 'iso2', '3gp4', '3gp5']);
 
-/** Whether the bytes hold `needle` (ASCII) anywhere; the file is at most 10 MB. */
-function containsAscii(bytes: Uint8Array, needle: string): boolean {
-  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).includes(
-    needle,
-    0,
-    'latin1',
-  );
-}
-
 /**
  * Detects an allowed document type from a file's leading bytes. The declared
  * `Content-Type` is never trusted; only the magic bytes decide. Returns
- * `undefined` for anything else. A DOCX is a ZIP holding `word/document.xml`;
- * any other ZIP (a spreadsheet, an archive) is refused. A DOC is the OLE2
- * compound file Word 97–2003 writes.
+ * `undefined` for anything else. A DOCX is a ZIP whose central directory lists
+ * `word/document.xml`; any other ZIP (a spreadsheet, an archive) is refused. A
+ * DOC is an OLE2 compound file with a `WordDocument` stream; an XLS or PPT is not.
  */
 export function detectDocumentType(bytes: Uint8Array): DocumentMediaType | undefined {
   const image = detectImageOrPdf(bytes);
   if (image) return image;
-  // OLE2 compound file (Word 97–2003): D0 CF 11 E0 A1 B1 1A E1
+  // OLE2 compound file (D0 CF 11 E0 A1 B1 1A E1): Excel and PowerPoint 97–2003
+  // share the signature, so only a directory holding a WordDocument stream is a DOC.
   if (startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) {
-    return 'application/msword';
+    return compoundFileHasStream(bytes, 'WordDocument') ? 'application/msword' : undefined;
   }
-  // ZIP local file header "PK\x03\x04" holding a Word document part.
-  if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04]) && containsAscii(bytes, 'word/document.xml')) {
-    return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  // ZIP "PK\x03\x04": a DOCX only when its central directory lists the Word
+  // document part and the package's content types (an XLSX or a plain ZIP does not).
+  if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])) {
+    const names = zipEntryNames(bytes);
+    return names?.has('word/document.xml') && names.has('[Content_Types].xml')
+      ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      : undefined;
   }
   // WAV: "RIFF" <size> "WAVE"
   if (
@@ -97,6 +93,109 @@ export function detectDocumentType(bytes: Uint8Array): DocumentMediaType | undef
     return 'audio/mpeg';
   }
   return undefined;
+}
+
+const u16 = (bytes: Uint8Array, at: number): number | undefined =>
+  at + 2 <= bytes.length ? (bytes[at] ?? 0) | ((bytes[at + 1] ?? 0) << 8) : undefined;
+const u32 = (bytes: Uint8Array, at: number): number | undefined =>
+  at + 4 <= bytes.length
+    ? ((bytes[at] ?? 0) |
+        ((bytes[at + 1] ?? 0) << 8) |
+        ((bytes[at + 2] ?? 0) << 16) |
+        ((bytes[at + 3] ?? 0) << 24)) >>>
+      0
+    : undefined;
+
+/**
+ * The entry names of a ZIP's central directory, or undefined when it cannot be
+ * read (truncated, ZIP64, or damaged). Bounded by the entry count it declares.
+ */
+function zipEntryNames(bytes: Uint8Array): Set<string> | undefined {
+  // The end-of-central-directory record sits in the last 22 + 65535 bytes.
+  const floor = Math.max(0, bytes.length - 22 - 0xffff);
+  let end = -1;
+  for (let at = bytes.length - 22; at >= floor; at -= 1) {
+    if (u32(bytes, at) === 0x06054b50) {
+      end = at;
+      break;
+    }
+  }
+  if (end < 0) return undefined;
+  const count = u16(bytes, end + 10);
+  const offset = u32(bytes, end + 16);
+  if (count === undefined || offset === undefined || count === 0xffff || offset === 0xffffffff) {
+    return undefined;
+  }
+  const names = new Set<string>();
+  let at = offset;
+  for (let entry = 0; entry < count; entry += 1) {
+    if (u32(bytes, at) !== 0x02014b50) return undefined;
+    const nameLength = u16(bytes, at + 28);
+    const extraLength = u16(bytes, at + 30);
+    const commentLength = u16(bytes, at + 32);
+    if (nameLength === undefined || extraLength === undefined || commentLength === undefined) {
+      return undefined;
+    }
+    if (at + 46 + nameLength > bytes.length) return undefined;
+    names.add(Buffer.from(bytes.subarray(at + 46, at + 46 + nameLength)).toString('latin1'));
+    at += 46 + nameLength + extraLength + commentLength;
+  }
+  return names;
+}
+
+/**
+ * Whether an OLE2 compound file's directory holds a stream of this name. Reads
+ * the header's FAT sector list (and its DIFAT chain), then follows the
+ * directory's sector chain; every walk is bounded by the file's size.
+ */
+function compoundFileHasStream(bytes: Uint8Array, name: string): boolean {
+  const shift = u16(bytes, 0x1e);
+  if (shift !== 9 && shift !== 12) return false;
+  const size = 1 << shift;
+  const sectors = Math.floor(bytes.length / size);
+  const sectorAt = (sector: number) => (sector + 1) * size;
+  const END = 0xfffffffe;
+  // FAT sectors: 109 in the header, the rest along the DIFAT chain.
+  const fatSectors: number[] = [];
+  for (let n = 0; n < 109; n += 1) {
+    const sector = u32(bytes, 0x4c + n * 4);
+    if (sector === undefined || sector >= 0xfffffffa) break;
+    fatSectors.push(sector);
+  }
+  let difat = u32(bytes, 0x44);
+  for (let hops = 0; difat !== undefined && difat < 0xfffffffa && hops <= sectors; hops += 1) {
+    const base = sectorAt(difat);
+    for (let n = 0; n < size / 4 - 1; n += 1) {
+      const sector = u32(bytes, base + n * 4);
+      if (sector === undefined || sector >= 0xfffffffa) break;
+      fatSectors.push(sector);
+    }
+    difat = u32(bytes, base + size - 4);
+  }
+  const next = (sector: number): number | undefined => {
+    const perSector = size / 4;
+    const fat = fatSectors[Math.floor(sector / perSector)];
+    return fat === undefined ? undefined : u32(bytes, sectorAt(fat) + (sector % perSector) * 4);
+  };
+  const wanted = Buffer.from(name, 'utf16le');
+  let sector = u32(bytes, 0x30);
+  for (let hops = 0; sector !== undefined && sector !== END && hops <= sectors; hops += 1) {
+    if (sector >= 0xfffffffa) return false;
+    const base = sectorAt(sector);
+    for (let entry = base; entry + 128 <= base + size; entry += 128) {
+      const nameBytes = u16(bytes, entry + 0x40);
+      if (
+        bytes[entry + 0x42] === 2 &&
+        nameBytes === wanted.length + 2 &&
+        entry + nameBytes <= bytes.length &&
+        Buffer.from(bytes.subarray(entry, entry + wanted.length)).equals(wanted)
+      ) {
+        return true;
+      }
+    }
+    sector = next(sector);
+  }
+  return false;
 }
 
 /** The image and PDF signatures a lead's documents may carry. */

@@ -264,11 +264,13 @@ import {
   jobApplicationFileLinkResponseSchema,
   jobApplicationResponseSchema,
   jobPostingResponseSchema,
+  eraseJobApplicationResponseSchema,
   listJobApplicationsResponseSchema,
   listJobPostingsResponseSchema,
   updateJobApplicationStageRequestSchema,
   updateJobPostingRequestSchema,
   type CreateJobPostingRequest,
+  type EraseJobApplicationResponse,
   type JobApplicationFileLinkResponse,
   type JobApplicationResponse,
   type JobPostingResponse,
@@ -778,6 +780,10 @@ export interface BackendClient {
       query?: ListJobApplicationsQuery,
     ): Promise<ListJobApplicationsResponse>;
     getJobApplication(workspaceId: string, applicationId: string): Promise<JobApplicationResponse>;
+    eraseJobApplication(
+      workspaceId: string,
+      applicationId: string,
+    ): Promise<EraseJobApplicationResponse>;
     updateJobApplicationStage(
       workspaceId: string,
       applicationId: string,
@@ -1798,7 +1804,12 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
         call({
           method: 'GET',
           path: `/api/v1/staff/workspaces/${encode(workspaceId)}/hiring/applications`,
-          query: { job: query?.job, stage: query?.stage, flagged: query?.flagged },
+          query: {
+            job: query?.job,
+            stage: query?.stage,
+            flagged: query?.flagged,
+            cursor: query?.cursor,
+          },
           responseSchema: listJobApplicationsResponseSchema,
         }),
       getJobApplication: (workspaceId, applicationId) =>
@@ -1806,6 +1817,12 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           method: 'GET',
           path: `/api/v1/staff/workspaces/${encode(workspaceId)}/hiring/applications/${encode(applicationId)}`,
           responseSchema: jobApplicationResponseSchema,
+        }),
+      eraseJobApplication: (workspaceId, applicationId) =>
+        call({
+          method: 'DELETE',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/hiring/applications/${encode(applicationId)}`,
+          responseSchema: eraseJobApplicationResponseSchema,
         }),
       updateJobApplicationStage: (workspaceId, applicationId, body) =>
         call({

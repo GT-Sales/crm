@@ -93,13 +93,22 @@ export type CreateApplicationOutcome =
     }
   | { kind: 'job_not_open' }
   /** The screening answer is missing for a job that asks, or given for one that does not. */
-  | { kind: 'screening_mismatch' };
+  | { kind: 'screening_mismatch' }
+  /** The form showed another question than the job asks now: ask the current one. */
+  | { kind: 'screening_question_changed'; question: string | null };
 
 export type ApplicationGrantLookup =
   { id: string; status: 'draft' | 'submitted'; voiceNote: JobVoiceNoteRule } | undefined;
 
 export type SubmitApplicationOutcome =
-  | { kind: 'submitted'; id: string; submittedAt: Date; replayed: boolean }
+  | {
+      kind: 'submitted';
+      id: string;
+      submittedAt: Date;
+      replayed: boolean;
+      /** The receipt is queued (or was, for a replay); false when no sender is saved. */
+      emailQueued: boolean;
+    }
   | { kind: 'incomplete'; missing: ('cv' | 'voice_note')[] }
   | { kind: 'not_found' };
 
@@ -136,7 +145,7 @@ export interface HiringStore {
   listApplications(
     ctx: HiringContext,
     filter: ListJobApplicationsQuery,
-  ): Promise<{ applications: JobApplicationSummary[]; truncated: boolean }>;
+  ): Promise<{ applications: JobApplicationSummary[]; nextCursor: string | null } | 'bad_cursor'>;
   getApplication(
     ctx: HiringContext,
     applicationId: string,
@@ -151,12 +160,14 @@ export interface HiringStore {
     applicationId: string,
     body: string,
   ): Promise<JobApplicationDetail | undefined>;
+  /** An applicant's erasure request: the application, its notes, files and mail. */
+  deleteApplication(ctx: HiringContext, applicationId: string, now: Date): Promise<boolean>;
   // Retention
   eraseAbandonedDrafts(input: {
     workspaceId: string;
     actorId: string;
     now: Date;
-  }): Promise<{ erased: number }>;
+  }): Promise<{ erased: number; more: boolean; oldestRemainingAt: Date | null }>;
 }
 
 type HiringDatabase = Pick<DatabaseClient, 'withTenantTx'>;
@@ -275,6 +286,23 @@ function isSlugTaken(error: unknown): boolean {
     current = 'cause' in current ? current.cause : undefined;
   }
   return false;
+}
+
+const thankYouKey = (applicationId: string) => `application_received:${applicationId}`;
+
+/** A page boundary: the last row's submitted time and id, base64url-encoded. */
+function writeCursor(at: Date, id: string): string {
+  return Buffer.from(`${at.toISOString()}|${id}`).toString('base64url');
+}
+
+const cursorSchema = z.tuple([z.iso.datetime(), z.uuid()]);
+
+/** The boundary a cursor names, or null when it is not one this list wrote. */
+function readCursor(cursor: string): { at: string; id: string } | null {
+  const parsed = cursorSchema.safeParse(
+    Buffer.from(cursor, 'base64url').toString('utf8').split('|'),
+  );
+  return parsed.success ? { at: parsed.data[0], id: parsed.data[1] } : null;
 }
 
 async function lockSiteJobs(tx: TenantTransaction, workspaceId: string): Promise<void> {
@@ -443,6 +471,11 @@ export class DatabaseHiringStore implements HiringStore {
         if (!row) return { kind: 'job_not_open' as const };
         job = { ...row, voice: voiceRule(row.voice) };
       }
+      // The answer must be to the question the applicant saw: a job edited
+      // while the form was open is asked again, never stored under the new one.
+      if ((input.screeningQuestion ?? null) !== job.question) {
+        return { kind: 'screening_question_changed' as const, question: job.question };
+      }
       if ((job.question === null) !== (input.answers.screeningAnswer === null)) {
         return { kind: 'screening_mismatch' as const };
       }
@@ -523,11 +556,23 @@ export class DatabaseHiringStore implements HiringStore {
         .for('update');
       if (!row) return { kind: 'not_found' as const };
       if (row.status === 'submitted' && row.submittedAt) {
+        const [mail] = await tx
+          .select({ id: outboxJobs.id })
+          .from(outboxJobs)
+          .where(
+            and(
+              eq(outboxJobs.workspaceId, ctx.workspaceId),
+              eq(outboxJobs.jobType, CUSTOMER_EMAIL_JOB_TYPE),
+              eq(outboxJobs.dedupeKey, thankYouKey(row.id)),
+            ),
+          )
+          .limit(1);
         return {
           kind: 'submitted' as const,
           id: row.id,
           submittedAt: row.submittedAt,
           replayed: true,
+          emailQueued: mail !== undefined,
         };
       }
       const present = new Set(
@@ -554,23 +599,29 @@ export class DatabaseHiringStore implements HiringStore {
         requestId: ctx.requestId,
         after: { jobPostingId: row.jobPostingId, jobTitle: row.jobTitle },
       });
-      await this.queueThankYou(tx, ctx, row);
-      return { kind: 'submitted' as const, id: row.id, submittedAt: now, replayed: false };
+      const emailQueued = await this.queueThankYou(tx, ctx, row);
+      return {
+        kind: 'submitted' as const,
+        id: row.id,
+        submittedAt: now,
+        replayed: false,
+        emailQueued,
+      };
     });
   }
 
   /**
    * The applicant's `application_received` mail, queued in the submit's own
    * transaction, once per application (its dedupe key). Skipped quietly when
-   * the site has no sender: the application is what matters.
+   * the site has no sender: the application is what matters. True when queued.
    */
   private async queueThankYou(
     tx: TenantTransaction,
     ctx: HiringContext,
     row: ApplicationRecord,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const environment = this.options.email;
-    if (!environment) return;
+    if (!environment) return false;
     const firstName = row.fullName.trim().split(/\s+/)[0] ?? row.fullName;
     const composed = await composeCustomerEmail(tx, environment, {
       workspaceId: ctx.workspaceId,
@@ -590,19 +641,20 @@ export class DatabaseHiringStore implements HiringStore {
           reason: composed.reason,
         }),
       );
-      return;
+      return false;
     }
     await tx
       .insert(outboxJobs)
       .values({
         workspaceId: ctx.workspaceId,
         jobType: CUSTOMER_EMAIL_JOB_TYPE,
-        dedupeKey: `application_received:${row.id}`,
+        dedupeKey: thankYouKey(row.id),
         payload: composed.payload,
       })
       .onConflictDoNothing({
         target: [outboxJobs.workspaceId, outboxJobs.jobType, outboxJobs.dedupeKey],
       });
+    return true;
   }
 
   // ---- Staff: job posts -----------------------------------------------------
@@ -761,7 +813,10 @@ export class DatabaseHiringStore implements HiringStore {
   async listApplications(
     ctx: HiringContext,
     filter: ListJobApplicationsQuery,
-  ): Promise<{ applications: JobApplicationSummary[]; truncated: boolean }> {
+    pageSize: number = JOB_APPLICATION_LIST_LIMIT,
+  ): Promise<{ applications: JobApplicationSummary[]; nextCursor: string | null } | 'bad_cursor'> {
+    const after = filter.cursor === undefined ? undefined : readCursor(filter.cursor);
+    if (after === null) return 'bad_cursor';
     return this.tx(ctx, async (tx) => {
       const conditions = [
         eq(jobApplications.workspaceId, ctx.workspaceId),
@@ -774,13 +829,21 @@ export class DatabaseHiringStore implements HiringStore {
       if (filter.flagged === 'true') {
         conditions.push(sql`${jobApplications.answers}->>'screeningAnswer' = 'no'`);
       }
+      // Keyset paging on the list's own order, so a page never skips or repeats a
+      // row. Both sides are cut to milliseconds: the cursor carries a JS date.
+      const at = sql`date_trunc('milliseconds', ${jobApplications.submittedAt})`;
+      if (after !== undefined) {
+        conditions.push(
+          sql`(${at}, ${jobApplications.id}) < (${after.at}::timestamptz, ${after.id}::uuid)`,
+        );
+      }
       const rows = await tx
         .select()
         .from(jobApplications)
         .where(and(...conditions))
-        .orderBy(desc(jobApplications.submittedAt), desc(jobApplications.id))
-        .limit(JOB_APPLICATION_LIST_LIMIT + 1);
-      const shown = rows.slice(0, JOB_APPLICATION_LIST_LIMIT);
+        .orderBy(desc(at), desc(jobApplications.id))
+        .limit(pageSize + 1);
+      const shown = rows.slice(0, pageSize);
       const voice = new Set(
         (
           await availableFiles(
@@ -792,9 +855,13 @@ export class DatabaseHiringStore implements HiringStore {
           .filter((file) => file.documentType === 'voice_note')
           .map((file) => file.applicationId),
       );
+      const last = shown.at(-1);
       return {
         applications: shown.map((row) => toSummary(row, voice.has(row.id))),
-        truncated: rows.length > JOB_APPLICATION_LIST_LIMIT,
+        nextCursor:
+          rows.length > pageSize && last?.submittedAt
+            ? writeCursor(last.submittedAt, last.id)
+            : null,
       };
     });
   }
@@ -968,6 +1035,92 @@ export class DatabaseHiringStore implements HiringStore {
     });
   }
 
+  /**
+   * An applicant asked to be deleted: the application row (its notes go with
+   * it), every file tombstoned with its objects queued for deletion, and the
+   * receipt mail cancelled and stripped of the address. The audit row keeps the
+   * id only. Backups age out on their own schedule (docs/RUNBOOKS/careers.md).
+   */
+  async deleteApplication(ctx: HiringContext, applicationId: string, now: Date): Promise<boolean> {
+    return this.tx(ctx, async (tx) => {
+      const [row] = await tx
+        .select({ id: jobApplications.id })
+        .from(jobApplications)
+        .where(
+          and(
+            eq(jobApplications.workspaceId, ctx.workspaceId),
+            eq(jobApplications.id, applicationId),
+          ),
+        )
+        .limit(1)
+        .for('update');
+      if (!row) return false;
+      const attached = await tx
+        .select({
+          id: files.id,
+          bucket: files.bucket,
+          stagingKey: files.stagingKey,
+          candidateKey: files.candidateKey,
+          objectKey: files.objectKey,
+          expiresAt: files.expiresAt,
+        })
+        .from(files)
+        .where(
+          and(
+            eq(files.workspaceId, ctx.workspaceId),
+            eq(files.recordType, 'job_application'),
+            eq(files.recordId, row.id),
+          ),
+        );
+      await tx
+        .update(files)
+        .set({ status: 'deleted', deletedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(files.workspaceId, ctx.workspaceId),
+            eq(files.recordType, 'job_application'),
+            eq(files.recordId, row.id),
+            ne(files.status, 'deleted'),
+          ),
+        );
+      for (const file of attached) await enqueueDeletedFile(tx, ctx.workspaceId, file);
+      // A receipt not yet sent never goes; any copy of the address is dropped.
+      // One being sent right now finishes and is stripped when it completes.
+      await tx
+        .update(outboxJobs)
+        .set({
+          status: 'failed',
+          lastErrorCode: 'erased',
+          payload: sql`jsonb_build_object('template', 'application_received')`,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(outboxJobs.workspaceId, ctx.workspaceId),
+            eq(outboxJobs.jobType, CUSTOMER_EMAIL_JOB_TYPE),
+            eq(outboxJobs.dedupeKey, thankYouKey(row.id)),
+            inArray(outboxJobs.status, ['pending', 'failed', 'uncertain']),
+          ),
+        );
+      await tx
+        .delete(jobApplications)
+        .where(
+          and(eq(jobApplications.workspaceId, ctx.workspaceId), eq(jobApplications.id, row.id)),
+        );
+      await tx.insert(auditEvents).values({
+        workspaceId: ctx.workspaceId,
+        actorId: ctx.actorId,
+        actorLabel: 'staff actor',
+        action: 'job_application.erased',
+        entity: 'job_application',
+        entityId: row.id,
+        requestId: ctx.requestId,
+        after: { files: attached.length },
+      });
+      return true;
+    });
+  }
+
   // ---- Retention --------------------------------------------------------------
 
   /**
@@ -976,11 +1129,14 @@ export class DatabaseHiringStore implements HiringStore {
    * details) is deleted and its files tombstoned, their objects queued for
    * deletion. Submitted applications are kept (owner, 9 Dec 2026).
    */
-  async eraseAbandonedDrafts(input: {
-    workspaceId: string;
-    actorId: string;
-    now: Date;
-  }): Promise<{ erased: number }> {
+  async eraseAbandonedDrafts(
+    input: {
+      workspaceId: string;
+      actorId: string;
+      now: Date;
+    },
+    batchSize: number = ABANDONED_APPLICATION_BATCH,
+  ): Promise<{ erased: number; more: boolean; oldestRemainingAt: Date | null }> {
     const cutoff = new Date(input.now.getTime() - ABANDONED_APPLICATION_DAYS * 86_400_000);
     return this.tx(input, async (tx) => {
       const drafts = await tx
@@ -993,10 +1149,11 @@ export class DatabaseHiringStore implements HiringStore {
             lt(jobApplications.createdAt, cutoff),
           ),
         )
-        .limit(ABANDONED_APPLICATION_BATCH)
+        .orderBy(asc(jobApplications.createdAt))
+        .limit(batchSize)
         .for('update', { skipLocked: true });
       const ids = drafts.map((row) => row.id);
-      if (ids.length === 0) return { erased: 0 };
+      if (ids.length === 0) return { erased: 0, more: false, oldestRemainingAt: null };
       const attached = await tx
         .select({
           id: files.id,
@@ -1048,7 +1205,23 @@ export class DatabaseHiringStore implements HiringStore {
           after: { retentionDays: ABANDONED_APPLICATION_DAYS },
         })),
       );
-      return { erased: ids.length };
+      const [oldest] = await tx
+        .select({ createdAt: jobApplications.createdAt })
+        .from(jobApplications)
+        .where(
+          and(
+            eq(jobApplications.workspaceId, input.workspaceId),
+            eq(jobApplications.status, 'draft'),
+            lt(jobApplications.createdAt, cutoff),
+          ),
+        )
+        .orderBy(asc(jobApplications.createdAt))
+        .limit(1);
+      return {
+        erased: ids.length,
+        more: oldest !== undefined,
+        oldestRemainingAt: oldest?.createdAt ?? null,
+      };
     });
   }
 }

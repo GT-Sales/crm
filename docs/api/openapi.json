@@ -207,6 +207,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -416,6 +418,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -660,6 +664,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -869,6 +875,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -1141,6 +1149,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -1356,6 +1366,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -1608,6 +1620,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -1859,6 +1873,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -2119,6 +2135,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -2375,6 +2393,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -2666,6 +2686,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -2908,6 +2930,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -3402,6 +3426,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -3804,6 +3830,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -4101,6 +4129,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -4507,6 +4537,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -4801,6 +4833,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -5544,6 +5578,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -5868,6 +5904,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -6326,6 +6364,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -6746,6 +6786,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -8287,6 +8329,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -9440,6 +9484,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -10680,6 +10726,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -11806,6 +11854,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -12888,6 +12938,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -13951,6 +14003,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -14163,6 +14217,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -14837,6 +14893,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -15900,6 +15958,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -16535,6 +16595,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -17196,6 +17258,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -17502,6 +17566,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -17829,6 +17895,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -18307,6 +18375,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -18600,6 +18670,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -18990,6 +19062,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -19409,6 +19483,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -19810,6 +19886,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -20114,6 +20192,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -20480,6 +20560,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -20744,6 +20826,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -21012,6 +21096,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -21324,6 +21410,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -21728,6 +21816,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -22072,6 +22162,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -22526,6 +22618,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -22850,6 +22944,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -23189,6 +23285,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -23506,6 +23604,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -23905,6 +24005,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -24372,6 +24474,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -24744,6 +24848,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -25232,6 +25338,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -25605,6 +25713,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -25772,6 +25882,12 @@
             "in": "query",
             "required": false,
             "schema": { "type": "string", "enum": ["true"] }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "maxLength": 200 }
           }
         ],
         "responses": {
@@ -25839,14 +25955,14 @@
                         "additionalProperties": false
                       }
                     },
-                    "truncated": { "type": "boolean" },
+                    "nextCursor": { "type": ["string", "null"] },
                     "requestId": {
                       "type": "string",
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                     }
                   },
-                  "required": ["applications", "truncated", "requestId"],
+                  "required": ["applications", "nextCursor", "requestId"],
                   "additionalProperties": false
                 }
               }
@@ -26004,6 +26120,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -26417,6 +26535,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -26828,6 +26948,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -26872,6 +26994,226 @@
                   }
                 },
                 "required": ["stage", "version"]
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "eraseJobApplication",
+        "summary": "Erase an application on the applicant’s request: answers, notes, CV, voice note and unsent email.",
+        "tags": ["staff"],
+        "security": [{ "staffSession": [] }],
+        "parameters": [
+          { "name": "workspaceId", "in": "path", "required": true, "schema": { "type": "string" } },
+          {
+            "name": "applicationId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "applicationId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "required": ["applicationId", "requestId"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error envelope `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "invalid_request",
+                            "missing_session",
+                            "invalid_session",
+                            "workspace_not_found",
+                            "membership_missing",
+                            "membership_pending",
+                            "membership_revoked",
+                            "permission_denied",
+                            "membership_not_found",
+                            "membership_conflict",
+                            "internal_error",
+                            "missing_credential",
+                            "invalid_credential",
+                            "credential_revoked",
+                            "credential_not_found",
+                            "scope_denied",
+                            "caller_forbidden",
+                            "rate_limited",
+                            "payload_too_large",
+                            "machine_unknown",
+                            "machine_signature_invalid",
+                            "machine_account_mismatch",
+                            "machine_workspace_mismatch",
+                            "validation_error",
+                            "not_found",
+                            "conflict",
+                            "idempotency_conflict",
+                            "draft_not_found",
+                            "draft_expired",
+                            "draft_already_submitted",
+                            "offer_unavailable",
+                            "region_not_served",
+                            "unpriced_lead_required",
+                            "priced_checkout_disabled",
+                            "quote_not_found",
+                            "quote_expired",
+                            "quote_withdrawn",
+                            "quote_consumed",
+                            "order_not_found",
+                            "order_link_invalid",
+                            "verification_required",
+                            "job_not_found",
+                            "job_not_retryable",
+                            "job_not_uncertain",
+                            "version_conflict",
+                            "illegal_transition",
+                            "cancellation_reason_required",
+                            "dispatch_details_required",
+                            "documents_incomplete",
+                            "document_override_reason_required",
+                            "feature_not_ready",
+                            "lead_not_found",
+                            "lead_trashed",
+                            "identity_not_found",
+                            "identity_limit_reached",
+                            "task_not_found",
+                            "assignee_not_found",
+                            "reminder_not_found",
+                            "change_request_not_found",
+                            "change_request_resolved",
+                            "change_request_not_allowed",
+                            "external_ref_taken",
+                            "lead_id_taken",
+                            "persistence_unavailable",
+                            "terms_version_unsupported",
+                            "upload_not_found",
+                            "upload_invalid",
+                            "unsupported_media_type",
+                            "file_not_found",
+                            "file_not_available",
+                            "download_denied",
+                            "checklist_mismatch",
+                            "document_too_large",
+                            "document_verification_failed",
+                            "verification_in_progress",
+                            "upload_expired",
+                            "commission_not_found",
+                            "commission_state_invalid",
+                            "invoice_not_found",
+                            "invoice_conflict",
+                            "export_denied",
+                            "export_too_large",
+                            "tracking_challenge_invalid",
+                            "tracking_expired",
+                            "tracking_attempts_exceeded",
+                            "webhook_rejected",
+                            "property_not_found",
+                            "property_limit",
+                            "builtin_property_locked",
+                            "property_option_in_use",
+                            "property_in_use",
+                            "unknown_property_key",
+                            "saved_view_not_found",
+                            "saved_view_name_taken",
+                            "saved_view_limit",
+                            "plan_not_available",
+                            "plan_not_found",
+                            "plan_name_taken",
+                            "plan_limit",
+                            "illegal_stage_move",
+                            "activation_details_required",
+                            "documents_override_not_allowed",
+                            "idempotency_in_progress",
+                            "invalid_fill_in",
+                            "invalid_email_markup",
+                            "automation_not_found",
+                            "intake_check_off",
+                            "automation_limit_reached",
+                            "revision_conflict",
+                            "flow_invalid",
+                            "no_active_version",
+                            "automation_not_builtin",
+                            "automation_builtin",
+                            "activation_needs_lead_manage",
+                            "automation_version_not_found",
+                            "automation_run_not_found",
+                            "automation_archived",
+                            "email_template_not_found",
+                            "email_template_builtin",
+                            "email_template_limit_reached",
+                            "ai_unavailable",
+                            "ai_rate_limited",
+                            "conversation_not_found",
+                            "conversation_full",
+                            "conversation_limit_reached",
+                            "attachment_rejected",
+                            "attachments_unavailable",
+                            "plain_tasks_unavailable",
+                            "ai_models_unavailable",
+                            "lead_type_not_permitted",
+                            "credential_lead_types_unavailable",
+                            "job_posting_not_found",
+                            "job_posting_slug_taken",
+                            "job_posting_slug_locked",
+                            "job_posting_limit",
+                            "job_not_open",
+                            "application_not_found",
+                            "application_incomplete",
+                            "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
+                            "hiring_unavailable"
+                          ]
+                        },
+                        "message": { "type": "string" },
+                        "requestId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "details": {
+                          "type": "object",
+                          "propertyNames": { "type": "string" },
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": ["code", "message", "requestId"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
               }
             }
           }
@@ -27263,6 +27605,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -27503,6 +27847,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -27790,6 +28136,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -28075,6 +28423,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -28402,6 +28752,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -28727,6 +29079,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -29024,6 +29378,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -29341,6 +29697,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -29575,6 +29933,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -29802,6 +30162,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -30102,6 +30464,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -30402,6 +30766,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -32769,6 +33135,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -40402,6 +40770,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -42616,6 +42986,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -50270,6 +50642,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -57904,6 +58278,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -58386,6 +58762,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -58811,6 +59189,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -66447,6 +66827,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -76585,6 +76967,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -84221,6 +84605,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -91876,6 +92262,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -99512,6 +99900,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -107148,6 +107538,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -107396,6 +107788,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -107832,6 +108226,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -108186,6 +108582,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -110899,6 +111297,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -117960,6 +118360,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -118297,6 +118699,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -118663,6 +119067,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -118904,6 +119310,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -119135,6 +119543,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -119361,6 +119771,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -119630,6 +120042,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -119860,6 +120274,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -120076,6 +120492,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -120688,6 +121106,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -121026,6 +121446,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -121270,6 +121692,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -121523,6 +121947,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -126615,6 +127041,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -129421,6 +129849,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -130213,6 +130643,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -130749,6 +131181,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -131037,6 +131471,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -131253,6 +131689,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -131469,6 +131907,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -131720,6 +132160,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -132086,6 +132528,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -132317,6 +132761,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -132608,6 +133054,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -132967,6 +133415,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -133322,6 +133772,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -133602,6 +134054,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -133958,6 +134412,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -134355,6 +134811,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -134596,6 +135054,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -134693,9 +135153,12 @@
                       "heardFrom"
                     ]
                   },
-                  "consentVersion": { "type": "string", "minLength": 1, "maxLength": 40 }
+                  "consentVersion": { "type": "string", "minLength": 1, "maxLength": 40 },
+                  "screeningQuestion": {
+                    "anyOf": [{ "type": "string", "maxLength": 400 }, { "type": "null" }]
+                  }
                 },
-                "required": ["jobId", "contact", "answers", "consentVersion"]
+                "required": ["jobId", "contact", "answers", "consentVersion", "screeningQuestion"]
               }
             }
           }
@@ -134926,6 +135389,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -135269,6 +135734,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -135372,13 +135839,14 @@
                       "additionalProperties": false
                     },
                     "replayed": { "type": "boolean" },
+                    "confirmationEmail": { "type": "string", "enum": ["queued", "not_sent"] },
                     "requestId": {
                       "type": "string",
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                     }
                   },
-                  "required": ["application", "replayed", "requestId"],
+                  "required": ["application", "replayed", "confirmationEmail", "requestId"],
                   "additionalProperties": false
                 }
               }
@@ -135536,6 +136004,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -135776,6 +136246,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -136047,6 +136519,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -136330,6 +136804,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -136682,6 +137158,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -136932,6 +137410,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -137155,6 +137635,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -137409,6 +137891,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -137675,6 +138159,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -137919,6 +138405,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -138167,6 +138655,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -138625,6 +139115,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -138913,6 +139405,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -139206,6 +139700,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },
@@ -139526,6 +140022,8 @@
                             "application_not_found",
                             "application_incomplete",
                             "application_expired",
+                            "application_submitted",
+                            "screening_question_changed",
                             "hiring_unavailable"
                           ]
                         },

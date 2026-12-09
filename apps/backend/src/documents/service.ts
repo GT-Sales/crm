@@ -90,7 +90,9 @@ export type FinalizeOutcome =
   | { status: 'rejected'; file: FileRow | null; reason: VerifyUploadRejection }
   | { status: 'in_progress' }
   | { status: 'expired' }
-  | { status: 'not_found' };
+  | { status: 'not_found' }
+  /** The job application was submitted before this file could be attached. */
+  | { status: 'parent_closed' };
 
 export type DownloadOutcome =
   | { status: 'issued'; url: string; expiresAt: Date }
@@ -339,6 +341,17 @@ export class DocumentService {
       sizeBytes: verified.sizeBytes,
       checksumSha256: verified.checksumSha256,
     });
+    if (attached.status === 'parent_closed') {
+      await this.store.markRejected({
+        workspaceId: input.workspaceId,
+        actorId: input.actorId,
+        requestId: input.requestId,
+        fileId: input.fileId,
+        candidateKey: candidate,
+        reason: 'parent_closed',
+      });
+      return { status: 'parent_closed' };
+    }
     if (attached.status === 'lost') {
       // Another finalize won the race; return that consistent outcome.
       const current = await this.store.getFile({

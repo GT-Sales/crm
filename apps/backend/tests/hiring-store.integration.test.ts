@@ -5,12 +5,14 @@ import {
   type CreateApplicationRequest,
   type CreateJobPostingRequest,
   type JobPosting,
+  type ListJobApplicationsQuery,
 } from '@gt-sales/contracts';
 import { createDatabaseClient, type DatabaseClient } from '@gt-sales/db';
 import { applyMigrations } from '@gt-sales/db/migrations';
 import { getDisposableTestDatabaseUrl, TEST_RUNTIME_PASSWORD } from '@gt-sales/db/test-helpers';
 
 import { customerEmailEnvironmentFromEnv } from '../src/email/senders.js';
+import { DatabaseDocumentStore } from '../src/documents/store.js';
 import { DatabaseHiringStore, type CreateJobOutcome } from '../src/hiring/store.js';
 
 const migrationUrl = getDisposableTestDatabaseUrl();
@@ -68,6 +70,7 @@ const applyInput = (
     ...overrides,
   },
   consentVersion: 'careers-2026-12',
+  screeningQuestion: jobId === null ? null : 'Do you understand this is an on-site night shift?',
 });
 
 function jobOf(outcome: CreateJobOutcome): JobPosting {
@@ -104,10 +107,22 @@ databaseTest('hiring store', () => {
     return opened.job;
   };
 
+  /** Starts an application the way the website does: answering the job's current question. */
   const started = async (input: CreateApplicationRequest) => {
-    const outcome = await store.createApplication(site, input, new Date());
+    const job = input.jobId ? await store.getJob(staff, input.jobId) : undefined;
+    const outcome = await store.createApplication(
+      site,
+      { ...input, screeningQuestion: job ? job.screeningQuestion : null },
+      new Date(),
+    );
     if (outcome.kind !== 'created') throw new Error(`expected created, got ${outcome.kind}`);
     return outcome;
+  };
+
+  const page = async (filter: ListJobApplicationsQuery) => {
+    const result = await store.listApplications(staff, filter);
+    if (result === 'bad_cursor') throw new Error('unexpected bad cursor');
+    return result;
   };
 
   beforeAll(async () => {
@@ -259,7 +274,7 @@ databaseTest('hiring store', () => {
     ).toBeUndefined();
 
     // A started application is not the owner's yet.
-    expect((await store.listApplications(staff, {})).applications).toEqual([]);
+    expect(await store.listApplications(staff, {})).toEqual({ applications: [], nextCursor: null });
     expect(await store.getApplication(staff, app.id)).toBeUndefined();
 
     expect(await store.submitApplication(site, app.id, new Date())).toEqual({
@@ -273,10 +288,12 @@ databaseTest('hiring store', () => {
     });
     await attach(app.id, 'voice_note');
     const submitted = await store.submitApplication(site, app.id, new Date());
-    expect(submitted).toMatchObject({ kind: 'submitted', replayed: false });
+    expect(submitted).toMatchObject({ kind: 'submitted', replayed: false, emailQueued: true });
+    // A replay (the website lost the first answer) reports the same mail, sends no second.
     expect(await store.submitApplication(site, app.id, new Date())).toMatchObject({
       kind: 'submitted',
       replayed: true,
+      emailQueued: true,
     });
 
     const mails = await admin<{ dedupeKey: string; payload: Record<string, unknown> }[]>`
@@ -293,7 +310,8 @@ databaseTest('hiring store', () => {
     expect(JSON.stringify(mails[0]?.payload)).toContain('Hi Rafi');
 
     const list = await store.listApplications(staff, {});
-    expect(list.truncated).toBe(false);
+    if (list === 'bad_cursor') throw new Error('unexpected bad cursor');
+    expect(list.nextCursor).toBeNull();
     expect(list.applications).toEqual([
       expect.objectContaining({
         id: app.id,
@@ -305,9 +323,9 @@ databaseTest('hiring store', () => {
         hasVoiceNote: true,
       }),
     ]);
-    expect((await store.listApplications(staff, { flagged: 'true' })).applications).toHaveLength(1);
-    expect((await store.listApplications(staff, { job: 'general' })).applications).toEqual([]);
-    expect((await store.listApplications(staff, { stage: 'hired' })).applications).toEqual([]);
+    expect((await page({ flagged: 'true' })).applications).toHaveLength(1);
+    expect((await page({ job: 'general' })).applications).toEqual([]);
+    expect((await page({ stage: 'hired' })).applications).toEqual([]);
 
     // The audit names the job, never the applicant.
     const audits = await admin<{ after: unknown }[]>`
@@ -375,7 +393,7 @@ databaseTest('hiring store', () => {
 
     expect(
       await store.eraseAbandonedDrafts({ workspaceId: SITE, actorId: OWNER, now: new Date() }),
-    ).toEqual({ erased: 1 });
+    ).toEqual({ erased: 1, more: false, oldestRemainingAt: null });
     const left = await admin<{ id: string }[]>`
       select id from app.job_applications where workspace_id = ${SITE} order by created_at
     `;
@@ -389,5 +407,147 @@ databaseTest('hiring store', () => {
       where workspace_id = ${SITE} and file_id in (select id from app.files where record_id = ${abandoned.id})
     `;
     expect(queued[0]?.count).toBeGreaterThan(0);
+  });
+  it('refuses an answer to a question the job no longer asks, naming the current one', async () => {
+    const job = await openJob();
+    const stale = await store.createApplication(
+      site,
+      { ...applyInput(job.id, { screeningAnswer: 'no' }), screeningQuestion: 'An older question?' },
+      new Date(),
+    );
+    expect(stale).toEqual({
+      kind: 'screening_question_changed',
+      question: 'Do you understand this is an on-site night shift?',
+    });
+    const none = await store.createApplication(
+      site,
+      { ...applyInput(job.id), screeningQuestion: null },
+      new Date(),
+    );
+    expect(none.kind).toBe('screening_question_changed');
+    const rows = await admin<{ count: number }[]>`
+      select count(*)::int as count from app.job_applications where workspace_id = ${SITE}
+    `;
+    expect(rows[0]?.count).toBe(0);
+  });
+
+  it('pages the owner list oldest-last with a cursor, and refuses a forged one', async () => {
+    const job = await openJob({ voiceNote: 'optional', screeningQuestion: null });
+    const ids: string[] = [];
+    const id = (n: number) => ids[n] ?? '';
+    for (let n = 0; n < 3; n += 1) {
+      const app = await started(
+        applyInput(job.id, { screeningAnswer: null }, `page${n}@example.test`),
+      );
+      await attach(app.id, 'cv');
+      await store.submitApplication(site, app.id, new Date());
+      ids.push(app.id);
+    }
+    // Two of the three share a submit time, so the id breaks the tie.
+    await admin`update app.job_applications set submitted_at = '2026-12-01T10:00:00Z' where id in (${id(0)}, ${id(1)})`;
+    await admin`update app.job_applications set submitted_at = '2026-12-02T10:00:00Z' where id = ${id(2)}`;
+
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    for (let guard = 0; guard < 10; guard += 1) {
+      const result = await store.listApplications(staff, { cursor }, 1);
+      if (result === 'bad_cursor') throw new Error('unexpected bad cursor');
+      seen.push(...result.applications.map((row) => row.id));
+      if (!result.nextCursor) break;
+      cursor = result.nextCursor;
+    }
+    expect(seen).toHaveLength(3);
+    expect(new Set(seen).size).toBe(3);
+    expect(seen[0]).toBe(ids[2]);
+    expect(await store.listApplications(staff, { cursor: 'not-a-cursor' })).toBe('bad_cursor');
+  });
+
+  it('erases a submitted application on request: row, notes, files and unsent mail', async () => {
+    const job = await openJob({ voiceNote: 'optional', screeningQuestion: null });
+    const app = await started(applyInput(job.id, { screeningAnswer: null }, 'erase@example.test'));
+    await attach(app.id, 'cv');
+    await store.submitApplication(site, app.id, new Date());
+    await store.addNote(staff, app.id, 'Strong English on the call.');
+
+    expect(await store.deleteApplication(staff, app.id, new Date())).toBe(true);
+    expect(await store.deleteApplication(staff, app.id, new Date())).toBe(false);
+    expect(await store.getApplication(staff, app.id)).toBeUndefined();
+    const files = await admin<{ status: string }[]>`
+      select status from app.files where record_id = ${app.id}
+    `;
+    expect(files.map((row) => row.status)).toEqual(['deleted']);
+    const mail = await admin<{ status: string; payload: unknown }[]>`
+      select status, payload from app.outbox_jobs where dedupe_key = ${`application_received:${app.id}`}
+    `;
+    expect(mail[0]?.status).toBe('failed');
+    expect(JSON.stringify(mail[0]?.payload)).not.toContain('erase@example.test');
+    const notes = await admin<{ count: number }[]>`
+      select count(*)::int as count from app.job_application_notes where application_id = ${app.id}
+    `;
+    expect(notes[0]?.count).toBe(0);
+    // Another site's owner cannot erase it.
+    const other = await started(applyInput(job.id, { screeningAnswer: null }, 'keep@example.test'));
+    expect(
+      await store.deleteApplication({ ...staff, workspaceId: OTHER_SITE }, other.id, new Date()),
+    ).toBe(false);
+  });
+
+  it('drains expired drafts in batches, oldest first, reporting what is left', async () => {
+    const job = await openJob({ voiceNote: 'optional', screeningQuestion: null });
+    for (let n = 0; n < 3; n += 1) {
+      await started(applyInput(job.id, { screeningAnswer: null }, `old${n}@example.test`));
+    }
+    await admin`
+      update app.job_applications set created_at = now() - interval '4 days'
+      where workspace_id = ${SITE}
+    `;
+    const first = await store.eraseAbandonedDrafts(
+      { workspaceId: SITE, actorId: OWNER, now: new Date() },
+      2,
+    );
+    expect(first.erased).toBe(2);
+    expect(first.more).toBe(true);
+    expect(first.oldestRemainingAt).toBeInstanceOf(Date);
+    expect(
+      await store.eraseAbandonedDrafts({ workspaceId: SITE, actorId: OWNER, now: new Date() }, 2),
+    ).toEqual({ erased: 1, more: false, oldestRemainingAt: null });
+  });
+  it('never lets a file finalized after submit replace the submitted CV', async () => {
+    const job = await openJob({ voiceNote: 'optional', screeningQuestion: null });
+    const app = await started(applyInput(job.id, { screeningAnswer: null }, 'late@example.test'));
+    await attach(app.id, 'cv');
+    const documents = new DatabaseDocumentStore({
+      withTenantTx: database.withTenantTx.bind(database),
+    });
+    // A second CV intent, uploaded and claimed while the form was still open.
+    const [late] = await admin<{ id: string }[]>`
+      insert into app.files (
+        workspace_id, record_type, record_id, document_type, bucket, staging_key,
+        candidate_key, declared_content_type, declared_size_bytes, status, uploaded_by,
+        expires_at
+      ) values (
+        ${SITE}, 'job_application', ${app.id}, 'cv', 'documents',
+        ${`staging/${SITE}/${app.id}-late`}, ${`candidate/${SITE}/${app.id}-late`},
+        'application/pdf', 1000, 'verifying', ${WEBSITE}, now() + interval '1 hour'
+      ) returning id
+    `;
+    await store.submitApplication(site, app.id, new Date());
+    const result = await documents.attachVerified({
+      workspaceId: SITE,
+      actorId: WEBSITE,
+      requestId: '3e000000-0000-4000-8000-000000000999',
+      fileId: late?.id ?? '',
+      candidateKey: `candidate/${SITE}/${app.id}-late`,
+      objectKey: `candidate/${SITE}/${app.id}-late`,
+      detectedMime: 'application/pdf',
+      sizeBytes: 1000,
+      checksumSha256: 'b'.repeat(64),
+    });
+    expect(result).toEqual({ status: 'parent_closed' });
+    const current = await admin<{ status: string; checksum: string | null }[]>`
+      select status, checksum_sha256 as checksum from app.files
+      where record_id = ${app.id} and status = 'available'
+    `;
+    expect(current).toEqual([{ status: 'available', checksum: 'a'.repeat(64) }]);
   });
 });

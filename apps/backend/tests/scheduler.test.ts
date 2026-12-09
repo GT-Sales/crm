@@ -685,6 +685,7 @@ describe('runDataRetention', () => {
       deletedObjects: 2,
       failedDeletes: 0,
       erasedApplications: 0,
+      oldestExpiredDraftHours: null,
       prunedRows: 'disabled',
     });
   });
@@ -713,6 +714,7 @@ describe('runDataRetention', () => {
       deletedObjects: 0,
       failedDeletes: 0,
       erasedApplications: 0,
+      oldestExpiredDraftHours: null,
       prunedRows: { outbox_jobs: 7, idempotency_keys: 2 },
     });
   });

@@ -163,6 +163,11 @@ export function addWebsiteHiringRoutes(
           case 'screening_mismatch':
             sendDomainError(res, req.id, 'validation_error', 400, { field: 'screeningAnswer' });
             return;
+          case 'screening_question_changed':
+            sendDomainError(res, req.id, 'screening_question_changed', 409, {
+              question: outcome.question,
+            });
+            return;
         }
       } catch (error) {
         failed(req, res, '/api/v1/website/applications', error);
@@ -193,7 +198,7 @@ export function addWebsiteHiringRoutes(
         const application = await provenApplication(req, res, hiring, applicationId.data);
         if (!application) return;
         if (application.status !== 'draft') {
-          sendDomainError(res, req.id, 'application_expired', 409);
+          sendDomainError(res, req.id, 'application_submitted', 409);
           return;
         }
         const ctx = context(req);
@@ -289,6 +294,9 @@ export function addWebsiteHiringRoutes(
           case 'not_found':
             sendDomainError(res, req.id, 'upload_not_found', 404);
             return;
+          case 'parent_closed':
+            sendDomainError(res, req.id, 'application_submitted', 409);
+            return;
         }
       } catch (error) {
         failed(
@@ -323,6 +331,7 @@ export function addWebsiteHiringRoutes(
             res.json({
               application: { id: outcome.id, submittedAt: outcome.submittedAt.toISOString() },
               replayed: outcome.replayed,
+              confirmationEmail: outcome.emailQueued ? 'queued' : 'not_sent',
               requestId: req.id,
             });
             return;

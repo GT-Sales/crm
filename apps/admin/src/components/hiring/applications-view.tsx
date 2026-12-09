@@ -5,7 +5,6 @@ import { FlagIcon, InboxIcon, MicIcon } from 'lucide-react';
 import {
   JOB_APPLICATION_STAGES,
   JOB_APPLICATION_STAGE_LABELS,
-  JOB_APPLICATION_LIST_LIMIT,
   type JobApplicationStage,
   type JobApplicationSummary,
   type ListJobApplicationsQuery,
@@ -42,6 +41,12 @@ import { ApplicationDetail } from './application-detail';
 import { oneOf } from './job-editor';
 
 type View = 'table' | 'board';
+
+interface OlderPages {
+  query: ListJobApplicationsQuery;
+  rows: JobApplicationSummary[];
+  nextCursor: string | null;
+}
 
 const dateFormat = new Intl.DateTimeFormat('en-CA', {
   dateStyle: 'medium',
@@ -89,7 +94,57 @@ export function ApplicationsView({ workspaceId }: { workspaceId: string }): JSX.
   );
   const applications = useResource(loadApplications);
   const jobs = useResource(loadJobs);
-  const rows = applications.data?.applications ?? [];
+  // Older pages fetched with "Load more", kept only for the query they belong to.
+  const [older, setOlder] = useState<OlderPages>();
+  const olderNow = older?.query === query ? older : undefined;
+  const rows = [...(applications.data?.applications ?? []), ...(olderNow?.rows ?? [])];
+  const nextCursor = olderNow ? olderNow.nextCursor : (applications.data?.nextCursor ?? null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState<string>();
+
+  const loadMore = useCallback(async () => {
+    if (!accessToken || !nextCursor) return;
+    setLoadingMore(true);
+    setMoreError(undefined);
+    try {
+      const page = await listJobApplications(accessToken, workspaceId, {
+        ...query,
+        cursor: nextCursor,
+      });
+      setOlder({
+        query,
+        rows: [...(olderNow?.rows ?? []), ...page.applications],
+        nextCursor: page.nextCursor,
+      });
+    } catch (error) {
+      setMoreError(describeError(error, 'load more applications'));
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [accessToken, workspaceId, query, nextCursor, olderNow]);
+
+  /**
+   * Applies a change to every loaded page. A row that no longer matches the
+   * stage filter leaves the list (moving someone to Hired under "Shortlisted").
+   */
+  const patchRows = useCallback(
+    (change: (row: JobApplicationSummary) => JobApplicationSummary | undefined) => {
+      const apply = (list: JobApplicationSummary[]) =>
+        list.flatMap((row) => {
+          const next = change(row);
+          if (!next) return [];
+          return query.stage && next.stage !== query.stage ? [] : [next];
+        });
+      applications.mutate((current) => ({ ...current, applications: apply(current.applications) }));
+      setOlder((current) => (current ? { ...current, rows: apply(current.rows) } : current));
+    },
+    [applications, query.stage],
+  );
+
+  const reloadAll = useCallback(async () => {
+    setOlder(undefined);
+    await applications.reload();
+  }, [applications]);
 
   const moveTo = useCallback(
     async (application: JobApplicationSummary, next: JobApplicationStage) => {
@@ -100,36 +155,38 @@ export function ApplicationsView({ workspaceId }: { workspaceId: string }): JSX.
           stage: next,
           version: application.version,
         });
-        applications.mutate((current) => ({
-          ...current,
-          applications: current.applications.map((row) =>
-            row.id === application.id
-              ? { ...row, stage: answer.application.stage, version: answer.application.version }
-              : row,
-          ),
-        }));
+        patchRows((row) =>
+          row.id === application.id
+            ? { ...row, stage: answer.application.stage, version: answer.application.version }
+            : row,
+        );
       } catch (error) {
         setMoveError(
           error instanceof BackendError && error.code === 'version_conflict'
             ? 'Someone else changed this application. The list is reloaded; try again.'
             : describeError(error, 'move the application'),
         );
-        await applications.reload();
+        await reloadAll();
       }
     },
-    [accessToken, workspaceId, applications],
+    [accessToken, workspaceId, patchRows, reloadAll],
   );
 
   const onDetailChange = useCallback(
     (summary: JobApplicationSummary) => {
-      applications.mutate((current) => ({
-        ...current,
-        applications: current.applications.map((row) =>
-          row.id === summary.id ? { ...row, stage: summary.stage, version: summary.version } : row,
-        ),
-      }));
+      patchRows((row) =>
+        row.id === summary.id ? { ...row, stage: summary.stage, version: summary.version } : row,
+      );
     },
-    [applications],
+    [patchRows],
+  );
+
+  const onErased = useCallback(
+    (id: string) => {
+      patchRows((row) => (row.id === id ? undefined : row));
+      setOpenId(undefined);
+    },
+    [patchRows],
   );
 
   return (
@@ -203,11 +260,6 @@ export function ApplicationsView({ workspaceId }: { workspaceId: string }): JSX.
           {moveError}
         </p>
       ) : null}
-      {applications.data?.truncated ? (
-        <p className="text-sm text-muted-foreground">
-          Showing the newest {JOB_APPLICATION_LIST_LIMIT}. Filter by job or stage to see older ones.
-        </p>
-      ) : null}
 
       {applications.error && !applications.data ? (
         <p role="alert" className="text-sm text-destructive">
@@ -227,6 +279,24 @@ export function ApplicationsView({ workspaceId }: { workspaceId: string }): JSX.
         <ApplicationsBoard rows={rows} onOpen={setOpenId} onMove={moveTo} />
       )}
 
+      {applications.data && nextCursor ? (
+        <div className="flex flex-col items-start gap-1">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={loadingMore}
+            onClick={() => void loadMore()}
+          >
+            {loadingMore ? 'Loading…' : 'Load older applications'}
+          </Button>
+          {moreError ? (
+            <p role="alert" className="text-sm text-destructive">
+              {moreError}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       <Sheet
         open={openId !== undefined}
         onOpenChange={(open) => (open ? null : setOpenId(undefined))}
@@ -243,6 +313,7 @@ export function ApplicationsView({ workspaceId }: { workspaceId: string }): JSX.
               applicationId={openId}
               onChange={onDetailChange}
               onOpen={setOpenId}
+              onErased={onErased}
             />
           ) : null}
         </SheetContent>

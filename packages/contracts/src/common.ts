@@ -196,6 +196,8 @@ export const domainErrorCodeSchema = z.enum([
   'application_not_found',
   'application_incomplete',
   'application_expired',
+  'application_submitted',
+  'screening_question_changed',
   'hiring_unavailable',
 ]);
 export type DomainErrorCode = z.infer<typeof domainErrorCodeSchema>;

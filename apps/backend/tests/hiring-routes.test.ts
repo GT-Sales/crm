@@ -84,12 +84,17 @@ function fakeHiring() {
     updateJob: vi.fn<HiringStore['updateJob']>(async () => ({ kind: 'not_found' })),
     listApplications: vi.fn<HiringStore['listApplications']>(async () => ({
       applications: [],
-      truncated: false,
+      nextCursor: null,
     })),
     getApplication: vi.fn<HiringStore['getApplication']>(async () => undefined),
     updateStage: vi.fn<HiringStore['updateStage']>(async () => ({ kind: 'not_found' })),
     addNote: vi.fn<HiringStore['addNote']>(async () => undefined),
-    eraseAbandonedDrafts: vi.fn<HiringStore['eraseAbandonedDrafts']>(async () => ({ erased: 0 })),
+    deleteApplication: vi.fn<HiringStore['deleteApplication']>(async () => false),
+    eraseAbandonedDrafts: vi.fn<HiringStore['eraseAbandonedDrafts']>(async () => ({
+      erased: 0,
+      more: false,
+      oldestRemainingAt: null,
+    })),
   } satisfies HiringStore;
 }
 
@@ -216,6 +221,7 @@ const application: CreateApplicationRequest = {
     heardFrom: 'facebook',
   },
   consentVersion: 'careers-2026-12',
+  screeningQuestion: 'Do you understand this is an on-site night shift?',
 };
 
 describe('website careers routes', () => {
@@ -284,6 +290,44 @@ describe('website careers routes', () => {
     });
     expect(submit.status).toBe(409);
     expect(await codeOf(submit)).toBe('application_incomplete');
+  });
+
+  it('names the current question when the job changed it under an open form', async () => {
+    hiring.createApplication.mockResolvedValueOnce({
+      kind: 'screening_question_changed',
+      question: 'Can you start on Sunday?',
+    });
+    const response = await site('/applications', { method: 'POST', body: application });
+    expect(response.status).toBe(409);
+    const body = apiErrorResponseSchema.parse(await response.json());
+    expect(body.error.code).toBe('screening_question_changed');
+    expect(body.error.details).toMatchObject({ question: 'Can you start on Sunday?' });
+  });
+
+  it('refuses a file finalized after submit, and says whether the receipt mail was queued', async () => {
+    documents.finalize.mockResolvedValueOnce({ status: 'parent_closed' });
+    const late = await site(`/applications/${APPLICATION}/uploads/${FILE}/finalize`, {
+      method: 'POST',
+      body: { checksumSha256: 'a'.repeat(64) },
+      grant: GRANT,
+    });
+    expect(late.status).toBe(409);
+    expect(await codeOf(late)).toBe('application_submitted');
+
+    hiring.submitApplication.mockResolvedValueOnce({
+      kind: 'submitted',
+      id: APPLICATION,
+      submittedAt: new Date(),
+      replayed: true,
+      emailQueued: false,
+    });
+    const submit = await site(`/applications/${APPLICATION}/submit`, {
+      method: 'POST',
+      body: {},
+      grant: GRANT,
+    });
+    expect(submit.status).toBe(200);
+    expect(await submit.json()).toMatchObject({ replayed: true, confirmationEmail: 'not_sent' });
   });
 
   it('needs the key scopes it uses', async () => {
@@ -357,6 +401,23 @@ describe('staff hiring routes', () => {
         disposition: 'inline',
       }),
     );
+  });
+
+  it('pages the list by cursor and erases an application on request', async () => {
+    hiring.listApplications.mockResolvedValueOnce('bad_cursor');
+    expect((await staff('/applications?cursor=forged')).status).toBe(400);
+    expect(hiring.listApplications).toHaveBeenLastCalledWith(expect.anything(), {
+      cursor: 'forged',
+    });
+
+    expect((await staff(`/applications/${APPLICATION}`, { method: 'DELETE' })).status).toBe(404);
+    hiring.deleteApplication.mockResolvedValueOnce(true);
+    const erased = await staff(`/applications/${APPLICATION}`, { method: 'DELETE' });
+    expect(erased.status).toBe(200);
+    expect(await erased.json()).toMatchObject({ applicationId: APPLICATION });
+    access = { membershipId: MEMBERSHIP, status: 'active', roles: ['leads'], permissions: [] };
+    expect((await staff(`/applications/${APPLICATION}`, { method: 'DELETE' })).status).toBe(403);
+    expect(hiring.deleteApplication).toHaveBeenCalledTimes(2);
   });
 
   it('validates a job post before the store', async () => {

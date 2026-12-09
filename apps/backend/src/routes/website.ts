@@ -828,7 +828,9 @@ export function createWebsiteRouter(dependencies: WebsiteRouteDependencies): Rou
             case 'expired':
               sendDomainError(res, req.id, 'upload_expired', 410);
               return;
+            // Only job applications close to files; a lead's upload never does.
             case 'not_found':
+            case 'parent_closed':
               sendDomainError(res, req.id, 'upload_not_found', 404);
               return;
           }

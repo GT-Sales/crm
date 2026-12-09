@@ -23,10 +23,26 @@ checks this on every call.
   3. `POST .../applications/{id}/submit` checks the files and marks the
      application submitted. It queues the "Application received" email
      (always sent, no automation needed), and from then on staff can see the
-     application.
-- **Drafts nobody submitted** (the applicant left halfway) are erased two
-  days later, files included, by the nightly data retention run. Submitted
-  applications are kept until someone deletes them.
+     application. Its answer says whether the email was queued
+     (`confirmationEmail: queued | not_sent`); the website mentions an email
+     only when it was. Submitting again replays: the same application, no
+     second email.
+  - The application's row is locked by both submit and every file attach, so
+    they run one after the other. A file finalized after submit is refused
+    (`409 application_submitted`) and never replaces the CV under review.
+  - The website sends the yes/no question as the applicant saw it. If the
+    job's question changed since, the CRM refuses (`409
+screening_question_changed`, with the current question), so an answer is
+    never filed under a question nobody asked.
+- **Drafts nobody submitted** (the applicant left halfway) are erased once
+  two days old, files included, by the daily data retention run: oldest first,
+  in batches of 500, up to 20 batches per site per run. If a run ends with
+  expired drafts still left, its result carries `oldestExpiredDraftHours`
+  (null when none is left); above 72 the privacy notice's "within three days"
+  is at risk, so run the retention job again. Submitted applications are kept
+  until someone erases them (below).
+- **The owner list** pages 100 at a time, newest first (`nextCursor`; "Load
+  older applications" in the table and board).
 - Applications are their own tables, not leads, so they never show in Leads,
   the dashboard, reports or automations.
 
@@ -110,6 +126,52 @@ on conflict (workspace_id, slug) do nothing;
 
 The voice note guidelines link must stay viewable by anyone with the link
 (Google Drive → Share → General access: Anyone with the link).
+
+## Erase an application on request
+
+The privacy notice promises deletion on request. To carry one out:
+
+1. In Hiring → Applications, find the applicant (filter by job; the detail
+   lists the same email's other applications, erase each one asked for).
+2. Open the application, **Erase application…**, then **Erase permanently**.
+   This deletes the row and its notes, tombstones the CV and voice note with
+   their storage objects queued for deletion (purged on the next object
+   deletion tick), and cancels an unsent thank-you email, removing the
+   address from it. The audit log keeps `job_application.erased` with the id
+   only. The API is `DELETE /api/v1/staff/workspaces/{id}/hiring/applications/{applicationId}`
+   (owner only).
+3. A sent thank-you email cannot be recalled; the outbox keeps no copy of a
+   sent customer email's address (its payload is scrubbed once sent).
+4. Backups: the application stays in restore points taken before the
+   erasure until backup retention prunes them (up to 30 days in the daily
+   points, 12 months in the monthly ones; see [backup.md](backup.md)). After
+   any restore, redo every erasure made since that restore point. Tell the
+   applicant their data is erased from the live system now and from backups
+   as they expire.
+5. Reply to the applicant that it is done.
+
+## Release checklist (the one to follow)
+
+1. Migrations 0052 and 0053: **applied to production on 2026-12-09** (both
+   tracker rows present, schema verified; [database.md](database.md)). The
+   review fixes add no migration. Before relying on it, confirm with
+   `select to_regclass('app.job_postings'), to_regclass('app.job_applications');`
+   (both non-null).
+2. The Cold Callers job: **seeded as a draft** on 2026-12-09. Do not run the
+   seed again; check with `select slug, status from app.job_postings;`.
+3. Merge and deploy this CRM change.
+4. Settings → Email: a sender saved, and the "Application received" preview
+   reads right.
+5. Hiring → Job posts → Cold Callers: read it, then **Open**.
+6. Website: merge, set `CRM_CAREERS=on` in Vercel, redeploy.
+7. Staging/first-day checks, from the job's link with the deployed BotID and
+   storage: one application with CV and voice note (the owner opens the CV,
+   plays the voice note, reads the exact question and answer); a stage change
+   under a stage filter (the row leaves the list); two tabs at once (two
+   records, each with its own files); Submit pressed again after a dropped
+   answer (one record, one email); a job closed and a question edited with a
+   form open. Then rehearse an erasure (above) on a test application.
+8. Point the Facebook post's apply link at `/careers/cold-caller`.
 
 ## Check the thank-you email
 

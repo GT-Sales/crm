@@ -132,7 +132,7 @@ export type ScreeningAnswer = z.infer<typeof screeningAnswerSchema>;
 /** The most job posts one site keeps (any status). */
 export const JOB_POSTING_LIMIT = 100;
 /** The most applications one list answer carries, newest first. */
-export const JOB_APPLICATION_LIST_LIMIT = 500;
+export const JOB_APPLICATION_LIST_LIMIT = 100;
 
 // ---------------------------------------------------------------------------
 // Job posts
@@ -327,6 +327,12 @@ export const createApplicationRequestSchema = z.object({
   answers: applicationAnswersSchema,
   /** The privacy notice the applicant agreed to, as the website names it. */
   consentVersion: trimmed(1, 40),
+  /**
+   * The screening question exactly as the form showed it, sent with an answer
+   * (null with none). It must equal the job's current question, so an answer
+   * is never stored against a question the applicant did not see.
+   */
+  screeningQuestion: z.string().max(400).nullable(),
 });
 export type CreateApplicationRequest = z.infer<typeof createApplicationRequestSchema>;
 
@@ -351,6 +357,8 @@ export const submitApplicationResponseSchema = z.object({
   application: z.object({ id: z.uuid(), submittedAt: isoDateTimeSchema }),
   /** True when it was already submitted (an earlier answer was lost). */
   replayed: z.boolean(),
+  /** Whether the "Application received" email is queued (no sender saved: `not_sent`). */
+  confirmationEmail: z.enum(['queued', 'not_sent']),
   requestId: requestIdSchema,
 });
 export type SubmitApplicationResponse = z.infer<typeof submitApplicationResponseSchema>;
@@ -382,16 +390,26 @@ export const listJobApplicationsQuerySchema = z.object({
   job: z.union([z.uuid(), z.literal('general')]).optional(),
   stage: jobApplicationStageSchema.optional(),
   flagged: z.enum(['true']).optional(),
+  /** The `nextCursor` of the page before, to read the next one. */
+  cursor: z.string().max(200).optional(),
 });
 export type ListJobApplicationsQuery = z.infer<typeof listJobApplicationsQuerySchema>;
 
 export const listJobApplicationsResponseSchema = z.object({
+  /** Newest first, at most `JOB_APPLICATION_LIST_LIMIT`. */
   applications: z.array(jobApplicationSummarySchema),
-  /** True when more matched than the list carries (`JOB_APPLICATION_LIST_LIMIT`). */
-  truncated: z.boolean(),
+  /** Pass as `cursor` for the next (older) page; null on the last page. */
+  nextCursor: z.string().nullable(),
   requestId: requestIdSchema,
 });
 export type ListJobApplicationsResponse = z.infer<typeof listJobApplicationsResponseSchema>;
+
+/** An application erased on request: its row, notes, files and unsent email are gone. */
+export const eraseJobApplicationResponseSchema = z.object({
+  applicationId: z.uuid(),
+  requestId: requestIdSchema,
+});
+export type EraseJobApplicationResponse = z.infer<typeof eraseJobApplicationResponseSchema>;
 
 export const jobApplicationFileSchema = z.object({
   id: z.uuid(),

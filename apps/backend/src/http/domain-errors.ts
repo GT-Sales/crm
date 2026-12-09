@@ -123,6 +123,9 @@ const messages: Partial<Record<ApiErrorCode, string>> = {
   application_not_found: 'No application matches this grant.',
   application_incomplete: 'The application is missing a file; `details.missing` names it.',
   application_expired: 'This application was not finished in time. Start again.',
+  application_submitted: 'This application is already submitted; its files can no longer change.',
+  screening_question_changed:
+    "The job's screening question changed; `details.question` is the current one. Ask again.",
   hiring_unavailable: 'Hiring is not available on this site until its database update is applied.',
   rate_limited: 'Too many requests just now. Try again shortly.',
   export_too_large:

@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => {
     updateJobApplicationStage: vi.fn(),
     addJobApplicationNote: vi.fn(),
     createJobApplicationFileLink: vi.fn(),
+    eraseJobApplication: vi.fn(),
   };
 });
 
@@ -39,6 +40,7 @@ vi.mock('../../lib/api', () => ({
   updateJobApplicationStage: mocks.updateJobApplicationStage,
   addJobApplicationNote: mocks.addJobApplicationNote,
   createJobApplicationFileLink: mocks.createJobApplicationFileLink,
+  eraseJobApplication: mocks.eraseJobApplication,
   BackendError: mocks.FakeBackendError,
 }));
 
@@ -111,7 +113,7 @@ beforeEach(() => {
   mocks.listJobPostings.mockResolvedValue({ jobs: [job], requestId: 'r' });
   mocks.listJobApplications.mockResolvedValue({
     applications: [summary],
-    truncated: false,
+    nextCursor: null,
     requestId: 'r',
   });
   mocks.getJobApplication.mockResolvedValue({ application: detail, requestId: 'r' });
@@ -167,6 +169,53 @@ describe('HiringPage', () => {
     );
     const column = await screen.findByRole('region', { name: 'Shortlisted' });
     await waitFor(() => expect(within(column).getByText('Rahim Uddin')).toBeTruthy());
+  });
+
+  it('drops a row that leaves the stage filter, and loads older pages', async () => {
+    const OLDER = '30000000-0000-4000-8000-000000000002';
+    mocks.listJobApplications.mockImplementation(
+      async (_token: string, _workspace: string, query: { cursor?: string }) =>
+        query.cursor
+          ? {
+              applications: [{ ...summary, id: OLDER, fullName: 'Karim Hasan' }],
+              nextCursor: null,
+              requestId: 'r',
+            }
+          : { applications: [summary], nextCursor: 'page-2', requestId: 'r' },
+    );
+    render(<HiringPage workspaceSlug="getcanadasim" />);
+    await screen.findByRole('button', { name: 'Rahim Uddin' });
+    fireEvent.click(screen.getByRole('button', { name: 'Load older applications' }));
+    expect(await screen.findByRole('button', { name: 'Karim Hasan' })).toBeTruthy();
+    expect(mocks.listJobApplications).toHaveBeenLastCalledWith('staff-token', WORKSPACE, {
+      cursor: 'page-2',
+    });
+    expect(screen.queryByRole('button', { name: 'Load older applications' })).toBeNull();
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Stage' }), {
+      target: { value: 'new' },
+    });
+    await screen.findByRole('button', { name: 'Rahim Uddin' });
+    fireEvent.click(screen.getByRole('button', { name: 'Rahim Uddin' }));
+    mocks.updateJobApplicationStage.mockResolvedValue({
+      application: { ...detail, stage: 'hired', version: 2 },
+      requestId: 'r',
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Hired' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Rahim Uddin' })).toBeNull());
+  });
+
+  it('erases an application only after a second confirmation', async () => {
+    render(<HiringPage workspaceSlug="getcanadasim" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Rahim Uddin' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Erase application…' }));
+    expect(mocks.eraseJobApplication).not.toHaveBeenCalled();
+    mocks.eraseJobApplication.mockResolvedValue({ applicationId: APP, requestId: 'r' });
+    fireEvent.click(screen.getByRole('button', { name: 'Erase permanently' }));
+    await waitFor(() =>
+      expect(mocks.eraseJobApplication).toHaveBeenCalledWith('staff-token', WORKSPACE, APP),
+    );
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Rahim Uddin' })).toBeNull());
   });
 
   it('opens a draft job with its version', async () => {
