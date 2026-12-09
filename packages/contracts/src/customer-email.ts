@@ -25,6 +25,7 @@ export const CUSTOMER_EMAIL_TEMPLATES = [
   'sim_number_ready',
   'change_approved',
   'change_rejected',
+  'application_received',
 ] as const;
 export const customerEmailTemplateSchema = z.enum(CUSTOMER_EMAIL_TEMPLATES);
 export type CustomerEmailTemplate = z.infer<typeof customerEmailTemplateSchema>;
@@ -32,7 +33,7 @@ export type CustomerEmailTemplate = z.infer<typeof customerEmailTemplateSchema>;
 /** A site-made template's key (Settings → Email "New template"): `tpl_` and 16 of `[a-z0-9]`. */
 export const SITE_TEMPLATE_KEY_PATTERN = /^tpl_[a-z0-9]{16}$/;
 export const siteTemplateKeySchema = z.string().regex(SITE_TEMPLATE_KEY_PATTERN);
-/** Any template's key: one of the nine built-ins or a site-made one. */
+/** Any template's key: one of the built-ins or a site-made one. */
 export const emailTemplateKeySchema = z.union([customerEmailTemplateSchema, siteTemplateKeySchema]);
 export type EmailTemplateKey = z.infer<typeof emailTemplateKeySchema>;
 
@@ -61,6 +62,7 @@ export const CUSTOMER_EMAIL_TEMPLATE_LABELS: Readonly<Record<CustomerEmailTempla
   sim_number_ready: 'SIM number ready',
   change_approved: 'Change approved',
   change_rejected: 'Change rejected',
+  application_received: 'Application received',
 };
 
 /**
@@ -72,6 +74,17 @@ export const ALWAYS_SENT_TEMPLATES: readonly CustomerEmailTemplate[] = [
   'tracking_code',
   'change_approved',
   'change_rejected',
+  'application_received',
+];
+
+/**
+ * The mails that are not about a lead: the tracking code (a customer's
+ * access) and the thank-you to a job applicant (an application is not a
+ * lead). An automation never sends them and they take no lead fill-in.
+ */
+export const NON_LEAD_TEMPLATES: readonly CustomerEmailTemplate[] = [
+  'tracking_code',
+  'application_received',
 ];
 
 /** What a template may write in braces (`{first name}`), as the owner types it. */
@@ -87,6 +100,7 @@ export const EMAIL_FILL_IN_KEYS = [
   'tracking link',
   'order number',
   'code',
+  'job title',
 ] as const;
 export type EmailFillInKey = (typeof EMAIL_FILL_IN_KEYS)[number];
 
@@ -105,7 +119,7 @@ export interface EmailFillIn {
 const ALL_TEMPLATES: readonly CustomerEmailTemplate[] = CUSTOMER_EMAIL_TEMPLATES;
 /** Every mail about an order; the tracking code mail is about the customer's access, not an order. */
 const ORDER_TEMPLATES: readonly CustomerEmailTemplate[] = ALL_TEMPLATES.filter(
-  (template) => template !== 'tracking_code',
+  (template) => !NON_LEAD_TEMPLATES.includes(template),
 );
 /**
  * The order mails that may name the plan, its price and the last name. The
@@ -117,7 +131,11 @@ const ORDER_DETAIL_TEMPLATES: readonly CustomerEmailTemplate[] = ORDER_TEMPLATES
 );
 
 export const emailFillIns: readonly EmailFillIn[] = [
-  { key: 'first name', hint: 'The customer’s first name', templates: ORDER_TEMPLATES },
+  {
+    key: 'first name',
+    hint: 'The customer’s first name',
+    templates: [...ORDER_TEMPLATES, 'application_received'],
+  },
   { key: 'last name', hint: 'The customer’s last name', templates: ORDER_DETAIL_TEMPLATES },
   { key: 'site name', hint: 'The site’s name, as its emails sign', templates: ALL_TEMPLATES },
   { key: 'plan', hint: 'The name of the plan ordered', templates: ORDER_DETAIL_TEMPLATES },
@@ -136,6 +154,11 @@ export const emailFillIns: readonly EmailFillIn[] = [
   },
   { key: 'order number', hint: 'The order number, such as MS-1042', templates: ORDER_TEMPLATES },
   { key: 'code', hint: 'The customer’s one-time tracking code', templates: ['tracking_code'] },
+  {
+    key: 'job title',
+    hint: 'The job applied for, or “General application”',
+    templates: ['application_received'],
+  },
 ];
 
 /**
@@ -144,7 +167,9 @@ export const emailFillIns: readonly EmailFillIn[] = [
  */
 export function fillInsForTemplate(template: EmailTemplateKey): readonly EmailFillInKey[] {
   const builtIn = customerEmailTemplateSchema.safeParse(template);
-  if (!builtIn.success) return EMAIL_FILL_IN_KEYS.filter((key) => key !== 'code');
+  if (!builtIn.success) {
+    return EMAIL_FILL_IN_KEYS.filter((key) => key !== 'code' && key !== 'job title');
+  }
   return emailFillIns
     .filter((fillIn) => fillIn.templates.includes(builtIn.data))
     .map((fillIn) => fillIn.key);
@@ -432,7 +457,7 @@ export const listEmailTemplatesQuerySchema = z
 export type ListEmailTemplatesQuery = z.infer<typeof listEmailTemplatesQuerySchema>;
 
 /**
- * `GET …/email/templates`: the nine built-ins, then the site's own that are
+ * `GET …/email/templates`: the built-ins, then the site's own that are
  * not archived (at most `EMAIL_TEMPLATE_MAX_SITE_MADE`), by name; or a page
  * of the archived ones. `nextBefore` pages the archived list; null otherwise.
  */

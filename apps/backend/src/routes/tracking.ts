@@ -551,6 +551,9 @@ export function createTrackingRouter(dependencies: TrackingRouteDependencies): R
           case 'too_many_open':
             sendWebsiteError(res, req.id, 'rate_limited', 429, { 'retry-after': '60' });
             return;
+          case 'unsupported_type':
+            sendDomainError(res, req.id, 'validation_error', 400);
+            return;
         }
       } catch (error) {
         failRequest(req, res, '/api/v1/website/tracking/orders/:reference/uploads/intents', error);

@@ -44,6 +44,11 @@ describe('admin Content-Security-Policy', () => {
       'https://abcdef.storage.supabase.co',
     ]);
     expect(directive(csp, 'frame-src')).toEqual(["'self'", 'https://abcdef.storage.supabase.co']);
+    expect(directive(csp, 'media-src')).toEqual([
+      "'self'",
+      'blob:',
+      'https://abcdef.storage.supabase.co',
+    ]);
     expect(directive(csp, 'frame-ancestors')).toEqual(["'none'"]);
   });
 

@@ -259,6 +259,28 @@ import {
   type SavePropertyLayoutRequest,
 } from './property-layouts';
 import {
+  addJobApplicationNoteRequestSchema,
+  createJobPostingRequestSchema,
+  jobApplicationFileLinkResponseSchema,
+  jobApplicationResponseSchema,
+  jobPostingResponseSchema,
+  eraseJobApplicationResponseSchema,
+  listJobApplicationsResponseSchema,
+  listJobPostingsResponseSchema,
+  updateJobApplicationStageRequestSchema,
+  updateJobPostingRequestSchema,
+  type CreateJobPostingRequest,
+  type EraseJobApplicationResponse,
+  type JobApplicationFileLinkResponse,
+  type JobApplicationResponse,
+  type JobPostingResponse,
+  type ListJobApplicationsQuery,
+  type ListJobApplicationsResponse,
+  type ListJobPostingsResponse,
+  type UpdateJobApplicationStageRequest,
+  type UpdateJobPostingRequest,
+} from './hiring';
+import {
   createPlanRequestSchema,
   listPlansResponseSchema,
   listWebsitePlansResponseSchema,
@@ -741,6 +763,43 @@ export interface BackendClient {
     listPlans(workspaceId: string, query?: ListPlansQueryInput): Promise<ListPlansResponse>;
     createPlan(workspaceId: string, body: CreatePlanRequestInput): Promise<PlanResponse>;
     updatePlan(workspaceId: string, planId: string, body: UpdatePlanRequest): Promise<PlanResponse>;
+    /** Hiring (owner only): job posts and the careers page's applications. */
+    listJobPostings(workspaceId: string): Promise<ListJobPostingsResponse>;
+    createJobPosting(
+      workspaceId: string,
+      body: CreateJobPostingRequest,
+    ): Promise<JobPostingResponse>;
+    getJobPosting(workspaceId: string, jobId: string): Promise<JobPostingResponse>;
+    updateJobPosting(
+      workspaceId: string,
+      jobId: string,
+      body: UpdateJobPostingRequest,
+    ): Promise<JobPostingResponse>;
+    listJobApplications(
+      workspaceId: string,
+      query?: ListJobApplicationsQuery,
+    ): Promise<ListJobApplicationsResponse>;
+    getJobApplication(workspaceId: string, applicationId: string): Promise<JobApplicationResponse>;
+    eraseJobApplication(
+      workspaceId: string,
+      applicationId: string,
+    ): Promise<EraseJobApplicationResponse>;
+    updateJobApplicationStage(
+      workspaceId: string,
+      applicationId: string,
+      body: UpdateJobApplicationStageRequest,
+    ): Promise<JobApplicationResponse>;
+    addJobApplicationNote(
+      workspaceId: string,
+      applicationId: string,
+      body: { body: string },
+    ): Promise<JobApplicationResponse>;
+    createJobApplicationFileLink(
+      workspaceId: string,
+      applicationId: string,
+      fileId: string,
+      disposition?: 'inline' | 'attachment',
+    ): Promise<JobApplicationFileLinkResponse>;
     getEmailSettings(workspaceId: string): Promise<EmailSettingsResponse>;
     updateEmailSettings(
       workspaceId: string,
@@ -1714,6 +1773,77 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           path: `/api/v1/staff/workspaces/${encode(workspaceId)}/plans/${encode(planId)}`,
           body: updatePlanRequestSchema.parse(body),
           responseSchema: planResponseSchema,
+        }),
+      listJobPostings: (workspaceId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/hiring/jobs`,
+          responseSchema: listJobPostingsResponseSchema,
+        }),
+      createJobPosting: (workspaceId, body) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/hiring/jobs`,
+          body: createJobPostingRequestSchema.parse(body),
+          responseSchema: jobPostingResponseSchema,
+        }),
+      getJobPosting: (workspaceId, jobId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/hiring/jobs/${encode(jobId)}`,
+          responseSchema: jobPostingResponseSchema,
+        }),
+      updateJobPosting: (workspaceId, jobId, body) =>
+        call({
+          method: 'PATCH',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/hiring/jobs/${encode(jobId)}`,
+          body: updateJobPostingRequestSchema.parse(body),
+          responseSchema: jobPostingResponseSchema,
+        }),
+      listJobApplications: (workspaceId, query) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/hiring/applications`,
+          query: {
+            job: query?.job,
+            stage: query?.stage,
+            flagged: query?.flagged,
+            cursor: query?.cursor,
+          },
+          responseSchema: listJobApplicationsResponseSchema,
+        }),
+      getJobApplication: (workspaceId, applicationId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/hiring/applications/${encode(applicationId)}`,
+          responseSchema: jobApplicationResponseSchema,
+        }),
+      eraseJobApplication: (workspaceId, applicationId) =>
+        call({
+          method: 'DELETE',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/hiring/applications/${encode(applicationId)}`,
+          responseSchema: eraseJobApplicationResponseSchema,
+        }),
+      updateJobApplicationStage: (workspaceId, applicationId, body) =>
+        call({
+          method: 'PATCH',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/hiring/applications/${encode(applicationId)}`,
+          body: updateJobApplicationStageRequestSchema.parse(body),
+          responseSchema: jobApplicationResponseSchema,
+        }),
+      addJobApplicationNote: (workspaceId, applicationId, body) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/hiring/applications/${encode(applicationId)}/notes`,
+          body: addJobApplicationNoteRequestSchema.parse(body),
+          responseSchema: jobApplicationResponseSchema,
+        }),
+      createJobApplicationFileLink: (workspaceId, applicationId, fileId, disposition) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/hiring/applications/${encode(applicationId)}/files/${encode(fileId)}/link`,
+          query: { disposition },
+          responseSchema: jobApplicationFileLinkResponseSchema,
         }),
       getEmailSettings: (workspaceId) =>
         call({

@@ -60,6 +60,8 @@ import { createAiAssistantRoutes } from './ai-assistant.js';
 import { DatabaseAiCardStore, type AiCardStore } from '../ai/card-store.js';
 import { createEmailSettingsRoutes } from './email-settings.js';
 import { createPlanRoutes } from './plans.js';
+import { createHiringRoutes } from './hiring.js';
+import { DatabaseHiringStore, type HiringStore } from '../hiring/store.js';
 import { createPropertyRoutes } from './properties.js';
 import { createAnalyticsRoutes } from './analytics.js';
 import { createLeadExportRoutes } from './lead-export.js';
@@ -104,6 +106,8 @@ export interface StaffRouteDependencies {
   propertyStore?: PropertyStore;
   /** The site's plans; `createApp` supplies the database store when this is omitted. */
   planStore?: PlanStore;
+  /** Job posts and applications (owner only); absent, hiring answers `hiring_unavailable`. */
+  hiringStore?: HiringStore;
   /** The site's reports (counts only); omitted in route tests that do not reach them. */
   reportStore?: ReportStore;
   /** The analytics dashboard's figures; omitted in route tests that do not reach them. */
@@ -179,6 +183,7 @@ export function createDefaultStaffRouteDependencies(): StaffRouteDependencies {
     customerEmail: customerEmailFromEnv(),
     savedViewStore: new DatabaseSavedViewStore(),
     planStore: new DatabasePlanStore(),
+    hiringStore: new DatabaseHiringStore(),
     reportStore: new DatabaseReportStore(),
     analyticsStore: new DatabaseAnalyticsStore(),
     flowStore: new DatabaseFlowStore(),
@@ -441,6 +446,17 @@ export function createStaffRouter(dependencies: StaffRouteDependencies): Router 
         : {}),
     }),
   );
+
+  if (dependencies.hiringStore) {
+    router.use(
+      createHiringRoutes({
+        store: dependencies.hiringStore,
+        documents: dependencies.documentService,
+        decide,
+        reportFailure,
+      }),
+    );
+  }
 
   router.use(
     createPlanRoutes({

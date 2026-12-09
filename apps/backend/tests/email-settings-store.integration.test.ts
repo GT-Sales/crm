@@ -610,7 +610,7 @@ databaseTest('email settings store', () => {
       from generate_series(1, 120) n
     `;
     const live = await store.listTemplates(made(LIMIT_SITE));
-    expect(live).toHaveLength(9);
+    expect(live).toHaveLength(10);
     const seen: string[] = [];
     let before: string | undefined;
     for (let page = 0; page < 5; page += 1) {

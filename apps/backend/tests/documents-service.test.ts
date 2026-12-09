@@ -431,3 +431,144 @@ describe('DocumentService — download and permission scoping', () => {
     expect(ctx.store.snapshot(fileId)?.status).toBe('uploading');
   });
 });
+
+describe('DocumentService — job application files', () => {
+  const APPLICATION = randomUUID();
+  // A stored ZIP whose central directory lists a Word package's parts, as the
+  // sniffer reads a .docx (a mention of the part name alone is not enough).
+  const DOCX = (() => {
+    const le = (value: number, size: number) =>
+      Array.from({ length: size }, (_, n) => (value >>> (8 * n)) & 0xff);
+    const locals: number[] = [];
+    const central: number[] = [];
+    for (const name of ['[Content_Types].xml', 'word/document.xml']) {
+      const offset = locals.length;
+      const nameBytes = Array.from(new TextEncoder().encode(name));
+      const body = Array.from(new TextEncoder().encode('<w:document/>'));
+      locals.push(...le(0x04034b50, 4), ...le(20, 2), ...le(0, 12));
+      locals.push(...le(body.length, 4), ...le(body.length, 4), ...le(nameBytes.length, 2));
+      locals.push(0, 0, ...nameBytes, ...body);
+      central.push(...le(0x02014b50, 4), ...le(20, 2), ...le(20, 2), ...le(0, 12));
+      central.push(...le(body.length, 4), ...le(body.length, 4), ...le(nameBytes.length, 2));
+      central.push(...le(0, 12), ...le(offset, 4), ...nameBytes);
+    }
+    const end = [...le(0x06054b50, 4), ...le(0, 4), ...le(2, 2), ...le(2, 2)];
+    end.push(...le(central.length, 4), ...le(locals.length, 4), 0, 0);
+    return Uint8Array.from([...locals, ...central, ...end]);
+  })();
+
+  function hiringService() {
+    const built = buildService();
+    built.resolver.setChecklist('job_application', APPLICATION, ['cv', 'voice_note']);
+    return built;
+  }
+
+  async function finalizeCv(ctx: ReturnType<typeof buildService>, bytes: Uint8Array) {
+    const intent = await ctx.service.createIntent({
+      workspaceId: WORKSPACE,
+      actorId: ACTOR,
+      requestId: REQUEST,
+      recordType: 'job_application',
+      recordId: APPLICATION,
+      documentType: 'cv',
+      declaredContentType:
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      declaredSizeBytes: bytes.byteLength,
+    });
+    if (intent.status !== 'created') throw new Error(`intent not created: ${intent.status}`);
+    ctx.r2.putStagingObject(ctx.store.snapshot(intent.uploadId)?.stagingKey ?? '', bytes);
+    const finalized = await ctx.service.finalize({
+      workspaceId: WORKSPACE,
+      actorId: ACTOR,
+      requestId: REQUEST,
+      fileId: intent.uploadId,
+      checksumSha256: sha256Hex(bytes),
+      ownedApplicationId: APPLICATION,
+    });
+    return { fileId: intent.uploadId, finalized };
+  }
+
+  it('accepts a Word CV on an application, and refuses Word on a lead by declaration and by bytes', async () => {
+    const ctx = hiringService();
+    const { finalized } = await finalizeCv(ctx, DOCX);
+    expect(finalized.status).toBe('available');
+
+    const declared = await ctx.service.createIntent({
+      workspaceId: WORKSPACE,
+      actorId: ACTOR,
+      requestId: REQUEST,
+      recordType: 'lead',
+      recordId: LEAD,
+      documentType: 'passport',
+      declaredContentType: 'audio/mpeg',
+      declaredSizeBytes: 100,
+    });
+    expect(declared.status).toBe('unsupported_type');
+
+    // Declared a PDF, the bytes are a Word file: a lead never gets one.
+    const fileId = await createLeadIntent(ctx.service);
+    ctx.r2.putStagingObject(ctx.store.snapshot(fileId)?.stagingKey ?? '', DOCX);
+    const refused = await ctx.service.finalize({
+      workspaceId: WORKSPACE,
+      actorId: ACTOR,
+      requestId: REQUEST,
+      fileId,
+      checksumSha256: sha256Hex(DOCX),
+      ownedLeadId: LEAD,
+    });
+    expect(refused).toMatchObject({ status: 'rejected', reason: 'unsupported_signature' });
+  });
+
+  it('opens an applicant file only through its own application, never through lead file routes', async () => {
+    const ctx = hiringService();
+    const { fileId } = await finalizeCv(ctx, DOCX);
+    const base = { workspaceId: WORKSPACE, actorId: ACTOR, requestId: REQUEST, fileId };
+    expect((await ctx.service.issueDownload(base)).status).toBe('not_found');
+    expect(
+      (await ctx.service.issueDownload({ ...base, jobApplicationId: randomUUID() })).status,
+    ).toBe('not_found');
+    expect(
+      (await ctx.service.issueDownload({ ...base, jobApplicationId: APPLICATION })).status,
+    ).toBe('issued');
+    expect((await ctx.service.review({ ...base, decision: 'approved' })).status).toBe('not_found');
+    // A lead's file is not reachable through an application either.
+    const leadFile = await createLeadIntent(ctx.service);
+    expect(
+      (
+        await ctx.service.issueDownload({
+          ...base,
+          fileId: leadFile,
+          jobApplicationId: APPLICATION,
+        })
+      ).status,
+    ).toBe('not_found');
+  });
+
+  it('finalizes an application file only for its own application', async () => {
+    const ctx = hiringService();
+    const intent = await ctx.service.createIntent({
+      workspaceId: WORKSPACE,
+      actorId: ACTOR,
+      requestId: REQUEST,
+      recordType: 'job_application',
+      recordId: APPLICATION,
+      documentType: 'cv',
+      declaredContentType: 'application/pdf',
+      declaredSizeBytes: PDF.byteLength,
+    });
+    if (intent.status !== 'created') throw new Error('intent not created');
+    ctx.r2.putStagingObject(ctx.store.snapshot(intent.uploadId)?.stagingKey ?? '', PDF);
+    const finalize = (owner: { ownedApplicationId?: string; ownedLeadId?: string }) =>
+      ctx.service.finalize({
+        workspaceId: WORKSPACE,
+        actorId: ACTOR,
+        requestId: REQUEST,
+        fileId: intent.uploadId,
+        checksumSha256: sha256Hex(PDF),
+        ...owner,
+      });
+    expect((await finalize({ ownedApplicationId: randomUUID() })).status).toBe('not_found');
+    expect((await finalize({ ownedLeadId: APPLICATION })).status).toBe('not_found');
+    expect((await finalize({ ownedApplicationId: APPLICATION })).status).toBe('available');
+  });
+});

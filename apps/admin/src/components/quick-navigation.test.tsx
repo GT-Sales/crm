@@ -17,7 +17,7 @@ vi.mock('../lib/api', () => ({
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock('./staff-session-provider', () => ({
-  useStaffSession: () => ({ accessToken: mocks.accessToken }),
+  useStaffSession: () => ({ accessToken: mocks.accessToken, workspaces: [] }),
 }));
 
 const nadia = {

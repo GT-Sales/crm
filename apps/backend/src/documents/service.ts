@@ -1,6 +1,7 @@
 import type { DocumentMediaType, R2DocumentStore, VerifyUploadRejection } from '@gt-sales/adapters';
 import {
   LEGACY_IMPORT_ACTOR_ID,
+  documentMediaTypesFor,
   type DocumentParentType,
   type FileReviewDecision,
 } from '@gt-sales/contracts';
@@ -67,6 +68,8 @@ export type CreateIntentOutcome =
   | { status: 'parent_not_found' }
   | { status: 'checklist_mismatch' }
   | { status: 'too_large' }
+  /** The declared type is not one this record and document may hold. */
+  | { status: 'unsupported_type' }
   /** The record already holds the most open intents it may; finish or wait for them to expire. */
   | { status: 'too_many_open' };
 
@@ -78,6 +81,8 @@ export interface FinalizeInput {
   checksumSha256: string;
   /** When set (website caller), the file must be a lead document owned by this lead. */
   ownedLeadId?: string;
+  /** When set (careers page), the file must belong to this job application. */
+  ownedApplicationId?: string;
 }
 
 export type FinalizeOutcome =
@@ -85,7 +90,9 @@ export type FinalizeOutcome =
   | { status: 'rejected'; file: FileRow | null; reason: VerifyUploadRejection }
   | { status: 'in_progress' }
   | { status: 'expired' }
-  | { status: 'not_found' };
+  | { status: 'not_found' }
+  /** The job application was submitted before this file could be attached. */
+  | { status: 'parent_closed' };
 
 export type DownloadOutcome =
   | { status: 'issued'; url: string; expiresAt: Date }
@@ -197,6 +204,15 @@ export class DocumentService {
     });
     if (!checklist.found) return { status: 'parent_not_found' };
     if (!checklist.allowed.includes(input.documentType)) return { status: 'checklist_mismatch' };
+    // A lead's documents are images and PDFs; Word and audio are a job
+    // application's CV and voice note only.
+    if (
+      !documentMediaTypesFor(input.recordType, input.documentType).includes(
+        input.declaredContentType,
+      )
+    ) {
+      return { status: 'unsupported_type' };
+    }
 
     // Counted before anything is presigned. Two requests at the same instant may
     // both pass at the limit; the endpoint budget bounds that overshoot.
@@ -245,13 +261,19 @@ export class DocumentService {
     // Website callers may only finalize their own lead's document. The record id
     // is immutable, so this pre-check is safe before the atomic claim and stops
     // one draft touching another draft's file within the same workspace.
-    if (input.ownedLeadId !== undefined) {
+    const owner =
+      input.ownedLeadId !== undefined
+        ? { type: 'lead', id: input.ownedLeadId }
+        : input.ownedApplicationId !== undefined
+          ? { type: 'job_application', id: input.ownedApplicationId }
+          : undefined;
+    if (owner !== undefined) {
       const owned = await this.store.getFile({
         workspaceId: input.workspaceId,
         actorId: input.actorId,
         fileId: input.fileId,
       });
-      if (!owned || owned.recordType !== 'lead' || owned.recordId !== input.ownedLeadId) {
+      if (!owned || owned.recordType !== owner.type || owned.recordId !== owner.id) {
         return { status: 'not_found' };
       }
     }
@@ -284,16 +306,27 @@ export class DocumentService {
       maxBytes: this.maxBytes,
     });
 
-    if (verified.status === 'rejected') {
+    // The bytes decide, never the declared type: a Word or audio file is
+    // refused on a lead even though the detector recognises it.
+    const rejection: VerifyUploadRejection | undefined =
+      verified.status === 'rejected'
+        ? verified.reason
+        : documentMediaTypesFor(claim.file.recordType, claim.file.documentType).includes(
+              verified.detectedMediaType,
+            )
+          ? undefined
+          : 'unsupported_signature';
+    if (verified.status === 'rejected' || rejection !== undefined) {
+      const reason = rejection ?? 'unsupported_signature';
       await this.store.markRejected({
         workspaceId: input.workspaceId,
         actorId: input.actorId,
         requestId: input.requestId,
         fileId: input.fileId,
         candidateKey: candidate,
-        reason: verified.reason,
+        reason,
       });
-      return { status: 'rejected', file: null, reason: verified.reason };
+      return { status: 'rejected', file: null, reason };
     }
 
     // Attach the exact verified candidate object (never the mutable staging one).
@@ -308,6 +341,17 @@ export class DocumentService {
       sizeBytes: verified.sizeBytes,
       checksumSha256: verified.checksumSha256,
     });
+    if (attached.status === 'parent_closed') {
+      await this.store.markRejected({
+        workspaceId: input.workspaceId,
+        actorId: input.actorId,
+        requestId: input.requestId,
+        fileId: input.fileId,
+        candidateKey: candidate,
+        reason: 'parent_closed',
+      });
+      return { status: 'parent_closed' };
+    }
     if (attached.status === 'lost') {
       // Another finalize won the race; return that consistent outcome.
       const current = await this.store.getFile({
@@ -436,9 +480,19 @@ export class DocumentService {
     ownedLeadId?: string;
     /** `inline` is staff viewing the file in a tab of its own; a website always downloads. */
     disposition?: 'attachment' | 'inline';
+    /**
+     * A job applicant's CV or voice note: only the owner-only Hiring routes
+     * set it, naming the application the file must belong to. Without it a
+     * hiring file does not exist for the caller (a lead's file routes never
+     * reach one).
+     */
+    jobApplicationId?: string;
   }): Promise<DownloadOutcome> {
     const file = await this.store.getFile(input);
     if (!file) return { status: 'not_found' };
+    const isHiringFile = file.recordType === 'job_application';
+    if (isHiringFile !== (input.jobApplicationId !== undefined)) return { status: 'not_found' };
+    if (isHiringFile && file.recordId !== input.jobApplicationId) return { status: 'not_found' };
     if (input.ownedLeadId !== undefined) {
       if (file.recordType !== 'lead' || file.recordId !== input.ownedLeadId) {
         return { status: 'not_found' };
@@ -502,6 +556,9 @@ export class DocumentService {
     decision: FileReviewDecision;
     note?: string;
   }): Promise<{ status: 'recorded'; file: StaffFileRow } | { status: 'not_found' }> {
+    // A job applicant's files are not lead documents: nothing reviews them here.
+    const file = await this.store.getFile(input);
+    if (!file || file.recordType === 'job_application') return { status: 'not_found' };
     return this.store.recordReview(input);
   }
 

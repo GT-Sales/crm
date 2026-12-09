@@ -63,6 +63,8 @@ export function buildContentSecurityPolicy(nonce: string, env: CspEnvironment): 
     'img-src': dedupe(["'self'", 'data:', 'blob:', storageOrigin]),
     // A PDF document preview embeds the signed Storage link; nothing else frames.
     'frame-src': dedupe(["'self'", storageOrigin]),
+    // A job application's voice note plays from its signed Storage link.
+    'media-src': dedupe(["'self'", 'blob:', storageOrigin]),
     'font-src': ["'self'", 'data:'],
     // Styles stay inline-able: style attributes are everywhere (charts,
     // canvas) and a style cannot read the session.

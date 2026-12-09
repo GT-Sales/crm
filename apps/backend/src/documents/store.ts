@@ -4,6 +4,7 @@ import {
   fileRevisions,
   fileReviewEvents,
   files,
+  jobApplications,
   leadActivities,
   leads,
   withTenantTx,
@@ -117,7 +118,11 @@ export interface AttachInput {
   checksumSha256: string;
 }
 
-export type AttachResult = { status: 'attached'; file: FileRow } | { status: 'lost' };
+export type AttachResult =
+  | { status: 'attached'; file: FileRow }
+  | { status: 'lost' }
+  /** A job application's file arriving after it was submitted: never attached. */
+  | { status: 'parent_closed' };
 
 export interface RejectInput {
   workspaceId: string;
@@ -542,6 +547,23 @@ export class DatabaseDocumentStore implements DocumentRecordStore {
           .from(files)
           .where(and(eq(files.workspaceId, input.workspaceId), eq(files.id, input.fileId)));
         if (!target) return { status: 'lost' };
+        // A job application takes files only while it is a draft. Its row is
+        // locked first, as submit locks it, so an attach and a submit of the
+        // same application run one after the other: a file never replaces the
+        // CV of an application already submitted (and under review).
+        if (target.recordType === 'job_application') {
+          const [parent] = await tx
+            .select({ status: jobApplications.status })
+            .from(jobApplications)
+            .where(
+              and(
+                eq(jobApplications.workspaceId, input.workspaceId),
+                eq(jobApplications.id, target.recordId),
+              ),
+            )
+            .for('update');
+          if (parent?.status !== 'draft') return { status: 'parent_closed' };
+        }
         const slot = {
           workspaceId: input.workspaceId,
           recordType: target.recordType,

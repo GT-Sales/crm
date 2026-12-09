@@ -136,6 +136,7 @@ export function fillInValuesForLead(
     'tracking link': trackingLink(site.siteUrl),
     'order number': text(lead.externalRef),
     code: undefined,
+    'job title': undefined,
   });
   return options && options.propertyKeys.length > 0 ? { ...values, props } : values;
 }
@@ -201,6 +202,7 @@ export function sampleFillInValues(
     'tracking link': trackingLink(site.siteUrl) ?? 'https://example.com/track',
     'order number': 'MS-1042',
     code: '483920',
+    'job title': 'Cold Caller',
   };
   return options && options.propertyKeys.length > 0 ? { ...values, props } : values;
 }

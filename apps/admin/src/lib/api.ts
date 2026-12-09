@@ -71,6 +71,16 @@ import {
   type DeletePropertyResponse,
   type ListPlansQueryInput,
   type ListPlansResponse,
+  type CreateJobPostingRequest,
+  type EraseJobApplicationResponse,
+  type JobApplicationFileLinkResponse,
+  type JobApplicationResponse,
+  type JobPostingResponse,
+  type ListJobApplicationsQuery,
+  type ListJobApplicationsResponse,
+  type ListJobPostingsResponse,
+  type UpdateJobApplicationStageRequest,
+  type UpdateJobPostingRequest,
   type PlanResponse,
   type PropertyObject,
   type UpdatePlanRequest,
@@ -645,6 +655,90 @@ export async function updatePlan(
   body: UpdatePlanRequest,
 ): Promise<PlanResponse> {
   return client(accessToken).staff.updatePlan(workspaceId, planId, body);
+}
+
+// ---- Hiring: job posts and the careers page's applications. Owner only
+// (`hiring.manage`), checked server-side on every call. ----
+
+export async function listJobPostings(
+  accessToken: string,
+  workspaceId: string,
+): Promise<ListJobPostingsResponse> {
+  return client(accessToken).staff.listJobPostings(workspaceId);
+}
+
+export async function createJobPosting(
+  accessToken: string,
+  workspaceId: string,
+  body: CreateJobPostingRequest,
+): Promise<JobPostingResponse> {
+  return client(accessToken).staff.createJobPosting(workspaceId, body);
+}
+
+export async function updateJobPosting(
+  accessToken: string,
+  workspaceId: string,
+  jobId: string,
+  body: UpdateJobPostingRequest,
+): Promise<JobPostingResponse> {
+  return client(accessToken).staff.updateJobPosting(workspaceId, jobId, body);
+}
+
+export async function listJobApplications(
+  accessToken: string,
+  workspaceId: string,
+  query?: ListJobApplicationsQuery,
+): Promise<ListJobApplicationsResponse> {
+  return client(accessToken).staff.listJobApplications(workspaceId, query);
+}
+
+export async function getJobApplication(
+  accessToken: string,
+  workspaceId: string,
+  applicationId: string,
+): Promise<JobApplicationResponse> {
+  return client(accessToken).staff.getJobApplication(workspaceId, applicationId);
+}
+
+export async function updateJobApplicationStage(
+  accessToken: string,
+  workspaceId: string,
+  applicationId: string,
+  body: UpdateJobApplicationStageRequest,
+): Promise<JobApplicationResponse> {
+  return client(accessToken).staff.updateJobApplicationStage(workspaceId, applicationId, body);
+}
+
+export async function eraseJobApplication(
+  accessToken: string,
+  workspaceId: string,
+  applicationId: string,
+): Promise<EraseJobApplicationResponse> {
+  return client(accessToken).staff.eraseJobApplication(workspaceId, applicationId);
+}
+
+export async function addJobApplicationNote(
+  accessToken: string,
+  workspaceId: string,
+  applicationId: string,
+  body: string,
+): Promise<JobApplicationResponse> {
+  return client(accessToken).staff.addJobApplicationNote(workspaceId, applicationId, { body });
+}
+
+export async function createJobApplicationFileLink(
+  accessToken: string,
+  workspaceId: string,
+  applicationId: string,
+  fileId: string,
+  disposition: 'inline' | 'attachment' = 'inline',
+): Promise<JobApplicationFileLinkResponse> {
+  return client(accessToken).staff.createJobApplicationFileLink(
+    workspaceId,
+    applicationId,
+    fileId,
+    disposition,
+  );
 }
 
 // ---- Automation flows. Reading them and their runs needs workspace access

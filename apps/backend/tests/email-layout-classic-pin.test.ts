@@ -42,6 +42,15 @@ const ALL_BLOCKS = [
   'Closing words.',
 ].join('\n\n');
 
+/**
+ * The templates that existed when the hashes were taken. A template added
+ * later has no classic mail to stay equal to, so it is left out rather than
+ * moving the pin.
+ */
+const PINNED_TEMPLATES = CUSTOMER_EMAIL_TEMPLATES.filter(
+  (template) => template !== 'application_received',
+);
+
 function corpus(extra: Partial<EmailBranding> = {}): string {
   const parts: string[] = [];
   for (const base of brandings) {
@@ -50,7 +59,7 @@ function corpus(extra: Partial<EmailBranding> = {}): string {
       siteName: branding.siteName,
       siteUrl: 'https://example.com',
     });
-    for (const template of CUSTOMER_EMAIL_TEMPLATES) {
+    for (const template of PINNED_TEMPLATES) {
       const starter = STARTER_TEMPLATES[template];
       const mail = renderCustomerEmail({ template, ...starter, branding, values });
       expect(mail.ok).toBe(true);

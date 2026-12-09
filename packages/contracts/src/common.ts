@@ -182,6 +182,23 @@ export const domainErrorCodeSchema = z.enum([
   // A website key's lead types asked of a database without migration 0043
   // (503): the backend is deployed before the owner applies it.
   'credential_lead_types_unavailable',
+  // Hiring (`hiring.ts`): a job post or application that is not on the site
+  // (404); a slug another job uses, or that a job once opened keeps (409); a
+  // site at `JOB_POSTING_LIMIT` (409); an application for a job that is not
+  // open (409); a submit missing a required file, `details.missing` naming
+  // it (409); an application grant past its two hours (401); and a database
+  // without the hiring migration (503).
+  'job_posting_not_found',
+  'job_posting_slug_taken',
+  'job_posting_slug_locked',
+  'job_posting_limit',
+  'job_not_open',
+  'application_not_found',
+  'application_incomplete',
+  'application_expired',
+  'application_submitted',
+  'screening_question_changed',
+  'hiring_unavailable',
 ]);
 export type DomainErrorCode = z.infer<typeof domainErrorCodeSchema>;
 

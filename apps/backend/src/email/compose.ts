@@ -40,7 +40,9 @@ export type ComposeRecipient =
   /** A staff member trying the template, with sample values. */
   | { kind: 'staff_test'; toAddress: string }
   /** A customer's tracking code: the code and the site's name only, no lead and no test. */
-  | { kind: 'tracking_code'; toAddress: string; code: string };
+  | { kind: 'tracking_code'; toAddress: string; code: string }
+  /** A job applicant's thank-you: their first name and the job, no lead. */
+  | { kind: 'job_application'; toAddress: string; firstName: string; jobTitle: string };
 
 export type ComposeOutcome =
   | {
@@ -76,6 +78,12 @@ function fillInValues(
       return sampleFillInValues(site, properties);
     case 'tracking_code':
       return { 'site name': site.siteName, code: recipient.code };
+    case 'job_application':
+      return {
+        'site name': site.siteName,
+        'first name': recipient.firstName,
+        'job title': recipient.jobTitle,
+      };
   }
 }
 

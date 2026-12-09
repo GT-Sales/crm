@@ -90,6 +90,8 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0049         | `lead_activities_opened_idx`: which leads have been opened (the sidebar count and the New badge stay fast as the timeline grows)                                | **Not applied**         |
 | 0050         | The `tracking_order_links` table and tenant and backup read policies                                                                                            | **Not applied**         |
 | 0051         | Order-link runtime privileges, FORCE RLS and operational pruning                                                                                                | **Not applied**         |
+| 0052         | Hiring: `job_postings`, `job_applications`, `job_application_notes`; files may belong to a job application                                                      | 2026-12-09              |
+| 0053         | Hiring runtime privileges, FORCE RLS and tenant policies                                                                                                        | 2026-12-09              |
 
 "By 2026-11-19" means the migration was found applied when the whole
 database was checked that day. What each migration contains is its SQL file
@@ -180,6 +182,34 @@ Verify that `app_runtime` has SELECT, INSERT and UPDATE and that
 `app.prune_operational_rows` removes links 30 days after expiry when
 operational pruning is enabled. Enable the website switch only after the
 CRM is deployed and the site key has tracking scope.
+
+### 0052 and 0053 (applied 2026-12-09)
+
+Applied on 2026-12-09 in one transaction with their tracker rows (54 rows);
+FORCE RLS, both policies and the runtime privileges were checked against the
+catalogue, and the Cold Callers job was pre-loaded as a draft. How it was
+done, for a rebuilt database:
+
+The careers pages and Hiring ([careers.md](careers.md)). Apply both after
+0050 and 0051, the same way: in one transaction in the Supabase SQL editor as
+`postgres`, paste
+[`0052_hiring.sql`](../../packages/db/drizzle/0052_hiring.sql) followed by
+[`0053_hiring_runtime.sql`](../../packages/db/drizzle/0053_hiring_runtime.sql),
+remove the `--> statement-breakpoint` markers, and append these tracker rows
+before committing (54 rows in total):
+
+```sql
+insert into drizzle.__drizzle_migrations (hash, created_at)
+values
+  ('3de3cfe09ca284b03df3f138425c7dd114fe290817d6210d654cc79e722b5109', 1796826397740),
+  ('e26494efaea4d4793cc5e0fa0e9aad124527c1e625a1120899fece223e2744a7', 1796826405588);
+```
+
+Verify FORCE RLS on the three new tables, and that `app_runtime` can read and
+write them. Until they are applied, a deployed CRM answers the website's
+careers calls with `503 hiring_unavailable` and Hiring shows the same error;
+nothing else is affected. Then pre-load the Cold Callers job
+([careers.md](careers.md#pre-load-the-cold-callers-job-get-canada-sim)).
 
 ## Operating notes for applied migrations
 

@@ -68,7 +68,7 @@ export function AppSidebar({ workspace }: { workspace: string }) {
   const { isMobile, setOpenMobile } = useSidebar();
   const askAi = useAskAiPageAvailable();
   // Ask AI sits under Dashboard, outside the headed groups, once it is available.
-  const groups = mainNavGroups(askAi);
+  const groups = mainNavGroups(askAi, currentWorkspace?.roles.includes('owner') ?? false);
   const unopened = useUnopenedLeads(workspace, pathname);
   // What a menu entry is waiting on, said beside it and to screen readers.
   const badgeOf = (section: string) =>

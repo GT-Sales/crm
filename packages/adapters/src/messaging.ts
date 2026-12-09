@@ -16,6 +16,7 @@ const siteContentEmailTemplates = [
   'sim_number_ready',
   'change_approved',
   'change_rejected',
+  'application_received',
 ] as const;
 
 /**
@@ -320,6 +321,7 @@ function renderTemplateBody(message: BuiltInMessage): {
     case 'sim_number_ready':
     case 'change_approved':
     case 'change_rejected':
+    case 'application_received':
     case 'staff_notification':
       // Never reached: `contentFor` refuses these without a rendered message.
       throw new Error('rendered_message_missing');

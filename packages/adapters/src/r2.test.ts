@@ -330,6 +330,120 @@ describe('detectDocumentType', () => {
     expect(detectDocumentType(HTML)).toBeUndefined();
     expect(detectDocumentType(new Uint8Array())).toBeUndefined();
   });
+
+  const ascii = (text: string) => Uint8Array.from(text, (char) => char.charCodeAt(0));
+  const bytes = (...parts: (number[] | Uint8Array)[]) =>
+    Uint8Array.from(parts.flatMap((part) => Array.from(part)));
+
+  /** A stored (uncompressed) ZIP with these entry names, as Office writes them. */
+  const zip = (names: string[]) => {
+    const locals: number[] = [];
+    const central: number[] = [];
+    const le = (value: number, size: number) =>
+      Array.from({ length: size }, (_, n) => (value >>> (8 * n)) & 0xff);
+    for (const name of names) {
+      const offset = locals.length;
+      const nameBytes = Array.from(ascii(name));
+      const body = Array.from(ascii('<x/>'));
+      locals.push(...le(0x04034b50, 4), ...le(20, 2), 0, 0, 0, 0, ...le(0, 8));
+      locals.push(...le(body.length, 4), ...le(body.length, 4), ...le(nameBytes.length, 2));
+      locals.push(0, 0, ...nameBytes, ...body);
+      central.push(...le(0x02014b50, 4), ...le(20, 2), ...le(20, 2), ...le(0, 12));
+      central.push(...le(body.length, 4), ...le(body.length, 4), ...le(nameBytes.length, 2));
+      central.push(...le(0, 8), ...le(0, 4), ...le(offset, 4), ...nameBytes);
+    }
+    const end = [
+      ...le(0x06054b50, 4),
+      ...le(0, 4),
+      ...le(names.length, 2),
+      ...le(names.length, 2),
+      ...le(central.length, 4),
+      ...le(locals.length, 4),
+      0,
+      0,
+    ];
+    return Uint8Array.from([...locals, ...central, ...end]);
+  };
+
+  /** A 512-byte-sector OLE2 compound file whose directory holds one stream. */
+  const compoundFile = (stream: string) => {
+    const file = new Uint8Array(512 * 3);
+    const view = new DataView(file.buffer);
+    file.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+    view.setUint16(0x1a, 3, true);
+    view.setUint16(0x1c, 0xfffe, true);
+    view.setUint16(0x1e, 9, true);
+    view.setUint32(0x2c, 1, true); // one FAT sector
+    view.setUint32(0x30, 1, true); // the directory starts at sector 1
+    view.setUint32(0x44, 0xfffffffe, true); // no DIFAT chain
+    for (let n = 0; n < 109; n += 1) view.setUint32(0x4c + n * 4, 0xffffffff, true);
+    view.setUint32(0x4c, 0, true); // the FAT is sector 0
+    const fat = 512;
+    for (let n = 0; n < 128; n += 1) view.setUint32(fat + n * 4, 0xffffffff, true);
+    view.setUint32(fat, 0xfffffffd, true);
+    view.setUint32(fat + 4, 0xfffffffe, true);
+    const entry = (at: number, name: string, type: number) => {
+      const encoded = new TextEncoder().encode(name);
+      for (let n = 0; n < encoded.length; n += 1) view.setUint16(at + n * 2, encoded[n] ?? 0, true);
+      view.setUint16(at + 0x40, (name.length + 1) * 2, true);
+      file[at + 0x42] = type;
+    };
+    entry(1024, 'Root Entry', 5);
+    entry(1024 + 128, stream, 2);
+    return file;
+  };
+
+  it('recognises a CV: a DOCX by its package parts, a DOC by its WordDocument stream', () => {
+    const docx = zip(['[Content_Types].xml', '_rels/.rels', 'word/document.xml']);
+    expect(detectDocumentType(docx)).toBe(
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    );
+    expect(detectDocumentType(compoundFile('WordDocument'))).toBe('application/msword');
+  });
+
+  it("refuses other Office files and lookalikes that share Word's signatures", () => {
+    // An XLSX and a PPTX are ZIPs too.
+    expect(detectDocumentType(zip(['[Content_Types].xml', 'xl/workbook.xml']))).toBeUndefined();
+    expect(
+      detectDocumentType(zip(['[Content_Types].xml', 'ppt/presentation.xml'])),
+    ).toBeUndefined();
+    // A ZIP that only mentions the Word part in a file's contents or a comment.
+    const mention = bytes(
+      [0x50, 0x4b, 0x03, 0x04],
+      ascii('....[Content_Types].xml....word/document.xml'),
+    );
+    expect(detectDocumentType(mention)).toBeUndefined();
+    // A ZIP with the Word part but no package content types is not a DOCX.
+    expect(detectDocumentType(zip(['word/document.xml']))).toBeUndefined();
+    // XLS and PPT are OLE2 compound files without a WordDocument stream.
+    expect(detectDocumentType(compoundFile('Workbook'))).toBeUndefined();
+    expect(detectDocumentType(compoundFile('PowerPoint Document'))).toBeUndefined();
+    // A bare OLE2 header with nothing behind it.
+    expect(
+      detectDocumentType(bytes([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1], [0, 0, 0, 0])),
+    ).toBeUndefined();
+  });
+
+  it('recognises a voice note: MP3, M4A, WAV and Ogg', () => {
+    expect(detectDocumentType(bytes(ascii('ID3'), [4, 0, 0, 0]))).toBe('audio/mpeg');
+    expect(detectDocumentType(bytes([0xff, 0xfb, 0x90, 0x64]))).toBe('audio/mpeg');
+    expect(detectDocumentType(bytes([0, 0, 0, 0x20], ascii('ftypM4A '), [0, 0]))).toBe('audio/mp4');
+    expect(detectDocumentType(bytes(ascii('RIFF'), [0, 0, 0, 0], ascii('WAVEfmt ')))).toBe(
+      'audio/wav',
+    );
+    expect(detectDocumentType(bytes(ascii('OggS'), [0, 2]))).toBe('audio/ogg');
+  });
+
+  it('does not take AAC (ADTS) or an unknown MP4 brand for a voice note', () => {
+    expect(detectDocumentType(bytes([0xff, 0xf1, 0x50, 0x80]))).toBeUndefined();
+    expect(detectDocumentType(bytes([0, 0, 0, 0x20], ascii('ftypqt  '), [0, 0]))).toBeUndefined();
+  });
+
+  it('still tells WebP from WAV, both RIFF files', () => {
+    expect(detectDocumentType(bytes(ascii('RIFF'), [0, 0, 0, 0], ascii('WEBPVP8 ')))).toBe(
+      'image/webp',
+    );
+  });
 });
 
 describe('InMemoryR2DocumentStore.verifyUpload', () => {
@@ -571,9 +685,10 @@ describe('Ask AI attachments: WebP, unsigned text and bounded reads', () => {
     maxBytes: 1024,
   };
 
-  it('recognises WebP by its RIFF container and WEBP form, and nothing else in RIFF', () => {
+  it('recognises WebP by its RIFF container and WEBP form; a WAVE is audio, never an image', () => {
     expect(detectDocumentType(WEBP)).toBe('image/webp');
-    expect(detectDocumentType(WAVE)).toBeUndefined();
+    // A voice note's type since hiring; Ask AI's kind check still refuses it.
+    expect(detectDocumentType(WAVE)).toBe('audio/wav');
     expect(detectDocumentType(WEBP.slice(0, 11))).toBeUndefined();
     // The document checks are unchanged.
     expect(detectDocumentType(PDF)).toBe('application/pdf');
