@@ -203,6 +203,7 @@ const ACTION_WORDS: Readonly<Record<StaffAction, string>> = {
   'export.bulk': 'bulk export',
   'record.delete': 'delete records',
   'invoice.approve': 'approve invoices',
+  'hiring.manage': 'see job applications and manage job posts',
 };
 
 type ToolEnvelope = z.infer<typeof toolResultSchema>;

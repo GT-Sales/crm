@@ -228,6 +228,19 @@ describe('central staff authorization', () => {
     }
   });
 
+  it('hiring.manage (applications, CVs, job posts) is the owner role only, never a permission', () => {
+    const everyPermission = staffPermissionNames.map((name) => ({
+      name,
+      effect: 'allow' as const,
+    }));
+    for (const role of staffRoleNames) {
+      expect(decideAccess(activeAccess([role]), 'hiring.manage').allowed).toBe(role === 'owner');
+      expect(decideAccess(activeAccess([role], everyPermission), 'hiring.manage').allowed).toBe(
+        role === 'owner',
+      );
+    }
+  });
+
   it('property.manage is allowed for owner and denied for every other role', () => {
     const everyPermission = staffPermissionNames.map((name) => ({
       name,

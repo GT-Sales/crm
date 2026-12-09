@@ -139,6 +139,12 @@ ENV.md and set on Railway, Vercel or GitHub.
   applied to the hosted database. Apply both after 0048 and 0049 before
   enabling confirmation links on Get Canada Sim.
   [RUNBOOKS/database.md](RUNBOOKS/database.md#0050-and-0051-not-applied-yet).
+- **Careers (migrations 0052 and 0053, then the Cold Callers job)**. Not
+  applied. Apply both after 0050 and 0051, run the Cold Callers SQL, open the
+  job under Hiring, check Settings → Email's sender, then set
+  `CRM_CAREERS=on` on Get Canada Sim and redeploy.
+  [RUNBOOKS/careers.md](RUNBOOKS/careers.md),
+  [RUNBOOKS/database.md](RUNBOOKS/database.md#0052-and-0053-not-applied-yet).
 - **Does either site have a contact form?** `contact_message` is on all four
   active keys as a precaution. _How:_ Confirm; remove the type from a key that
   does not need it.

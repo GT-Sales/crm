@@ -42,6 +42,12 @@ const FORMAT_LABELS: Readonly<Record<LeadDocument['contentType'], string>> = {
   'image/jpeg': 'JPEG',
   'image/png': 'PNG',
   'image/webp': 'WebP',
+  'application/msword': 'Word',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'Word',
+  'audio/mpeg': 'MP3',
+  'audio/mp4': 'M4A',
+  'audio/wav': 'WAV',
+  'audio/ogg': 'OGG',
 };
 
 /** `business_licence` → `Business licence`, for a type this version has no name for. */

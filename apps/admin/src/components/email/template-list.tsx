@@ -24,6 +24,7 @@ const ALWAYS_SENT_WHEN: Partial<Record<CustomerEmailTemplate, string>> = {
   tracking_code: 'Always sent: when a customer asks for a code on the tracking page',
   change_approved: "Always sent: when staff approve a customer's change request",
   change_rejected: "Always sent: when staff reject a customer's change request",
+  application_received: 'Always sent: when someone applies for a job on the careers page',
 };
 
 /**

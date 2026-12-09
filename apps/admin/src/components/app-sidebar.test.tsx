@@ -146,7 +146,7 @@ describe('AppSidebar', () => {
 
     expect(groupsOf()).toEqual([
       { heading: null, links: ['Dashboard'] },
-      { heading: 'Work', links: ['Leads', 'My tasks', 'Mail'] },
+      { heading: 'Work', links: ['Leads', 'My tasks', 'Mail', 'Hiring'] },
       { heading: 'Insights', links: ['Analytics'] },
       { heading: 'Setup', links: ['Automations', 'Settings'] },
     ]);

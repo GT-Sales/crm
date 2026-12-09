@@ -126,26 +126,31 @@ line gives the routes and the action needed.
   `workspace.read` plus `lead.manage`, `order.manage` or `financial.read`;
   each card its own staff actions). design/ai-assistant.md, ai-actions.md,
   ai-chat.md.
+- **Hiring, owner** (`/hiring/jobs`, `/hiring/applications`;
+  `hiring.manage`, owner only). Job posts and the careers page's
+  applications: stage, notes, short-lived file links (§6.13).
 - **Ask AI, owner** (`/ai/usage`, `/ai/model-settings`; `staff.remove`). Usage
   counts and approximate cost; the site's allowed models and default
   (RUNBOOKS/ai-assistant.md §12, §14).
 
 ### Website routes (`/api/v1/website`, `Authorization: Bearer gtsk_…`)
 
-| Method | Path                                                                     | Scope              | Notes                                                                                                                                                                                                        |
-| ------ | ------------------------------------------------------------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| GET    | `/plans`                                                                 | `leads:write`      | The site's active plans for its storefront, optionally one `?leadType=`. Never cached.                                                                                                                       |
-| POST   | `/leads`                                                                 | `leads:write`      | Creates a lead of one of the key's permitted lead types (else `403 lead_type_not_permitted`, nothing written). Returns a draft grant `gtdg_…`. Optional `externalRef`, `leadId`, `order`, `Idempotency-Key`. |
-| GET    | `/leads/:leadId`                                                         | `leads:write`      | Resume a draft with its grant.                                                                                                                                                                               |
-| PATCH  | `/leads/:leadId`                                                         | `leads:write`      | Save or submit (`submit: true`) the draft. A submitted SIM order can request `issueOrderLink: true` with the tracking scope. A changed draft writes `draft_saved`.                                           |
-| POST   | `/uploads/intents`, `/uploads/:uploadId/finalize`                        | `uploads:customer` | Signed upload target, then verification of the real bytes and the link to the lead.                                                                                                                          |
-| POST   | `/files/:fileId/download-link`                                           | `uploads:customer` | The customer's own document.                                                                                                                                                                                 |
-| POST   | `/leads/:leadId/identity/uploads`, `/leads/:leadId/identity`             | `leads:write`      | The ID step of a mobility lead under 24 hours old: a licence photo, or a SIN sealed under `SENSITIVE_FIELDS_KEY`. For CanadaWide it is also written to the old admin's table and bucket.                     |
-| POST   | `/tracking/code`, `/tracking/verify`                                     | `tracking`         | A customer's email gets a six-digit code; the right code gives a 30-minute grant (§6.6).                                                                                                                     |
-| POST   | `/tracking/order-links/redeem`                                           | `tracking`         | Redeem a confirmation link for a 30-minute grant for one order.                                                                                                                                              |
-| POST   | `/tracking/orders/:reference/code`, `…/verify`                           | `tracking`         | A link session sends and verifies a code to upgrade to a full tracking grant.                                                                                                                                |
-| GET    | `/tracking/orders`                                                       | `tracking`         | With `X-Customer-Grant`: the email's submitted orders on this site.                                                                                                                                          |
-| POST   | `/tracking/orders/:reference/changes`, `…/uploads/intents`, `…/finalize` | `tracking`         | A change request and its held passport or visa upload.                                                                                                                                                       |
+| Method | Path                                                                             | Scope                                       | Notes                                                                                                                                                                                                        |
+| ------ | -------------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET    | `/plans`                                                                         | `leads:write`                               | The site's active plans for its storefront, optionally one `?leadType=`. Never cached.                                                                                                                       |
+| POST   | `/leads`                                                                         | `leads:write`                               | Creates a lead of one of the key's permitted lead types (else `403 lead_type_not_permitted`, nothing written). Returns a draft grant `gtdg_…`. Optional `externalRef`, `leadId`, `order`, `Idempotency-Key`. |
+| GET    | `/leads/:leadId`                                                                 | `leads:write`                               | Resume a draft with its grant.                                                                                                                                                                               |
+| PATCH  | `/leads/:leadId`                                                                 | `leads:write`                               | Save or submit (`submit: true`) the draft. A submitted SIM order can request `issueOrderLink: true` with the tracking scope. A changed draft writes `draft_saved`.                                           |
+| POST   | `/uploads/intents`, `/uploads/:uploadId/finalize`                                | `uploads:customer`                          | Signed upload target, then verification of the real bytes and the link to the lead.                                                                                                                          |
+| POST   | `/files/:fileId/download-link`                                                   | `uploads:customer`                          | The customer's own document.                                                                                                                                                                                 |
+| POST   | `/leads/:leadId/identity/uploads`, `/leads/:leadId/identity`                     | `leads:write`                               | The ID step of a mobility lead under 24 hours old: a licence photo, or a SIN sealed under `SENSITIVE_FIELDS_KEY`. For CanadaWide it is also written to the old admin's table and bucket.                     |
+| POST   | `/tracking/code`, `/tracking/verify`                                             | `tracking`                                  | A customer's email gets a six-digit code; the right code gives a 30-minute grant (§6.6).                                                                                                                     |
+| POST   | `/tracking/order-links/redeem`                                                   | `tracking`                                  | Redeem a confirmation link for a 30-minute grant for one order.                                                                                                                                              |
+| POST   | `/tracking/orders/:reference/code`, `…/verify`                                   | `tracking`                                  | A link session sends and verifies a code to upgrade to a full tracking grant.                                                                                                                                |
+| GET    | `/tracking/orders`                                                               | `tracking`                                  | With `X-Customer-Grant`: the email's submitted orders on this site.                                                                                                                                          |
+| POST   | `/tracking/orders/:reference/changes`, `…/uploads/intents`, `…/finalize`         | `tracking`                                  | A change request and its held passport or visa upload.                                                                                                                                                       |
+| GET    | `/jobs`, `/jobs/:slug`                                                           | `leads:write`                               | The careers page: open jobs, or one job by slug (open, or closed with its title only; a draft is 404).                                                                                                       |
+| POST   | `/applications`, `…/uploads/intents`, `…/uploads/:uploadId/finalize`, `…/submit` | `leads:write`, `uploads:customer` for files | A job application: a draft with a two-hour `X-Application-Grant`, its CV and voice note, then submit (§6.13, RUNBOOKS/careers.md).                                                                           |
 
 ### Other
 
@@ -629,3 +634,20 @@ conversations, attachments, usage), [design/ai-blocks.md](design/ai-blocks.md)
 - The **allowed models** are the Gateway models a site's owner lets members
   choose (up to 8, one default; Settings → AI models); with nothing saved,
   `AI_GATEWAY_MODEL` answers.
+
+### 6.13 Hiring
+
+Job posts (`app.job_postings`) and applications (`app.job_applications`,
+`app.job_application_notes`) are their own tables, not leads: an applicant
+never shows in Leads, reports, automations or Ask AI. A post is `draft`,
+`open` or `closed`; a post that was ever open keeps its slug. An application
+is a `draft` until the website submits it with its CV (and its voice note
+when the job requires one); staff see only submitted ones. It copies the job's
+title and question as they were, so a later edit never changes what someone
+answered. A "No" to the question sets `flagged`, never a refusal. Stages:
+New, Shortlisted, Hired, Rejected. Files are `app.files` rows with
+`record_type = 'job_application'` (`cv`, `voice_note`), sniffed like any
+document; lead routes cannot reach them, nor hiring routes a lead's.
+Submitting queues the always-sent `application_received` email. Drafts left
+for two days are erased with their files by data retention. Everything is
+owner-only (`hiring.manage`). Operating steps: RUNBOOKS/careers.md.

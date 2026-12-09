@@ -1,4 +1,5 @@
 import {
+  BriefcaseBusinessIcon,
   ChartNoAxesColumnIcon,
   LayoutDashboardIcon,
   ListTodoIcon,
@@ -30,6 +31,7 @@ export const NAV_ITEMS = [
   { section: 'leads', label: 'Leads', icon: UsersIcon },
   { section: 'tasks', label: 'My tasks', icon: ListTodoIcon },
   { section: 'mail', label: 'Mail', icon: MailIcon },
+  { section: 'hiring', label: 'Hiring', icon: BriefcaseBusinessIcon },
   { section: 'analytics', label: 'Analytics', icon: ChartNoAxesColumnIcon },
   { section: 'automations', label: 'Automations', icon: ZapIcon },
   { section: 'settings', label: 'Settings', icon: SettingsIcon },
@@ -45,7 +47,7 @@ export interface NavGroup<Item> {
 /** The sections of each main-sidebar group, in order ('chat' is Ask AI). */
 const MAIN_LAYOUT: readonly { id: string; label?: string; sections: readonly string[] }[] = [
   { id: 'home', sections: ['dashboard', 'chat'] },
-  { id: 'work', label: 'Work', sections: ['leads', 'tasks', 'mail'] },
+  { id: 'work', label: 'Work', sections: ['leads', 'tasks', 'mail', 'hiring'] },
   { id: 'insights', label: 'Insights', sections: ['analytics'] },
   { id: 'setup', label: 'Setup', sections: ['automations', 'settings'] },
 ];
@@ -55,8 +57,10 @@ const MAIN_LAYOUT: readonly { id: string; label?: string; sections: readonly str
  * the backend stores conversations); a group with nothing to show is dropped,
  * so no heading is left over an empty list.
  */
-export function mainNavGroups(askAi: boolean): readonly NavGroup<NavEntry>[] {
-  const entries: readonly NavEntry[] = askAi ? [...NAV_ITEMS, ASK_AI_NAV_ITEM] : NAV_ITEMS;
+export function mainNavGroups(askAi: boolean, hiring = false): readonly NavGroup<NavEntry>[] {
+  // Hiring (job posts and applicants' CVs) is the owner's alone.
+  const base = NAV_ITEMS.filter((entry) => hiring || entry.section !== 'hiring');
+  const entries: readonly NavEntry[] = askAi ? [...base, ASK_AI_NAV_ITEM] : base;
   return MAIN_LAYOUT.map(({ id, label, sections }) => ({
     id,
     label,
@@ -65,6 +69,6 @@ export function mainNavGroups(askAi: boolean): readonly NavGroup<NavEntry>[] {
 }
 
 /** The pages in menu order: what Ctrl/Cmd K lists. */
-export function mainNavEntries(askAi: boolean): readonly NavEntry[] {
-  return mainNavGroups(askAi).flatMap((group) => group.items);
+export function mainNavEntries(askAi: boolean, hiring = false): readonly NavEntry[] {
+  return mainNavGroups(askAi, hiring).flatMap((group) => group.items);
 }

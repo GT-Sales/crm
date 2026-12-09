@@ -898,10 +898,19 @@ export const files = appSchema
         'files_status_check',
         sql`${table.status} in ('uploading', 'verifying', 'available', 'rejected', 'deleted')`,
       ),
-      check('files_record_type_check', sql`${table.recordType} in ('lead', 'order')`),
+      check(
+        'files_record_type_check',
+        sql`${table.recordType} in ('lead', 'order', 'job_application')`,
+      ),
+      // Word and audio are a job application's CV and voice note only
+      // (contracts `documentMediaTypesFor`); a lead's documents stay images and PDFs.
       check(
         'files_content_type_check',
-        sql`${table.declaredContentType} in ('application/pdf', 'image/jpeg', 'image/png', 'image/webp')`,
+        sql`${table.declaredContentType} in ('application/pdf', 'image/jpeg', 'image/png', 'image/webp')
+          or (${table.recordType} = 'job_application' and ${table.declaredContentType} in (
+            'application/msword',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'audio/mpeg', 'audio/mp4', 'audio/wav', 'audio/ogg'))`,
       ),
       check('files_declared_size_check', sql`${table.declaredSizeBytes} > 0`),
       check('files_size_check', sql`${table.sizeBytes} is null or ${table.sizeBytes} >= 0`),
@@ -1706,6 +1715,208 @@ export const plans = appSchema
   .enableRLS();
 
 // ---------------------------------------------------------------------------
+// Hiring
+// ---------------------------------------------------------------------------
+
+/**
+ * A site's job posts (contracts `hiring.ts`): written in blocks (key details
+ * and bullet sections as jsonb lists the contract checks), what the apply
+ * form asks for the job, and the fields Google's job search reads. A post is
+ * never deleted (the runtime role has no DELETE): it is closed, and a job
+ * that was ever open keeps its slug. Grants and FORCE RLS are in
+ * `drizzle/0053_hiring_runtime.sql`.
+ */
+export const jobPostings = appSchema
+  .table(
+    'job_postings',
+    {
+      id: uuid('id').defaultRandom().primaryKey(),
+      workspaceId: uuid('workspace_id')
+        .notNull()
+        .references(() => workspaces.id, { onDelete: 'cascade' }),
+      slug: text('slug').notNull(),
+      status: text('status').default('draft').notNull(),
+      title: text('title').notNull(),
+      summary: text('summary').default('').notNull(),
+      intro: text('intro').default('').notNull(),
+      keyDetails: jsonb('key_details').notNull().default([]),
+      sections: jsonb('sections').notNull().default([]),
+      closing: text('closing').default('').notNull(),
+      voiceNote: text('voice_note').default('off').notNull(),
+      voiceGuidelinesUrl: text('voice_guidelines_url'),
+      screeningQuestion: text('screening_question'),
+      employmentType: text('employment_type').notNull(),
+      workMode: text('work_mode').notNull(),
+      locality: text('locality').notNull(),
+      region: text('region').default('').notNull(),
+      country: text('country').notNull(),
+      /** `{ min, max, currency, unit }` in whole units, or null for no stated pay. */
+      salary: jsonb('salary'),
+      position: integer('position').default(0).notNull(),
+      version: integer('version').default(1).notNull(),
+      openedAt: timestamp('opened_at', { withTimezone: true, mode: 'date' }),
+      closedAt: timestamp('closed_at', { withTimezone: true, mode: 'date' }),
+      createdBy: uuid('created_by'),
+      updatedBy: uuid('updated_by'),
+      createdAt: createdAt(),
+      updatedAt: updatedAt(),
+    },
+    (table) => [
+      unique('job_postings_workspace_id_id_unique').on(table.workspaceId, table.id),
+      unique('job_postings_workspace_slug_unique').on(table.workspaceId, table.slug),
+      check('job_postings_status_check', sql`${table.status} in ('draft', 'open', 'closed')`),
+      check(
+        'job_postings_slug_check',
+        sql`${table.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and length(${table.slug}) between 2 and 80`,
+      ),
+      check('job_postings_title_check', sql`length(btrim(${table.title})) between 2 and 120`),
+      check(
+        'job_postings_voice_note_check',
+        sql`${table.voiceNote} in ('required', 'optional', 'off')`,
+      ),
+      check(
+        'job_postings_employment_type_check',
+        sql`${table.employmentType} in ('full_time', 'part_time', 'contract', 'temporary', 'internship')`,
+      ),
+      check(
+        'job_postings_work_mode_check',
+        sql`${table.workMode} in ('on_site', 'remote', 'hybrid')`,
+      ),
+      check('job_postings_country_check', sql`${table.country} ~ '^[A-Z]{2}$'`),
+      check(
+        'job_postings_blocks_check',
+        sql`jsonb_typeof(${table.keyDetails}) = 'array' and jsonb_typeof(${table.sections}) = 'array'`,
+      ),
+      check(
+        'job_postings_salary_check',
+        sql`${table.salary} is null or jsonb_typeof(${table.salary}) = 'object'`,
+      ),
+      // An open job has been opened; a draft never was.
+      check(
+        'job_postings_opened_check',
+        sql`(${table.status} <> 'open' or ${table.openedAt} is not null)`,
+      ),
+      index('job_postings_workspace_status_position_idx').on(
+        table.workspaceId,
+        table.status,
+        table.position,
+      ),
+      tenantPolicy('job_postings_tenant_policy', table.workspaceId),
+      backupReadPolicy('job_postings'),
+    ],
+  )
+  .enableRLS();
+
+/**
+ * One application from a site's careers page. Held as a `draft` while its
+ * files upload (the website proves it with a two-hour grant, kept only as a
+ * hash), then `submitted`. The job's title, screening question and voice
+ * note rule are copied in when it starts, so a later edit to the job never
+ * changes what the applicant answered. Not a lead: nothing that reads leads
+ * reads this table; only the Hiring routes do, behind `hiring.manage`.
+ */
+export const jobApplications = appSchema
+  .table(
+    'job_applications',
+    {
+      id: uuid('id').defaultRandom().primaryKey(),
+      workspaceId: uuid('workspace_id')
+        .notNull()
+        .references(() => workspaces.id, { onDelete: 'cascade' }),
+      jobPostingId: uuid('job_posting_id'),
+      jobTitle: text('job_title').notNull(),
+      screeningQuestion: text('screening_question'),
+      voiceNote: text('voice_note').notNull(),
+      status: text('status').default('draft').notNull(),
+      stage: text('stage').default('new').notNull(),
+      fullName: text('full_name').notNull(),
+      email: text('email').notNull(),
+      /** `lower(btrim(email))`, for the same email's other applications. */
+      emailNormalized: text('email_normalized').notNull(),
+      phone: text('phone').notNull(),
+      answers: jsonb('answers').notNull(),
+      consentVersion: text('consent_version').notNull(),
+      grantHash: text('grant_hash'),
+      grantExpiresAt: timestamp('grant_expires_at', { withTimezone: true, mode: 'date' }),
+      submittedAt: timestamp('submitted_at', { withTimezone: true, mode: 'date' }),
+      createdBy: uuid('created_by').notNull(),
+      version: integer('version').default(1).notNull(),
+      createdAt: createdAt(),
+      updatedAt: updatedAt(),
+    },
+    (table) => [
+      unique('job_applications_workspace_id_id_unique').on(table.workspaceId, table.id),
+      uniqueIndex('job_applications_grant_hash_unique')
+        .on(table.grantHash)
+        .where(sql`${table.grantHash} is not null`),
+      foreignKey({
+        name: 'job_applications_workspace_job_fk',
+        columns: [table.workspaceId, table.jobPostingId],
+        foreignColumns: [jobPostings.workspaceId, jobPostings.id],
+      }),
+      check('job_applications_status_check', sql`${table.status} in ('draft', 'submitted')`),
+      check(
+        'job_applications_stage_check',
+        sql`${table.stage} in ('new', 'shortlisted', 'hired', 'rejected')`,
+      ),
+      check(
+        'job_applications_voice_note_check',
+        sql`${table.voiceNote} in ('required', 'optional', 'off')`,
+      ),
+      check(
+        'job_applications_submitted_check',
+        sql`(${table.status} = 'submitted') = (${table.submittedAt} is not null)`,
+      ),
+      check('job_applications_answers_check', sql`jsonb_typeof(${table.answers}) = 'object'`),
+      check(
+        'job_applications_contact_check',
+        sql`length(${table.fullName}) between 1 and 120 and length(${table.email}) between 3 and 254 and length(${table.phone}) between 7 and 32`,
+      ),
+      index('job_applications_workspace_status_submitted_idx').on(
+        table.workspaceId,
+        table.status,
+        table.submittedAt,
+      ),
+      index('job_applications_workspace_email_idx').on(table.workspaceId, table.emailNormalized),
+      index('job_applications_workspace_job_idx').on(table.workspaceId, table.jobPostingId),
+      tenantPolicy('job_applications_tenant_policy', table.workspaceId),
+      backupReadPolicy('job_applications'),
+    ],
+  )
+  .enableRLS();
+
+/** Staff notes on an application, written once (no UPDATE or DELETE grant). */
+export const jobApplicationNotes = appSchema
+  .table(
+    'job_application_notes',
+    {
+      id: uuid('id').defaultRandom().primaryKey(),
+      workspaceId: uuid('workspace_id')
+        .notNull()
+        .references(() => workspaces.id, { onDelete: 'cascade' }),
+      applicationId: uuid('application_id').notNull(),
+      body: text('body').notNull(),
+      authorId: uuid('author_id').notNull(),
+      createdAt: createdAt(),
+    },
+    (table) => [
+      foreignKey({
+        name: 'job_application_notes_workspace_application_fk',
+        columns: [table.workspaceId, table.applicationId],
+        foreignColumns: [jobApplications.workspaceId, jobApplications.id],
+      }).onDelete('cascade'),
+      check('job_application_notes_body_check', sql`length(${table.body}) between 1 and 4000`),
+      index('job_application_notes_workspace_application_idx').on(
+        table.workspaceId,
+        table.applicationId,
+      ),
+      tenantPolicy('job_application_notes_tenant_policy', table.workspaceId),
+      backupReadPolicy('job_application_notes'),
+    ],
+  )
+  .enableRLS();
+
+// ---------------------------------------------------------------------------
 // Order tools and customer email
 // ---------------------------------------------------------------------------
 
@@ -1727,6 +1938,7 @@ const emailTemplateKeyList = quotedList([
   'sim_number_ready',
   'change_approved',
   'change_rejected',
+  'application_received',
 ]);
 /** Must match contracts' `BUILT_IN_AUTOMATION_KEYS`. */
 const automationKeyList = quotedList([

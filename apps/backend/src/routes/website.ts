@@ -51,6 +51,9 @@ import {
 import { parseDraftGrantToken } from '../leads/token.js';
 import { checkLeadIntake } from '../leads/types.js';
 import { DatabasePlanStore, type PlanStore } from '../plans/store.js';
+import { customerEmailEnvironmentFromEnv } from '../email/senders.js';
+import { DatabaseHiringStore, type HiringStore } from '../hiring/store.js';
+import { addWebsiteHiringRoutes } from './hiring-website.js';
 import { loadTrackingSecret } from '../tracking/secrets.js';
 import { createTurnstileVerifier } from '../website/turnstile.js';
 import {
@@ -80,6 +83,8 @@ export interface WebsiteRouteDependencies {
   identities?: { store: IdentityStore };
   /** The site's plans for its storefront; `createApp` supplies the staff plan store when omitted. */
   plans?: { store: PlanStore };
+  /** The careers page: open jobs and applications. Absent, hiring answers `hiring_unavailable`. */
+  hiring?: { store: HiringStore };
 }
 
 /**
@@ -147,6 +152,7 @@ export function createDefaultWebsiteRouteDependencies(): WebsiteRouteDependencie
     leads: { store: new DatabaseLeadStore() },
     orderLinkSecret: loadTrackingSecret(),
     plans: { store: new DatabasePlanStore() },
+    hiring: { store: new DatabaseHiringStore({ email: customerEmailEnvironmentFromEnv() }) },
     ...documentsDependencies(),
     ...identityDependencies(),
   };
@@ -551,6 +557,10 @@ export function createWebsiteRouter(dependencies: WebsiteRouteDependencies): Rou
           sendWebsiteError(res, req.id, 'rate_limited', 429, { 'retry-after': '60' });
           return;
         }
+        if (outcome.status === 'unsupported_type') {
+          sendDomainError(res, req.id, 'validation_error', 400);
+          return;
+        }
         sendDomainError(res, req.id, 'checklist_mismatch', 409);
       } catch (error) {
         failRequest(req, res, '/api/v1/website/uploads/intents', error);
@@ -741,6 +751,10 @@ export function createWebsiteRouter(dependencies: WebsiteRouteDependencies): Rou
           sendWebsiteError(res, req.id, 'rate_limited', 429, { 'retry-after': '60' });
           return;
         }
+        if (outcome.status === 'unsupported_type') {
+          sendDomainError(res, req.id, 'validation_error', 400);
+          return;
+        }
         sendDomainError(res, req.id, 'lead_not_found', 404);
       } catch (error) {
         failRequest(req, res, '/api/v1/website/leads/:leadId/identity/uploads', error);
@@ -874,6 +888,15 @@ export function createWebsiteRouter(dependencies: WebsiteRouteDependencies): Rou
       }
     },
   );
+
+  addWebsiteHiringRoutes(router, {
+    dependencies: { hiring: dependencies.hiring, documents: dependencies.documents },
+    auth: dependencies.auth,
+    authenticate,
+    admit,
+    limits: { leads: endpointRateLimits.leads, uploads: endpointRateLimits.uploads },
+    fail: failRequest,
+  });
 
   return router;
 }

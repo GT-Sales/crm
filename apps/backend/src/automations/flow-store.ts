@@ -22,6 +22,7 @@ import {
   AUTOMATION_RUN_PAGE,
   BUILT_IN_AUTOMATION_KEYS,
   CUSTOMER_EMAIL_TEMPLATES,
+  NON_LEAD_TEMPLATES,
   EMPTY_FLOW_DRAFT,
   FLOW_TASK_VARIABLES,
   PROPERTY_FILL_IN_PREFIX,
@@ -1609,16 +1610,16 @@ export class DatabaseFlowStore implements FlowStore {
         )
         .orderBy(sql`lower(${emailTemplates.name})`, asc(emailTemplates.key));
       const templates: FlowCatalogResponse['templates'] = [
-        // A flow cannot send the tracking code (P11).
-        ...CUSTOMER_EMAIL_TEMPLATES.filter((template) => template !== 'tracking_code').map(
-          (template) => ({
-            key: template,
-            name: emailTemplateLabel(template),
-            builtIn: true,
-            archived: false,
-            fillIns: [...fillInsForTemplate(template)],
-          }),
-        ),
+        // A flow cannot send the tracking code (P11) or an applicant's thank-you.
+        ...CUSTOMER_EMAIL_TEMPLATES.filter(
+          (template) => !NON_LEAD_TEMPLATES.includes(template),
+        ).map((template) => ({
+          key: template,
+          name: emailTemplateLabel(template),
+          builtIn: true,
+          archived: false,
+          fillIns: [...fillInsForTemplate(template)],
+        })),
         ...siteMade.flatMap((row) =>
           isSiteTemplateKey(row.key)
             ? [

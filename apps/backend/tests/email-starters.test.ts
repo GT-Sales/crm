@@ -101,8 +101,8 @@ describe('starter templates', () => {
     });
   });
 
-  it('there are nine', () => {
-    expect(Object.keys(STARTER_TEMPLATES)).toHaveLength(9);
+  it('there are ten', () => {
+    expect(Object.keys(STARTER_TEMPLATES)).toHaveLength(10);
   });
 
   it('dispatched names the courier and tracking number and offers the tracking button', () => {

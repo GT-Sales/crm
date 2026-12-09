@@ -51,7 +51,9 @@ export function QuickNavigation({
   workspaceId?: string;
 }) {
   const router = useRouter();
-  const { accessToken } = useStaffSession();
+  const { accessToken, workspaces } = useStaffSession();
+  const owner =
+    workspaces.find((site) => site.slug === workspaceSlug)?.roles.includes('owner') ?? false;
   const askAi = useAskAiPageAvailable();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -102,7 +104,7 @@ export function QuickNavigation({
     return () => clearTimeout(timer);
   }, [searchable, term, accessToken, workspaceId]);
 
-  const pages = mainNavEntries(askAi).filter((item) =>
+  const pages = mainNavEntries(askAi, owner).filter((item) =>
     item.label.toLowerCase().includes(term.toLowerCase()),
   );
   const leads = search.status === 'done' ? search.leads : [];

@@ -562,6 +562,7 @@ describe('sampleFillInValues', () => {
       'tracking link': 'https://getcanadasim.example/track',
       'order number': 'MS-1042',
       code: '483920',
+      'job title': 'Cold Caller',
     });
   });
 

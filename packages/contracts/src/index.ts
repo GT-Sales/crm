@@ -37,6 +37,11 @@ export {
   documentChecklistKeySchema,
   documentMediaTypeSchema,
   documentParentTypeSchema,
+  documentMediaTypesFor,
+  jobApplicationDocumentTypeSchema,
+  JOB_APPLICATION_DOCUMENT_MEDIA_TYPES,
+  LEAD_DOCUMENT_MEDIA_TYPES,
+  type JobApplicationDocumentType,
   type DocumentChecklistKey,
   type DocumentMediaType,
   type DocumentParentType,
@@ -358,6 +363,7 @@ export {
 
 export {
   ALWAYS_SENT_TEMPLATES,
+  NON_LEAD_TEMPLATES,
   CUSTOMER_EMAIL_JOB_TYPE,
   CUSTOMER_EMAIL_TEMPLATES,
   CUSTOMER_EMAIL_TEMPLATE_LABELS,
@@ -889,3 +895,4 @@ export * from './ai-models';
 export * from './ai-automations';
 
 export * from './analytics';
+export * from './hiring';

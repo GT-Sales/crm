@@ -684,6 +684,7 @@ describe('runDataRetention', () => {
       finishedLeads: 2,
       deletedObjects: 2,
       failedDeletes: 0,
+      erasedApplications: 0,
       prunedRows: 'disabled',
     });
   });
@@ -711,6 +712,7 @@ describe('runDataRetention', () => {
       finishedLeads: 0,
       deletedObjects: 0,
       failedDeletes: 0,
+      erasedApplications: 0,
       prunedRows: { outbox_jobs: 7, idempotency_keys: 2 },
     });
   });

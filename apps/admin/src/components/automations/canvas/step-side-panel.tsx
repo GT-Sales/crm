@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type JSX, type KeyboardEvent } from 'react';
 import {
+  NON_LEAD_TEMPLATES,
   AUTOMATION_MAX_HOURS,
   AUTOMATION_MAX_TRIGGER_DAYS,
   AUTOMATION_MAX_WAIT_DAYS,
@@ -442,7 +443,10 @@ export function StepSidePanel({
                   Select an email template…
                 </option>
                 {(catalog?.templates ?? [])
-                  .filter((tpl) => !tpl.archived && tpl.key !== 'tracking_code')
+                  .filter(
+                    (tpl) =>
+                      !tpl.archived && !NON_LEAD_TEMPLATES.some((template) => template === tpl.key),
+                  )
                   .map((tpl) => (
                     <option key={tpl.key} value={tpl.key}>
                       {tpl.name}

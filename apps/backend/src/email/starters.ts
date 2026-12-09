@@ -84,4 +84,12 @@ export const STARTER_TEMPLATES: Readonly<
       'We could not make the changes you asked for on your order with {site name}. Reply to this email and we will help.',
     ].join('\n\n'),
   },
+  application_received: {
+    subject: 'We received your application',
+    body: [
+      'Hi {first name},',
+      'Thank you for applying for **{job title}** at {site name}. We have received your application and will review it carefully.',
+      'If your profile matches what we are looking for, we will contact you about the next steps.',
+    ].join('\n\n'),
+  },
 };

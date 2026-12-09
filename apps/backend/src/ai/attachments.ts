@@ -5,6 +5,7 @@ import {
   AI_ATTACHMENT_MEDIA_TYPES,
   AI_CHAT_LIMITS,
   aiAttachmentKindOf,
+  aiAttachmentMediaTypeSchema,
   aiAttachmentMaxBytes,
   type AiAttachmentKind,
   type AiAttachmentMediaType,
@@ -308,10 +309,12 @@ export class AiAttachmentService {
       if (text.status === 'rejected') return reject(text.reason);
       extractedText = text.text;
     } else {
-      if (detected === undefined || aiAttachmentKindOf(detected) !== row.kind) {
+      // Word and audio files are hiring documents only: never an Ask AI attachment.
+      const aiType = aiAttachmentMediaTypeSchema.safeParse(detected);
+      if (!aiType.success || aiAttachmentKindOf(aiType.data) !== row.kind) {
         return reject('type');
       }
-      mediaType = detected;
+      mediaType = aiType.data;
     }
 
     const ready = await this.store.markReady(scope, row.id, {

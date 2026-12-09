@@ -30,6 +30,8 @@ import { runIntakeCheck, type IntakeCheckRunInput } from './intake-check/check.j
 import { DatabaseIntakeCheckStore } from './intake-check/store.js';
 import { DatabaseLeadStore } from './leads/store.js';
 import { DatabaseAbandonedLeadPruner } from './retention/abandoned-leads.js';
+import { DatabaseHiringStore } from './hiring/store.js';
+import { isHiringSchemaMissing } from './routes/hiring-website.js';
 import { DatabaseOperationalPruner, operationalRetentionEnabled } from './retention/operational.js';
 import { isConnectionLevelError, logRequestError } from './http/logger.js';
 import {
@@ -349,6 +351,7 @@ export function createDefaultSchedulerDependencies(): BackendSchedulerDependenci
     objects = undefined; // no object storage configured: no stored objects either
   }
   const abandonedLeads = new DatabaseAbandonedLeadPruner(undefined, { objects });
+  const hiring = new DatabaseHiringStore();
   const operational = operationalRetentionEnabled() ? new DatabaseOperationalPruner() : undefined;
   let queueHealth = INITIAL_QUEUE_HEALTH_STATE;
   let documentCleanupAlert = { alerted: false };
@@ -375,7 +378,7 @@ export function createDefaultSchedulerDependencies(): BackendSchedulerDependenci
       return result;
     },
     runDataRetention: (input) =>
-      runDataRetention({ abandonedLeads, operational }, input, new Date()),
+      runDataRetention({ abandonedLeads, operational, hiring }, input, new Date()),
     runIntakeCheck: (input) =>
       runIntakeCheckWithAlert(
         () => runIntakeCheck(intakeCheck, input),
@@ -393,6 +396,8 @@ export interface DataRetentionDependencies {
   abandonedLeads: Pick<DatabaseAbandonedLeadPruner, 'restrictAbandoned'>;
   /** Present only when OPERATIONAL_RETENTION_ENABLED=1. */
   operational?: Pick<DatabaseOperationalPruner, 'prune'>;
+  /** Started job applications never submitted (erased after two days). */
+  hiring?: Pick<DatabaseHiringStore, 'eraseAbandonedDrafts'>;
 }
 
 /** One pass per authorized workspace; returns counts only, never row data. */
@@ -406,7 +411,9 @@ export async function runDataRetention(
   deletedObjects: number;
   failedDeletes: number;
   prunedRows: Record<string, number> | 'disabled';
+  erasedApplications: number;
 }> {
+  let erasedApplications = 0;
   let restrictedLeads = 0;
   let finishedLeads = 0;
   let deletedObjects = 0;
@@ -422,6 +429,20 @@ export async function runDataRetention(
     finishedLeads += leads.finishedLeads;
     deletedObjects += leads.deletedObjects;
     failedDeletes += leads.failedDeletes;
+    if (dependencies.hiring) {
+      try {
+        erasedApplications += (
+          await dependencies.hiring.eraseAbandonedDrafts({
+            workspaceId,
+            actorId: input.actorId,
+            now,
+          })
+        ).erased;
+      } catch (error) {
+        // Before the hiring migration is applied there is nothing to erase.
+        if (!isHiringSchemaMissing(error)) throw error;
+      }
+    }
     if (dependencies.operational) {
       for (const table of await dependencies.operational.prune({
         workspaceId,
@@ -438,6 +459,7 @@ export async function runDataRetention(
     deletedObjects,
     failedDeletes,
     prunedRows: dependencies.operational ? pruned : 'disabled',
+    erasedApplications,
   };
 }
 

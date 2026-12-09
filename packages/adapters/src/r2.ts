@@ -17,8 +17,22 @@ import { createHash } from 'node:crypto';
  * the signature check and the file becoming available.
  */
 
-/** The only stored document media types (recorded decision: PDF/JPG/PNG). */
-export type DocumentMediaType = 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp';
+/**
+ * The only stored document media types: images and PDFs for a lead's
+ * documents, plus Word files and audio for a job application's CV and voice
+ * note (contracts `documentMediaTypesFor` says which record may keep which).
+ */
+export type DocumentMediaType =
+  | 'application/pdf'
+  | 'image/jpeg'
+  | 'image/png'
+  | 'image/webp'
+  | 'application/msword'
+  | 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  | 'audio/mpeg'
+  | 'audio/mp4'
+  | 'audio/wav'
+  | 'audio/ogg';
 
 /**
  * What an upload may be declared as: a document type, or one of the plain
@@ -32,12 +46,61 @@ export function documentObjectKey(workspaceId: string, key: string): string {
   return `workspaces/${workspaceId}/${key}`;
 }
 
+/** MP4 brands an audio recording carries: iPhone voice memos (`M4A `), Android recorders. */
+const MP4_AUDIO_BRANDS = new Set(['M4A ', 'M4B ', 'mp42', 'mp41', 'isom', 'iso2', '3gp4', '3gp5']);
+
+/** Whether the bytes hold `needle` (ASCII) anywhere; the file is at most 10 MB. */
+function containsAscii(bytes: Uint8Array, needle: string): boolean {
+  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).includes(
+    needle,
+    0,
+    'latin1',
+  );
+}
+
 /**
- * Detects one of the three allowed document types from a file's leading bytes.
- * The declared `Content-Type` is never trusted; only the magic
- * bytes decide. Returns `undefined` for anything else.
+ * Detects an allowed document type from a file's leading bytes. The declared
+ * `Content-Type` is never trusted; only the magic bytes decide. Returns
+ * `undefined` for anything else. A DOCX is a ZIP holding `word/document.xml`;
+ * any other ZIP (a spreadsheet, an archive) is refused. A DOC is the OLE2
+ * compound file Word 97–2003 writes.
  */
 export function detectDocumentType(bytes: Uint8Array): DocumentMediaType | undefined {
+  const image = detectImageOrPdf(bytes);
+  if (image) return image;
+  // OLE2 compound file (Word 97–2003): D0 CF 11 E0 A1 B1 1A E1
+  if (startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) {
+    return 'application/msword';
+  }
+  // ZIP local file header "PK\x03\x04" holding a Word document part.
+  if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04]) && containsAscii(bytes, 'word/document.xml')) {
+    return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  }
+  // WAV: "RIFF" <size> "WAVE"
+  if (
+    startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) &&
+    matchesAt(bytes, 8, [0x57, 0x41, 0x56, 0x45])
+  ) {
+    return 'audio/wav';
+  }
+  // Ogg (Vorbis, Opus): "OggS"
+  if (startsWith(bytes, [0x4f, 0x67, 0x67, 0x53])) return 'audio/ogg';
+  // MP4 audio (M4A): <size> "ftyp" <brand>
+  if (matchesAt(bytes, 4, [0x66, 0x74, 0x79, 0x70]) && bytes.length >= 12) {
+    const brand = String.fromCharCode(...bytes.subarray(8, 12));
+    if (MP4_AUDIO_BRANDS.has(brand)) return 'audio/mp4';
+  }
+  // MP3: an ID3v2 tag ("ID3"), or a bare MPEG layer III frame header.
+  if (startsWith(bytes, [0x49, 0x44, 0x33])) return 'audio/mpeg';
+  const [b0, b1] = [bytes[0], bytes[1]];
+  if (b0 === 0xff && b1 !== undefined && (b1 & 0xe0) === 0xe0 && (b1 & 0x06) === 0x02) {
+    return 'audio/mpeg';
+  }
+  return undefined;
+}
+
+/** The image and PDF signatures a lead's documents may carry. */
+function detectImageOrPdf(bytes: Uint8Array): DocumentMediaType | undefined {
   // PNG: 89 50 4E 47 0D 0A 1A 0A
   const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
   if (startsWith(bytes, png)) return 'image/png';

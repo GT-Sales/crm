@@ -1,5 +1,5 @@
 import { and, eq, isNull } from 'drizzle-orm';
-import { leads, withTenantTx } from '@gt-sales/db';
+import { jobApplications, leads, withTenantTx } from '@gt-sales/db';
 import { DEFAULT_DOCUMENT_TYPE_KEYS, type DocumentParentType } from '@gt-sales/contracts';
 
 import type { DocumentContextResolver } from './service.js';
@@ -27,6 +27,7 @@ export class DatabaseDocumentContextResolver implements DocumentContextResolver 
     recordType: DocumentParentType;
     recordId: string;
   }): Promise<{ found: false } | { found: true; allowed: readonly string[] }> {
+    if (input.recordType === 'job_application') return this.resolveApplication(input);
     if (input.recordType !== 'lead') return { found: false };
     return this.database.withTenantTx(
       { workspaceId: input.workspaceId, actorId: input.actorId },
@@ -44,6 +45,38 @@ export class DatabaseDocumentContextResolver implements DocumentContextResolver 
           .limit(1);
         if (!lead) return { found: false };
         return { found: true, allowed: DEFAULT_LEAD_DOCUMENT_TYPES };
+      },
+    );
+  }
+
+  /**
+   * A started (not yet submitted) job application takes its CV and, unless
+   * its job asks for none, a voice note. A submitted one takes nothing more.
+   */
+  private async resolveApplication(input: {
+    workspaceId: string;
+    actorId: string;
+    recordId: string;
+  }): Promise<{ found: false } | { found: true; allowed: readonly string[] }> {
+    return this.database.withTenantTx(
+      { workspaceId: input.workspaceId, actorId: input.actorId },
+      async (tx) => {
+        const [application] = await tx
+          .select({ voiceNote: jobApplications.voiceNote })
+          .from(jobApplications)
+          .where(
+            and(
+              eq(jobApplications.workspaceId, input.workspaceId),
+              eq(jobApplications.id, input.recordId),
+              eq(jobApplications.status, 'draft'),
+            ),
+          )
+          .limit(1);
+        if (!application) return { found: false };
+        return {
+          found: true,
+          allowed: application.voiceNote === 'off' ? ['cv'] : ['cv', 'voice_note'],
+        };
       },
     );
   }

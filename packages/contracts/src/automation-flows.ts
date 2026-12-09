@@ -980,7 +980,9 @@ function checkStructure(
       }
       switch (step.kind) {
         case 'send_email':
-          if (step.template === 'tracking_code') issue('template_unavailable', [...at, 'template']);
+          if (step.template === 'tracking_code' || step.template === 'application_received') {
+            issue('template_unavailable', [...at, 'template']);
+          }
           break;
         case 'create_task':
           if (step.title !== null) {

@@ -330,6 +330,48 @@ describe('detectDocumentType', () => {
     expect(detectDocumentType(HTML)).toBeUndefined();
     expect(detectDocumentType(new Uint8Array())).toBeUndefined();
   });
+
+  const ascii = (text: string) => Uint8Array.from(text, (char) => char.charCodeAt(0));
+  const bytes = (...parts: (number[] | Uint8Array)[]) =>
+    Uint8Array.from(parts.flatMap((part) => Array.from(part)));
+
+  it('recognises a CV: DOCX by its Word part, DOC by its OLE2 header', () => {
+    const docx = bytes(
+      [0x50, 0x4b, 0x03, 0x04],
+      ascii('....[Content_Types].xml....word/document.xml'),
+    );
+    expect(detectDocumentType(docx)).toBe(
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    );
+    const doc = bytes([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1], [0, 0, 0, 0]);
+    expect(detectDocumentType(doc)).toBe('application/msword');
+  });
+
+  it('refuses a ZIP that is not a Word document (a spreadsheet, an archive)', () => {
+    const xlsx = bytes([0x50, 0x4b, 0x03, 0x04], ascii('....xl/workbook.xml'));
+    expect(detectDocumentType(xlsx)).toBeUndefined();
+  });
+
+  it('recognises a voice note: MP3, M4A, WAV and Ogg', () => {
+    expect(detectDocumentType(bytes(ascii('ID3'), [4, 0, 0, 0]))).toBe('audio/mpeg');
+    expect(detectDocumentType(bytes([0xff, 0xfb, 0x90, 0x64]))).toBe('audio/mpeg');
+    expect(detectDocumentType(bytes([0, 0, 0, 0x20], ascii('ftypM4A '), [0, 0]))).toBe('audio/mp4');
+    expect(detectDocumentType(bytes(ascii('RIFF'), [0, 0, 0, 0], ascii('WAVEfmt ')))).toBe(
+      'audio/wav',
+    );
+    expect(detectDocumentType(bytes(ascii('OggS'), [0, 2]))).toBe('audio/ogg');
+  });
+
+  it('does not take AAC (ADTS) or an unknown MP4 brand for a voice note', () => {
+    expect(detectDocumentType(bytes([0xff, 0xf1, 0x50, 0x80]))).toBeUndefined();
+    expect(detectDocumentType(bytes([0, 0, 0, 0x20], ascii('ftypqt  '), [0, 0]))).toBeUndefined();
+  });
+
+  it('still tells WebP from WAV, both RIFF files', () => {
+    expect(detectDocumentType(bytes(ascii('RIFF'), [0, 0, 0, 0], ascii('WEBPVP8 ')))).toBe(
+      'image/webp',
+    );
+  });
 });
 
 describe('InMemoryR2DocumentStore.verifyUpload', () => {
@@ -571,9 +613,10 @@ describe('Ask AI attachments: WebP, unsigned text and bounded reads', () => {
     maxBytes: 1024,
   };
 
-  it('recognises WebP by its RIFF container and WEBP form, and nothing else in RIFF', () => {
+  it('recognises WebP by its RIFF container and WEBP form; a WAVE is audio, never an image', () => {
     expect(detectDocumentType(WEBP)).toBe('image/webp');
-    expect(detectDocumentType(WAVE)).toBeUndefined();
+    // A voice note's type since hiring; Ask AI's kind check still refuses it.
+    expect(detectDocumentType(WAVE)).toBe('audio/wav');
     expect(detectDocumentType(WEBP.slice(0, 11))).toBeUndefined();
     // The document checks are unchanged.
     expect(detectDocumentType(PDF)).toBe('application/pdf');

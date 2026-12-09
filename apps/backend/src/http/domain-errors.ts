@@ -115,6 +115,15 @@ const messages: Partial<Record<ApiErrorCode, string>> = {
     'This site key is not permitted to send this lead type. Nothing was saved.',
   credential_lead_types_unavailable:
     'Site keys cannot be issued until the database update for lead types (migration 0043) is applied.',
+  job_posting_not_found: 'The job post does not exist on this site.',
+  job_posting_slug_taken: 'Another job post on this site already uses this address.',
+  job_posting_slug_locked: 'A job that has been open keeps its address, so shared links work.',
+  job_posting_limit: 'This site already has the most job posts it may keep.',
+  job_not_open: 'This job is not accepting applications.',
+  application_not_found: 'No application matches this grant.',
+  application_incomplete: 'The application is missing a file; `details.missing` names it.',
+  application_expired: 'This application was not finished in time. Start again.',
+  hiring_unavailable: 'Hiring is not available on this site until its database update is applied.',
   rate_limited: 'Too many requests just now. Try again shortly.',
   export_too_large:
     'Too many leads for one export; `details` gives the count and the most one export holds. Narrow the filters.',
