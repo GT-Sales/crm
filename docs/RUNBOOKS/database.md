@@ -90,8 +90,8 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0049         | `lead_activities_opened_idx`: which leads have been opened (the sidebar count and the New badge stay fast as the timeline grows)                                | **Not applied**         |
 | 0050         | The `tracking_order_links` table and tenant and backup read policies                                                                                            | **Not applied**         |
 | 0051         | Order-link runtime privileges, FORCE RLS and operational pruning                                                                                                | **Not applied**         |
-| 0052         | Hiring: `job_postings`, `job_applications`, `job_application_notes`; files may belong to a job application                                                      | **Not applied**         |
-| 0053         | Hiring runtime privileges, FORCE RLS and tenant policies                                                                                                        | **Not applied**         |
+| 0052         | Hiring: `job_postings`, `job_applications`, `job_application_notes`; files may belong to a job application                                                      | 2026-12-09              |
+| 0053         | Hiring runtime privileges, FORCE RLS and tenant policies                                                                                                        | 2026-12-09              |
 
 "By 2026-11-19" means the migration was found applied when the whole
 database was checked that day. What each migration contains is its SQL file
@@ -183,7 +183,12 @@ Verify that `app_runtime` has SELECT, INSERT and UPDATE and that
 operational pruning is enabled. Enable the website switch only after the
 CRM is deployed and the site key has tracking scope.
 
-### 0052 and 0053, not applied yet
+### 0052 and 0053 (applied 2026-12-09)
+
+Applied on 2026-12-09 in one transaction with their tracker rows (54 rows);
+FORCE RLS, both policies and the runtime privileges were checked against the
+catalogue, and the Cold Callers job was pre-loaded as a draft. How it was
+done, for a rebuilt database:
 
 The careers pages and Hiring ([careers.md](careers.md)). Apply both after
 0050 and 0051, the same way: in one transaction in the Supabase SQL editor as
