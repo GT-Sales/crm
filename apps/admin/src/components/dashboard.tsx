@@ -90,6 +90,9 @@ const STATUS_LABELS: Record<string, string> = {
 const statusLabel = (key: string) =>
   STATUS_LABELS[key] ?? key.charAt(0).toUpperCase() + key.slice(1).replaceAll('_', ' ');
 
+/** Sources and partners the dashboard card lists; the full table has the rest. */
+const DASHBOARD_TOP_SOURCES = 4;
+
 /**
  * The site's analytics dashboard. Period, comparison and filters drives every card; its state lives in the URL so a view
  * can be shared. Counts are for every role; the money cards and the
@@ -635,7 +638,7 @@ function Charts({
           id="chart-sources"
           drawingIsAccessible
           title="Sources and partners"
-          description="The ten biggest UTM sources and partners in the period."
+          description="The four biggest UTM sources and partners in the period."
           action={<SourcesFullTable workspaceSlug={workspaceSlug} />}
           empty={
             data.sources.length === 0 && data.partners.length === 0
@@ -645,11 +648,15 @@ function Charts({
           summary={{
             columns: ['Source or partner', 'Leads'],
             rows: [
-              ...data.sources.map((entry) => [
-                entry.key === '(none)' ? 'No UTM source' : entry.key,
-                entry.total,
-              ]),
-              ...data.partners.map((entry) => [`Partner ${entry.name ?? entry.code}`, entry.total]),
+              ...data.sources
+                .slice(0, DASHBOARD_TOP_SOURCES)
+                .map((entry) => [
+                  entry.key === '(none)' ? 'No UTM source' : entry.key,
+                  entry.total,
+                ]),
+              ...data.partners
+                .slice(0, DASHBOARD_TOP_SOURCES)
+                .map((entry) => [`Partner ${entry.name ?? entry.code}`, entry.total]),
             ],
           }}
         >
@@ -658,7 +665,7 @@ function Charts({
               <h3 className="mb-2 text-sm font-medium">Sources</h3>
               <BarList
                 label="Top sources"
-                items={data.sources.map((entry) => ({
+                items={data.sources.slice(0, DASHBOARD_TOP_SOURCES).map((entry) => ({
                   key: entry.key,
                   label: entry.key === '(none)' ? 'No UTM source' : entry.key,
                   total: entry.total,
@@ -672,7 +679,7 @@ function Charts({
               ) : (
                 <BarList
                   label="Top partners"
-                  items={data.partners.map((entry) => ({
+                  items={data.partners.slice(0, DASHBOARD_TOP_SOURCES).map((entry) => ({
                     key: entry.code,
                     label: entry.name ?? entry.code,
                     ...(entry.name ? { detail: entry.code } : {}),

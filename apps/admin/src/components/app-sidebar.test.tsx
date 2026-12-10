@@ -40,6 +40,12 @@ vi.mock('./staff-session-provider', () => ({
         name: 'CanadaWide',
         roles: ['owner'],
       },
+      {
+        id: '10000000-0000-4000-8000-000000000003',
+        slug: 'gt-sales',
+        name: 'GT Sales',
+        roles: ['owner'],
+      },
     ],
   }),
 }));
@@ -146,12 +152,29 @@ describe('AppSidebar', () => {
 
     expect(groupsOf()).toEqual([
       { heading: null, links: ['Dashboard'] },
-      { heading: 'Work', links: ['Leads', 'My tasks', 'Mail', 'Hiring'] },
+      { heading: 'Work', links: ['Leads', 'My tasks', 'Mail'] },
       { heading: 'Insights', links: ['Analytics'] },
       { heading: 'Setup', links: ['Automations', 'Settings'] },
     ]);
     expect(screen.queryByRole('link', { name: /documents/i })).toBeNull();
     expect(screen.queryByText('Manage')).toBeNull();
+  });
+
+  it('shows Hiring to an owner on the GT Sales site only', () => {
+    usePathname.mockReturnValue('/w/gt-sales/leads');
+    const { unmount } = renderSidebar('gt-sales');
+    expect(groupsOf()[1]).toEqual({
+      heading: 'Work',
+      links: ['Leads', 'My tasks', 'Mail', 'Hiring'],
+    });
+    unmount();
+
+    for (const site of ['canadawide', 'getcanadasim']) {
+      usePathname.mockReturnValue(`/w/${site}/leads`);
+      const view = renderSidebar(site);
+      expect(screen.queryByRole('link', { name: /^hiring$/i })).toBeNull();
+      view.unmount();
+    }
   });
 
   it('puts Ask AI under Dashboard, outside the headed groups, only when conversations are stored', () => {

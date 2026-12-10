@@ -414,11 +414,11 @@ export function sortOrderOf(filters: LeadFilters): { pageOrder: SQL; rowOrder: S
     ? sql.raw('l.deleted_at desc, l.id')
     : filters.dueBy
       ? sql`${NEXT_DUE} asc, l.id`
-      : sql.raw('l.updated_at desc, l.id');
+      : sql.raw('l.created_at desc, l.id');
   const rowOrder = archived
     ? sql.raw('l.deleted_at desc, l.id')
     : filters.dueBy
       ? sql.raw('t.next_due asc, l.id')
-      : sql.raw('l.updated_at desc, l.id');
+      : sql.raw('l.created_at desc, l.id');
   return { pageOrder, rowOrder };
 }
