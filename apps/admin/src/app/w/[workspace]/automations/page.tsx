@@ -11,10 +11,7 @@ export default async function AutomationsPage({
   const { workspace } = await params;
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        title="Automations"
-        description="Flows this site runs on its own when leads arrive, move or wait."
-      />
+      <PageHeader title="Automations" description="Flows and automatic emails for this site." />
       <Card>
         <CardContent>
           <SiteAutomations workspaceSlug={workspace} />

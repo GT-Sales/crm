@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => {
   }
   return {
     FakeBackendError,
+    roles: ['owner'],
     listAutomations: vi.fn(),
     updateAutomation: vi.fn(),
     createAutomation: vi.fn(),
@@ -45,7 +46,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock('../staff-session-provider', () => ({
   useStaffSession: () => ({
     accessToken: 'staff-token',
-    workspaces: [{ id: WORKSPACE, slug: 'canadawide', roles: ['owner'] }],
+    workspaces: [{ id: WORKSPACE, slug: 'canadawide', roles: mocks.roles }],
   }),
 }));
 
@@ -129,6 +130,7 @@ beforeEach(() => {
   for (const mock of Object.values(mocks)) {
     if (typeof mock === 'function' && 'mockReset' in mock) mock.mockReset();
   }
+  mocks.roles = ['owner'];
   mocks.listAutomations.mockResolvedValue(answer());
 });
 
@@ -168,6 +170,28 @@ describe('SiteAutomations', () => {
       ),
     ).toBeTruthy();
     expect(within(row(ORDER_RECEIVED)).getByText('Never')).toBeTruthy();
+  });
+
+  it('lists hiring emails with their triggers and links to the correct template editors', async () => {
+    render(<SiteAutomations workspaceSlug="canadawide" />);
+
+    const hiring = within(await screen.findByRole('region', { name: 'Hiring emails' }));
+    expect(hiring.getByText('When a job application is submitted')).toBeTruthy();
+    expect(hiring.getByText('When staff move an application to Rejected')).toBeTruthy();
+    expect(hiring.getAllByText('Automatic')).toHaveLength(2);
+    expect(hiring.getByRole('link', { name: 'Application received' }).getAttribute('href')).toBe(
+      '/w/canadawide/settings/email?template=application_received',
+    );
+    expect(hiring.getByRole('link', { name: 'Application rejected' }).getAttribute('href')).toBe(
+      '/w/canadawide/settings/email?template=application_rejected',
+    );
+  });
+
+  it('shows hiring emails only to site owners', async () => {
+    mocks.roles = ['orders'];
+    render(<SiteAutomations workspaceSlug="canadawide" />);
+    await table();
+    expect(screen.queryByRole('region', { name: 'Hiring emails' })).toBeNull();
   });
 
   it('keeps one switch per flow and gives each row its phone labels', async () => {
@@ -367,10 +391,10 @@ describe('SiteAutomations', () => {
     mocks.listAutomations.mockResolvedValueOnce(answer({ hasSender: false, warnings: [] }));
     const { unmount } = render(<SiteAutomations workspaceSlug="canadawide" />);
     expect(
-      await screen.findByText(
-        'Switch an email on once Settings → Email is saved; until then every run is skipped.',
-      ),
+      await screen.findByText('Set up a sender in Settings → Email to send automation emails.'),
     ).toBeTruthy();
+    const hiring = within(screen.getByRole('region', { name: 'Hiring emails' }));
+    expect(hiring.getAllByText('Sender required')).toHaveLength(2);
     unmount();
 
     mocks.listAutomations.mockRejectedValueOnce(new mocks.FakeBackendError('internal_error'));

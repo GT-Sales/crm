@@ -187,8 +187,10 @@ The privacy notice promises deletion on request. To carry one out:
 Hiring uses the site's sender in **Settings → Email**. A successful submission
 queues **Application received**. Moving a submitted application to **Rejected**
 from the board or record queues **Application rejected**. The queue deduplicates
-repeated notices for the same application. The message uses the applicant's first name, the job title, and the site's
-name. Owners can edit both templates in **Settings → Email**. If the site has
+repeated notices for the same application. The message uses the applicant's
+first name, the job title, and the site's name. Owners can see both triggers
+under **Automations → Hiring emails** and open each template in **Settings →
+Email**. If the site has
 no sender or the provider is disabled, the application and stage still save
 and no email is queued. Apply migration 0054 before saving a custom rejection
 template on a hosted database.

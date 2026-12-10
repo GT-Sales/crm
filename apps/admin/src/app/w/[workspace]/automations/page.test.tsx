@@ -13,9 +13,7 @@ describe('AutomationsPage', () => {
   it('has the shared header with a one-line description, then the flows', async () => {
     render(await AutomationsPage({ params: Promise.resolve({ workspace: 'canadawide' }) }));
     expect(screen.getByRole('heading', { level: 1, name: 'Automations' })).toBeTruthy();
-    expect(
-      screen.getByText('Flows this site runs on its own when leads arrive, move or wait.'),
-    ).toBeTruthy();
+    expect(screen.getByText('Flows and automatic emails for this site.')).toBeTruthy();
     expect(screen.getByText('flows for canadawide')).toBeTruthy();
     expect(screen.queryByText(/Integrations permission/)).toBeNull();
   });
