@@ -3,11 +3,12 @@
 import { useState, type JSX } from 'react';
 import { ApplicationRecord } from './application-record';
 import { BriefcaseBusinessIcon } from 'lucide-react';
-import { EmptyState, Tabs, TabsContent, TabsList, TabsTrigger } from '@gt-sales/ui';
+import { EmptyState, Tabs, TabsContent } from '@gt-sales/ui';
 
 import { PageHeader } from '../page-header';
 import { useStaffSession } from '../staff-session-provider';
 import { ApplicationsView } from './applications-view';
+import { HiringToolbar, type ApplicationFilters, type ApplicationView } from './hiring-toolbar';
 import { JobsView } from './jobs-view';
 
 /**
@@ -23,7 +24,8 @@ export function HiringPage({
   applicationId?: string;
 }): JSX.Element {
   const [tab, setTab] = useState('applications');
-  const [job, setJob] = useState('');
+  const [filters, setFilters] = useState<ApplicationFilters>({});
+  const [view, setView] = useState<ApplicationView>('table');
   const staff = useStaffSession();
   const workspace = staff.workspaces.find((item) => item.slug === workspaceSlug);
   const isOwner = workspace?.roles.includes('owner') ?? false;
@@ -52,23 +54,28 @@ export function HiringPage({
         />
       ) : (
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList>
-            <TabsTrigger value="applications">Applications</TabsTrigger>
-            <TabsTrigger value="jobs">Job posts</TabsTrigger>
-          </TabsList>
+          <HiringToolbar
+            workspaceId={workspace.id}
+            showApplicationControls={tab === 'applications'}
+            filters={filters}
+            onFiltersChange={setFilters}
+            view={view}
+            onViewChange={setView}
+          />
           <TabsContent value="applications" className="pt-4">
             <ApplicationsView
               workspaceId={workspace.id}
               workspaceSlug={workspaceSlug}
-              job={job}
-              setJob={setJob}
+              filters={filters}
+              view={view}
             />
           </TabsContent>
           <TabsContent value="jobs" className="pt-4">
             <JobsView
               workspaceId={workspace.id}
               onApplications={(id) => {
-                setJob(id);
+                setFilters({ job: id });
+                setView('table');
                 setTab('applications');
               }}
             />

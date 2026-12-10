@@ -142,7 +142,7 @@ ENV.md and set on Railway, Vercel or GitHub.
 - **Careers: deploy, open the job, switch the website on**. Migrations 0052
   and 0053 were applied and the Cold Callers job pre-loaded as a draft on
   2026-12-09. Left: deploy the CRM, open the job under Hiring, check Settings
-  → Email's sender, then set `CRM_CAREERS=on` on Get Canada Sim and redeploy,
+  → Email's sender, then set `CRM_CAREERS=on` on the GT Sales website and redeploy,
   then the staging checks and an erasure rehearsal. Follow the release
   checklist in [RUNBOOKS/careers.md](RUNBOOKS/careers.md#release-checklist-the-one-to-follow)
   (the one source; the review fixes add no migration),
