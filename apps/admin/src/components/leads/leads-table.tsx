@@ -934,7 +934,8 @@ export function LeadsTable({
           <select
             value={pageSizeChoice}
             onChange={(event) => {
-              setPageSizeChoice(event.target.value as LeadPageSize);
+              const next = LEAD_PAGE_SIZES.find((size) => size === event.target.value);
+              if (next) setPageSizeChoice(next);
               if (page.page > 1) onPage(1);
             }}
             className="h-8 rounded-md border bg-background px-2 text-sm text-foreground"
