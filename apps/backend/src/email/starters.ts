@@ -84,6 +84,14 @@ export const STARTER_TEMPLATES: Readonly<
       'We could not make the changes you asked for on your order with {site name}. Reply to this email and we will help.',
     ].join('\n\n'),
   },
+  application_rejected: {
+    subject: 'An update on your application',
+    body: [
+      'Hi {first name},',
+      'Thank you for applying for **{job title}** at {site name}. After reviewing your application, we have decided to close it at this stage.',
+      'We appreciate the time you took to apply and wish you the best in your job search.',
+    ].join('\n\n'),
+  },
   application_received: {
     subject: 'We received your application',
     body: [

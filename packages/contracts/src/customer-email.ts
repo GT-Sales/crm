@@ -14,6 +14,12 @@ import { isoDateTimeSchema, requestIdSchema } from './common';
  * every family file can use it.
  */
 
+export const APPLICATION_EMAIL_TEMPLATES = [
+  'application_received',
+  'application_rejected',
+] as const;
+export type ApplicationEmailTemplate = (typeof APPLICATION_EMAIL_TEMPLATES)[number];
+
 /** The mails a site can send, in Settings → Email order. */
 export const CUSTOMER_EMAIL_TEMPLATES = [
   'tracking_code',
@@ -25,7 +31,7 @@ export const CUSTOMER_EMAIL_TEMPLATES = [
   'sim_number_ready',
   'change_approved',
   'change_rejected',
-  'application_received',
+  ...APPLICATION_EMAIL_TEMPLATES,
 ] as const;
 export const customerEmailTemplateSchema = z.enum(CUSTOMER_EMAIL_TEMPLATES);
 export type CustomerEmailTemplate = z.infer<typeof customerEmailTemplateSchema>;
@@ -63,28 +69,30 @@ export const CUSTOMER_EMAIL_TEMPLATE_LABELS: Readonly<Record<CustomerEmailTempla
   change_approved: 'Change approved',
   change_rejected: 'Change rejected',
   application_received: 'Application received',
+  application_rejected: 'Application rejected',
 };
 
 /**
  * The mails sent whenever their moment comes, never through an automation
  * rule: the tracking code answers the customer's own request, and the two
- * change decisions answer the change request they sent from `/track`.
+ * change decisions answer the change request they sent from `/track`. Hiring
+ * emails acknowledge submission and notify the applicant of a rejection.
  */
 export const ALWAYS_SENT_TEMPLATES: readonly CustomerEmailTemplate[] = [
   'tracking_code',
   'change_approved',
   'change_rejected',
-  'application_received',
+  ...APPLICATION_EMAIL_TEMPLATES,
 ];
 
 /**
  * The mails that are not about a lead: the tracking code (a customer's
- * access) and the thank-you to a job applicant (an application is not a
+ * access) and the emails to a job applicant (an application is not a
  * lead). An automation never sends them and they take no lead fill-in.
  */
 export const NON_LEAD_TEMPLATES: readonly CustomerEmailTemplate[] = [
   'tracking_code',
-  'application_received',
+  ...APPLICATION_EMAIL_TEMPLATES,
 ];
 
 /** What a template may write in braces (`{first name}`), as the owner types it. */
@@ -134,7 +142,7 @@ export const emailFillIns: readonly EmailFillIn[] = [
   {
     key: 'first name',
     hint: 'The customer’s first name',
-    templates: [...ORDER_TEMPLATES, 'application_received'],
+    templates: [...ORDER_TEMPLATES, ...APPLICATION_EMAIL_TEMPLATES],
   },
   { key: 'last name', hint: 'The customer’s last name', templates: ORDER_DETAIL_TEMPLATES },
   { key: 'site name', hint: 'The site’s name, as its emails sign', templates: ALL_TEMPLATES },
@@ -157,7 +165,7 @@ export const emailFillIns: readonly EmailFillIn[] = [
   {
     key: 'job title',
     hint: 'The job applied for, or “General application”',
-    templates: ['application_received'],
+    templates: APPLICATION_EMAIL_TEMPLATES,
   },
 ];
 

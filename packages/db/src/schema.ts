@@ -1939,6 +1939,7 @@ const emailTemplateKeyList = quotedList([
   'change_approved',
   'change_rejected',
   'application_received',
+  'application_rejected',
 ]);
 /** Must match contracts' `BUILT_IN_AUTOMATION_KEYS`. */
 const automationKeyList = quotedList([

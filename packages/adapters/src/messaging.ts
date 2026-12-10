@@ -1,4 +1,8 @@
-import { isSiteTemplateKey, type SiteTemplateKey } from '@gt-sales/contracts';
+import {
+  CUSTOMER_EMAIL_TEMPLATES,
+  isSiteTemplateKey,
+  type SiteTemplateKey,
+} from '@gt-sales/contracts';
 import { z } from 'zod';
 
 /**
@@ -6,18 +10,7 @@ import { z } from 'zod';
  * site's template when it queues the mail and `EmailMessage.rendered` carries
  * the result, so no copy for them lives here.
  */
-const siteContentEmailTemplates = [
-  'tracking_code',
-  'order_received',
-  'information_needed',
-  'dispatched',
-  'activated',
-  'cancelled',
-  'sim_number_ready',
-  'change_approved',
-  'change_rejected',
-  'application_received',
-] as const;
+const siteContentEmailTemplates = CUSTOMER_EMAIL_TEMPLATES;
 
 /**
  * Mail to a site's staff the backend renders itself and sends from the
@@ -322,6 +315,7 @@ function renderTemplateBody(message: BuiltInMessage): {
     case 'change_approved':
     case 'change_rejected':
     case 'application_received':
+    case 'application_rejected':
     case 'staff_notification':
       // Never reached: `contentFor` refuses these without a rendered message.
       throw new Error('rendered_message_missing');

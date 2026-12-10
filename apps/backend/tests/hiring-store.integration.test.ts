@@ -462,12 +462,55 @@ databaseTest('hiring store', () => {
     expect(await store.listApplications(staff, { cursor: 'not-a-cursor' })).toBe('bad_cursor');
   });
 
+  it('queues one rejection email even when two owners reject or reopen and reject again', async () => {
+    const job = await openJob({ voiceNote: 'optional', screeningQuestion: null });
+    const app = await started(applyInput(job.id, { screeningAnswer: null }));
+    expect(await store.updateStage(staff, app.id, { stage: 'rejected', version: 1 })).toEqual({
+      kind: 'not_found',
+    });
+    await attach(app.id, 'cv');
+    await store.submitApplication(site, app.id, new Date());
+    await store.updateStage(staff, app.id, { stage: 'shortlisted', version: 1 });
+
+    const rejectionKey = `application_rejected:${app.id}`;
+    const rejectionMail = () => admin<{ payload: Record<string, unknown> }[]>`
+      select payload from app.outbox_jobs
+      where workspace_id = ${SITE} and dedupe_key = ${rejectionKey}
+    `;
+    expect(await rejectionMail()).toHaveLength(0);
+    const outcomes = await Promise.all([
+      store.updateStage(staff, app.id, { stage: 'rejected', version: 2 }),
+      store.updateStage(staff, app.id, { stage: 'rejected', version: 2 }),
+    ]);
+    expect(outcomes.map((outcome) => outcome.kind).sort()).toEqual(['updated', 'version_conflict']);
+
+    await store.updateStage(staff, app.id, { stage: 'rejected', version: 3 });
+    await store.updateStage(staff, app.id, { stage: 'shortlisted', version: 3 });
+    await store.updateStage(staff, app.id, { stage: 'rejected', version: 4 });
+
+    const mails = await rejectionMail();
+    expect(mails).toHaveLength(1);
+    expect(mails[0]?.payload).toMatchObject({
+      template: 'application_rejected',
+      toAddress: 'Rafi.Applicant@example.test',
+      rendered: {
+        subject: 'An update on your application',
+        text: expect.stringContaining('we have decided to close it'),
+      },
+    });
+    expect(await store.getApplication(staff, app.id)).toMatchObject({
+      stage: 'rejected',
+      version: 5,
+    });
+  });
+
   it('erases a submitted application on request: row, notes, files and unsent mail', async () => {
     const job = await openJob({ voiceNote: 'optional', screeningQuestion: null });
     const app = await started(applyInput(job.id, { screeningAnswer: null }, 'erase@example.test'));
     await attach(app.id, 'cv');
     await store.submitApplication(site, app.id, new Date());
     await store.addNote(staff, app.id, 'Strong English on the call.');
+    await store.updateStage(staff, app.id, { stage: 'rejected', version: 1 });
 
     expect(await store.deleteApplication(staff, app.id, new Date())).toBe(true);
     expect(await store.deleteApplication(staff, app.id, new Date())).toBe(false);
@@ -477,10 +520,14 @@ databaseTest('hiring store', () => {
     `;
     expect(files.map((row) => row.status)).toEqual(['deleted']);
     const mail = await admin<{ status: string; payload: unknown }[]>`
-      select status, payload from app.outbox_jobs where dedupe_key = ${`application_received:${app.id}`}
+      select status, payload from app.outbox_jobs
+      where dedupe_key in (${`application_received:${app.id}`}, ${`application_rejected:${app.id}`})
+      order by dedupe_key
     `;
-    expect(mail[0]?.status).toBe('failed');
-    expect(JSON.stringify(mail[0]?.payload)).not.toContain('erase@example.test');
+    expect(mail).toEqual([
+      { status: 'failed', payload: { template: 'application_received' } },
+      { status: 'failed', payload: { template: 'application_rejected' } },
+    ]);
     const notes = await admin<{ count: number }[]>`
       select count(*)::int as count from app.job_application_notes where application_id = ${app.id}
     `;

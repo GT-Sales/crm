@@ -48,7 +48,7 @@ const ALL_BLOCKS = [
  * moving the pin.
  */
 const PINNED_TEMPLATES = CUSTOMER_EMAIL_TEMPLATES.filter(
-  (template) => template !== 'application_received',
+  (template) => template !== 'application_received' && template !== 'application_rejected',
 );
 
 function corpus(extra: Partial<EmailBranding> = {}): string {

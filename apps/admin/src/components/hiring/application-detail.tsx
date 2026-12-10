@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type JSX } from 'react';
 import {
   DownloadIcon,
-  ExternalLinkIcon,
+  EyeIcon,
   FileTextIcon,
   FlagIcon,
   MailIcon,
@@ -21,7 +21,18 @@ import {
   type JobApplicationStage,
   type JobApplicationSummary,
 } from '@gt-sales/contracts';
-import { Badge, Button, Textarea } from '@gt-sales/ui';
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  Textarea,
+} from '@gt-sales/ui';
 
 import {
   BackendError,
@@ -32,6 +43,7 @@ import {
   updateJobApplicationStage,
 } from '../../lib/api';
 import { describeError } from '../../lib/error-text';
+import { downloadNavigation } from '../../lib/file-links';
 import { useResource } from '../../lib/use-resource';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
 import { useStaffSession } from '../staff-session-provider';
@@ -418,25 +430,40 @@ function FileRow({
   label: string;
 }): JSX.Element {
   const link = useFileLink(workspaceId, applicationId, file);
-  const [error, setError] = useState<string>();
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string>();
+  const mediaLabel =
+    file.mediaType === 'application/msword'
+      ? 'DOC'
+      : file.mediaType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        ? 'DOCX'
+        : (file.mediaType.split('/')[1]?.toUpperCase() ?? file.mediaType);
+  const metadata = `${mediaLabel} · ${sizeLabel(file.sizeBytes)}`;
 
-  const open = async (disposition: 'inline' | 'attachment') => {
-    setError(undefined);
-    // Open the tab now, while the click still counts as the user's, then point it at the link.
-    const tab = disposition === 'inline' ? window.open('about:blank', '_blank') : null;
+  async function download() {
+    setDownloadError(undefined);
+    setDownloading(true);
     try {
-      const url = await link(disposition);
-      if (tab) {
-        tab.opener = null;
-        tab.location.href = url;
-      } else {
-        window.location.assign(url);
-      }
+      downloadNavigation.open(await link('attachment'));
     } catch (failure) {
-      tab?.close();
-      setError(describeError(failure, 'open the file'));
+      setDownloadError(describeError(failure, 'download the file'));
+    } finally {
+      setDownloading(false);
     }
-  };
+  }
+
+  const downloadButton = (variant: 'outline' | 'ghost') => (
+    <Button size="sm" variant={variant} disabled={downloading} onClick={() => void download()}>
+      <DownloadIcon aria-hidden="true" />
+      Download
+    </Button>
+  );
+  const downloadMessage = downloadError ? (
+    <p role="alert" className="text-sm text-destructive">
+      {downloadError}
+    </p>
+  ) : null;
 
   return (
     <div className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3">
@@ -445,29 +472,87 @@ function FileRow({
           <FileTextIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           <div>
             <p className="font-medium">{label}</p>
-            <p className="text-xs text-muted-foreground">
-              {file.mediaType.split('/')[1]?.toUpperCase() ?? file.mediaType} ·{' '}
-              {sizeLabel(file.sizeBytes)}
-            </p>
+            <p className="text-xs text-muted-foreground">{metadata}</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-1">
-          <Button size="sm" variant="outline" onClick={() => void open('inline')}>
-            <ExternalLinkIcon aria-hidden="true" />
-            Open
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => void open('attachment')}>
-            <DownloadIcon aria-hidden="true" />
-            Download
-          </Button>
+          <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+            <DialogTrigger asChild>
+              <Button size="sm" variant="outline">
+                <EyeIcon aria-hidden="true" />
+                Open
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-4 sm:max-w-5xl sm:p-6">
+              <DialogHeader className="pr-8 text-left">
+                <DialogTitle>{label} preview</DialogTitle>
+                <DialogDescription>{metadata}</DialogDescription>
+              </DialogHeader>
+              {previewOpen ? (
+                <FilePreview label={label} mediaType={file.mediaType} link={link} />
+              ) : null}
+              {downloadMessage}
+              <DialogFooter>{downloadButton('outline')}</DialogFooter>
+            </DialogContent>
+          </Dialog>
+          {downloadButton('ghost')}
         </div>
       </div>
-      {error ? (
-        <p role="alert" className="text-destructive">
-          {error}
-        </p>
-      ) : null}
+      {!previewOpen ? downloadMessage : null}
     </div>
+  );
+}
+
+function FilePreview({
+  label,
+  mediaType,
+  link,
+}: {
+  label: string;
+  mediaType: JobApplicationFile['mediaType'];
+  link(disposition: 'inline'): Promise<string>;
+}): JSX.Element {
+  const pdf = mediaType === 'application/pdf';
+  const canPreview =
+    mediaType.startsWith('image/') || (pdf && navigator.pdfViewerEnabled !== false);
+  const load = useMemo(() => (canPreview ? () => link('inline') : undefined), [canPreview, link]);
+  const preview = useResource(load);
+  const [failed, setFailed] = useState(false);
+
+  if (!canPreview || failed) {
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        This file can’t be previewed in your browser. Download it to view it.
+      </p>
+    );
+  }
+  if (preview.error) {
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        {describeError(preview.failure, 'load the file preview')}
+      </p>
+    );
+  }
+  if (!preview.data) return <LoadingSkeleton label="Loading file preview…" />;
+  const previewLabel = `${label} document`;
+  if (pdf) {
+    return (
+      <iframe
+        src={preview.data}
+        title={previewLabel}
+        className="h-[70dvh] w-full rounded-md border"
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+  // Private signed URLs go directly to the browser's image viewer.
+  return (
+    <img
+      src={preview.data}
+      alt={previewLabel}
+      className="max-h-[70dvh] w-full rounded-md bg-muted object-contain"
+      onError={() => setFailed(true)}
+    />
   );
 }
 

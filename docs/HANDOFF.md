@@ -147,6 +147,9 @@ ENV.md and set on Railway, Vercel or GitHub.
   checklist in [RUNBOOKS/careers.md](RUNBOOKS/careers.md#release-checklist-the-one-to-follow)
   (the one source; the review fixes add no migration),
   [RUNBOOKS/database.md](RUNBOOKS/database.md#0052-and-0053-applied-2026-12-09).
+- **Migration 0054** allows owners to save the application rejection email
+  template. Apply it to the hosted database before editing that template.
+  See [RUNBOOKS/careers.md](RUNBOOKS/careers.md#check-applicant-emails).
 - **Does either site have a contact form?** `contact_message` is on all four
   active keys as a precaution. _How:_ Confirm; remove the type from a key that
   does not need it.

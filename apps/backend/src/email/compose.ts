@@ -41,7 +41,7 @@ export type ComposeRecipient =
   | { kind: 'staff_test'; toAddress: string }
   /** A customer's tracking code: the code and the site's name only, no lead and no test. */
   | { kind: 'tracking_code'; toAddress: string; code: string }
-  /** A job applicant's thank-you: their first name and the job, no lead. */
+  /** A hiring email: the applicant's first name and the job. */
   | { kind: 'job_application'; toAddress: string; firstName: string; jobTitle: string };
 
 export type ComposeOutcome =

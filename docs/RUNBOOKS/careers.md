@@ -9,6 +9,8 @@ In Hiring → Applications, use **Filter** beside the tabs to narrow the list by
 job, stage (Table only), or applicants who answered “No.” Remove an active filter
 using its chip below the toolbar. Select a table row or board card to review
 the applicant beside the list, or choose **Open full page** for the full record.
+In **Files**, **Open** previews a PDF or image CV over the application. Use
+**Download** for Word documents or when the browser cannot show the preview.
 The application count under **Job posts** opens the list filtered to that job.
 
 ## How it fits together
@@ -180,12 +182,16 @@ The privacy notice promises deletion on request. To carry one out:
    form open. Then rehearse an erasure (above) on a test application.
 8. Point the Facebook post's apply link at `https://gtsales.ca/careers/cold-caller`.
 
-## Check the thank-you email
+## Check applicant emails
 
-The "Application received" email is sent from the site's Settings → Email
-sender. Without a saved sender, applications still arrive but no email goes
-out (the log line is `application_email_skipped`). Edit its words in
-Settings → Email → Application received.
+Hiring uses the site's sender in **Settings → Email**. A successful submission
+queues **Application received**. Moving a submitted application to **Rejected**
+from the board or record queues **Application rejected**. The queue deduplicates
+repeated notices for the same application. The message uses the applicant's first name, the job title, and the site's
+name. Owners can edit both templates in **Settings → Email**. If the site has
+no sender or the provider is disabled, the application and stage still save
+and no email is queued. Apply migration 0054 before saving a custom rejection
+template on a hosted database.
 
 ## Turn it off
 

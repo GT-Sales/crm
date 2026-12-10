@@ -6,7 +6,11 @@ import {
   automationKeySchema,
   type BuiltInAutomationKey,
 } from './automation-keys';
-import { emailTemplateKeySchema, type EmailTemplateKey } from './customer-email';
+import {
+  NON_LEAD_TEMPLATES,
+  emailTemplateKeySchema,
+  type EmailTemplateKey,
+} from './customer-email';
 import {
   isLeadStage,
   leadStageLabel,
@@ -980,7 +984,7 @@ function checkStructure(
       }
       switch (step.kind) {
         case 'send_email':
-          if (step.template === 'tracking_code' || step.template === 'application_received') {
+          if (NON_LEAD_TEMPLATES.some((template) => template === step.template)) {
             issue('template_unavailable', [...at, 'template']);
           }
           break;
