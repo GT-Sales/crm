@@ -123,6 +123,8 @@ describe('saved view state', () => {
       'assignee',
       'nextTask',
       'countdown',
+      'plan',
+      'documents',
       'source',
       'created',
       'activity',

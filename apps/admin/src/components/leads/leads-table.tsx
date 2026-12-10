@@ -52,7 +52,13 @@ import { assigneeName, memberName } from '../../lib/people';
 import { describeError } from '../../lib/error-text';
 import { PropertyValueText } from '../properties/property-value';
 import type { InboxQuery } from './inbox-query';
-import type { TableDensity } from './view-preferences';
+import {
+  LEAD_PAGE_SIZE_KEY,
+  LEAD_PAGE_SIZES,
+  useStoredChoice,
+  type LeadPageSize,
+  type TableDensity,
+} from './view-preferences';
 import { TableRowsSkeleton } from '../crm/loading-skeleton';
 import {
   CountdownLabel,
@@ -65,13 +71,11 @@ import {
 import { propertyColumnLabel, propertyColumnProperty } from './lead-fields';
 import { readableSource } from '../../lib/source-label';
 
-const PAGE_SIZE = 50;
-
 // A roomy list: 14px text, the lead's name over its email or phone, a soft
 // rule between rows and no pinned column; wide tables scroll sideways whole.
 const HEAD_CELL = 'px-3 py-3 text-left font-medium whitespace-nowrap';
 /** The row padding: about 61px rows, or about 44px in compact rows (View options). */
-const CELL_Y = { comfortable: 'py-3', compact: 'py-1' } as const;
+const CELL_Y = { comfortable: 'py-2.5', compact: 'py-1' } as const;
 /**
  * Below `md` a row is two lines in the Lead cell (name and stage, then type,
  * assignee, source and last activity); the other columns are for wider screens.
@@ -303,6 +307,12 @@ export function LeadsTable({
   density?: TableDensity;
 }) {
   const router = useRouter();
+  const [pageSizeChoice, setPageSizeChoice] = useStoredChoice<LeadPageSize>(
+    LEAD_PAGE_SIZE_KEY,
+    LEAD_PAGE_SIZES,
+    '20',
+  );
+  const pageSize = Number(pageSizeChoice);
   const load = useMemo(
     () =>
       waiting
@@ -320,7 +330,7 @@ export function LeadsTable({
               ...(query.sort ? { sort: query.sort } : {}),
               ...(query.columns && query.columns.length > 0 ? { columns: query.columns } : {}),
               page: query.page,
-              pageSize: PAGE_SIZE,
+              pageSize,
             }),
     [
       waiting,
@@ -336,6 +346,7 @@ export function LeadsTable({
       query.sort,
       query.columns,
       query.page,
+      pageSize,
     ],
   );
   const leads = useResource(load);
@@ -360,7 +371,7 @@ export function LeadsTable({
       });
   }, [loadedPage]);
   const rows = leads.data?.leads ?? [];
-  const page = leads.data?.page ?? { page: query.page, pageSize: PAGE_SIZE, total: 0 };
+  const page = leads.data?.page ?? { page: query.page, pageSize, total: 0 };
   const pages = Math.max(1, Math.ceil(page.total / page.pageSize));
   const pagerBusy = !leads.data || Boolean(waiting) || leads.loading;
   const leadHref = (lead: LeadListItem) =>
@@ -376,6 +387,12 @@ export function LeadsTable({
   const countdownField = countdownType ? leadCountdownField(countdownType) : undefined;
   const showCol = (key: LeadTableColumn) => !query.hide.includes(key);
   const showingCountdown = Boolean(countdownField && showCol('countdown'));
+  // The ordered plan, when this page holds a lead with one; passport and visa
+  // dots on SIM orders, as the old admin showed them.
+  const showingPlan = showCol('plan') && rows.some((lead) => Boolean(lead.planName));
+  const showingDocuments =
+    showCol('documents') &&
+    (query.type === 'sim_order' || rows.some((lead) => lead.leadType === 'sim_order'));
   const initialLoading = !leads.data || Boolean(waiting);
   const propertyColumns = contactsAllowed
     ? (query.columns ?? []).filter((key) => !(showingCountdown && countdownField?.key === key))
@@ -463,6 +480,8 @@ export function LeadsTable({
     Number(!query.type && showCol('type')) +
     optionalColumns.filter(showCol).length +
     Number(showingCountdown) +
+    Number(showingPlan) +
+    Number(showingDocuments) +
     propertyColumns.length;
 
   if (leads.error) {
@@ -567,6 +586,16 @@ export function LeadsTable({
                   canSort={canSort}
                   onSort={onSort}
                 />
+              ) : null}
+              {showingPlan ? (
+                <th scope="col" className={cn(HEAD_CELL, WIDE)}>
+                  Plan
+                </th>
+              ) : null}
+              {showingDocuments ? (
+                <th scope="col" className={cn(HEAD_CELL, WIDE)}>
+                  Documents
+                </th>
               ) : null}
               {propertyColumns.map((key) => (
                 <SortableHeader
@@ -846,6 +875,24 @@ export function LeadsTable({
                         )}
                       </td>
                     ) : null}
+                    {showingPlan ? (
+                      <td className={cn(cell, WIDE, 'max-w-[220px] truncate')}>
+                        {lead.planName ? (
+                          <span title={lead.planName}>{lead.planName}</span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </td>
+                    ) : null}
+                    {showingDocuments ? (
+                      <td className={cn(cell, WIDE)}>
+                        {lead.leadType === 'sim_order' ? (
+                          <DocumentDots documents={lead.documents} />
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </td>
+                    ) : null}
                     {propertyColumns.map((key) => {
                       const property = propertyColumnProperty(lead.leadType, key, catalog);
                       return (
@@ -918,6 +965,24 @@ export function LeadsTable({
             ? `${countFormat.format(tickedCount)} of ${countFormat.format(page.total)} selected`
             : `${countFormat.format(page.total)} lead${page.total === 1 ? '' : 's'}`}
         </p>
+        <label className="flex items-center gap-2">
+          Leads per page
+          <select
+            value={pageSizeChoice}
+            onChange={(event) => {
+              const next = LEAD_PAGE_SIZES.find((size) => size === event.target.value);
+              if (next) setPageSizeChoice(next);
+              if (page.page > 1) onPage(1);
+            }}
+            className="h-8 rounded-md border bg-background px-2 text-sm text-foreground"
+          >
+            {LEAD_PAGE_SIZES.map((size) => (
+              <option key={size} value={size}>
+                {size}
+              </option>
+            ))}
+          </select>
+        </label>
         {pages > 1 || page.page > 1 ? (
           <nav aria-label="Lead pages" className="flex items-center gap-1.5">
             <Button
@@ -969,5 +1034,25 @@ export function LeadsTable({
         ) : null}
       </div>
     </div>
+  );
+}
+
+/** Passport (blue) and visa (green) dots: lit when a current file is on the lead. */
+function DocumentDots({ documents }: { documents?: { passport: boolean; visa: boolean } }) {
+  const passport = documents?.passport === true;
+  const visa = documents?.visa === true;
+  const words = `Passport ${passport ? 'uploaded' : 'missing'}, visa ${visa ? 'uploaded' : 'missing'}`;
+  return (
+    <span className="flex items-center gap-1.5" title={words}>
+      <span
+        aria-hidden="true"
+        className={cn('size-2.5 rounded-full', passport ? 'bg-blue-500' : 'bg-muted-foreground/25')}
+      />
+      <span
+        aria-hidden="true"
+        className={cn('size-2.5 rounded-full', visa ? 'bg-emerald-500' : 'bg-muted-foreground/25')}
+      />
+      <span className="sr-only">{words}</span>
+    </span>
   );
 }

@@ -147,7 +147,7 @@ describe('LeadsTable', () => {
     expect(name.compareDocumentPosition(secondary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // No pinned name column and no cell grid.
     expect(cell?.className).not.toContain('sticky');
-    expect(cell?.className).toContain('py-3');
+    expect(cell?.className).toContain('py-2.5');
     expect(name.closest('table')?.className).not.toContain('border-separate');
     expect(name.closest('tr')?.className).toContain('border-b');
   });
@@ -399,9 +399,9 @@ describe('LeadsTable', () => {
     );
     const cell = (await screen.findByRole('link', { name: 'Avery Example' })).closest('td');
     expect(cell?.className).toContain('py-1');
-    expect(cell?.className).not.toContain('py-3');
+    expect(cell?.className).not.toContain('py-2.5');
     for (const td of cell?.closest('tr')?.querySelectorAll('td') ?? []) {
-      expect(td.className).not.toContain('py-3');
+      expect(td.className).not.toContain('py-2.5');
     }
     view.unmount();
   });
@@ -429,7 +429,42 @@ describe('LeadsTable', () => {
       await screen.findByRole('link', { name: 'Avery Example' });
       expect(screen.queryByRole('navigation', { name: 'Lead pages' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
-      expect(footer().textContent).toBe('1 lead');
+      expect(footer().querySelector('p')?.textContent).toBe('1 lead');
+    });
+
+    it('shows 20 leads a page until the viewer picks another size, kept in this browser', async () => {
+      window.localStorage.removeItem('gt-leads-page-size');
+      const onPage = vi.fn();
+      render(
+        <LeadsTable
+          workspaceSlug="canadawide"
+          workspaceId={WORKSPACE}
+          accessToken="staff-token"
+          members={[]}
+          query={query}
+          catalog={catalog}
+          canUseProperties
+          onPage={onPage}
+        />,
+      );
+      await screen.findByRole('link', { name: 'Avery Example' });
+      expect(mocks.getStaffLeads).toHaveBeenLastCalledWith(
+        'staff-token',
+        WORKSPACE,
+        expect.objectContaining({ pageSize: 20 }),
+      );
+      fireEvent.change(screen.getByRole('combobox', { name: 'Leads per page' }), {
+        target: { value: '100' },
+      });
+      await waitFor(() =>
+        expect(mocks.getStaffLeads).toHaveBeenLastCalledWith(
+          'staff-token',
+          WORKSPACE,
+          expect.objectContaining({ pageSize: 100 }),
+        ),
+      );
+      expect(window.localStorage.getItem('gt-leads-page-size')).toBe('100');
+      window.localStorage.removeItem('gt-leads-page-size');
     });
 
     it('offers first, previous, next and last when there are several pages', async () => {

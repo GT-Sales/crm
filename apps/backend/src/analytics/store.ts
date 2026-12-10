@@ -5,6 +5,8 @@ import {
   ANALYTICS_WON_STAGES,
   analyticsExcludedFromNew,
   analyticsRangeDays,
+  CUSTOMER_MAIL_ACTOR_ID,
+  LEGACY_IMPORT_ACTOR_ID,
   leadStageSchema,
   leadTypeCatalog,
   leadTypeSchema,
@@ -12,11 +14,14 @@ import {
   type AnalyticsGroup,
   type AnalyticsResponse,
   type LeadAssigneeFilter,
+  type LeadPropertyFilter,
+  type PropertyCatalog,
 } from '@gt-sales/contracts';
 import { contextWorkspaceId, withTenantTx, type DatabaseClient } from '@gt-sales/db';
 import { z } from 'zod';
 
 import { QUEUE_ROWS } from '../documents/review-queue.js';
+import { propertyFilterCondition, resolvePropertyFor } from '../leads/lead-filters.js';
 import type { Scope } from '../tenant-scope.js';
 
 /**
@@ -55,6 +60,9 @@ export interface AnalyticsInput extends Scope {
   paymentStatus?: string;
   planId?: string;
   delivery?: string;
+  /** Property filters, already checked against `catalog` by the route. */
+  where?: readonly LeadPropertyFilter[];
+  catalog?: PropertyCatalog;
   /** The caller's UTC today, for follow-ups due and overdue; defaults to now. */
   today?: string;
   queryTimeoutMs?: number;
@@ -67,6 +75,9 @@ export interface AnalyticsStore {
 type AnalyticsDatabase = Pick<DatabaseClient, 'withTenantTx'>;
 
 const DAY_MS = 86_400_000;
+
+/** One decimal place, for days and hours. */
+const round1 = (value: number) => Math.round(value * 10) / 10;
 
 /** The start of a UTC calendar day (plus `days`), whatever the session's time zone. */
 function utc(day: string, days = 0): SQL {
@@ -132,6 +143,20 @@ const rowSchema = z.object({
   commission_trend: z.array(z.object({ bucket: z.string(), earned: money })),
   stages: z.array(z.object({ leadType: leadTypeSchema, stage: leadStageSchema, total: count })),
   sources: keyed,
+  cities: z.array(z.object({ key: z.string(), total: count, won: count })),
+  source_sales: z.array(z.object({ key: z.string(), total: count, won: count })),
+  time_to_win: z.object({
+    won: count,
+    median: z.number().nullable(),
+    buckets: z.array(z.object({ key: z.string(), total: count })),
+  }),
+  first_response: z.object({
+    leads: count,
+    median: z.number().nullable(),
+    withinHour: count,
+    withinDay: count,
+    never: count,
+  }),
   partners: z.array(z.object({ code: z.string(), name: z.string().nullable(), total: count })),
   plans: z.array(
     z.object({ planId: z.string().nullable(), name: z.string().nullable(), total: count }),
@@ -177,6 +202,15 @@ export class DatabaseAnalyticsStore implements AnalyticsStore {
     if (input.planId !== undefined) filters.push(sql`b.plan_id = ${input.planId}`);
     if (input.delivery !== undefined) filters.push(sql`b.delivery = ${input.delivery}`);
     const where = filters.length === 0 ? sql`true` : sql.join(filters, sql` and `);
+    // A filter on a property the catalogue does not know matches nothing, as on Leads.
+    const propertyConditions = (input.where ?? []).map((filter) => {
+      const property = input.catalog
+        ? resolvePropertyFor(input.catalog, filter.key, input.leadType)
+        : undefined;
+      return property ? propertyFilterCondition(filter, property) : sql`false`;
+    });
+    const propertyWhere =
+      propertyConditions.length === 0 ? sql`true` : sql.join(propertyConditions, sql` and `);
     const planType =
       input.leadType === undefined ? sql`true` : sql`p.lead_type = ${input.leadType}`;
 
@@ -186,6 +220,7 @@ export class DatabaseAnalyticsStore implements AnalyticsStore {
           l.id, l.lead_type, l.stage, l.created_at, l.assigned_actor_id,
           nullif(btrim(l.attribution ->> 'utmSource'), '') as utm_source,
           nullif(btrim(l.attribution ->> 'partnerCode'), '') as partner_code,
+          initcap(lower(nullif(btrim(l.payload -> 'payload' ->> 'city'), ''))) as city,
           l.payload -> 'payload' ->> 'delivery' as delivery,
           (${won}) as won,
           (${lost}) as lost,
@@ -223,6 +258,7 @@ export class DatabaseAnalyticsStore implements AnalyticsStore {
         where l.workspace_id = ${contextWorkspaceId}
           and l.deleted_at is null
           and l.customer_data_restricted_at is null
+          and ${propertyWhere}
       ),
       priced as (
         select b.*,
@@ -334,6 +370,62 @@ export class DatabaseAnalyticsStore implements AnalyticsStore {
             group by 1 order by 2 desc, 1 limit ${ANALYTICS_TOP_LIMIT}
           ) s
         ) as sources,
+        (
+          select coalesce(json_agg(json_build_object('key', c.key, 'total', c.total, 'won', c.won)
+            order by c.total desc, c.key), '[]'::json)
+          from (
+            select left(city, 200) as key, count(*) as total, count(*) filter (where won) as won
+            from filtered where in_current and not excluded and city is not null
+            group by 1 order by 2 desc, 1 limit ${ANALYTICS_TOP_LIMIT}
+          ) c
+        ) as cities,
+        (
+          select coalesce(json_agg(json_build_object('key', c.key, 'total', c.total, 'won', c.won)
+            order by c.total desc, c.key), '[]'::json)
+          from (
+            select coalesce(left(utm_source, 200), '(none)') as key, count(*) as total,
+              count(*) filter (where won) as won
+            from filtered where in_current and not excluded
+            group by 1 order by 2 desc, 1 limit ${ANALYTICS_TOP_LIMIT}
+          ) c
+        ) as source_sales,
+        (
+          select json_build_object(
+            'won', count(*),
+            'median', percentile_cont(0.5) within group (order by w.days),
+            'buckets', json_build_array(
+              json_build_object('key', 'same_day', 'total', count(*) filter (where w.days < 1)),
+              json_build_object('key', '1_3', 'total', count(*) filter (where w.days >= 1 and w.days < 4)),
+              json_build_object('key', '4_7', 'total', count(*) filter (where w.days >= 4 and w.days < 8)),
+              json_build_object('key', '8_14', 'total', count(*) filter (where w.days >= 8 and w.days < 15)),
+              json_build_object('key', '15_30', 'total', count(*) filter (where w.days >= 15 and w.days < 31)),
+              json_build_object('key', 'over_30', 'total', count(*) filter (where w.days >= 31))
+            )
+          )
+          from (
+            select greatest(extract(epoch from (won_at - created_at)) / 86400, 0)::float8 as days
+            from filtered where won_current
+          ) w
+        ) as time_to_win,
+        (
+          select json_build_object(
+            'leads', count(*),
+            'median', percentile_cont(0.5) within group (order by r.hours) filter (where r.hours is not null),
+            'withinHour', count(*) filter (where r.hours < 1),
+            'withinDay', count(*) filter (where r.hours < 24),
+            'never', count(*) filter (where r.hours is null)
+          )
+          from (
+            select (
+              select greatest(extract(epoch from (min(a.created_at) - f.created_at)) / 3600, 0)::float8
+              from app.lead_activities a
+              where a.workspace_id = ${contextWorkspaceId} and a.lead_id = f.id
+                and a.kind in ('note', 'status_change', 'edit')
+                and a.actor_id not in (${LEGACY_IMPORT_ACTOR_ID}::uuid, ${CUSTOMER_MAIL_ACTOR_ID}::uuid)
+            ) as hours
+            from filtered f where f.in_current and not f.excluded
+          ) r
+        ) as first_response,
         (
           select coalesce(json_agg(json_build_object('code', p.code, 'name', p.name, 'total', p.total)
             order by p.total desc, p.code), '[]'::json)
@@ -454,6 +546,21 @@ export class DatabaseAnalyticsStore implements AnalyticsStore {
         })),
         stages: row.stages,
         sources: row.sources,
+        cities: row.cities,
+        sourceSales: row.source_sales,
+        timeToWin: {
+          won: row.time_to_win.won,
+          medianDays: row.time_to_win.median === null ? null : round1(row.time_to_win.median),
+          buckets: row.time_to_win.buckets,
+        },
+        firstResponse: {
+          leads: row.first_response.leads,
+          medianHours:
+            row.first_response.median === null ? null : round1(row.first_response.median),
+          withinHour: row.first_response.withinHour,
+          withinDay: row.first_response.withinDay,
+          never: row.first_response.never,
+        },
         partners: row.partners,
         mix: {
           plans: row.plans.map((entry) => ({

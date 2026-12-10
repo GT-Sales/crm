@@ -117,6 +117,7 @@ import {
   keepUnreadProperties,
   splitSort,
   takeLegacyHiddenColumns,
+  takeSiteTableDefaults,
   useStableValue,
 } from './inbox-url';
 
@@ -363,10 +364,16 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     // Once per site: the URL it reads is the one the inbox opened on.
     if (workspaceId && migratedFor.current !== workspaceId) {
       migratedFor.current = workspaceId;
-      const hide = takeLegacyHiddenColumns(workspaceId);
+      const siteDefaults = takeSiteTableDefaults(workspaceId, workspaceSlug);
+      const hide = takeLegacyHiddenColumns(workspaceId) ?? siteDefaults?.hide;
       if (hide && !params.has('hide')) {
         params.set('hide', hide.join(','));
         latestQuery.current = { ...latestQuery.current, hide };
+        changed = true;
+      }
+      // The site's field columns (CanadaWide's City), unless the URL names its own.
+      if (siteDefaults?.cols && !params.has('cols') && !params.has('columns')) {
+        params.set('cols', siteDefaults.cols.join(','));
         changed = true;
       }
     }
@@ -392,7 +399,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     const search = archivedFirst ? `?archived=1${rest ? `&${rest}` : ''}` : rest ? `?${rest}` : '';
     latestUrl.current = search.slice(1);
     router.replace(`${pathname}${search}`, { scroll: false });
-  }, [urlKey, workspaceId, pathname, router]);
+  }, [urlKey, workspaceId, workspaceSlug, pathname, router]);
 
   // The search box answers as staff type, without a request per keystroke.
   // Always on screen: the most used control should not hide behind an icon.

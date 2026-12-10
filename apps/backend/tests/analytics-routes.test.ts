@@ -95,6 +95,10 @@ const figures: AnalyticsFigures = {
   trend: [{ bucket: '2026-11-01', current: 4, previous: 2 }],
   stages: [{ leadType: 'sim_order', stage: 'pending', total: 4 }],
   sources: [{ key: 'google', total: 3 }],
+  cities: [],
+  sourceSales: [],
+  timeToWin: { won: 0, medianDays: null, buckets: [] },
+  firstResponse: { leads: 0, medianHours: null, withinHour: 0, withinDay: 0, never: 0 },
   partners: [{ code: 'PT-7', name: null, total: 1 }],
   mix: {
     plans: [{ planId: null, name: 'No plan matched', total: 4 }],

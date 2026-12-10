@@ -5,11 +5,13 @@ import {
   ANALYTICS_MAX_RANGE_DAYS,
   analyticsRangeDays,
   leadAssigneeFilterSchema,
+  leadPropertyFilterListSchema,
   leadTypeSchema,
   paymentStatusSchema,
   type AnalyticsCompare,
   type AnalyticsGroup,
   type AnalyticsQueryInput,
+  type LeadPropertyFilter,
 } from '@gt-sales/contracts';
 
 /**
@@ -69,6 +71,19 @@ export interface DashboardState {
   payment?: string;
   plan?: string;
   delivery?: string;
+  /** Field filters (`?where=` JSON), the Leads page's conditions. */
+  where?: LeadPropertyFilter[];
+}
+
+/** `?where=`: a JSON list of field filters, or nothing when it does not parse. */
+function whereOf(raw: string | null): LeadPropertyFilter[] | undefined {
+  if (!raw || raw.length > 2000) return undefined;
+  try {
+    const parsed = leadPropertyFilterListSchema.safeParse(JSON.parse(raw));
+    return parsed.success && parsed.data.length > 0 ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 const DAY_MS = 86_400_000;
@@ -182,6 +197,7 @@ export function parseDashboardState(params: ReadableParams, today = utcToday()):
     ...(oneOf(ANALYTICS_DELIVERIES, params.get('delivery'))
       ? { delivery: params.get('delivery') ?? undefined }
       : {}),
+    ...(whereOf(params.get('where')) ? { where: whereOf(params.get('where')) } : {}),
   };
 }
 
@@ -207,6 +223,7 @@ export function dashboardSearch(state: DashboardState): string {
     ['delivery', state.delivery],
   ] as const;
   for (const [key, value] of optional) if (value) params.set(key, value);
+  if (state.where && state.where.length > 0) params.set('where', JSON.stringify(state.where));
   const search = params.toString();
   return search ? `?${search}` : '';
 }
@@ -230,6 +247,7 @@ export function analyticsQueryOf(
     ...(payment.success ? { paymentStatus: payment.data } : {}),
     ...(state.plan ? { planId: state.plan } : {}),
     ...(delivery && leadType === 'sim_order' ? { delivery } : {}),
+    ...(state.where && state.where.length > 0 ? { where: JSON.stringify(state.where) } : {}),
   };
 }
 

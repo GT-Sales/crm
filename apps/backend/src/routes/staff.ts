@@ -494,6 +494,7 @@ export function createStaffRouter(dependencies: StaffRouteDependencies): Router 
       store: dependencies.analyticsStore ?? unconfiguredAnalyticsStore,
       decide,
       reportFailure,
+      loadCatalog: (ctx) => propertyStore.catalog(ctx),
     }),
   );
 

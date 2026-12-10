@@ -831,7 +831,7 @@ describe('Ask AI panel', () => {
 
     const link = await screen.findByRole('link', { name: 'Avery Example (MS-101)' });
     expect(link.getAttribute('href')).toBe(`/w/canadawide/leads/${LEAD_ID}`);
-    expect(screen.getByText('Sources checked')).toBeTruthy();
+    expect(screen.getByText('Sources checked (', { exact: false })).toBeTruthy();
 
     const answer = screen.getByText(/https:\/\/evil\.example\/steal/);
     expect(answer.closest('a')).toBeNull();

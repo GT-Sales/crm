@@ -64,6 +64,9 @@ export interface LeadRow {
   nextTaskDueAt: string | null;
   isNew: boolean;
   countdownDate: unknown;
+  planName: string | null;
+  hasPassport: boolean;
+  hasVisa: boolean;
   formPayload?: unknown;
   customValues?: unknown;
   orderDetails?: unknown;
@@ -115,6 +118,31 @@ export const LEAD_COLUMNS = sql.raw(`
       and opened.data ->> 'event' = 'opened'
   ) as "isNew",
   ${COUNTDOWN_DATE} as "countdownDate",
+  case when l.lead_type in ('sim_order', 'internet', 'mobility') then left(coalesce(
+    nullif(l.order_details -> 'plan' ->> 'name', ''),
+    (
+      select p.name from app.plans p
+      where p.workspace_id = l.workspace_id and p.lead_type = l.lead_type
+        and (
+          p.id::text = nullif(l.order_details ->> 'planId', '')
+          or p.custom_values ->> 'custom_website_slug' = l.payload -> 'payload' ->> 'planId'
+        )
+      order by p.active desc, p.position, p.id
+      limit 1
+    )
+  ), 200) end as "planName",
+  exists (
+    select 1 from app.files f
+    where f.workspace_id = l.workspace_id and f.record_type = 'lead' and f.record_id = l.id
+      and f.document_type = 'passport' and f.status = 'available'
+      and f.deleted_at is null and f.superseded_by_file_id is null
+  ) as "hasPassport",
+  exists (
+    select 1 from app.files f
+    where f.workspace_id = l.workspace_id and f.record_type = 'lead' and f.record_id = l.id
+      and f.document_type = 'visa' and f.status = 'available'
+      and f.deleted_at is null and f.superseded_by_file_id is null
+  ) as "hasVisa",
 `);
 
 export const LEAD_TIMESTAMPS = sql.join(
@@ -226,6 +254,8 @@ export function toLeadListItem(
     isNew: row.isNew === true,
     // Whatever the form holds; only a real calendar day counts down.
     countdownDate: calendarDay(row.countdownDate),
+    planName: row.planName ?? null,
+    documents: { passport: row.hasPassport === true, visa: row.hasVisa === true },
     ...(hasRequestedColumns
       ? {
           properties: extractRequestedProperties(row, requested.columns, requested.catalog),

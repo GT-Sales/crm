@@ -53,6 +53,17 @@ const MAIN_LAYOUT: readonly { id: string; label?: string; sections: readonly str
 ];
 
 /**
+ * The sites that hire through the CRM. Hiring lives on the GT Sales site only;
+ * the product sites (CanadaWide, Get Canada Sim) do not show it.
+ */
+export const HIRING_WORKSPACE_SLUGS: readonly string[] = ['gt-sales'];
+
+/** Whether the Hiring page belongs in `slug`'s menu for an owner. */
+export function showsHiring(slug: string | undefined, owner: boolean): boolean {
+  return owner && slug !== undefined && HIRING_WORKSPACE_SLUGS.includes(slug);
+}
+
+/**
  * The main sidebar's groups. Ask AI keeps its rule (`askAi`: shown only when
  * the backend stores conversations); a group with nothing to show is dropped,
  * so no heading is left over an empty list.

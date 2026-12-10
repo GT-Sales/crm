@@ -106,3 +106,25 @@ describe('dashboard URL state', () => {
     );
   });
 });
+
+describe('field filters', () => {
+  it('keeps field filters in the URL and sends them to the backend as JSON', () => {
+    const where = [{ key: 'city', op: 'contains' as const, value: 'Saskatoon' }];
+    const state = parseDashboardState(
+      new URLSearchParams(`where=${JSON.stringify(where)}`),
+      '2026-12-10',
+    );
+    expect(state.where).toEqual(where);
+    expect(dashboardSearch(state)).toContain(`where=${encodeURIComponent(JSON.stringify(where))}`);
+    expect(analyticsQueryOf(state, 'internet').where).toBe(JSON.stringify(where));
+  });
+
+  it('drops a where that is not a valid filter list', () => {
+    expect(
+      parseDashboardState(new URLSearchParams('where=nope'), '2026-12-10').where,
+    ).toBeUndefined();
+    expect(
+      parseDashboardState(new URLSearchParams('where=[{"key":"city"}]'), '2026-12-10').where,
+    ).toBeUndefined();
+  });
+});

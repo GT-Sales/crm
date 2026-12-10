@@ -27,6 +27,8 @@ const TABLE_COLUMN_LABELS: Record<TableColumnKey, string> = {
   assignee: 'Assignee',
   nextTask: 'Next task',
   countdown: 'Countdown date',
+  plan: 'Plan',
+  documents: 'Documents',
   source: 'Source',
   created: 'Created',
   activity: 'Last activity',
@@ -43,6 +45,11 @@ export const TABLE_COLUMNS: readonly { key: TableColumnKey; label: string }[] =
 export const TABLE_DENSITIES = ['comfortable', 'compact'] as const;
 export type TableDensity = (typeof TABLE_DENSITIES)[number];
 export const TABLE_DENSITY_KEY = 'gt-leads-table-density';
+
+/** How many leads one page of the table shows, the viewer's choice under the table. */
+export const LEAD_PAGE_SIZES = ['20', '50', '100', '200'] as const;
+export type LeadPageSize = (typeof LEAD_PAGE_SIZES)[number];
+export const LEAD_PAGE_SIZE_KEY = 'gt-leads-page-size';
 
 function readStoredList(key: string): string[] {
   if (typeof window === 'undefined') return [];

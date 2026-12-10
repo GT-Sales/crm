@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useState, type ReactNode } from 'react';
 import {
+  ANALYTICS_LOST_STAGES,
   analyticsFunnel,
   leadStageLabel,
   leadTypeLabel,
@@ -67,7 +68,9 @@ import {
   numberFormat,
   percentFormat,
 } from './analytics/charts';
+import { FieldFilters } from './analytics/field-filters';
 import { FilterBar } from './analytics/filter-bar';
+import { usePropertyModel } from './properties/use-property-model';
 import { DashboardFiltersSkeleton, LoadingSkeleton } from './crm/loading-skeleton';
 import { leadDisplayName } from './leads/lead-display';
 import { SourceReport } from './reports/source-report';
@@ -90,6 +93,43 @@ const STATUS_LABELS: Record<string, string> = {
 const statusLabel = (key: string) =>
   STATUS_LABELS[key] ?? key.charAt(0).toUpperCase() + key.slice(1).replaceAll('_', ' ');
 
+/** Closing stages that are not a sale, per type: the lost stages plus internet's other outcomes. */
+const NOT_SOLD_STAGES: Readonly<Record<string, readonly string[]>> = {
+  ...ANALYTICS_LOST_STAGES,
+  internet: ['lost', 'non_serviceable_address', 'existing_shaw', 'old_due'],
+};
+
+const TIME_TO_WIN_LABELS: Readonly<Record<string, string>> = {
+  same_day: 'Same day',
+  '1_3': '1–3 days',
+  '4_7': '4–7 days',
+  '8_14': '8–14 days',
+  '15_30': '15–30 days',
+  over_30: 'Over 30 days',
+};
+
+const sourceName = (key: string) => (key === '(none)' ? 'No UTM source' : key);
+
+function percentText(part: number, whole: number): string {
+  return whole === 0 ? '0%' : `${Math.round((part / whole) * 100)}%`;
+}
+
+function daysText(days: number | null): string {
+  if (days === null) return '—';
+  if (days < 1) return 'same day';
+  return `${days} day${days === 1 ? '' : 's'}`;
+}
+
+function hoursText(hours: number | null): string {
+  if (hours === null) return '—';
+  if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} min`;
+  if (hours < 48) return `${hours} h`;
+  return `${Math.round((hours / 24) * 10) / 10} days`;
+}
+
+/** Sources and partners the dashboard card lists; the full table has the rest. */
+const DASHBOARD_TOP_SOURCES = 4;
+
 /**
  * The site's analytics dashboard. Period, comparison and filters drives every card; its state lives in the URL so a view
  * can be shared. Counts are for every role; the money cards and the
@@ -98,6 +138,7 @@ const statusLabel = (key: string) =>
 export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
   const { accessToken, workspaces } = useStaffSession();
   const workspaceId = workspaces.find((entry) => entry.slug === workspaceSlug)?.id;
+  const properties = usePropertyModel(workspaceId);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -177,11 +218,11 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
   return (
     <div className="crm-dashboard flex flex-col gap-6">
       <header className="flex flex-col gap-3">
-        <h2 className="text-2xl font-semibold tracking-tight sm:text-[1.75rem]">
+        <h2 className="text-xl font-semibold tracking-tight">
           {firstName ? `Welcome back, ${firstName}!` : 'Welcome back!'}
         </h2>
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <p className="min-w-0 flex-1 basis-64 text-base text-muted-foreground">
+          <p className="min-w-0 flex-1 basis-64 text-sm text-muted-foreground">
             {followUps.data ? (
               <>
                 You have{' '}
@@ -195,7 +236,7 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
               'Track leads, orders, and follow-ups.'
             )}
           </p>
-          <div className="ml-auto max-w-full">
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
             <FilterBar
               state={state}
               leadType={leadType}
@@ -214,6 +255,14 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
                   .filter((plan) => leadType === undefined || plan.leadType === leadType)
                   .map((plan) => ({ id: plan.id, name: plan.name })),
               }}
+            />
+            <FieldFilters
+              catalog={properties.catalog}
+              leadType={leadType}
+              filters={state.where ?? []}
+              onChange={(where) =>
+                update({ ...state, where: where.length > 0 ? where : undefined })
+              }
             />
           </div>
         </div>
@@ -328,13 +377,15 @@ function Kpi({
 }) {
   const body = (
     <>
-      <h2 className="flex items-center gap-2 text-sm font-normal text-muted-foreground">
+      <h2
+        className="flex items-center gap-2 text-sm font-normal text-muted-foreground"
+        title={hint}
+      >
         <Icon className="size-4 shrink-0" aria-hidden="true" />
         {label}
       </h2>
-      {hint ? (
-        <p className={cn('text-xs text-muted-foreground', compact && 'max-sm:sr-only')}>{hint}</p>
-      ) : null}
+      {/* What the number counts: on hover, and read out, without a line under every tile. */}
+      {hint ? <p className="sr-only">{hint}</p> : null}
       <p
         className={cn(
           'font-semibold tracking-tight tabular-nums sm:text-3xl',
@@ -552,6 +603,16 @@ function Charts({
   children: ReactNode;
 }) {
   const comparing = data.comparison !== null;
+  const notSold = data.stages
+    .filter(
+      (entry) => entry.total > 0 && (NOT_SOLD_STAGES[entry.leadType] ?? []).includes(entry.stage),
+    )
+    .sort((a, b) => b.total - a.total)
+    .map((entry) => ({
+      key: `${entry.leadType}:${entry.stage}`,
+      label: leadStageLabel(entry.leadType, entry.stage),
+      total: entry.total,
+    }));
   const steps = leadType
     ? analyticsFunnel(
         leadType,
@@ -635,7 +696,7 @@ function Charts({
           id="chart-sources"
           drawingIsAccessible
           title="Sources and partners"
-          description="The ten biggest UTM sources and partners in the period."
+          description="Top sources and partners in the period."
           action={<SourcesFullTable workspaceSlug={workspaceSlug} />}
           empty={
             data.sources.length === 0 && data.partners.length === 0
@@ -645,11 +706,15 @@ function Charts({
           summary={{
             columns: ['Source or partner', 'Leads'],
             rows: [
-              ...data.sources.map((entry) => [
-                entry.key === '(none)' ? 'No UTM source' : entry.key,
-                entry.total,
-              ]),
-              ...data.partners.map((entry) => [`Partner ${entry.name ?? entry.code}`, entry.total]),
+              ...data.sources
+                .slice(0, DASHBOARD_TOP_SOURCES)
+                .map((entry) => [
+                  entry.key === '(none)' ? 'No UTM source' : entry.key,
+                  entry.total,
+                ]),
+              ...data.partners
+                .slice(0, DASHBOARD_TOP_SOURCES)
+                .map((entry) => [`Partner ${entry.name ?? entry.code}`, entry.total]),
             ],
           }}
         >
@@ -658,7 +723,7 @@ function Charts({
               <h3 className="mb-2 text-sm font-medium">Sources</h3>
               <BarList
                 label="Top sources"
-                items={data.sources.map((entry) => ({
+                items={data.sources.slice(0, DASHBOARD_TOP_SOURCES).map((entry) => ({
                   key: entry.key,
                   label: entry.key === '(none)' ? 'No UTM source' : entry.key,
                   total: entry.total,
@@ -672,7 +737,7 @@ function Charts({
               ) : (
                 <BarList
                   label="Top partners"
-                  items={data.partners.map((entry) => ({
+                  items={data.partners.slice(0, DASHBOARD_TOP_SOURCES).map((entry) => ({
                     key: entry.code,
                     label: entry.name ?? entry.code,
                     ...(entry.name ? { detail: entry.code } : {}),
@@ -686,6 +751,146 @@ function Charts({
       </div>
       <div className="grid gap-6 xl:grid-cols-2">
         {children}
+        {data.sourceSales.length > 0 ? (
+          <ChartCard
+            id="chart-source-sales"
+            drawingIsAccessible
+            title="Sales by source"
+            description="New leads from each source in the period, how many are won, and the win rate."
+            summary={{
+              columns: ['Source', 'Leads', 'Won', 'Win rate'],
+              rows: data.sourceSales.map((entry) => [
+                sourceName(entry.key),
+                entry.total,
+                entry.won,
+                percentText(entry.won, entry.total),
+              ]),
+            }}
+          >
+            <BarList
+              label="Sales by source"
+              items={data.sourceSales.map((entry) => ({
+                key: entry.key,
+                label: sourceName(entry.key),
+                detail: `${numberFormat.format(entry.won)} won · ${percentText(entry.won, entry.total)}`,
+                total: entry.total,
+              }))}
+            />
+          </ChartCard>
+        ) : null}
+        {notSold.length > 0 ? (
+          <ChartCard
+            id="chart-not-sold"
+            drawingIsAccessible
+            title="Why leads didn't buy"
+            description="New leads in the period that ended at a closing stage other than won."
+            summary={{
+              columns: ['Stage', 'Leads'],
+              rows: notSold.map((entry) => [entry.label, entry.total]),
+            }}
+          >
+            <BarList label="Why leads didn't buy" items={notSold} />
+          </ChartCard>
+        ) : null}
+        {data.timeToWin.won > 0 ? (
+          <ChartCard
+            id="chart-time-to-win"
+            drawingIsAccessible
+            title="Time to win"
+            description="Days from a lead arriving to it being won, for leads won in the period."
+            summary={{
+              columns: ['Days', 'Won leads'],
+              rows: data.timeToWin.buckets.map((entry) => [
+                TIME_TO_WIN_LABELS[entry.key] ?? entry.key,
+                entry.total,
+              ]),
+            }}
+          >
+            <p className="mb-3 text-sm text-muted-foreground">
+              Typical:{' '}
+              <span className="text-lg font-semibold text-foreground tabular-nums">
+                {daysText(data.timeToWin.medianDays)}
+              </span>{' '}
+              · {numberFormat.format(data.timeToWin.won)} won
+            </p>
+            <BarList
+              label="Time to win"
+              items={data.timeToWin.buckets.map((entry) => ({
+                key: entry.key,
+                label: TIME_TO_WIN_LABELS[entry.key] ?? entry.key,
+                total: entry.total,
+              }))}
+            />
+          </ChartCard>
+        ) : null}
+        {data.firstResponse.leads > 0 ? (
+          <ChartCard
+            id="chart-first-response"
+            drawingIsAccessible
+            title="First response time"
+            description="How soon someone first worked a new lead (a note, stage change or edit). Faster replies win more."
+            summary={{
+              columns: ['Measure', 'Leads'],
+              rows: [
+                ['Within an hour', data.firstResponse.withinHour],
+                ['Within a day', data.firstResponse.withinDay],
+                ['Not worked yet', data.firstResponse.never],
+              ],
+            }}
+          >
+            <p className="mb-3 text-sm text-muted-foreground">
+              Typical:{' '}
+              <span className="text-lg font-semibold text-foreground tabular-nums">
+                {hoursText(data.firstResponse.medianHours)}
+              </span>
+            </p>
+            <BarList
+              label="First response time"
+              items={[
+                {
+                  key: 'hour',
+                  label: 'Within an hour',
+                  detail: percentText(data.firstResponse.withinHour, data.firstResponse.leads),
+                  total: data.firstResponse.withinHour,
+                },
+                {
+                  key: 'day',
+                  label: 'Within a day',
+                  detail: percentText(data.firstResponse.withinDay, data.firstResponse.leads),
+                  total: data.firstResponse.withinDay,
+                },
+                {
+                  key: 'never',
+                  label: 'Not worked yet',
+                  detail: percentText(data.firstResponse.never, data.firstResponse.leads),
+                  total: data.firstResponse.never,
+                },
+              ]}
+            />
+          </ChartCard>
+        ) : null}
+        {data.cities.length > 0 ? (
+          <ChartCard
+            id="chart-cities"
+            drawingIsAccessible
+            title="Leads by city"
+            description="The cities with the most new leads in the period, and how many are won."
+            summary={{
+              columns: ['City', 'Leads', 'Won'],
+              rows: data.cities.map((entry) => [entry.key, entry.total, entry.won]),
+            }}
+          >
+            <BarList
+              label="Leads by city"
+              items={data.cities.map((entry) => ({
+                key: entry.key,
+                label: entry.key,
+                detail: `${numberFormat.format(entry.won)} won`,
+                total: entry.total,
+              }))}
+            />
+          </ChartCard>
+        ) : null}
         <ChartCard
           id="chart-funnel"
           drawingIsAccessible
