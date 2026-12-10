@@ -875,6 +875,41 @@ databaseTest('the assistant’s database reads (ai/read-service)', () => {
     ).toBe(undefined);
   });
 
+  test('findLeads counts leads received within a date range (UTC days)', async () => {
+    const all = await reads.findLeads(scopeA, { limit: 10, offset: 0 });
+    expect(all.total).toBeLessThanOrEqual(10);
+    const dayOf = (value: unknown) => new Date(String(value)).toISOString().slice(0, 10);
+    const days = all.rows.map((row) => dayOf(row.created_at)).sort();
+    const first = days[0];
+    const last = days[days.length - 1];
+    if (first === undefined || last === undefined) throw new Error('site A has no leads');
+
+    const sameDay = await reads.findLeads(scopeA, {
+      createdFrom: first,
+      createdTo: first,
+      limit: 10,
+      offset: 0,
+    });
+    expect(sameDay.total).toBe(days.filter((day) => day === first).length);
+
+    const whole = await reads.findLeads(scopeA, {
+      createdFrom: first,
+      createdTo: last,
+      limit: 10,
+      offset: 0,
+    });
+    expect(whole.total).toBe(all.total);
+
+    const after = new Date(`${last}T00:00:00Z`);
+    after.setUTCDate(after.getUTCDate() + 1);
+    const none = await reads.findLeads(scopeA, {
+      createdFrom: after.toISOString().slice(0, 10),
+      limit: 10,
+      offset: 0,
+    });
+    expect(none.total).toBe(0);
+  });
+
   test('findLeads ignores the archive unless it was asked for', async () => {
     const live = await reads.findLeads(scopeA, { limit: 10, offset: 0 });
     expect(live.rows.every((row) => row.deleted_at === null)).toBe(true);

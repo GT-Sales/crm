@@ -282,6 +282,31 @@ describe('findLeads', () => {
     expect(result['status']).toBe('invalid_filter');
   });
 
+  it('passes a received-date range through and returns the exact total', async () => {
+    const reads = fakeReads({ findLeads: async () => ({ rows: [leadRow()], total: 37 }) });
+    const toolset = createAssistantTools(context({ reads }));
+    const spy = vi.spyOn(reads, 'findLeads');
+    const result = parse(
+      await toolset.execute('findLeads', { createdFrom: '2026-11-10', createdTo: '2026-12-10' }),
+    );
+    expect(spy).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ createdFrom: '2026-11-10', createdTo: '2026-12-10' }),
+    );
+    expect(result.status).toBe('ok');
+    expect(JSON.stringify(result)).toContain('37');
+  });
+
+  it('refuses a received-date range that ends before it starts', async () => {
+    const reads = fakeReads();
+    const toolset = createAssistantTools(context({ reads }));
+    const result = parse(
+      await toolset.execute('findLeads', { createdFrom: '2026-12-10', createdTo: '2026-11-10' }),
+    );
+    expect(result.status).not.toBe('ok');
+    expect(reads.findLeads).not.toHaveBeenCalled();
+  });
+
   it('requests the archive only when the question asks for it', async () => {
     const reads = fakeReads();
     const toolset = createAssistantTools(context({ reads }));

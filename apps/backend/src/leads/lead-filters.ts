@@ -39,6 +39,12 @@ export function dueCutoff(day: string): SQL {
   return sql.raw(`(('${day}'::date + 1)::timestamp at time zone 'UTC')`);
 }
 
+/** The start of a calendar day (UTC), for "received on or after". */
+export function dayStart(day: string): SQL {
+  if (!calendarDaySchema.safeParse(day).success) throw new Error('day must be YYYY-MM-DD');
+  return sql.raw(`('${day}'::date::timestamp at time zone 'UTC')`);
+}
+
 /** `%term%` for ILIKE, with the term's own wildcards escaped. */
 function likePattern(term: string): string {
   return `%${term.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
@@ -57,6 +63,10 @@ export interface LeadFilters {
   dueBy?: string;
   /** Only leads nobody who works leads has opened yet (the inbox's "New" badge). */
   unopenedOnly?: boolean;
+  /** Only leads received on or after this calendar day (UTC, YYYY-MM-DD). */
+  createdFrom?: string;
+  /** Only leads received on or before this calendar day (UTC, YYYY-MM-DD). */
+  createdTo?: string;
   /** Validated property filters combined with AND. */
   where?: readonly LeadPropertyFilter[];
   /** Validated sort string (`<field>:<asc|desc>`). */
@@ -302,6 +312,8 @@ export function leadConditions(filters: LeadFilters): SQL {
         and due.due_at < ${dueCutoff(filters.dueBy)}
     )`);
   }
+  if (filters.createdFrom) conditions.push(sql`l.created_at >= ${dayStart(filters.createdFrom)}`);
+  if (filters.createdTo) conditions.push(sql`l.created_at < ${dueCutoff(filters.createdTo)}`);
   if (filters.unopenedOnly) {
     conditions.push(sql`not exists (
       select 1 from app.lead_activities opened
