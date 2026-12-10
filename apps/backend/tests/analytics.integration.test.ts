@@ -264,6 +264,23 @@ databaseTest('the analytics dashboard (analytics store)', () => {
     expect(internet.kpis.won.current).toBe(2);
     // Address cities are trimmed and case-folded into one; leads with no city are left out.
     expect(internet.cities).toEqual([{ key: 'Saskatoon', total: 2, won: 2 }]);
+    // L3 (facebook) and L7 (no source), both won.
+    expect(internet.sourceSales).toEqual(
+      expect.arrayContaining([
+        { key: 'facebook', total: 1, won: 1 },
+        { key: '(none)', total: 1, won: 1 },
+      ]),
+    );
+    expect(internet.timeToWin.won).toBe(2);
+    expect(internet.timeToWin.buckets.reduce((sum, entry) => sum + entry.total, 0)).toBe(2);
+    // Both were moved by a person right away (the seeds' stage changes).
+    expect(internet.firstResponse).toEqual({
+      leads: 2,
+      medianHours: 0,
+      withinHour: 2,
+      withinDay: 2,
+      never: 0,
+    });
     expect(internet.commission?.earnedMinor.current).toBe(2500);
     expect(internet.statuses.payment).toEqual(expect.arrayContaining([{ key: 'paid', total: 1 }]));
     expect(internet.statuses.commission).toEqual(

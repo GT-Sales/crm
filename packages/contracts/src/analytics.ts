@@ -4,7 +4,7 @@ import { requestIdSchema } from './common';
 import { leadTypeSchema } from './leads';
 import { leadTypeEntry } from './lead-types';
 import { paymentStatusSchema } from './plans';
-import { leadAssigneeFilterSchema, leadStageSchema } from './workspace-leads';
+import { leadAssigneeFilterSchema, leadStageSchema, leadWhereSchema } from './workspace-leads';
 
 /**
  * The analytics dashboard (`GET /workspaces/:id/analytics`): one site's leads
@@ -98,6 +98,8 @@ export const analyticsQuerySchema = z
     planId: z.uuid().optional(),
     /** A SIM order's form `delivery`; `pickup` is the physical SIM. */
     delivery: analyticsDeliverySchema.optional(),
+    /** Property filters, as the Leads page sends them (`?where=` JSON). */
+    where: leadWhereSchema.optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -162,6 +164,32 @@ export const analyticsResponseSchema = z.object({
     .array(z.object({ key: z.string().min(1).max(200), total: count, won: count }))
     .max(ANALYTICS_TOP_LIMIT)
     .default([]),
+  /** Per UTM source (top by leads): leads created in the range and how many are won now. */
+  sourceSales: z
+    .array(z.object({ key: z.string().min(1).max(200), total: count, won: count }))
+    .max(ANALYTICS_TOP_LIMIT)
+    .default([]),
+  /** Days from creation to the won date, for leads won in the range. */
+  timeToWin: z
+    .object({
+      won: count,
+      medianDays: z.number().nonnegative().nullable(),
+      buckets: z.array(z.object({ key: z.string(), total: count })),
+    })
+    .default({ won: 0, medianDays: null, buckets: [] }),
+  /**
+   * First response: the first note, stage change or edit by a person (not an
+   * import or the mail robot) on leads created in the range.
+   */
+  firstResponse: z
+    .object({
+      leads: count,
+      medianHours: z.number().nonnegative().nullable(),
+      withinHour: count,
+      withinDay: count,
+      never: count,
+    })
+    .default({ leads: 0, medianHours: null, withinHour: 0, withinDay: 0, never: 0 }),
   mix: z.object({
     /** By resolved plan; a null `planId` is "no plan matched". */
     plans: z

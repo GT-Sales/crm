@@ -1544,6 +1544,7 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
             paymentStatus: query.paymentStatus,
             planId: query.planId,
             delivery: query.delivery,
+            where: query.where,
           },
           responseSchema: analyticsResponseSchema,
         }),
