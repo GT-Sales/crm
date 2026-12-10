@@ -58,7 +58,13 @@ export function jobError(error: unknown): string {
  * A new post starts as a draft; "Open" puts it on the careers page and
  * "Close" takes it off (its page then says the position is closed).
  */
-export function JobsView({ workspaceId }: { workspaceId: string }): JSX.Element {
+export function JobsView({
+  workspaceId,
+  onApplications,
+}: {
+  workspaceId: string;
+  onApplications(id: string): void;
+}): JSX.Element {
   const { accessToken } = useStaffSession();
   const load = useMemo(
     () => (accessToken ? () => listJobPostings(accessToken, workspaceId) : undefined),
@@ -150,7 +156,7 @@ export function JobsView({ workspaceId }: { workspaceId: string }): JSX.Element 
           {list.map((job) => (
             <li
               key={job.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 shadow-sm"
             >
               <div className="flex min-w-0 flex-col gap-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -163,11 +169,15 @@ export function JobsView({ workspaceId }: { workspaceId: string }): JSX.Element 
                   /careers/{job.slug} · {JOB_EMPLOYMENT_TYPE_LABELS[job.employmentType]} ·{' '}
                   {JOB_WORK_MODE_LABELS[job.workMode]} · {job.location.locality}
                 </span>
-                <span className="text-sm text-muted-foreground">
+                <button
+                  type="button"
+                  onClick={() => onApplications(job.id)}
+                  className="self-start text-sm font-medium text-primary underline-offset-4 hover:underline"
+                >
                   {job.applicationCount === 1
                     ? '1 application'
                     : `${job.applicationCount} applications`}
-                </span>
+                </button>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button

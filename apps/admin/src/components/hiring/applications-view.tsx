@@ -1,7 +1,17 @@
 'use client';
 
-import { useCallback, useMemo, useState, type DragEvent, type JSX } from 'react';
-import { FlagIcon, InboxIcon, MicIcon } from 'lucide-react';
+import { useCallback, useMemo, useRef, useState, type DragEvent, type JSX } from 'react';
+import Link from 'next/link';
+import { SidePanel } from '../crm/side-panel';
+import {
+  ChevronRightIcon,
+  Columns3Icon,
+  ExternalLinkIcon,
+  FlagIcon,
+  Table2Icon,
+  InboxIcon,
+  MicIcon,
+} from 'lucide-react';
 import {
   JOB_APPLICATION_STAGES,
   JOB_APPLICATION_STAGE_LABELS,
@@ -14,11 +24,6 @@ import {
   Button,
   EmptyState,
   NativeSelect,
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
   Table,
   TableBody,
   TableCell,
@@ -65,10 +70,24 @@ export function stageVariant(stage: JobApplicationStage): 'default' | 'secondary
  * column per stage. Filters by job (or general applications), stage and the
  * "No" flag; a row or card opens the application beside the list.
  */
-export function ApplicationsView({ workspaceId }: { workspaceId: string }): JSX.Element {
+export function ApplicationsView({
+  workspaceId,
+  workspaceSlug,
+  job,
+  setJob,
+}: {
+  workspaceId: string;
+  workspaceSlug: string;
+  job: string;
+  setJob(id: string): void;
+}): JSX.Element {
   const { accessToken } = useStaffSession();
   const [view, setView] = useState<View>('table');
-  const [job, setJob] = useState('');
+  const opener = useRef<HTMLElement | null>(null);
+  function openRecord(id: string, trigger: HTMLElement) {
+    opener.current = trigger;
+    setOpenId(id);
+  }
   const [stage, setStage] = useState<JobApplicationStage | ''>('');
   const [flaggedOnly, setFlaggedOnly] = useState(false);
   const [openId, setOpenId] = useState<string>();
@@ -191,7 +210,7 @@ export function ApplicationsView({ workspaceId }: { workspaceId: string }): JSX.
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-3">
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-muted-foreground">Job</span>
           <NativeSelect
@@ -242,6 +261,7 @@ export function ApplicationsView({ workspaceId }: { workspaceId: string }): JSX.
             aria-pressed={view === 'table'}
             onClick={() => setView('table')}
           >
+            <Table2Icon aria-hidden="true" />
             Table
           </Button>
           <Button
@@ -250,6 +270,7 @@ export function ApplicationsView({ workspaceId }: { workspaceId: string }): JSX.
             aria-pressed={view === 'board'}
             onClick={() => setView('board')}
           >
+            <Columns3Icon aria-hidden="true" />
             Board
           </Button>
         </div>
@@ -261,63 +282,86 @@ export function ApplicationsView({ workspaceId }: { workspaceId: string }): JSX.
         </p>
       ) : null}
 
-      {applications.error && !applications.data ? (
-        <p role="alert" className="text-sm text-destructive">
-          {describeError(applications.failure, 'load the applications')}
-        </p>
-      ) : !applications.data ? (
-        <LoadingSkeleton label="Loading applications…" />
-      ) : rows.length === 0 && view === 'table' ? (
-        <EmptyState
-          icon={<InboxIcon />}
-          title="No applications yet"
-          description="Applications sent from the careers page show up here."
-        />
-      ) : view === 'table' ? (
-        <ApplicationsTable rows={rows} onOpen={setOpenId} />
-      ) : (
-        <ApplicationsBoard rows={rows} onOpen={setOpenId} onMove={moveTo} />
-      )}
-
-      {applications.data && nextCursor ? (
-        <div className="flex flex-col items-start gap-1">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={loadingMore}
-            onClick={() => void loadMore()}
-          >
-            {loadingMore ? 'Loading…' : 'Load older applications'}
-          </Button>
-          {moreError ? (
+      <div className="flex min-w-0 items-start">
+        <div className="min-w-0 flex-1 space-y-4">
+          {applications.error && !applications.data ? (
             <p role="alert" className="text-sm text-destructive">
-              {moreError}
+              {describeError(applications.failure, 'load the applications')}
             </p>
+          ) : !applications.data ? (
+            <LoadingSkeleton label="Loading applications…" />
+          ) : rows.length === 0 && view === 'table' ? (
+            <EmptyState
+              icon={<InboxIcon />}
+              title={
+                job || stage || flaggedOnly ? 'No matching applications' : 'No applications yet'
+              }
+              description={
+                job || stage || flaggedOnly
+                  ? 'Try another job or stage, or clear the screening filter.'
+                  : 'Applications sent from the careers page show up here.'
+              }
+            />
+          ) : view === 'table' ? (
+            <ApplicationsTable rows={rows} onOpen={openRecord} />
+          ) : (
+            <ApplicationsBoard rows={rows} onOpen={openRecord} onMove={moveTo} />
+          )}
+
+          {applications.data && nextCursor ? (
+            <div className="flex flex-col items-start gap-1">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={loadingMore}
+                onClick={() => void loadMore()}
+              >
+                {loadingMore ? 'Loading…' : 'Load older applications'}
+              </Button>
+              {moreError ? (
+                <p role="alert" className="text-sm text-destructive">
+                  {moreError}
+                </p>
+              ) : null}
+            </div>
           ) : null}
         </div>
-      ) : null}
-
-      <Sheet
-        open={openId !== undefined}
-        onOpenChange={(open) => (open ? null : setOpenId(undefined))}
-      >
-        <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
-          <SheetHeader>
-            <SheetTitle>Application</SheetTitle>
-            <SheetDescription>Answers, files and notes.</SheetDescription>
-          </SheetHeader>
-          {openId ? (
-            <ApplicationDetail
-              key={openId}
-              workspaceId={workspaceId}
-              applicationId={openId}
-              onChange={onDetailChange}
-              onOpen={setOpenId}
-              onErased={onErased}
-            />
-          ) : null}
-        </SheetContent>
-      </Sheet>
+        <div
+          className={`sticky top-6 flex self-start overflow-hidden ${openId ? 'md:h-[calc(100dvh-3rem)]' : ''}`}
+        >
+          <SidePanel
+            open={Boolean(openId)}
+            recordKey={openId ?? workspaceSlug}
+            title="Application"
+            onClose={() => {
+              setOpenId(undefined);
+              opener.current?.focus({ preventScroll: true });
+            }}
+            actions={
+              openId && (
+                <Link
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                  href={`/w/${workspaceSlug}/hiring/applications/${openId}`}
+                >
+                  <ExternalLinkIcon className="size-3.5" />
+                  Open full page
+                </Link>
+              )
+            }
+          >
+            {openId ? (
+              <ApplicationDetail
+                key={openId}
+                workspaceId={workspaceId}
+                applicationId={openId}
+                onChange={onDetailChange}
+                onOpen={setOpenId}
+                onErased={onErased}
+              />
+            ) : null}
+          </SidePanel>
+        </div>
+      </div>
     </div>
   );
 }
@@ -343,48 +387,61 @@ function ApplicationsTable({
   onOpen,
 }: {
   rows: readonly JobApplicationSummary[];
-  onOpen(id: string): void;
+  onOpen(id: string, trigger: HTMLElement): void;
 }): JSX.Element {
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Name</TableHead>
-          <TableHead>Job</TableHead>
-          <TableHead>Applied</TableHead>
-          <TableHead>Stage</TableHead>
-          <TableHead>
-            <span className="sr-only">Markers</span>
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((row) => (
-          <TableRow key={row.id}>
-            <TableCell>
-              <button
-                type="button"
-                className="text-left font-medium underline-offset-4 hover:underline"
-                onClick={() => onOpen(row.id)}
-              >
-                {row.fullName}
-              </button>
-              <div className="text-xs text-muted-foreground">{row.email}</div>
-            </TableCell>
-            <TableCell>{row.jobTitle}</TableCell>
-            <TableCell>{dateFormat.format(new Date(row.submittedAt))}</TableCell>
-            <TableCell>
-              <Badge variant={stageVariant(row.stage)}>
-                {JOB_APPLICATION_STAGE_LABELS[row.stage]}
-              </Badge>
-            </TableCell>
-            <TableCell>
-              <Markers row={row} />
-            </TableCell>
+    <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Name</TableHead>
+            <TableHead>Job</TableHead>
+            <TableHead>Applied</TableHead>
+            <TableHead>Stage</TableHead>
+            <TableHead>
+              <span className="sr-only">Markers</span>
+            </TableHead>
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {rows.map((row) => (
+            <TableRow
+              key={row.id}
+              className="cursor-pointer hover:bg-muted/50"
+              onClick={(event) => {
+                if (event.target instanceof Element && event.target.closest('button')) return;
+                const trigger = event.currentTarget.querySelector('button');
+                if (trigger) onOpen(row.id, trigger);
+              }}
+            >
+              <TableCell>
+                <button
+                  type="button"
+                  className="text-left font-medium underline-offset-4 hover:underline"
+                  onClick={(event) => onOpen(row.id, event.currentTarget)}
+                >
+                  {row.fullName}
+                </button>
+                <div className="text-xs text-muted-foreground">{row.email}</div>
+              </TableCell>
+              <TableCell>{row.jobTitle}</TableCell>
+              <TableCell>{dateFormat.format(new Date(row.submittedAt))}</TableCell>
+              <TableCell>
+                <Badge variant={stageVariant(row.stage)}>
+                  {JOB_APPLICATION_STAGE_LABELS[row.stage]}
+                </Badge>
+              </TableCell>
+              <TableCell>
+                <div className="flex items-center justify-end gap-2">
+                  <Markers row={row} />
+                  <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+                </div>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
   );
 }
 
@@ -398,7 +455,7 @@ function ApplicationsBoard({
   onMove,
 }: {
   rows: readonly JobApplicationSummary[];
-  onOpen(id: string): void;
+  onOpen(id: string, trigger: HTMLElement): void;
   onMove(row: JobApplicationSummary, stage: JobApplicationStage): void;
 }): JSX.Element {
   const [over, setOver] = useState<JobApplicationStage>();
@@ -412,7 +469,7 @@ function ApplicationsBoard({
   };
 
   return (
-    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3">
       {JOB_APPLICATION_STAGES.map((stage) => {
         const cards = rows.filter((row) => row.stage === stage);
         return (
@@ -436,14 +493,23 @@ function ApplicationsBoard({
             {cards.map((row) => (
               <article
                 key={row.id}
+                onClick={(event) => {
+                  if (
+                    event.target instanceof Element &&
+                    event.target.closest('button, select, option')
+                  )
+                    return;
+                  const trigger = event.currentTarget.querySelector('button');
+                  if (trigger) onOpen(row.id, trigger);
+                }}
                 draggable
                 onDragStart={(event) => event.dataTransfer.setData('text/plain', row.id)}
-                className="flex cursor-grab flex-col gap-1 rounded-md border bg-background p-2 text-sm shadow-xs"
+                className="flex cursor-pointer flex-col gap-1 rounded-md border bg-background p-2 text-sm shadow-xs"
               >
                 <button
                   type="button"
                   className="text-left font-medium underline-offset-4 hover:underline"
-                  onClick={() => onOpen(row.id)}
+                  onClick={(event) => onOpen(row.id, event.currentTarget)}
                 >
                   {row.fullName}
                 </button>

@@ -31,6 +31,8 @@ const mocks = vi.hoisted(() => {
   };
 });
 
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+
 vi.mock('../../lib/api', () => ({
   listJobPostings: mocks.listJobPostings,
   createJobPosting: mocks.createJobPosting,
@@ -135,9 +137,36 @@ describe('HiringPage', () => {
     expect(within(row).getByText('No')).toBeTruthy();
     expect(within(row).getByLabelText('Has a voice note')).toBeTruthy();
 
-    fireEvent.click(name);
+    fireEvent.click(within(row).getByText(job.title));
+    expect(screen.getByRole('link', { name: 'Open full page' }).getAttribute('href')).toBe(
+      `/w/getcanadasim/hiring/applications/${APP}`,
+    );
     expect(await screen.findByText('Two years of telesales.')).toBeTruthy();
     expect(mocks.getJobApplication).toHaveBeenCalledWith('staff-token', WORKSPACE, APP);
+  });
+
+  it('opens a standalone application for an owner only', async () => {
+    mocks.roles = ['viewer'];
+    const { rerender } = render(<HiringPage workspaceSlug="getcanadasim" applicationId={APP} />);
+    expect(mocks.getJobApplication).not.toHaveBeenCalled();
+    mocks.roles = ['owner'];
+    rerender(<HiringPage workspaceSlug="getcanadasim" applicationId={APP} />);
+    expect(await screen.findByRole('heading', { name: summary.fullName, level: 1 })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Back to applications' }).getAttribute('href')).toBe(
+      '/w/getcanadasim/hiring',
+    );
+  });
+
+  it('opens the applications for a job from its count', async () => {
+    render(<HiringPage workspaceSlug="getcanadasim" />);
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Job posts' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Job posts' }));
+    fireEvent.click(await screen.findByRole('button', { name: '1 application' }));
+    await waitFor(() =>
+      expect(mocks.listJobApplications).toHaveBeenLastCalledWith('staff-token', WORKSPACE, {
+        job: JOB,
+      }),
+    );
   });
 
   it('filters by job, and moves a card between stages on the board', async () => {

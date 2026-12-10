@@ -48,10 +48,12 @@ export function ApplicationDetail({
   onChange,
   onOpen,
   onErased,
+  fullPage = false,
 }: {
+  fullPage?: boolean;
   workspaceId: string;
   applicationId: string;
-  onChange(summary: JobApplicationSummary): void;
+  onChange?(summary: JobApplicationSummary): void;
   onOpen(id: string): void;
   /** After an erasure request is carried out: the list drops it and the panel closes. */
   onErased(id: string): void;
@@ -73,7 +75,7 @@ export function ApplicationDetail({
   const replace = useCallback(
     (next: JobApplicationDetail) => {
       resource.mutate((current) => ({ ...current, application: next }));
-      onChange(next);
+      onChange?.(next);
     },
     [resource, onChange],
   );
@@ -135,20 +137,30 @@ export function ApplicationDetail({
       </p>
     );
   }
-  if (!application) return <LoadingSkeleton label="Loading the application…" />;
+  if (!application) return <LoadingSkeleton label="Loading the application…" variant="record" />;
 
   const cv = application.files.find((file) => file.documentType === 'cv');
   const voice = application.files.find((file) => file.documentType === 'voice_note');
   const answers = application.answers;
 
+  const Heading = fullPage ? 'h1' : 'h3';
+  const SectionHeading = fullPage ? 'h2' : 'h4';
   return (
-    <div className="flex flex-col gap-6 px-4 pb-6 text-sm">
+    <div
+      className={
+        fullPage
+          ? 'grid min-w-0 items-start gap-4 text-sm lg:grid-cols-2 [&>section]:min-w-0 [&>section]:rounded-xl [&>section]:border [&>section]:bg-card [&>section]:p-5 [&>section]:shadow-sm'
+          : 'flex min-w-0 flex-col gap-5 p-2 text-sm'
+      }
+    >
       <section className="flex flex-col gap-1">
-        <h3 className="text-lg font-semibold">{application.fullName}</h3>
+        <Heading className="break-words text-2xl font-semibold tracking-tight">
+          {application.fullName}
+        </Heading>
         <p className="text-muted-foreground">
           {application.jobTitle} · applied {dateFormat.format(new Date(application.submittedAt))}
         </p>
-        <p>
+        <p className="break-words">
           <a className="underline-offset-4 hover:underline" href={`mailto:${application.email}`}>
             {application.email}
           </a>
@@ -163,7 +175,7 @@ export function ApplicationDetail({
       </section>
 
       <section className="flex flex-col gap-2">
-        <h4 className="font-medium">Stage</h4>
+        <SectionHeading className="font-semibold">Stage</SectionHeading>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Stage">
           {JOB_APPLICATION_STAGES.map((stage) => (
             <Button
@@ -181,13 +193,13 @@ export function ApplicationDetail({
       </section>
 
       {actionError ? (
-        <p role="alert" className="text-destructive">
+        <p role="alert" className="col-span-full text-destructive">
           {actionError}
         </p>
       ) : null}
 
       <section className="flex flex-col gap-2">
-        <h4 className="font-medium">Files</h4>
+        <SectionHeading className="font-semibold">Files</SectionHeading>
         {cv ? (
           <FileRow workspaceId={workspaceId} applicationId={application.id} file={cv} label="CV" />
         ) : (
@@ -201,8 +213,8 @@ export function ApplicationDetail({
       </section>
 
       <section className="flex flex-col gap-2">
-        <h4 className="font-medium">Answers</h4>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+        <SectionHeading className="font-semibold">Answers</SectionHeading>
+        <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-4 gap-y-2">
           {application.screeningQuestion ? (
             <>
               <dt className="text-muted-foreground">{application.screeningQuestion}</dt>
@@ -212,8 +224,10 @@ export function ApplicationDetail({
                     <FlagIcon aria-hidden="true" className="size-3" />
                     No
                   </Badge>
-                ) : (
+                ) : answers.screeningAnswer === 'yes' ? (
                   'Yes'
+                ) : (
+                  'Not given'
                 )}
               </dd>
             </>
@@ -231,13 +245,13 @@ export function ApplicationDetail({
         </dl>
         <div>
           <p className="text-muted-foreground">Skills and experience</p>
-          <p className="whitespace-pre-wrap">{answers.skills || 'Not given'}</p>
+          <p className="whitespace-pre-wrap break-words">{answers.skills || 'Not given'}</p>
         </div>
       </section>
 
       {application.alsoApplied.length > 0 ? (
         <section className="flex flex-col gap-2">
-          <h4 className="font-medium">Also applied for</h4>
+          <SectionHeading className="font-semibold">Also applied for</SectionHeading>
           <ul className="flex flex-col gap-1">
             {application.alsoApplied.map((other) => (
               <li key={other.id} className="flex items-center gap-2">
@@ -261,14 +275,14 @@ export function ApplicationDetail({
       ) : null}
 
       <section className="flex flex-col gap-2">
-        <h4 className="font-medium">Notes</h4>
+        <SectionHeading className="font-semibold">Notes</SectionHeading>
         {application.notes.length === 0 ? (
           <p className="text-muted-foreground">No notes yet.</p>
         ) : (
           <ul className="flex flex-col gap-3">
             {application.notes.map((item) => (
               <li key={item.id} className="rounded-md border p-2">
-                <p className="whitespace-pre-wrap">{item.body}</p>
+                <p className="whitespace-pre-wrap break-words">{item.body}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {item.authorName ?? 'A former member'} ·{' '}
                   {dateFormat.format(new Date(item.createdAt))}
@@ -294,10 +308,9 @@ export function ApplicationDetail({
         </div>
       </section>
 
-      <p className="text-xs text-muted-foreground">Consent: {application.consentVersion}</p>
-
       <section className="flex flex-col gap-2 border-t pt-4">
-        <h4 className="font-medium">Erase on request</h4>
+        <SectionHeading className="font-semibold">Erase on request</SectionHeading>
+        <p className="text-xs text-muted-foreground">Consent: {application.consentVersion}</p>
         {confirmErase ? (
           <>
             <p>

@@ -22,6 +22,7 @@ function pageShape(pathname: string | null) {
     case 'analytics':
       return 'analytics';
     case 'leads':
+    case 'hiring':
       return subpage ? 'record' : 'table';
     case 'tasks':
       return 'tasks';
