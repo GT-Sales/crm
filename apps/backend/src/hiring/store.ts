@@ -91,6 +91,7 @@ export type CreateApplicationOutcome =
       voiceNote: JobVoiceNoteRule;
       expiresAt: Date;
     }
+  | { kind: 'application_expired' }
   | { kind: 'job_not_open' }
   /** The screening answer is missing for a job that asks, or given for one that does not. */
   | { kind: 'screening_mismatch' }
@@ -109,6 +110,7 @@ export type SubmitApplicationOutcome =
       /** The receipt is queued (or was, for a replay); false when no sender is saved. */
       emailQueued: boolean;
     }
+  | { kind: 'job_not_open' }
   | { kind: 'incomplete'; missing: ('cv' | 'voice_note')[] }
   | { kind: 'not_found' };
 
@@ -125,6 +127,7 @@ export interface HiringStore {
     ctx: HiringContext,
     input: CreateApplicationRequest,
     now: Date,
+    retryGrant?: string,
   ): Promise<CreateApplicationOutcome>;
   verifyGrant(ctx: HiringContext, token: string, now: Date): Promise<ApplicationGrantLookup>;
   submitApplication(
@@ -445,6 +448,7 @@ export class DatabaseHiringStore implements HiringStore {
     ctx: HiringContext,
     input: CreateApplicationRequest,
     now: Date,
+    retryGrant?: string,
   ): Promise<CreateApplicationOutcome> {
     return this.tx(ctx, async (tx) => {
       let job: { id: string; title: string; question: string | null; voice: JobVoiceNoteRule };
@@ -479,7 +483,9 @@ export class DatabaseHiringStore implements HiringStore {
       if ((job.question === null) !== (input.answers.screeningAnswer === null)) {
         return { kind: 'screening_mismatch' as const };
       }
-      const grant = generateApplicationGrant();
+      const grant = retryGrant
+        ? { token: retryGrant, tokenHash: hashApplicationGrant(retryGrant) }
+        : generateApplicationGrant();
       const expiresAt = new Date(now.getTime() + APPLICATION_GRANT_TTL_MS);
       const [row] = await tx
         .insert(jobApplications)
@@ -499,8 +505,34 @@ export class DatabaseHiringStore implements HiringStore {
           grantExpiresAt: expiresAt,
           createdBy: ctx.actorId,
         })
+        .onConflictDoNothing({
+          target: jobApplications.grantHash,
+          where: sql`grant_hash is not null`,
+        })
         .returning({ id: jobApplications.id });
-      if (!row) throw new Error('application insert did not return a row');
+      if (!row) {
+        if (!retryGrant) throw new Error('application insert did not return a row');
+        const [existing] = await tx
+          .select()
+          .from(jobApplications)
+          .where(
+            and(
+              eq(jobApplications.workspaceId, ctx.workspaceId),
+              eq(jobApplications.createdBy, ctx.actorId),
+              eq(jobApplications.grantHash, grant.tokenHash),
+            ),
+          )
+          .limit(1);
+        if (!existing?.grantExpiresAt || existing.grantExpiresAt <= now)
+          return { kind: 'application_expired' as const };
+        return {
+          kind: 'created' as const,
+          id: existing.id,
+          grant: grant.token,
+          voiceNote: voiceRule(existing.voiceNote),
+          expiresAt: existing.grantExpiresAt,
+        };
+      }
       return {
         kind: 'created' as const,
         id: row.id,
@@ -574,6 +606,20 @@ export class DatabaseHiringStore implements HiringStore {
           replayed: true,
           emailQueued: mail !== undefined,
         };
+      }
+      if (row.jobPostingId) {
+        const [open] = await tx
+          .select({ id: jobPostings.id })
+          .from(jobPostings)
+          .where(
+            and(
+              eq(jobPostings.workspaceId, ctx.workspaceId),
+              eq(jobPostings.id, row.jobPostingId),
+              eq(jobPostings.status, 'open'),
+            ),
+          )
+          .for('share');
+        if (!open) return { kind: 'job_not_open' as const };
       }
       const present = new Set(
         (await availableFiles(tx, ctx.workspaceId, [row.id])).map((file) => file.documentType),

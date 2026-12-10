@@ -157,6 +157,34 @@ databaseTest('hiring store', () => {
     `;
   });
 
+  it('replays concurrent starts with one draft and the original grant expiry', async () => {
+    const grant = 'gtag_' + 'a'.repeat(43);
+    const input = applyInput(null);
+    const first = new Date();
+    const [a, b] = await Promise.all([
+      store.createApplication(site, input, first, grant),
+      store.createApplication(site, input, first, grant),
+    ]);
+    expect(a.kind).toBe('created');
+    expect(b).toEqual(a);
+    expect(
+      await store.createApplication(site, input, new Date(first.getTime() + 1000), grant),
+    ).toEqual(a);
+    const rows = await admin`select id from app.job_applications where workspace_id = ${SITE}`;
+    expect(rows).toHaveLength(1);
+  });
+
+  it('refuses final submission after the job closes during upload', async () => {
+    const job = await openJob();
+    const draft = await started(applyInput(job.id));
+    await attach(draft.id, 'cv');
+    await attach(draft.id, 'voice_note');
+    await store.updateJob(staff, job.id, { status: 'closed', version: job.version }, new Date());
+    expect(await store.submitApplication(site, draft.id, new Date())).toEqual({
+      kind: 'job_not_open',
+    });
+  });
+
   afterAll(async () => {
     if (admin) {
       await admin`delete from app.outbox_jobs where workspace_id in (${SITE}, ${OTHER_SITE})`;
