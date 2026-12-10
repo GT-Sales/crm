@@ -452,7 +452,7 @@ describe('LeadsInbox', () => {
         q: undefined,
         view: 'active',
         page: 2,
-        pageSize: 50,
+        pageSize: 20,
       }),
     );
     expect(await screen.findByText('No leads match these filters.')).toBeTruthy();

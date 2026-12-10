@@ -693,6 +693,28 @@ function Charts({
       </div>
       <div className="grid gap-6 xl:grid-cols-2">
         {children}
+        {data.cities.length > 0 ? (
+          <ChartCard
+            id="chart-cities"
+            drawingIsAccessible
+            title="Leads by city"
+            description="The cities with the most new leads in the period, and how many are won."
+            summary={{
+              columns: ['City', 'Leads', 'Won'],
+              rows: data.cities.map((entry) => [entry.key, entry.total, entry.won]),
+            }}
+          >
+            <BarList
+              label="Leads by city"
+              items={data.cities.map((entry) => ({
+                key: entry.key,
+                label: entry.key,
+                detail: `${numberFormat.format(entry.won)} won`,
+                total: entry.total,
+              }))}
+            />
+          </ChartCard>
+        ) : null}
         <ChartCard
           id="chart-funnel"
           drawingIsAccessible

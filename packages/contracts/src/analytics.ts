@@ -153,6 +153,15 @@ export const analyticsResponseSchema = z.object({
       }),
     )
     .max(ANALYTICS_TOP_LIMIT),
+  /**
+   * The cities (the lead's address city, case-folded) with the most leads created
+   * in the range, and how many of those are at a won stage now. Absent cities
+   * are left out. Defaults to none for a backend that predates it.
+   */
+  cities: z
+    .array(z.object({ key: z.string().min(1).max(200), total: count, won: count }))
+    .max(ANALYTICS_TOP_LIMIT)
+    .default([]),
   mix: z.object({
     /** By resolved plan; a null `planId` is "no plan matched". */
     plans: z

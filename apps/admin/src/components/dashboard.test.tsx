@@ -106,6 +106,10 @@ const counts: AnalyticsResponse = {
     { key: 'google', total: 7 },
     { key: '(none)', total: 5 },
   ],
+  cities: [
+    { key: 'Saskatoon', total: 6, won: 3 },
+    { key: 'Edmonton', total: 4, won: 1 },
+  ],
   partners: [{ code: 'PT-7', name: 'Maple Study Abroad', total: 2 }],
   mix: {
     plans: [

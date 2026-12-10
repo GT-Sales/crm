@@ -132,6 +132,7 @@ const rowSchema = z.object({
   commission_trend: z.array(z.object({ bucket: z.string(), earned: money })),
   stages: z.array(z.object({ leadType: leadTypeSchema, stage: leadStageSchema, total: count })),
   sources: keyed,
+  cities: z.array(z.object({ key: z.string(), total: count, won: count })),
   partners: z.array(z.object({ code: z.string(), name: z.string().nullable(), total: count })),
   plans: z.array(
     z.object({ planId: z.string().nullable(), name: z.string().nullable(), total: count }),
@@ -186,6 +187,7 @@ export class DatabaseAnalyticsStore implements AnalyticsStore {
           l.id, l.lead_type, l.stage, l.created_at, l.assigned_actor_id,
           nullif(btrim(l.attribution ->> 'utmSource'), '') as utm_source,
           nullif(btrim(l.attribution ->> 'partnerCode'), '') as partner_code,
+          initcap(lower(nullif(btrim(l.payload -> 'payload' ->> 'city'), ''))) as city,
           l.payload -> 'payload' ->> 'delivery' as delivery,
           (${won}) as won,
           (${lost}) as lost,
@@ -335,6 +337,15 @@ export class DatabaseAnalyticsStore implements AnalyticsStore {
           ) s
         ) as sources,
         (
+          select coalesce(json_agg(json_build_object('key', c.key, 'total', c.total, 'won', c.won)
+            order by c.total desc, c.key), '[]'::json)
+          from (
+            select left(city, 200) as key, count(*) as total, count(*) filter (where won) as won
+            from filtered where in_current and not excluded and city is not null
+            group by 1 order by 2 desc, 1 limit ${ANALYTICS_TOP_LIMIT}
+          ) c
+        ) as cities,
+        (
           select coalesce(json_agg(json_build_object('code', p.code, 'name', p.name, 'total', p.total)
             order by p.total desc, p.code), '[]'::json)
           from (
@@ -454,6 +465,7 @@ export class DatabaseAnalyticsStore implements AnalyticsStore {
         })),
         stages: row.stages,
         sources: row.sources,
+        cities: row.cities,
         partners: row.partners,
         mix: {
           plans: row.plans.map((entry) => ({

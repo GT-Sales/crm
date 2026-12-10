@@ -429,7 +429,42 @@ describe('LeadsTable', () => {
       await screen.findByRole('link', { name: 'Avery Example' });
       expect(screen.queryByRole('navigation', { name: 'Lead pages' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
-      expect(footer().textContent).toBe('1 lead');
+      expect(footer().querySelector('p')?.textContent).toBe('1 lead');
+    });
+
+    it('shows 20 leads a page until the viewer picks another size, kept in this browser', async () => {
+      window.localStorage.removeItem('gt-leads-page-size');
+      const onPage = vi.fn();
+      render(
+        <LeadsTable
+          workspaceSlug="canadawide"
+          workspaceId={WORKSPACE}
+          accessToken="staff-token"
+          members={[]}
+          query={query}
+          catalog={catalog}
+          canUseProperties
+          onPage={onPage}
+        />,
+      );
+      await screen.findByRole('link', { name: 'Avery Example' });
+      expect(mocks.getStaffLeads).toHaveBeenLastCalledWith(
+        'staff-token',
+        WORKSPACE,
+        expect.objectContaining({ pageSize: 20 }),
+      );
+      fireEvent.change(screen.getByRole('combobox', { name: 'Leads per page' }), {
+        target: { value: '100' },
+      });
+      await waitFor(() =>
+        expect(mocks.getStaffLeads).toHaveBeenLastCalledWith(
+          'staff-token',
+          WORKSPACE,
+          expect.objectContaining({ pageSize: 100 }),
+        ),
+      );
+      expect(window.localStorage.getItem('gt-leads-page-size')).toBe('100');
+      window.localStorage.removeItem('gt-leads-page-size');
     });
 
     it('offers first, previous, next and last when there are several pages', async () => {

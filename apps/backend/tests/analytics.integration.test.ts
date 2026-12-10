@@ -148,7 +148,7 @@ databaseTest('the analytics dashboard (analytics store)', () => {
       daysAgo: 3,
       leadType: 'internet',
       stage: 'won',
-      form: { planId: 'fibre-500' },
+      form: { planId: 'fibre-500', city: '  saskatoon ' },
       custom: { custom_payment_status: 'Paid', custom_commission: 'Received' },
       attribution: { utmSource: 'facebook' },
     });
@@ -163,7 +163,12 @@ databaseTest('the analytics dashboard (analytics store)', () => {
     // L5: cancelled: not new, lost.
     await lead({ daysAgo: 1, stage: 'cancelled', form: { delivery: 'esim' } });
     // L7: internet won, its slug matches no plan: won without a commission.
-    await lead({ daysAgo: 4, leadType: 'internet', stage: 'won', form: { planId: 'gone-slug' } });
+    await lead({
+      daysAgo: 4,
+      leadType: 'internet',
+      stage: 'won',
+      form: { planId: 'gone-slug', city: 'SASKATOON' },
+    });
 
     // Previous range.
     // L2: created in the previous range, frozen before plans had commissions
@@ -257,6 +262,8 @@ databaseTest('the analytics dashboard (analytics store)', () => {
     const internet = await analytics({ leadType: 'internet' });
     expect(internet.kpis.newLeads.current).toBe(2);
     expect(internet.kpis.won.current).toBe(2);
+    // Address cities are trimmed and case-folded into one; leads with no city are left out.
+    expect(internet.cities).toEqual([{ key: 'Saskatoon', total: 2, won: 2 }]);
     expect(internet.commission?.earnedMinor.current).toBe(2500);
     expect(internet.statuses.payment).toEqual(expect.arrayContaining([{ key: 'paid', total: 1 }]));
     expect(internet.statuses.commission).toEqual(
