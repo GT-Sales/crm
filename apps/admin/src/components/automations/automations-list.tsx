@@ -2,7 +2,10 @@
 
 import { useId, useRef, useState, type FormEvent, type JSX } from 'react';
 import {
+  APPLICATION_EMAIL_TEMPLATES,
   AUTOMATION_MAX_FLOWS,
+  CUSTOMER_EMAIL_TEMPLATE_LABELS,
+  type ApplicationEmailTemplate,
   type AutomationKey,
   type FlowListResponse,
   type FlowSummary,
@@ -392,6 +395,50 @@ function ArchivedFlows({
   );
 }
 
+const HIRING_EMAIL_TRIGGERS: Record<ApplicationEmailTemplate, string> = {
+  application_received: 'When a job application is submitted',
+  application_rejected: 'When staff move an application to Rejected',
+};
+
+function HiringEmailAutomations({
+  workspaceSlug,
+  hasSender,
+}: {
+  workspaceSlug: string;
+  hasSender: boolean;
+}): JSX.Element {
+  const headingId = useId();
+
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-2">
+      <h2 id={headingId} className="text-sm font-semibold">
+        Hiring emails
+      </h2>
+      <ul className="divide-y overflow-hidden rounded-xl border text-sm">
+        {APPLICATION_EMAIL_TEMPLATES.map((template) => (
+          <li
+            key={template}
+            className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-3 py-3 md:grid-cols-[minmax(10rem,1fr)_minmax(0,2fr)_auto]"
+          >
+            <Link
+              href={`/w/${workspaceSlug}/settings/email?template=${template}`}
+              className="w-fit font-medium underline-offset-2 hover:underline"
+            >
+              {CUSTOMER_EMAIL_TEMPLATE_LABELS[template]}
+            </Link>
+            <span className="col-span-2 text-muted-foreground md:col-span-1">
+              {HIRING_EMAIL_TRIGGERS[template]}
+            </span>
+            <Badge variant="outline" className="col-start-2 row-start-1 md:col-start-3">
+              {hasSender ? 'Automatic' : 'Sender required'}
+            </Badge>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /**
  * The site's flows as a table (a stack of compact cards below `md`, from the
  * same markup, so each switch exists once): the name (a link to its page, "Built in" for
@@ -402,6 +449,7 @@ function ArchivedFlows({
 export function AutomationsList({
   workspaceSlug,
   data,
+  showHiringEmails,
   onToggle,
   onCreate,
   loadArchived,
@@ -409,6 +457,7 @@ export function AutomationsList({
 }: {
   workspaceSlug: string;
   data: FlowListResponse;
+  showHiringEmails: boolean;
   onToggle(key: AutomationKey, enabled: boolean): Promise<string | undefined>;
   onCreate(name: string): Promise<string | undefined>;
   loadArchived(before?: AutomationKey): Promise<FlowListResponse>;
@@ -429,7 +478,7 @@ export function AutomationsList({
       ))}
       {data.hasSender ? null : (
         <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
-          Switch an email on once Settings → Email is saved; until then every run is skipped.
+          Set up a sender in Settings → Email to send automation emails.
         </p>
       )}
       <div className="flex flex-wrap items-center gap-3">
@@ -501,6 +550,9 @@ export function AutomationsList({
           ))}
         </TableBody>
       </Table>
+      {showHiringEmails ? (
+        <HiringEmailAutomations workspaceSlug={workspaceSlug} hasSender={data.hasSender} />
+      ) : null}
       <ArchivedFlows canManage={data.canManage} loadPage={loadArchived} onRestore={onRestore} />
     </div>
   );
@@ -510,7 +562,8 @@ export function AutomationsList({
 export function SiteAutomations({ workspaceSlug }: { workspaceSlug: string }): JSX.Element {
   const staff = useStaffSession();
   const router = useRouter();
-  const workspaceId = staff.workspaces.find((item) => item.slug === workspaceSlug)?.id;
+  const workspace = staff.workspaces.find((item) => item.slug === workspaceSlug);
+  const workspaceId = workspace?.id;
   const accessToken = staff.accessToken;
   const { data, reload, replace, error, failure } = useAutomations(workspaceId);
 
@@ -576,6 +629,7 @@ export function SiteAutomations({ workspaceSlug }: { workspaceSlug: string }): J
     <AutomationsList
       workspaceSlug={workspaceSlug}
       data={data}
+      showHiringEmails={workspace?.roles.includes('owner') ?? false}
       onToggle={onToggle}
       onCreate={onCreate}
       loadArchived={loadArchived}
