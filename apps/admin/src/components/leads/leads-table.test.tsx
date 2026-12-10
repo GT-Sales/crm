@@ -147,7 +147,7 @@ describe('LeadsTable', () => {
     expect(name.compareDocumentPosition(secondary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // No pinned name column and no cell grid.
     expect(cell?.className).not.toContain('sticky');
-    expect(cell?.className).toContain('py-3');
+    expect(cell?.className).toContain('py-2.5');
     expect(name.closest('table')?.className).not.toContain('border-separate');
     expect(name.closest('tr')?.className).toContain('border-b');
   });
@@ -399,9 +399,9 @@ describe('LeadsTable', () => {
     );
     const cell = (await screen.findByRole('link', { name: 'Avery Example' })).closest('td');
     expect(cell?.className).toContain('py-1');
-    expect(cell?.className).not.toContain('py-3');
+    expect(cell?.className).not.toContain('py-2.5');
     for (const td of cell?.closest('tr')?.querySelectorAll('td') ?? []) {
-      expect(td.className).not.toContain('py-3');
+      expect(td.className).not.toContain('py-2.5');
     }
     view.unmount();
   });

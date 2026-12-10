@@ -27,14 +27,14 @@ export function TopBar({ workspace }: { workspace: StaffWorkspace }) {
         <h1
           className={
             isLeadsInbox
-              ? 'sr-only text-base font-semibold md:not-sr-only'
-              : 'min-w-0 truncate text-base font-semibold'
+              ? 'sr-only text-base font-medium md:not-sr-only'
+              : 'min-w-0 truncate text-base font-medium'
           }
         >
           {isLeadsInbox ? 'Leads' : 'Dashboard'}
         </h1>
       ) : (
-        <span className="hidden text-base font-semibold text-foreground md:inline">
+        <span className="hidden text-base font-medium text-foreground md:inline">
           {page?.label ?? 'Workspace'}
         </span>
       )}

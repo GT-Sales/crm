@@ -61,21 +61,28 @@ export function takeLegacyHiddenColumns(workspaceId: string): LeadTableColumn[] 
   }
 }
 
-/** Columns a site's table hides until the viewer shows them (`?hide=`). */
-const SITE_DEFAULT_HIDDEN_COLUMNS: Record<string, readonly LeadTableColumn[]> = {
-  getcanadasim: ['assignee', 'nextTask'],
+/**
+ * A site's starting table: columns it hides (`?hide=`) and field columns it
+ * adds (`?cols=`) until the viewer changes them.
+ */
+const SITE_TABLE_DEFAULTS: Record<
+  string,
+  { hide?: readonly LeadTableColumn[]; cols?: readonly string[] }
+> = {
+  getcanadasim: { hide: ['assignee', 'nextTask'] },
+  canadawide: { cols: ['city'] },
 };
 const SITE_DEFAULTS_APPLIED_KEY = 'gt-leads-site-default-columns:';
 
 /**
- * The site's default hidden columns, the first time this browser opens its
- * inbox without a `?hide=`; afterwards the viewer's own choice stands.
+ * The site's starting columns, the first time this browser opens its inbox;
+ * afterwards the viewer's own choice stands.
  */
-export function takeSiteDefaultHiddenColumns(
+export function takeSiteTableDefaults(
   workspaceId: string,
   workspaceSlug: string,
-): LeadTableColumn[] | undefined {
-  const defaults = SITE_DEFAULT_HIDDEN_COLUMNS[workspaceSlug];
+): { hide?: LeadTableColumn[]; cols?: string[] } | undefined {
+  const defaults = SITE_TABLE_DEFAULTS[workspaceSlug];
   if (!defaults) return undefined;
   try {
     const key = `${SITE_DEFAULTS_APPLIED_KEY}${workspaceId}`;
@@ -84,7 +91,10 @@ export function takeSiteDefaultHiddenColumns(
   } catch {
     return undefined;
   }
-  return [...defaults];
+  return {
+    ...(defaults.hide ? { hide: [...defaults.hide] } : {}),
+    ...(defaults.cols ? { cols: [...defaults.cols] } : {}),
+  };
 }
 
 export const SORT_FIELDS: readonly { field: string; label: string; first: 'asc' | 'desc' }[] = [

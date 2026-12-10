@@ -218,11 +218,11 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
   return (
     <div className="crm-dashboard flex flex-col gap-6">
       <header className="flex flex-col gap-3">
-        <h2 className="text-2xl font-semibold tracking-tight sm:text-[1.75rem]">
+        <h2 className="text-xl font-semibold tracking-tight">
           {firstName ? `Welcome back, ${firstName}!` : 'Welcome back!'}
         </h2>
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <p className="min-w-0 flex-1 basis-64 text-base text-muted-foreground">
+          <p className="min-w-0 flex-1 basis-64 text-sm text-muted-foreground">
             {followUps.data ? (
               <>
                 You have{' '}
@@ -236,7 +236,7 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
               'Track leads, orders, and follow-ups.'
             )}
           </p>
-          <div className="ml-auto flex max-w-full flex-col items-end gap-2">
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
             <FilterBar
               state={state}
               leadType={leadType}
@@ -377,13 +377,15 @@ function Kpi({
 }) {
   const body = (
     <>
-      <h2 className="flex items-center gap-2 text-sm font-normal text-muted-foreground">
+      <h2
+        className="flex items-center gap-2 text-sm font-normal text-muted-foreground"
+        title={hint}
+      >
         <Icon className="size-4 shrink-0" aria-hidden="true" />
         {label}
       </h2>
-      {hint ? (
-        <p className={cn('text-xs text-muted-foreground', compact && 'max-sm:sr-only')}>{hint}</p>
-      ) : null}
+      {/* What the number counts: on hover, and read out, without a line under every tile. */}
+      {hint ? <p className="sr-only">{hint}</p> : null}
       <p
         className={cn(
           'font-semibold tracking-tight tabular-nums sm:text-3xl',
@@ -694,7 +696,7 @@ function Charts({
           id="chart-sources"
           drawingIsAccessible
           title="Sources and partners"
-          description="The four biggest UTM sources and partners in the period."
+          description="Top sources and partners in the period."
           action={<SourcesFullTable workspaceSlug={workspaceSlug} />}
           empty={
             data.sources.length === 0 && data.partners.length === 0

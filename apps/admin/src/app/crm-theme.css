@@ -165,18 +165,25 @@
 .crm-ui [data-slot='sidebar-menu-button'] {
   font-weight: 400;
 }
-/* Color supports the existing selected state and labels; it is never the only cue. */
+/* The selected page: a quiet neutral highlight (aria-current says which), as in
+   a plain shadcn admin; colour stays for actions and data. */
 .crm-ui [data-slot='sidebar-menu-button'][data-active='true'] {
-  background: var(--sidebar-accent);
-  color: var(--sidebar-accent-foreground);
-  font-weight: 600;
+  background: var(--muted);
+  color: var(--foreground);
+  font-weight: 500;
+}
+.crm-ui [data-slot='sidebar-menu-button'] > svg {
+  color: var(--muted-foreground);
+}
+.crm-ui [data-slot='sidebar-menu-button'][data-active='true'] > svg {
+  color: var(--foreground);
 }
 .crm-ui [data-slot='tabs-trigger'][data-state='active'] {
   border-bottom-color: var(--primary);
   color: var(--primary);
 }
 .crm-ui [data-slot='sidebar-group-label'] {
-  font-weight: 400;
+  font-weight: 500;
 }
 .crm-card-heading {
   display: flex;

@@ -117,7 +117,7 @@ import {
   keepUnreadProperties,
   splitSort,
   takeLegacyHiddenColumns,
-  takeSiteDefaultHiddenColumns,
+  takeSiteTableDefaults,
   useStableValue,
 } from './inbox-url';
 
@@ -364,12 +364,16 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     // Once per site: the URL it reads is the one the inbox opened on.
     if (workspaceId && migratedFor.current !== workspaceId) {
       migratedFor.current = workspaceId;
-      const hide =
-        takeLegacyHiddenColumns(workspaceId) ??
-        takeSiteDefaultHiddenColumns(workspaceId, workspaceSlug);
+      const siteDefaults = takeSiteTableDefaults(workspaceId, workspaceSlug);
+      const hide = takeLegacyHiddenColumns(workspaceId) ?? siteDefaults?.hide;
       if (hide && !params.has('hide')) {
         params.set('hide', hide.join(','));
         latestQuery.current = { ...latestQuery.current, hide };
+        changed = true;
+      }
+      // The site's field columns (CanadaWide's City), unless the URL names its own.
+      if (siteDefaults?.cols && !params.has('cols') && !params.has('columns')) {
+        params.set('cols', siteDefaults.cols.join(','));
         changed = true;
       }
     }

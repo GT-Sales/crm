@@ -236,6 +236,8 @@ describe('LeadsInbox', () => {
     navigation.search = '';
     takeLeadSearch();
     window.localStorage.clear();
+    // The site's starting columns are tested on their own below.
+    window.localStorage.setItem(`gt-leads-site-default-columns:${WORKSPACE}`, '1');
     for (const mock of Object.values(mocks)) mock.mockReset();
     mocks.listWorkspaceMembers.mockResolvedValue({ members: [] });
     mocks.listSavedViews.mockResolvedValue({ views: [], requestId: 'req_test' });
@@ -257,6 +259,17 @@ describe('LeadsInbox', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("opens CanadaWide with the City column the first time, then keeps the viewer's choice", async () => {
+    window.localStorage.removeItem(`gt-leads-site-default-columns:${WORKSPACE}`);
+    render(<LeadsInbox workspaceSlug="canadawide" />);
+    await waitFor(() =>
+      expect(navigation.replace).toHaveBeenCalledWith(expect.stringContaining('cols=city'), {
+        scroll: false,
+      }),
+    );
+    expect(window.localStorage.getItem(`gt-leads-site-default-columns:${WORKSPACE}`)).toBe('1');
   });
 
   it('offers a tab per lead type the site has, with counts, and the archive', async () => {
@@ -834,7 +847,7 @@ describe('LeadsInbox', () => {
     const leadCell = () => screen.getByRole('link', { name: 'Avery Example' }).closest('td');
     const first = render(<LeadsInbox workspaceSlug="canadawide" />);
     await screen.findByRole('link', { name: 'Avery Example' });
-    expect(leadCell()?.className).toContain('py-3');
+    expect(leadCell()?.className).toContain('py-2.5');
 
     fireEvent.click(screen.getByRole('button', { name: 'View options' }));
     const compact = await screen.findByRole('checkbox', { name: 'Compact rows' });
@@ -852,7 +865,7 @@ describe('LeadsInbox', () => {
     await waitFor(() => expect(leadCell()?.className).toContain('py-1'));
     fireEvent.click(screen.getByRole('button', { name: 'View options' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Reset view' }));
-    await waitFor(() => expect(leadCell()?.className).toContain('py-3'));
+    await waitFor(() => expect(leadCell()?.className).toContain('py-2.5'));
     expect(window.localStorage.getItem('gt-leads-table-density')).toBe('comfortable');
   });
 
@@ -1538,6 +1551,7 @@ describe('LeadsInbox side panel', () => {
     navigation.push.mockClear();
     navigation.search = '';
     window.localStorage.clear();
+    window.localStorage.setItem(`gt-leads-site-default-columns:${WORKSPACE}`, '1');
     for (const mock of Object.values(mocks)) mock.mockReset();
     mocks.listWorkspaceMembers.mockResolvedValue({ members: [] });
     mocks.listSavedViews.mockResolvedValue({ views: [], requestId: 'req_test' });
@@ -1792,6 +1806,7 @@ describe('LeadsInbox export', () => {
     navigation.replace.mockClear();
     navigation.search = 'type=sim_order';
     window.localStorage.clear();
+    window.localStorage.setItem(`gt-leads-site-default-columns:${WORKSPACE}`, '1');
     for (const mock of Object.values(mocks)) mock.mockReset();
     download.saveBlob.mockReset();
     mocks.listWorkspaceMembers.mockResolvedValue({ members: [] });

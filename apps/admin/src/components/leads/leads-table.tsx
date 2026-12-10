@@ -75,7 +75,7 @@ import { readableSource } from '../../lib/source-label';
 // rule between rows and no pinned column; wide tables scroll sideways whole.
 const HEAD_CELL = 'px-3 py-3 text-left font-medium whitespace-nowrap';
 /** The row padding: about 61px rows, or about 44px in compact rows (View options). */
-const CELL_Y = { comfortable: 'py-3', compact: 'py-1' } as const;
+const CELL_Y = { comfortable: 'py-2.5', compact: 'py-1' } as const;
 /**
  * Below `md` a row is two lines in the Lead cell (name and stage, then type,
  * assignee, source and last activity); the other columns are for wider screens.
