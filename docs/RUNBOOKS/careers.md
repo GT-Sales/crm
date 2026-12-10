@@ -5,6 +5,9 @@ posts from the CRM and send applications back to it. Staff work both under
 **Hiring** in the sidebar. Only owners see it (`hiring.manage`); the backend
 checks this on every call.
 
+In Hiring → Applications, select a row or board card to review the applicant beside the list.
+Choose **Open full page** for the full record. The application count under **Job posts** opens the list filtered to that job.
+
 ## How it fits together
 
 - **Job posts** (`app.job_postings`) are written in Hiring → Job posts. A new
