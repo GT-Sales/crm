@@ -2,12 +2,14 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JobApplicationDetail, JobApplicationSummary, JobPosting } from '@gt-sales/contracts';
 
+import { downloadNavigation } from '../../lib/file-links';
 import { HiringPage } from './hiring-page';
 import { slugify } from './job-editor';
 
 const WORKSPACE = '10000000-0000-4000-8000-000000000001';
 const JOB = '20000000-0000-4000-8000-000000000001';
 const APP = '30000000-0000-4000-8000-000000000001';
+const FILE = '40000000-0000-4000-8000-000000000001';
 const STAMP = '2026-12-01T10:00:00.000Z';
 
 const mocks = vi.hoisted(() => {
@@ -148,6 +150,80 @@ describe('HiringPage', () => {
     expect(screen.getByText(detail.screeningQuestion!)).toBeTruthy();
     expect(screen.getByText('Two years of telesales.')).toBeTruthy();
     expect(mocks.getJobApplication).toHaveBeenCalledWith('staff-token', WORKSPACE, APP);
+  });
+
+  it.each(['application/pdf', 'image/jpeg'] as const)(
+    'previews %s over the selected application',
+    async (mediaType) => {
+      const cv = { id: FILE, documentType: 'cv', mediaType, sizeBytes: 51200, uploadedAt: STAMP };
+      const url = 'https://storage.example.com/signed-cv';
+      const browserOpen = vi.spyOn(window, 'open');
+      try {
+        mocks.getJobApplication.mockResolvedValue({ application: { ...detail, files: [cv] } });
+        mocks.createJobApplicationFileLink.mockResolvedValue({ url });
+        render(<HiringPage workspaceSlug="getcanadasim" />);
+        fireEvent.click(await screen.findByRole('button', { name: summary.fullName }));
+        const trigger = await screen.findByRole('button', { name: 'Open' });
+        expect(mocks.createJobApplicationFileLink).not.toHaveBeenCalled();
+        fireEvent.click(trigger);
+
+        const dialog = await screen.findByRole('dialog', { name: 'CV preview' });
+        const document =
+          mediaType === 'application/pdf'
+            ? await within(dialog).findByTitle('CV document')
+            : await within(dialog).findByRole('img', { name: 'CV document' });
+        expect(document.getAttribute('src')).toBe(url);
+        expect(mocks.createJobApplicationFileLink).toHaveBeenCalledWith(
+          'staff-token',
+          WORKSPACE,
+          APP,
+          FILE,
+          'inline',
+        );
+        expect(browserOpen).not.toHaveBeenCalled();
+
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+        await waitFor(() =>
+          expect(screen.queryByRole('dialog', { name: 'CV preview' })).toBeNull(),
+        );
+        expect(screen.getByRole('heading', { name: summary.fullName })).toBeTruthy();
+      } finally {
+        browserOpen.mockRestore();
+      }
+    },
+  );
+
+  it('offers an attachment download inside the preview for Word files', async () => {
+    const cv = {
+      id: FILE,
+      documentType: 'cv',
+      mediaType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      sizeBytes: 51200,
+      uploadedAt: STAMP,
+    };
+    const url = 'https://storage.example.com/download-cv';
+    const download = vi.spyOn(downloadNavigation, 'open').mockImplementation(() => {});
+    try {
+      mocks.getJobApplication.mockResolvedValue({ application: { ...detail, files: [cv] } });
+      mocks.createJobApplicationFileLink.mockResolvedValue({ url });
+      render(<HiringPage workspaceSlug="getcanadasim" applicationId={APP} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Open' }));
+      const dialog = await screen.findByRole('dialog', { name: 'CV preview' });
+      expect(within(dialog).getByRole('status').textContent).toContain('Download it');
+      expect(mocks.createJobApplicationFileLink).not.toHaveBeenCalled();
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Download' }));
+      await waitFor(() => expect(download).toHaveBeenCalledWith(url));
+      expect(mocks.createJobApplicationFileLink).toHaveBeenCalledWith(
+        'staff-token',
+        WORKSPACE,
+        APP,
+        FILE,
+        'attachment',
+      );
+    } finally {
+      download.mockRestore();
+    }
   });
 
   it('opens a standalone application for an owner only', async () => {
