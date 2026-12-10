@@ -1,7 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type JSX } from 'react';
-import { DownloadIcon, ExternalLinkIcon, FlagIcon } from 'lucide-react';
+import {
+  DownloadIcon,
+  ExternalLinkIcon,
+  FileTextIcon,
+  FlagIcon,
+  MailIcon,
+  MicIcon,
+  PhoneIcon,
+} from 'lucide-react';
 import {
   APPLICATION_AVAILABILITY_LABELS,
   APPLICATION_HEARD_FROM_LABELS,
@@ -150,28 +158,44 @@ export function ApplicationDetail({
       className={
         fullPage
           ? 'grid min-w-0 items-start gap-4 text-sm lg:grid-cols-2 [&>section]:min-w-0 [&>section]:rounded-xl [&>section]:border [&>section]:bg-card [&>section]:p-5 [&>section]:shadow-sm'
-          : 'flex min-w-0 flex-col gap-5 p-2 text-sm'
+          : 'flex min-w-0 flex-col gap-3 p-1 text-sm [&>section+section]:border-t [&>section+section]:pt-3'
       }
     >
-      <section className="flex flex-col gap-1">
-        <Heading className="break-words text-2xl font-semibold tracking-tight">
-          {application.fullName}
-        </Heading>
-        <p className="text-muted-foreground">
-          {application.jobTitle} · applied {dateFormat.format(new Date(application.submittedAt))}
-        </p>
-        <p className="break-words">
-          <a className="underline-offset-4 hover:underline" href={`mailto:${application.email}`}>
-            {application.email}
-          </a>
-          {' · '}
+      <section className="flex flex-col gap-3">
+        <div className="space-y-1">
+          <Heading className="text-2xl leading-tight font-semibold tracking-tight wrap-anywhere">
+            {application.fullName}
+          </Heading>
+          <p className="font-medium wrap-anywhere">{application.jobTitle}</p>
+          <p className="text-xs text-muted-foreground">
+            Applied{' '}
+            <time dateTime={application.submittedAt}>
+              {dateFormat.format(new Date(application.submittedAt))}
+            </time>
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-x-4 gap-y-2 rounded-lg border bg-muted/30 px-3 py-2.5 text-[13px]">
           <a
-            className="underline-offset-4 hover:underline"
+            className="inline-flex min-w-0 items-start gap-2 underline-offset-4 hover:underline"
+            href={`mailto:${application.email}`}
+          >
+            <MailIcon
+              aria-hidden="true"
+              className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
+            />
+            <span className="wrap-anywhere">{application.email}</span>
+          </a>
+          <a
+            className="inline-flex min-w-0 items-start gap-2 underline-offset-4 hover:underline"
             href={`tel:${application.phone.replace(/[^+0-9]/g, '')}`}
           >
-            {application.phone}
+            <PhoneIcon
+              aria-hidden="true"
+              className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
+            />
+            <span className="wrap-anywhere">{application.phone}</span>
           </a>
-        </p>
+        </div>
       </section>
 
       <section className="flex flex-col gap-2">
@@ -198,6 +222,64 @@ export function ApplicationDetail({
         </p>
       ) : null}
 
+      <section className="flex flex-col gap-3">
+        <SectionHeading className="font-semibold">Answers</SectionHeading>
+        <div className="grid gap-3">
+          {application.screeningQuestion ? (
+            <dl className="rounded-lg border bg-muted/30 p-3">
+              <dt className="wrap-anywhere">
+                <span className="mb-1 block text-xs font-medium text-muted-foreground">
+                  Screening question
+                </span>
+                {application.screeningQuestion}
+              </dt>
+              <dd className="mt-2">
+                <Badge variant={answers.screeningAnswer === 'no' ? 'destructive' : 'secondary'}>
+                  {answers.screeningAnswer === 'no' ? (
+                    <>
+                      <FlagIcon aria-hidden="true" className="size-3" />
+                      No
+                    </>
+                  ) : answers.screeningAnswer === 'yes' ? (
+                    'Yes'
+                  ) : (
+                    'Not given'
+                  )}
+                </Badge>
+              </dd>
+            </dl>
+          ) : null}
+          <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-3">
+            <div>
+              <dt className="text-xs text-muted-foreground">Availability</dt>
+              <dd className="mt-0.5 font-medium">
+                {answers.availability
+                  ? APPLICATION_AVAILABILITY_LABELS[answers.availability]
+                  : 'Not given'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Can join</dt>
+              <dd className="mt-0.5 font-medium">
+                {APPLICATION_JOIN_WHEN_LABELS[answers.joinWhen]}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Heard about us</dt>
+              <dd className="mt-0.5 font-medium">
+                {APPLICATION_HEARD_FROM_LABELS[answers.heardFrom]}
+              </dd>
+            </div>
+          </dl>
+          <dl>
+            <dt className="text-xs text-muted-foreground">Skills and experience</dt>
+            <dd className="mt-0.5 wrap-anywhere whitespace-pre-wrap">
+              {answers.skills || 'Not given'}
+            </dd>
+          </dl>
+        </div>
+      </section>
+
       <section className="flex flex-col gap-2">
         <SectionHeading className="font-semibold">Files</SectionHeading>
         {cv ? (
@@ -212,52 +294,15 @@ export function ApplicationDetail({
         )}
       </section>
 
-      <section className="flex flex-col gap-2">
-        <SectionHeading className="font-semibold">Answers</SectionHeading>
-        <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-4 gap-y-2">
-          {application.screeningQuestion ? (
-            <>
-              <dt className="text-muted-foreground">{application.screeningQuestion}</dt>
-              <dd>
-                {answers.screeningAnswer === 'no' ? (
-                  <Badge variant="destructive">
-                    <FlagIcon aria-hidden="true" className="size-3" />
-                    No
-                  </Badge>
-                ) : answers.screeningAnswer === 'yes' ? (
-                  'Yes'
-                ) : (
-                  'Not given'
-                )}
-              </dd>
-            </>
-          ) : null}
-          <dt className="text-muted-foreground">Availability</dt>
-          <dd>
-            {answers.availability
-              ? APPLICATION_AVAILABILITY_LABELS[answers.availability]
-              : 'Not given'}
-          </dd>
-          <dt className="text-muted-foreground">Can join</dt>
-          <dd>{APPLICATION_JOIN_WHEN_LABELS[answers.joinWhen]}</dd>
-          <dt className="text-muted-foreground">Heard about us</dt>
-          <dd>{APPLICATION_HEARD_FROM_LABELS[answers.heardFrom]}</dd>
-        </dl>
-        <div>
-          <p className="text-muted-foreground">Skills and experience</p>
-          <p className="whitespace-pre-wrap break-words">{answers.skills || 'Not given'}</p>
-        </div>
-      </section>
-
       {application.alsoApplied.length > 0 ? (
         <section className="flex flex-col gap-2">
           <SectionHeading className="font-semibold">Also applied for</SectionHeading>
           <ul className="flex flex-col gap-1">
             {application.alsoApplied.map((other) => (
-              <li key={other.id} className="flex items-center gap-2">
+              <li key={other.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <button
                   type="button"
-                  className="underline-offset-4 hover:underline"
+                  className="text-left wrap-anywhere underline-offset-4 hover:underline"
                   onClick={() => onOpen(other.id)}
                 >
                   {other.jobTitle}
@@ -282,7 +327,7 @@ export function ApplicationDetail({
           <ul className="flex flex-col gap-3">
             {application.notes.map((item) => (
               <li key={item.id} className="rounded-md border p-2">
-                <p className="whitespace-pre-wrap break-words">{item.body}</p>
+                <p className="wrap-anywhere whitespace-pre-wrap">{item.body}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {item.authorName ?? 'A former member'} ·{' '}
                   {dateFormat.format(new Date(item.createdAt))}
@@ -394,21 +439,28 @@ function FileRow({
   };
 
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{label}</span>
-        <span className="text-muted-foreground">
-          {file.mediaType.split('/')[1]?.toUpperCase() ?? file.mediaType} ·{' '}
-          {sizeLabel(file.sizeBytes)}
-        </span>
-        <Button size="sm" variant="outline" onClick={() => void open('inline')}>
-          <ExternalLinkIcon aria-hidden="true" />
-          Open
-        </Button>
-        <Button size="sm" variant="ghost" onClick={() => void open('attachment')}>
-          <DownloadIcon aria-hidden="true" />
-          Download
-        </Button>
+    <div className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <FileTextIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          <div>
+            <p className="font-medium">{label}</p>
+            <p className="text-xs text-muted-foreground">
+              {file.mediaType.split('/')[1]?.toUpperCase() ?? file.mediaType} ·{' '}
+              {sizeLabel(file.sizeBytes)}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-1">
+          <Button size="sm" variant="outline" onClick={() => void open('inline')}>
+            <ExternalLinkIcon aria-hidden="true" />
+            Open
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => void open('attachment')}>
+            <DownloadIcon aria-hidden="true" />
+            Download
+          </Button>
+        </div>
       </div>
       {error ? (
         <p role="alert" className="text-destructive">
@@ -449,14 +501,23 @@ function VoiceNote({
   }, [link]);
 
   return (
-    <div className="flex flex-col gap-1">
-      <span className="font-medium">Voice note</span>
+    <div className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3">
+      <div className="flex items-center gap-2.5">
+        <MicIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+        <span className="font-medium">Voice note</span>
+      </div>
       {error ? (
         <p role="alert" className="text-destructive">
           {error}
         </p>
       ) : url ? (
-        <audio controls preload="metadata" src={url} className="w-full">
+        <audio
+          controls
+          aria-label="Voice note"
+          preload="metadata"
+          src={url}
+          className="h-10 w-full"
+        >
           <track kind="captions" />
         </audio>
       ) : (

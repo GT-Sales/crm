@@ -1,12 +1,15 @@
 # Careers: job posts and applications
 
-The website's careers pages (`/careers`, `/careers/<slug>`) read open job
+The GT Sales website's careers pages (`/careers`, `/careers/<slug>`) read open job
 posts from the CRM and send applications back to it. Staff work both under
 **Hiring** in the sidebar. Only owners see it (`hiring.manage`); the backend
 checks this on every call.
 
-In Hiring → Applications, select a row or board card to review the applicant beside the list.
-Choose **Open full page** for the full record. The application count under **Job posts** opens the list filtered to that job.
+In Hiring → Applications, use **Filter** beside the tabs to narrow the list by
+job, stage (Table only), or applicants who answered “No.” Remove an active filter
+using its chip below the toolbar. Select a table row or board card to review
+the applicant beside the list, or choose **Open full page** for the full record.
+The application count under **Job posts** opens the list filtered to that job.
 
 ## How it fits together
 
@@ -166,15 +169,16 @@ The privacy notice promises deletion on request. To carry one out:
 4. Settings → Email: a sender saved, and the "Application received" preview
    reads right.
 5. Hiring → Job posts → Cold Callers: read it, then **Open**.
-6. Website: merge, set `CRM_CAREERS=on` in Vercel, redeploy.
-7. Staging/first-day checks, from the job's link with the deployed BotID and
-   storage: one application with CV and voice note (the owner opens the CV,
+6. GT Sales website: set `CRM_CAREERS=on` in Vercel and verify its site key
+   reads the workspace that owns the job. On Get Canada Sim, old Careers links
+   redirect to `https://gtsales.ca/careers`.
+7. Staging/first-day checks, from the GT Sales job link with signed storage: one application with CV and voice note (the owner opens the CV,
    plays the voice note, reads the exact question and answer); a stage change
    under a stage filter (the row leaves the list); two tabs at once (two
    records, each with its own files); Submit pressed again after a dropped
    answer (one record, one email); a job closed and a question edited with a
    form open. Then rehearse an erasure (above) on a test application.
-8. Point the Facebook post's apply link at `/careers/cold-caller`.
+8. Point the Facebook post's apply link at `https://gtsales.ca/careers/cold-caller`.
 
 ## Check the thank-you email
 
@@ -185,7 +189,7 @@ Settings → Email → Application received.
 
 ## Turn it off
 
-On the website, unset `CRM_CAREERS` and redeploy: `/careers` says
+On the GT Sales website, unset `CRM_CAREERS` and redeploy: `/careers` says
 applications aren't open online (and is kept out of search), job pages
 answer 404, and no request reaches the CRM. Closing every job also empties
 the list, and the general form stays available.

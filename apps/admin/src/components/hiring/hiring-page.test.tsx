@@ -141,7 +141,12 @@ describe('HiringPage', () => {
     expect(screen.getByRole('link', { name: 'Open full page' }).getAttribute('href')).toBe(
       `/w/getcanadasim/hiring/applications/${APP}`,
     );
-    expect(await screen.findByText('Two years of telesales.')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: summary.fullName })).toBeTruthy();
+    expect(screen.getByRole('link', { name: summary.email }).getAttribute('href')).toBe(
+      `mailto:${summary.email}`,
+    );
+    expect(screen.getByText(detail.screeningQuestion!)).toBeTruthy();
+    expect(screen.getByText('Two years of telesales.')).toBeTruthy();
     expect(mocks.getJobApplication).toHaveBeenCalledWith('staff-token', WORKSPACE, APP);
   });
 
@@ -173,6 +178,7 @@ describe('HiringPage', () => {
     render(<HiringPage workspaceSlug="getcanadasim" />);
     await screen.findByRole('button', { name: 'Rahim Uddin' });
 
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
     fireEvent.change(screen.getByRole('combobox', { name: 'Job' }), {
       target: { value: 'general' },
     });
@@ -182,7 +188,12 @@ describe('HiringPage', () => {
       }),
     );
 
+    expect(screen.getByRole('button', { name: 'Filters, 1 applied' })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Filters' }), { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: 'Board' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Filters, 1 applied' }));
+    expect(screen.queryByRole('combobox', { name: 'Stage' })).toBeNull();
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Filters' }), { key: 'Escape' });
     mocks.updateJobApplicationStage.mockResolvedValue({
       application: { ...detail, stage: 'shortlisted', version: 2 },
       requestId: 'r',
@@ -198,6 +209,13 @@ describe('HiringPage', () => {
     );
     const column = await screen.findByRole('region', { name: 'Shortlisted' });
     await waitFor(() => expect(within(column).getByText('Rahim Uddin')).toBeTruthy());
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Remove filter Job: General applications' }),
+    );
+    await waitFor(() =>
+      expect(mocks.listJobApplications).toHaveBeenLastCalledWith('staff-token', WORKSPACE, {}),
+    );
   });
 
   it('drops a row that leaves the stage filter, and loads older pages', async () => {
@@ -221,9 +239,11 @@ describe('HiringPage', () => {
     });
     expect(screen.queryByRole('button', { name: 'Load older applications' })).toBeNull();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
     fireEvent.change(screen.getByRole('combobox', { name: 'Stage' }), {
       target: { value: 'new' },
     });
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Filters' }), { key: 'Escape' });
     await screen.findByRole('button', { name: 'Rahim Uddin' });
     fireEvent.click(screen.getByRole('button', { name: 'Rahim Uddin' }));
     mocks.updateJobApplicationStage.mockResolvedValue({

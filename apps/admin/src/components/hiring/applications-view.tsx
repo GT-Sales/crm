@@ -3,15 +3,7 @@
 import { useCallback, useMemo, useRef, useState, type DragEvent, type JSX } from 'react';
 import Link from 'next/link';
 import { SidePanel } from '../crm/side-panel';
-import {
-  ChevronRightIcon,
-  Columns3Icon,
-  ExternalLinkIcon,
-  FlagIcon,
-  Table2Icon,
-  InboxIcon,
-  MicIcon,
-} from 'lucide-react';
+import { ChevronRightIcon, ExternalLinkIcon, FlagIcon, InboxIcon, MicIcon } from 'lucide-react';
 import {
   JOB_APPLICATION_STAGES,
   JOB_APPLICATION_STAGE_LABELS,
@@ -32,12 +24,7 @@ import {
   TableRow,
 } from '@gt-sales/ui';
 
-import {
-  BackendError,
-  listJobApplications,
-  listJobPostings,
-  updateJobApplicationStage,
-} from '../../lib/api';
+import { BackendError, listJobApplications, updateJobApplicationStage } from '../../lib/api';
 import { describeError } from '../../lib/error-text';
 import { useResource } from '../../lib/use-resource';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
@@ -45,7 +32,7 @@ import { useStaffSession } from '../staff-session-provider';
 import { ApplicationDetail } from './application-detail';
 import { oneOf } from './job-editor';
 
-type View = 'table' | 'board';
+import type { ApplicationFilters, ApplicationView } from './hiring-toolbar';
 
 interface OlderPages {
   query: ListJobApplicationsQuery;
@@ -73,23 +60,22 @@ export function stageVariant(stage: JobApplicationStage): 'default' | 'secondary
 export function ApplicationsView({
   workspaceId,
   workspaceSlug,
-  job,
-  setJob,
+  filters,
+  view,
 }: {
   workspaceId: string;
   workspaceSlug: string;
-  job: string;
-  setJob(id: string): void;
+  filters: ApplicationFilters;
+  view: ApplicationView;
 }): JSX.Element {
   const { accessToken } = useStaffSession();
-  const [view, setView] = useState<View>('table');
+  const { job, flagged } = filters;
+  const stage = view === 'table' ? filters.stage : undefined;
   const opener = useRef<HTMLElement | null>(null);
   function openRecord(id: string, trigger: HTMLElement) {
     opener.current = trigger;
     setOpenId(id);
   }
-  const [stage, setStage] = useState<JobApplicationStage | ''>('');
-  const [flaggedOnly, setFlaggedOnly] = useState(false);
   const [openId, setOpenId] = useState<string>();
   const [moveError, setMoveError] = useState<string>();
 
@@ -97,22 +83,17 @@ export function ApplicationsView({
     () => ({
       ...(job ? { job } : {}),
       // The board shows every stage as a column, so it never filters by one.
-      ...(stage && view === 'table' ? { stage } : {}),
-      ...(flaggedOnly ? { flagged: 'true' as const } : {}),
+      ...(stage ? { stage } : {}),
+      ...(flagged ? { flagged } : {}),
     }),
-    [job, stage, flaggedOnly, view],
+    [job, stage, flagged],
   );
 
   const loadApplications = useMemo(
     () => (accessToken ? () => listJobApplications(accessToken, workspaceId, query) : undefined),
     [accessToken, workspaceId, query],
   );
-  const loadJobs = useMemo(
-    () => (accessToken ? () => listJobPostings(accessToken, workspaceId) : undefined),
-    [accessToken, workspaceId],
-  );
   const applications = useResource(loadApplications);
-  const jobs = useResource(loadJobs);
   // Older pages fetched with "Load more", kept only for the query they belong to.
   const [older, setOlder] = useState<OlderPages>();
   const olderNow = older?.query === query ? older : undefined;
@@ -210,72 +191,6 @@ export function ApplicationsView({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-3">
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-muted-foreground">Job</span>
-          <NativeSelect
-            className="w-56"
-            value={job}
-            onChange={(event) => setJob(event.target.value)}
-          >
-            <option value="">All jobs</option>
-            {(jobs.data?.jobs ?? []).map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.title}
-              </option>
-            ))}
-            <option value="general">General applications</option>
-          </NativeSelect>
-        </label>
-        {view === 'table' ? (
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted-foreground">Stage</span>
-            <NativeSelect
-              className="w-40"
-              value={stage}
-              onChange={(event) =>
-                setStage(oneOf(JOB_APPLICATION_STAGES, event.target.value) ?? '')
-              }
-            >
-              <option value="">All stages</option>
-              {JOB_APPLICATION_STAGES.map((item) => (
-                <option key={item} value={item}>
-                  {JOB_APPLICATION_STAGE_LABELS[item]}
-                </option>
-              ))}
-            </NativeSelect>
-          </label>
-        ) : null}
-        <label className="flex h-9 items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={flaggedOnly}
-            onChange={(event) => setFlaggedOnly(event.target.checked)}
-          />
-          Answered “No” only
-        </label>
-        <div className="ml-auto flex gap-1" role="group" aria-label="View">
-          <Button
-            size="sm"
-            variant={view === 'table' ? 'default' : 'outline'}
-            aria-pressed={view === 'table'}
-            onClick={() => setView('table')}
-          >
-            <Table2Icon aria-hidden="true" />
-            Table
-          </Button>
-          <Button
-            size="sm"
-            variant={view === 'board' ? 'default' : 'outline'}
-            aria-pressed={view === 'board'}
-            onClick={() => setView('board')}
-          >
-            <Columns3Icon aria-hidden="true" />
-            Board
-          </Button>
-        </div>
-      </div>
-
       {moveError ? (
         <p role="alert" className="text-sm text-destructive">
           {moveError}
@@ -293,11 +208,9 @@ export function ApplicationsView({
           ) : rows.length === 0 && view === 'table' ? (
             <EmptyState
               icon={<InboxIcon />}
-              title={
-                job || stage || flaggedOnly ? 'No matching applications' : 'No applications yet'
-              }
+              title={job || stage || flagged ? 'No matching applications' : 'No applications yet'}
               description={
-                job || stage || flaggedOnly
+                job || stage || flagged
                   ? 'Try another job or stage, or clear the screening filter.'
                   : 'Applications sent from the careers page show up here.'
               }
@@ -414,7 +327,7 @@ function ApplicationsTable({
                 if (trigger) onOpen(row.id, trigger);
               }}
             >
-              <TableCell>
+              <TableCell className="min-w-28 wrap-anywhere whitespace-normal">
                 <button
                   type="button"
                   className="text-left font-medium underline-offset-4 hover:underline"
@@ -422,10 +335,14 @@ function ApplicationsTable({
                 >
                   {row.fullName}
                 </button>
-                <div className="text-xs text-muted-foreground">{row.email}</div>
+                <div className="max-w-44 truncate text-xs text-muted-foreground" title={row.email}>
+                  {row.email}
+                </div>
               </TableCell>
-              <TableCell>{row.jobTitle}</TableCell>
-              <TableCell>{dateFormat.format(new Date(row.submittedAt))}</TableCell>
+              <TableCell className="wrap-anywhere whitespace-normal">{row.jobTitle}</TableCell>
+              <TableCell className="whitespace-normal">
+                {dateFormat.format(new Date(row.submittedAt))}
+              </TableCell>
               <TableCell>
                 <Badge variant={stageVariant(row.stage)}>
                   {JOB_APPLICATION_STAGE_LABELS[row.stage]}
