@@ -1545,6 +1545,14 @@ export const endpoints: readonly EndpointDef[] = [
     successStatus: 201,
     request: createApplicationRequestSchema,
     response: createApplicationResponseSchema,
+    headers: [
+      {
+        name: IDEMPOTENCY_KEY_HEADER,
+        required: false,
+        description:
+          'Optional UUID per form attempt. Retrying with the same site credential, key and answers returns the original application and grant until expiry.',
+      },
+    ],
   },
   {
     operationId: 'createWebsiteApplicationUpload',

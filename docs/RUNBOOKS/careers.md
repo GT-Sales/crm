@@ -201,3 +201,5 @@ On the GT Sales website, unset `CRM_CAREERS` and redeploy: `/careers` says
 applications aren't open online (and is kept out of search), job pages
 answer 404, and no request reaches the CRM. Closing every job also empties
 the list, and the general form stays available.
+
+A website can send a fresh UUID in the Idempotency-Key header when starting an application. Retrying the same answers with that key resumes the same draft within the original two-hour grant lifetime. Final submission checks the job is still open while holding the job row lock. Replaying an already submitted application returns its original receipt even after the job closes.

@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 
 import { APPLICATION_GRANT_PATTERN } from '@gt-sales/contracts';
 
@@ -17,6 +17,18 @@ export function hashApplicationGrant(token: string): string {
 export function generateApplicationGrant(): { token: string; tokenHash: string } {
   const token = `${PREFIX}${randomBytes(32).toString('base64url')}`;
   return { token, tokenHash: hashApplicationGrant(token) };
+}
+
+/** Reproduce the same grant only for the same authenticated site, form attempt and answers. */
+export function retryApplicationGrant(
+  siteSecret: string,
+  attempt: string,
+  fingerprint: string,
+): string {
+  const digest = createHmac('sha256', siteSecret)
+    .update(JSON.stringify(['hiring-start-v1', attempt, fingerprint]))
+    .digest('base64url');
+  return PREFIX + digest;
 }
 
 /** The grant in the `X-Application-Grant` header, or undefined when it is not one. */

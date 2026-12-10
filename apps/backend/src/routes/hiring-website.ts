@@ -15,7 +15,9 @@ import { toFileSummary } from '../documents/summary.js';
 import { sendDomainError } from '../http/domain-errors.js';
 import { sendWebsiteError } from '../http/website-errors.js';
 import type { HiringStore } from '../hiring/store.js';
-import { parseApplicationGrant } from '../hiring/token.js';
+import { requestFingerprint } from '../leads/idempotency.js';
+import { parseCredentialSecret } from '../website/credential.js';
+import { parseApplicationGrant, retryApplicationGrant } from '../hiring/token.js';
 import {
   requireEndpointRateLimit,
   requireScope,
@@ -146,7 +148,17 @@ export function addWebsiteHiringRoutes(
       const hiring = store(req, res);
       if (!hiring) return;
       try {
-        const outcome = await hiring.createApplication(context(req), body.data, new Date());
+        const attempt = req.get('Idempotency-Key');
+        const secret = parseCredentialSecret(req.get('authorization'));
+        if (attempt !== undefined && (!z.uuid().safeParse(attempt).success || !secret)) {
+          sendDomainError(res, req.id, 'validation_error', 400);
+          return;
+        }
+        const grant =
+          attempt && secret
+            ? retryApplicationGrant(secret, attempt, requestFingerprint(body.data))
+            : undefined;
+        const outcome = await hiring.createApplication(context(req), body.data, new Date(), grant);
         switch (outcome.kind) {
           case 'created':
             res.status(201).json({
@@ -159,6 +171,9 @@ export function addWebsiteHiringRoutes(
             return;
           case 'job_not_open':
             sendDomainError(res, req.id, 'job_not_open', 409);
+            return;
+          case 'application_expired':
+            sendDomainError(res, req.id, 'application_expired', 401);
             return;
           case 'screening_mismatch':
             sendDomainError(res, req.id, 'validation_error', 400, { field: 'screeningAnswer' });
@@ -334,6 +349,9 @@ export function addWebsiteHiringRoutes(
               confirmationEmail: outcome.emailQueued ? 'queued' : 'not_sent',
               requestId: req.id,
             });
+            return;
+          case 'job_not_open':
+            sendDomainError(res, req.id, 'job_not_open', 409);
             return;
           case 'incomplete':
             sendDomainError(res, req.id, 'application_incomplete', 409, {

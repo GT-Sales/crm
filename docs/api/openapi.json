@@ -134892,6 +134892,13 @@
         "security": [{ "websiteCredential": [] }],
         "parameters": [
           {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Optional UUID per form attempt. Retrying with the same site credential, key and answers returns the original application and grant until expiry.",
+            "schema": { "type": "string" }
+          },
+          {
             "name": "X-Website-Visitor-Id",
             "in": "header",
             "required": false,
