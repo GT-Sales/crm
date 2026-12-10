@@ -27,6 +27,8 @@ const TABLE_COLUMN_LABELS: Record<TableColumnKey, string> = {
   assignee: 'Assignee',
   nextTask: 'Next task',
   countdown: 'Countdown date',
+  plan: 'Plan',
+  documents: 'Documents',
   source: 'Source',
   created: 'Created',
   activity: 'Last activity',

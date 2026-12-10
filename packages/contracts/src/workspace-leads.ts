@@ -405,6 +405,10 @@ export const leadListItemSchema = z.object({
    * only for roles that see contacts, like the contact fields.
    */
   countdownDate: z.iso.date().nullable().optional(),
+  /** The ordered plan's name (the frozen copy, else the plan matched by id or website slug). */
+  planName: z.string().max(200).nullable().optional(),
+  /** Whether a current passport and visa file is on the lead. */
+  documents: z.object({ passport: z.boolean(), visa: z.boolean() }).optional(),
   /** Requested optional property column values; only for callers with contact access. */
   properties: z.record(z.string(), leadPropertyValueSchema).optional(),
   deletedAt: isoDateTimeSchema.nullable(),

@@ -61,6 +61,32 @@ export function takeLegacyHiddenColumns(workspaceId: string): LeadTableColumn[] 
   }
 }
 
+/** Columns a site's table hides until the viewer shows them (`?hide=`). */
+const SITE_DEFAULT_HIDDEN_COLUMNS: Record<string, readonly LeadTableColumn[]> = {
+  getcanadasim: ['assignee', 'nextTask'],
+};
+const SITE_DEFAULTS_APPLIED_KEY = 'gt-leads-site-default-columns:';
+
+/**
+ * The site's default hidden columns, the first time this browser opens its
+ * inbox without a `?hide=`; afterwards the viewer's own choice stands.
+ */
+export function takeSiteDefaultHiddenColumns(
+  workspaceId: string,
+  workspaceSlug: string,
+): LeadTableColumn[] | undefined {
+  const defaults = SITE_DEFAULT_HIDDEN_COLUMNS[workspaceSlug];
+  if (!defaults) return undefined;
+  try {
+    const key = `${SITE_DEFAULTS_APPLIED_KEY}${workspaceId}`;
+    if (window.localStorage.getItem(key) !== null) return undefined;
+    window.localStorage.setItem(key, '1');
+  } catch {
+    return undefined;
+  }
+  return [...defaults];
+}
+
 export const SORT_FIELDS: readonly { field: string; label: string; first: 'asc' | 'desc' }[] = [
   { field: 'fullName', label: 'Name', first: 'asc' },
   { field: 'createdAt', label: 'Created', first: 'desc' },

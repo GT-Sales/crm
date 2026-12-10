@@ -26,6 +26,8 @@ export const LEAD_TABLE_COLUMNS = [
   'assignee',
   'nextTask',
   'countdown',
+  'plan',
+  'documents',
   'source',
   'created',
   'activity',

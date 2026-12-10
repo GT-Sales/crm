@@ -236,32 +236,27 @@ export function ApplicationDetail({
 
       <section className="flex flex-col gap-3">
         <SectionHeading className="font-semibold">Answers</SectionHeading>
-        <div className="grid gap-3">
-          {application.screeningQuestion ? (
-            <dl className="rounded-lg border bg-muted/30 p-3">
-              <dt className="wrap-anywhere">
-                <span className="mb-1 block text-xs font-medium text-muted-foreground">
-                  Screening question
-                </span>
-                {application.screeningQuestion}
-              </dt>
-              <dd className="mt-2">
-                <Badge variant={answers.screeningAnswer === 'no' ? 'destructive' : 'secondary'}>
-                  {answers.screeningAnswer === 'no' ? (
-                    <>
-                      <FlagIcon aria-hidden="true" className="size-3" />
-                      No
-                    </>
-                  ) : answers.screeningAnswer === 'yes' ? (
-                    'Yes'
-                  ) : (
-                    'Not given'
-                  )}
-                </Badge>
-              </dd>
-            </dl>
-          ) : null}
-          <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-3">
+        <div className="grid gap-3 rounded-lg border bg-muted/20 p-3">
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {application.screeningQuestion ? (
+              <div>
+                <dt className="text-xs text-muted-foreground">Screening</dt>
+                <dd className="mt-1">
+                  <Badge variant={answers.screeningAnswer === 'no' ? 'destructive' : 'secondary'}>
+                    {answers.screeningAnswer === 'no' ? (
+                      <>
+                        <FlagIcon aria-hidden="true" className="size-3" />
+                        No
+                      </>
+                    ) : answers.screeningAnswer === 'yes' ? (
+                      'Yes'
+                    ) : (
+                      'Not given'
+                    )}
+                  </Badge>
+                </dd>
+              </div>
+            ) : null}
             <div>
               <dt className="text-xs text-muted-foreground">Availability</dt>
               <dd className="mt-0.5 font-medium">
@@ -283,9 +278,24 @@ export function ApplicationDetail({
               </dd>
             </div>
           </dl>
-          <dl>
+          {application.screeningQuestion ? (
+            // The question they answered, as they saw it: folded away until asked for.
+            <details className="text-xs text-muted-foreground">
+              <summary className="w-fit cursor-pointer hover:text-foreground">
+                Show the screening question
+              </summary>
+              <p className="mt-1 wrap-anywhere text-foreground">{application.screeningQuestion}</p>
+            </details>
+          ) : null}
+          <dl className="border-t pt-3">
             <dt className="text-xs text-muted-foreground">Skills and experience</dt>
-            <dd className="mt-0.5 wrap-anywhere whitespace-pre-wrap">
+            <dd
+              className={
+                answers.skills
+                  ? 'mt-0.5 wrap-anywhere whitespace-pre-wrap'
+                  : 'mt-0.5 text-muted-foreground'
+              }
+            >
               {answers.skills || 'Not given'}
             </dd>
           </dl>

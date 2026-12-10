@@ -117,6 +117,7 @@ import {
   keepUnreadProperties,
   splitSort,
   takeLegacyHiddenColumns,
+  takeSiteDefaultHiddenColumns,
   useStableValue,
 } from './inbox-url';
 
@@ -363,7 +364,9 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     // Once per site: the URL it reads is the one the inbox opened on.
     if (workspaceId && migratedFor.current !== workspaceId) {
       migratedFor.current = workspaceId;
-      const hide = takeLegacyHiddenColumns(workspaceId);
+      const hide =
+        takeLegacyHiddenColumns(workspaceId) ??
+        takeSiteDefaultHiddenColumns(workspaceId, workspaceSlug);
       if (hide && !params.has('hide')) {
         params.set('hide', hide.join(','));
         latestQuery.current = { ...latestQuery.current, hide };
@@ -392,7 +395,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     const search = archivedFirst ? `?archived=1${rest ? `&${rest}` : ''}` : rest ? `?${rest}` : '';
     latestUrl.current = search.slice(1);
     router.replace(`${pathname}${search}`, { scroll: false });
-  }, [urlKey, workspaceId, pathname, router]);
+  }, [urlKey, workspaceId, workspaceSlug, pathname, router]);
 
   // The search box answers as staff type, without a request per keystroke.
   // Always on screen: the most used control should not hide behind an icon.

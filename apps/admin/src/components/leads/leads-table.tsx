@@ -387,6 +387,12 @@ export function LeadsTable({
   const countdownField = countdownType ? leadCountdownField(countdownType) : undefined;
   const showCol = (key: LeadTableColumn) => !query.hide.includes(key);
   const showingCountdown = Boolean(countdownField && showCol('countdown'));
+  // The ordered plan, when this page holds a lead with one; passport and visa
+  // dots on SIM orders, as the old admin showed them.
+  const showingPlan = showCol('plan') && rows.some((lead) => Boolean(lead.planName));
+  const showingDocuments =
+    showCol('documents') &&
+    (query.type === 'sim_order' || rows.some((lead) => lead.leadType === 'sim_order'));
   const initialLoading = !leads.data || Boolean(waiting);
   const propertyColumns = contactsAllowed
     ? (query.columns ?? []).filter((key) => !(showingCountdown && countdownField?.key === key))
@@ -474,6 +480,8 @@ export function LeadsTable({
     Number(!query.type && showCol('type')) +
     optionalColumns.filter(showCol).length +
     Number(showingCountdown) +
+    Number(showingPlan) +
+    Number(showingDocuments) +
     propertyColumns.length;
 
   if (leads.error) {
@@ -578,6 +586,16 @@ export function LeadsTable({
                   canSort={canSort}
                   onSort={onSort}
                 />
+              ) : null}
+              {showingPlan ? (
+                <th scope="col" className={cn(HEAD_CELL, WIDE)}>
+                  Plan
+                </th>
+              ) : null}
+              {showingDocuments ? (
+                <th scope="col" className={cn(HEAD_CELL, WIDE)}>
+                  Documents
+                </th>
               ) : null}
               {propertyColumns.map((key) => (
                 <SortableHeader
@@ -857,6 +875,24 @@ export function LeadsTable({
                         )}
                       </td>
                     ) : null}
+                    {showingPlan ? (
+                      <td className={cn(cell, WIDE, 'max-w-[220px] truncate')}>
+                        {lead.planName ? (
+                          <span title={lead.planName}>{lead.planName}</span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </td>
+                    ) : null}
+                    {showingDocuments ? (
+                      <td className={cn(cell, WIDE)}>
+                        {lead.leadType === 'sim_order' ? (
+                          <DocumentDots documents={lead.documents} />
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </td>
+                    ) : null}
                     {propertyColumns.map((key) => {
                       const property = propertyColumnProperty(lead.leadType, key, catalog);
                       return (
@@ -998,5 +1034,25 @@ export function LeadsTable({
         ) : null}
       </div>
     </div>
+  );
+}
+
+/** Passport (blue) and visa (green) dots: lit when a current file is on the lead. */
+function DocumentDots({ documents }: { documents?: { passport: boolean; visa: boolean } }) {
+  const passport = documents?.passport === true;
+  const visa = documents?.visa === true;
+  const words = `Passport ${passport ? 'uploaded' : 'missing'}, visa ${visa ? 'uploaded' : 'missing'}`;
+  return (
+    <span className="flex items-center gap-1.5" title={words}>
+      <span
+        aria-hidden="true"
+        className={cn('size-2.5 rounded-full', passport ? 'bg-blue-500' : 'bg-muted-foreground/25')}
+      />
+      <span
+        aria-hidden="true"
+        className={cn('size-2.5 rounded-full', visa ? 'bg-emerald-500' : 'bg-muted-foreground/25')}
+      />
+      <span className="sr-only">{words}</span>
+    </span>
   );
 }
