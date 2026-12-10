@@ -24,11 +24,12 @@ const ALWAYS_SENT_WHEN: Partial<Record<CustomerEmailTemplate, string>> = {
   tracking_code: 'Always sent: when a customer asks for a code on the tracking page',
   change_approved: "Always sent: when staff approve a customer's change request",
   change_rejected: "Always sent: when staff reject a customer's change request",
-  application_received: 'Always sent: when someone applies for a job on the careers page',
+  application_received: 'Always sent: when someone submits a job application',
+  application_rejected: 'Always sent: when staff move an application to Rejected',
 };
 
 /**
- * The site's customer emails, in Settings → Email order: the nine built-in
+ * The site's customer emails, in Settings → Email order: the built-in
  * templates followed by the site's own (`tpl_…`). Shows each one's label or
  * name, whether it is still the starter text or which saved version it is,
  * what sends it ("Used by" the flows whose active version sends it, each

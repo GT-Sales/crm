@@ -7652,7 +7652,8 @@
                                       "sim_number_ready",
                                       "change_approved",
                                       "change_rejected",
-                                      "application_received"
+                                      "application_received",
+                                      "application_rejected"
                                     ]
                                   },
                                   { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -9128,7 +9129,8 @@
                                       "sim_number_ready",
                                       "change_approved",
                                       "change_rejected",
-                                      "application_received"
+                                      "application_received",
+                                      "application_rejected"
                                     ]
                                   },
                                   { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -9268,7 +9270,8 @@
                                   "sim_number_ready",
                                   "change_approved",
                                   "change_rejected",
-                                  "application_received"
+                                  "application_received",
+                                  "application_rejected"
                                 ]
                               },
                               { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -10424,7 +10427,8 @@
                                       "sim_number_ready",
                                       "change_approved",
                                       "change_rejected",
-                                      "application_received"
+                                      "application_received",
+                                      "application_rejected"
                                     ]
                                   },
                                   { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -11552,7 +11556,8 @@
                                       "sim_number_ready",
                                       "change_approved",
                                       "change_rejected",
-                                      "application_received"
+                                      "application_received",
+                                      "application_rejected"
                                     ]
                                   },
                                   { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -12674,7 +12679,8 @@
                                         "sim_number_ready",
                                         "change_approved",
                                         "change_rejected",
-                                        "application_received"
+                                        "application_received",
+                                        "application_rejected"
                                       ]
                                     },
                                     { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -13739,7 +13745,8 @@
                                         "sim_number_ready",
                                         "change_approved",
                                         "change_rejected",
-                                        "application_received"
+                                        "application_received",
+                                        "application_rejected"
                                       ]
                                     },
                                     { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -14629,7 +14636,8 @@
                                         "sim_number_ready",
                                         "change_approved",
                                         "change_rejected",
-                                        "application_received"
+                                        "application_received",
+                                        "application_rejected"
                                       ]
                                     },
                                     { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -15694,7 +15702,8 @@
                                         "sim_number_ready",
                                         "change_approved",
                                         "change_rejected",
-                                        "application_received"
+                                        "application_received",
+                                        "application_rejected"
                                       ]
                                     },
                                     { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -16341,7 +16350,8 @@
                                     "sim_number_ready",
                                     "change_approved",
                                     "change_rejected",
-                                    "application_received"
+                                    "application_received",
+                                    "application_rejected"
                                   ]
                                 },
                                 { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -17004,7 +17014,8 @@
                                     "sim_number_ready",
                                     "change_approved",
                                     "change_rejected",
-                                    "application_received"
+                                    "application_received",
+                                    "application_rejected"
                                   ]
                                 },
                                 { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -18825,7 +18836,8 @@
                                   "sim_number_ready",
                                   "change_approved",
                                   "change_rejected",
-                                  "application_received"
+                                  "application_received",
+                                  "application_rejected"
                                 ]
                               },
                               { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -28812,7 +28824,7 @@
                   "type": "object",
                   "properties": {
                     "templates": {
-                      "maxItems": 60,
+                      "maxItems": 61,
                       "type": "array",
                       "items": {
                         "type": "object",
@@ -28831,7 +28843,8 @@
                                   "sim_number_ready",
                                   "change_approved",
                                   "change_rejected",
-                                  "application_received"
+                                  "application_received",
+                                  "application_rejected"
                                 ]
                               },
                               { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -29141,7 +29154,8 @@
                                 "sim_number_ready",
                                 "change_approved",
                                 "change_rejected",
-                                "application_received"
+                                "application_received",
+                                "application_rejected"
                               ]
                             },
                             { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -29460,7 +29474,8 @@
                                 "sim_number_ready",
                                 "change_approved",
                                 "change_rejected",
-                                "application_received"
+                                "application_received",
+                                "application_rejected"
                               ]
                             },
                             { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -30227,7 +30242,8 @@
                                 "sim_number_ready",
                                 "change_approved",
                                 "change_rejected",
-                                "application_received"
+                                "application_received",
+                                "application_rejected"
                               ]
                             },
                             { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -30529,7 +30545,8 @@
                                 "sim_number_ready",
                                 "change_approved",
                                 "change_rejected",
-                                "application_received"
+                                "application_received",
+                                "application_rejected"
                               ]
                             },
                             { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -39576,7 +39593,8 @@
                                         "sim_number_ready",
                                         "change_approved",
                                         "change_rejected",
-                                        "application_received"
+                                        "application_received",
+                                        "application_rejected"
                                       ]
                                     },
                                     { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -40128,7 +40146,8 @@
                                     "sim_number_ready",
                                     "change_approved",
                                     "change_rejected",
-                                    "application_received"
+                                    "application_received",
+                                    "application_rejected"
                                   ]
                                 },
                                 { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -49448,7 +49467,8 @@
                                         "sim_number_ready",
                                         "change_approved",
                                         "change_rejected",
-                                        "application_received"
+                                        "application_received",
+                                        "application_rejected"
                                       ]
                                     },
                                     { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -50000,7 +50020,8 @@
                                     "sim_number_ready",
                                     "change_approved",
                                     "change_rejected",
-                                    "application_received"
+                                    "application_received",
+                                    "application_rejected"
                                   ]
                                 },
                                 { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -57084,7 +57105,8 @@
                                         "sim_number_ready",
                                         "change_approved",
                                         "change_rejected",
-                                        "application_received"
+                                        "application_received",
+                                        "application_rejected"
                                       ]
                                     },
                                     { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -57636,7 +57658,8 @@
                                     "sim_number_ready",
                                     "change_approved",
                                     "change_rejected",
-                                    "application_received"
+                                    "application_received",
+                                    "application_rejected"
                                   ]
                                 },
                                 { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -58865,7 +58888,8 @@
                                   "sim_number_ready",
                                   "change_approved",
                                   "change_rejected",
-                                  "application_received"
+                                  "application_received",
+                                  "application_rejected"
                                 ]
                               },
                               { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -65633,7 +65657,8 @@
                                         "sim_number_ready",
                                         "change_approved",
                                         "change_rejected",
-                                        "application_received"
+                                        "application_received",
+                                        "application_rejected"
                                       ]
                                     },
                                     { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -66185,7 +66210,8 @@
                                     "sim_number_ready",
                                     "change_approved",
                                     "change_rejected",
-                                    "application_received"
+                                    "application_received",
+                                    "application_rejected"
                                   ]
                                 },
                                 { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -68827,7 +68853,8 @@
                                       "sim_number_ready",
                                       "change_approved",
                                       "change_rejected",
-                                      "application_received"
+                                      "application_received",
+                                      "application_rejected"
                                     ]
                                   },
                                   { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -75773,7 +75800,8 @@
                                         "sim_number_ready",
                                         "change_approved",
                                         "change_rejected",
-                                        "application_received"
+                                        "application_received",
+                                        "application_rejected"
                                       ]
                                     },
                                     { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -76325,7 +76353,8 @@
                                     "sim_number_ready",
                                     "change_approved",
                                     "change_rejected",
-                                    "application_received"
+                                    "application_received",
+                                    "application_rejected"
                                   ]
                                 },
                                 { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -83411,7 +83440,8 @@
                                         "sim_number_ready",
                                         "change_approved",
                                         "change_rejected",
-                                        "application_received"
+                                        "application_received",
+                                        "application_rejected"
                                       ]
                                     },
                                     { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -83963,7 +83993,8 @@
                                     "sim_number_ready",
                                     "change_approved",
                                     "change_rejected",
-                                    "application_received"
+                                    "application_received",
+                                    "application_rejected"
                                   ]
                                 },
                                 { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -91068,7 +91099,8 @@
                                         "sim_number_ready",
                                         "change_approved",
                                         "change_rejected",
-                                        "application_received"
+                                        "application_received",
+                                        "application_rejected"
                                       ]
                                     },
                                     { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -91620,7 +91652,8 @@
                                     "sim_number_ready",
                                     "change_approved",
                                     "change_rejected",
-                                    "application_received"
+                                    "application_received",
+                                    "application_rejected"
                                   ]
                                 },
                                 { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -98706,7 +98739,8 @@
                                         "sim_number_ready",
                                         "change_approved",
                                         "change_rejected",
-                                        "application_received"
+                                        "application_received",
+                                        "application_rejected"
                                       ]
                                     },
                                     { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -99258,7 +99292,8 @@
                                     "sim_number_ready",
                                     "change_approved",
                                     "change_rejected",
-                                    "application_received"
+                                    "application_received",
+                                    "application_rejected"
                                   ]
                                 },
                                 { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -106344,7 +106379,8 @@
                                         "sim_number_ready",
                                         "change_approved",
                                         "change_rejected",
-                                        "application_received"
+                                        "application_received",
+                                        "application_rejected"
                                       ]
                                     },
                                     { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -106896,7 +106932,8 @@
                                     "sim_number_ready",
                                     "change_approved",
                                     "change_rejected",
-                                    "application_received"
+                                    "application_received",
+                                    "application_rejected"
                                   ]
                                 },
                                 { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -110484,7 +110521,8 @@
                                   "sim_number_ready",
                                   "change_approved",
                                   "change_rejected",
-                                  "application_received"
+                                  "application_received",
+                                  "application_rejected"
                                 ]
                               },
                               { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -116169,7 +116207,8 @@
                                                     "sim_number_ready",
                                                     "change_approved",
                                                     "change_rejected",
-                                                    "application_received"
+                                                    "application_received",
+                                                    "application_rejected"
                                                   ]
                                                 },
                                                 {
@@ -117671,7 +117710,8 @@
                                         "sim_number_ready",
                                         "change_approved",
                                         "change_rejected",
-                                        "application_received"
+                                        "application_received",
+                                        "application_rejected"
                                       ]
                                     },
                                     { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -126151,7 +126191,8 @@
                                       "sim_number_ready",
                                       "change_approved",
                                       "change_rejected",
-                                      "application_received"
+                                      "application_received",
+                                      "application_rejected"
                                     ]
                                   },
                                   { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -126353,7 +126394,8 @@
                                         "sim_number_ready",
                                         "change_approved",
                                         "change_rejected",
-                                        "application_received"
+                                        "application_received",
+                                        "application_rejected"
                                       ]
                                     },
                                     { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }
@@ -129095,7 +129137,8 @@
                                       "sim_number_ready",
                                       "change_approved",
                                       "change_rejected",
-                                      "application_received"
+                                      "application_received",
+                                      "application_rejected"
                                     ]
                                   },
                                   { "type": "string", "pattern": "^tpl_[a-z0-9]{16}$" }

@@ -29,7 +29,11 @@ import { isConnectionLevelError, logRequestError } from '../http/logger.js';
 import { sendStaffAuthError } from '../http/staff-errors.js';
 import { sensitiveFieldsKey } from '../crypto/cipher.js';
 import { DatabaseFlowStore, type FlowStore } from '../automations/flow-store.js';
-import { customerEmailFromEnv, type CustomerEmail } from '../email/senders.js';
+import {
+  customerEmailEnvironmentFromEnv,
+  customerEmailFromEnv,
+  type CustomerEmail,
+} from '../email/senders.js';
 import type { ChangeRequestService } from '../tracking/change-requests.js';
 import { DatabaseEmailSettingsStore, type EmailSettingsStore } from '../email/settings-store.js';
 import { DatabaseIdentityStore, type IdentityStore } from '../leads/identity-store.js';
@@ -183,7 +187,7 @@ export function createDefaultStaffRouteDependencies(): StaffRouteDependencies {
     customerEmail: customerEmailFromEnv(),
     savedViewStore: new DatabaseSavedViewStore(),
     planStore: new DatabasePlanStore(),
-    hiringStore: new DatabaseHiringStore(),
+    hiringStore: new DatabaseHiringStore({ email: customerEmailEnvironmentFromEnv() }),
     reportStore: new DatabaseReportStore(),
     analyticsStore: new DatabaseAnalyticsStore(),
     flowStore: new DatabaseFlowStore(),

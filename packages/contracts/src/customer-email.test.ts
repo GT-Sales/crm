@@ -56,7 +56,7 @@ const JOB_PAYLOAD = {
 };
 
 describe('customer email templates', () => {
-  it('are the ten, each with a label', () => {
+  it('lists every built-in with its label', () => {
     expect(CUSTOMER_EMAIL_TEMPLATES).toEqual([
       'tracking_code',
       'order_received',
@@ -68,6 +68,7 @@ describe('customer email templates', () => {
       'change_approved',
       'change_rejected',
       'application_received',
+      'application_rejected',
     ]);
     expect(Object.keys(CUSTOMER_EMAIL_TEMPLATE_LABELS)).toEqual([...CUSTOMER_EMAIL_TEMPLATES]);
     expect(CUSTOMER_EMAIL_TEMPLATE_LABELS.tracking_code).toBe('Tracking code');
@@ -75,6 +76,7 @@ describe('customer email templates', () => {
     expect(CUSTOMER_EMAIL_TEMPLATE_LABELS.change_approved).toBe('Change approved');
     expect(CUSTOMER_EMAIL_TEMPLATE_LABELS.change_rejected).toBe('Change rejected');
     expect(CUSTOMER_EMAIL_TEMPLATE_LABELS.application_received).toBe('Application received');
+    expect(CUSTOMER_EMAIL_TEMPLATE_LABELS.application_rejected).toBe('Application rejected');
     expect(customerEmailTemplateSchema.safeParse('order_status').success).toBe(false);
   });
 
@@ -183,24 +185,24 @@ describe('the customer email job', () => {
 });
 
 describe('the mails that are always sent', () => {
-  it('are the tracking code, the two change decisions and the applicant thank-you', () => {
+  it('are the tracking code, the change decisions and both applicant emails', () => {
     expect(ALWAYS_SENT_TEMPLATES).toEqual([
       'tracking_code',
       'change_approved',
       'change_rejected',
       'application_received',
+      'application_rejected',
     ]);
   });
 
-  it('the applicant thank-you takes the first name, the site name and the job title only', () => {
-    expect(fillInsForTemplate('application_received')).toEqual([
-      'first name',
-      'site name',
-      'job title',
-    ]);
+  it('allows the first name, site name and job title in both applicant emails', () => {
+    for (const template of ['application_received', 'application_rejected']) {
+      expect(fillInsForTemplate(template)).toEqual(['first name', 'site name', 'job title']);
+    }
     for (const template of CUSTOMER_EMAIL_TEMPLATES) {
-      if (template === 'application_received') continue;
-      expect(fillInsForTemplate(template).includes('job title')).toBe(false);
+      const applicantEmail =
+        template === 'application_received' || template === 'application_rejected';
+      expect(fillInsForTemplate(template).includes('job title')).toBe(applicantEmail);
     }
   });
 });
@@ -353,7 +355,9 @@ describe('email templates', () => {
       usedBy: [],
     }));
     const listed = { templates: [...builtIns, ...siteMade], nextBefore: null, requestId: UUID_A };
-    expect(listSiteEmailTemplatesResponseSchema.parse(listed).templates).toHaveLength(60);
+    expect(listSiteEmailTemplatesResponseSchema.parse(listed).templates).toHaveLength(
+      CUSTOMER_EMAIL_TEMPLATES.length + EMAIL_TEMPLATE_MAX_SITE_MADE,
+    );
     expect(
       listSiteEmailTemplatesResponseSchema.safeParse({
         ...listed,
@@ -424,7 +428,7 @@ describe('site-made templates', () => {
   it('order number is in every order template, not the tracking code or applicant mail', () => {
     for (const template of CUSTOMER_EMAIL_TEMPLATES) {
       expect(fillInsForTemplate(template).includes('order number')).toBe(
-        template !== 'tracking_code' && template !== 'application_received',
+        !['tracking_code', 'application_received', 'application_rejected'].includes(template),
       );
     }
     expect(emailFillIns.find((fillIn) => fillIn.key === 'order number')?.hint).toBe(

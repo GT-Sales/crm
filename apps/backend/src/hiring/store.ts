@@ -14,6 +14,7 @@ import {
   type TenantTransaction,
 } from '@gt-sales/db';
 import {
+  APPLICATION_EMAIL_TEMPLATES,
   CUSTOMER_EMAIL_JOB_TYPE,
   GENERAL_APPLICATION_TITLE,
   JOB_APPLICATION_LIST_LIMIT,
@@ -27,6 +28,7 @@ import {
   jobSalarySchema,
   jobSectionSchema,
   type ApplicationAnswers,
+  type ApplicationEmailTemplate,
   type CreateApplicationRequest,
   type CreateJobPostingRequest,
   type JobApplicationDetail,
@@ -288,7 +290,8 @@ function isSlugTaken(error: unknown): boolean {
   return false;
 }
 
-const thankYouKey = (applicationId: string) => `application_received:${applicationId}`;
+const applicantEmailKey = (template: ApplicationEmailTemplate, applicationId: string) =>
+  `${template}:${applicationId}`;
 
 /** A page boundary: the last row's submitted time and id, base64url-encoded. */
 function writeCursor(at: Date, id: string): string {
@@ -563,7 +566,7 @@ export class DatabaseHiringStore implements HiringStore {
             and(
               eq(outboxJobs.workspaceId, ctx.workspaceId),
               eq(outboxJobs.jobType, CUSTOMER_EMAIL_JOB_TYPE),
-              eq(outboxJobs.dedupeKey, thankYouKey(row.id)),
+              eq(outboxJobs.dedupeKey, applicantEmailKey('application_received', row.id)),
             ),
           )
           .limit(1);
@@ -599,7 +602,7 @@ export class DatabaseHiringStore implements HiringStore {
         requestId: ctx.requestId,
         after: { jobPostingId: row.jobPostingId, jobTitle: row.jobTitle },
       });
-      const emailQueued = await this.queueThankYou(tx, ctx, row);
+      const emailQueued = await this.queueApplicantEmail(tx, ctx, row, 'application_received');
       return {
         kind: 'submitted' as const,
         id: row.id,
@@ -611,21 +614,21 @@ export class DatabaseHiringStore implements HiringStore {
   }
 
   /**
-   * The applicant's `application_received` mail, queued in the submit's own
-   * transaction, once per application (its dedupe key). Skipped quietly when
-   * the site has no sender: the application is what matters. True when queued.
+   * Queue one email of each kind per application, in the same transaction as
+   * the submission or stage change. A site without a sender can still hire.
    */
-  private async queueThankYou(
+  private async queueApplicantEmail(
     tx: TenantTransaction,
     ctx: HiringContext,
-    row: ApplicationRecord,
+    row: Pick<ApplicationRecord, 'id' | 'fullName' | 'email' | 'jobTitle'>,
+    template: ApplicationEmailTemplate,
   ): Promise<boolean> {
     const environment = this.options.email;
     if (!environment) return false;
     const firstName = row.fullName.trim().split(/\s+/)[0] ?? row.fullName;
     const composed = await composeCustomerEmail(tx, environment, {
       workspaceId: ctx.workspaceId,
-      template: 'application_received',
+      template,
       recipient: {
         kind: 'job_application',
         toAddress: row.email,
@@ -637,6 +640,7 @@ export class DatabaseHiringStore implements HiringStore {
       console.warn(
         JSON.stringify({
           event: 'application_email_skipped',
+          template,
           workspaceId: ctx.workspaceId,
           reason: composed.reason,
         }),
@@ -648,7 +652,7 @@ export class DatabaseHiringStore implements HiringStore {
       .values({
         workspaceId: ctx.workspaceId,
         jobType: CUSTOMER_EMAIL_JOB_TYPE,
-        dedupeKey: thankYouKey(row.id),
+        dedupeKey: applicantEmailKey(template, row.id),
         payload: composed.payload,
       })
       .onConflictDoNothing({
@@ -963,7 +967,14 @@ export class DatabaseHiringStore implements HiringStore {
   ): Promise<StageOutcome> {
     return this.tx(ctx, async (tx) => {
       const [row] = await tx
-        .select({ version: jobApplications.version, stage: jobApplications.stage })
+        .select({
+          id: jobApplications.id,
+          email: jobApplications.email,
+          fullName: jobApplications.fullName,
+          jobTitle: jobApplications.jobTitle,
+          version: jobApplications.version,
+          stage: jobApplications.stage,
+        })
         .from(jobApplications)
         .where(
           and(
@@ -997,6 +1008,9 @@ export class DatabaseHiringStore implements HiringStore {
           before: { stage: row.stage },
           after: { stage: input.stage },
         });
+        if (input.stage === 'rejected') {
+          await this.queueApplicantEmail(tx, ctx, row, 'application_rejected');
+        }
       }
       const application = await this.detail(tx, ctx.workspaceId, applicationId);
       if (!application) throw new Error('application vanished in its own transaction');
@@ -1038,7 +1052,7 @@ export class DatabaseHiringStore implements HiringStore {
   /**
    * An applicant asked to be deleted: the application row (its notes go with
    * it), every file tombstoned with its objects queued for deletion, and the
-   * receipt mail cancelled and stripped of the address. The audit row keeps the
+   * unsent applicant mail cancelled and stripped of the address. The audit row keeps the
    * id only. Backups age out on their own schedule (docs/RUNBOOKS/careers.md).
    */
   async deleteApplication(ctx: HiringContext, applicationId: string, now: Date): Promise<boolean> {
@@ -1084,21 +1098,24 @@ export class DatabaseHiringStore implements HiringStore {
           ),
         );
       for (const file of attached) await enqueueDeletedFile(tx, ctx.workspaceId, file);
-      // A receipt not yet sent never goes; any copy of the address is dropped.
+      // Unsent applicant mail is cancelled and its personal data removed.
       // One being sent right now finishes and is stripped when it completes.
       await tx
         .update(outboxJobs)
         .set({
           status: 'failed',
           lastErrorCode: 'erased',
-          payload: sql`jsonb_build_object('template', 'application_received')`,
+          payload: sql`jsonb_build_object('template', split_part(${outboxJobs.dedupeKey}, ':', 1))`,
           updatedAt: now,
         })
         .where(
           and(
             eq(outboxJobs.workspaceId, ctx.workspaceId),
             eq(outboxJobs.jobType, CUSTOMER_EMAIL_JOB_TYPE),
-            eq(outboxJobs.dedupeKey, thankYouKey(row.id)),
+            inArray(
+              outboxJobs.dedupeKey,
+              APPLICATION_EMAIL_TEMPLATES.map((template) => applicantEmailKey(template, row.id)),
+            ),
             inArray(outboxJobs.status, ['pending', 'failed', 'uncertain']),
           ),
         );

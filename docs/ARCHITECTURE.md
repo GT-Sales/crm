@@ -648,6 +648,8 @@ answered. A "No" to the question sets `flagged`, never a refusal. Stages:
 New, Shortlisted, Hired, Rejected. Files are `app.files` rows with
 `record_type = 'job_application'` (`cv`, `voice_note`), sniffed like any
 document; lead routes cannot reach them, nor hiring routes a lead's.
-Submitting queues the always-sent `application_received` email. Drafts left
+Submitting queues the `application_received` email. Moving a submitted
+application to Rejected queues `application_rejected` with an application-level
+dedupe key, using the same site's email sender. Drafts left
 for two days are erased with their files by data retention. Everything is
 owner-only (`hiring.manage`). Operating steps: RUNBOOKS/careers.md.
