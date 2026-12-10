@@ -434,6 +434,26 @@ describe('detectDocumentType', () => {
     expect(detectDocumentType(bytes(ascii('OggS'), [0, 2]))).toBe('audio/ogg');
   });
 
+  it('takes an M4A whose audio brand is only among the compatible brands', () => {
+    // YouTube-style audio: major brand "dash", compatible "iso6" and "mp41".
+    expect(
+      detectDocumentType(
+        bytes([0, 0, 0, 0x18], ascii('ftypdash'), [0, 0, 0, 0], ascii('iso6mp41')),
+      ),
+    ).toBe('audio/mp4');
+    expect(
+      detectDocumentType(
+        bytes([0, 0, 0, 0x18], ascii('ftypXYZ1'), [0, 0, 0, 0], ascii('abcdM4A ')),
+      ),
+    ).toBe('audio/mp4');
+    // A brand past the end of the ftyp box does not count.
+    expect(
+      detectDocumentType(
+        bytes([0, 0, 0, 0x14], ascii('ftypqt  '), [0, 0, 0, 0], ascii('qt  M4A ')),
+      ),
+    ).toBeUndefined();
+  });
+
   it('does not take AAC (ADTS) or an unknown MP4 brand for a voice note', () => {
     expect(detectDocumentType(bytes([0xff, 0xf1, 0x50, 0x80]))).toBeUndefined();
     expect(detectDocumentType(bytes([0, 0, 0, 0x20], ascii('ftypqt  '), [0, 0]))).toBeUndefined();

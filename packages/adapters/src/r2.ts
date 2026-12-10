@@ -47,7 +47,19 @@ export function documentObjectKey(workspaceId: string, key: string): string {
 }
 
 /** MP4 brands an audio recording carries: iPhone voice memos (`M4A `), Android recorders. */
-const MP4_AUDIO_BRANDS = new Set(['M4A ', 'M4B ', 'mp42', 'mp41', 'isom', 'iso2', '3gp4', '3gp5']);
+const MP4_AUDIO_BRANDS = new Set([
+  'M4A ',
+  'M4B ',
+  'mp42',
+  'mp41',
+  'isom',
+  'iso2',
+  'iso5',
+  'iso6',
+  'dash',
+  '3gp4',
+  '3gp5',
+]);
 
 /**
  * Detects an allowed document type from a file's leading bytes. The declared
@@ -81,10 +93,18 @@ export function detectDocumentType(bytes: Uint8Array): DocumentMediaType | undef
   }
   // Ogg (Vorbis, Opus): "OggS"
   if (startsWith(bytes, [0x4f, 0x67, 0x67, 0x53])) return 'audio/ogg';
-  // MP4 audio (M4A): <size> "ftyp" <brand>
+  // MP4 audio (M4A): <size> "ftyp" <major brand> <minor version> <compatible brands…>.
+  // Phones and downloaders write other major brands (YouTube's audio is "dash"),
+  // so a file counts when its major brand or any compatible brand is one we take.
   if (matchesAt(bytes, 4, [0x66, 0x74, 0x79, 0x70]) && bytes.length >= 12) {
-    const brand = String.fromCharCode(...bytes.subarray(8, 12));
-    if (MP4_AUDIO_BRANDS.has(brand)) return 'audio/mp4';
+    const brandAt = (at: number) => String.fromCharCode(...bytes.subarray(at, at + 4));
+    if (MP4_AUDIO_BRANDS.has(brandAt(8))) return 'audio/mp4';
+    const boxSize =
+      ((bytes[0] ?? 0) << 24) | ((bytes[1] ?? 0) << 16) | ((bytes[2] ?? 0) << 8) | (bytes[3] ?? 0);
+    const end = Math.min(bytes.length, boxSize > 0 && boxSize <= 256 ? boxSize : 0);
+    for (let at = 16; at + 4 <= end; at += 4) {
+      if (MP4_AUDIO_BRANDS.has(brandAt(at))) return 'audio/mp4';
+    }
   }
   // MP3: an ID3v2 tag ("ID3"), or a bare MPEG layer III frame header.
   if (startsWith(bytes, [0x49, 0x44, 0x33])) return 'audio/mpeg';
