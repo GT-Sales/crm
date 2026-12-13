@@ -31,7 +31,7 @@ contracts in `packages/contracts/src/`, rendered in `docs/api/openapi.json`.
       51 tables, FORCE RLS, SECURITY DEFINER functions   email+password sessions         bucket `documents`
                  ▲
                  │ NEXT_PUBLIC_SUPABASE_* (browser signs in directly with Supabase Auth, nothing else)
- ┌───────────────┴────────── admin: apps/admin (Next.js 16, Vercel iad1) ───────────────┐
+ ┌───────────────┴────────── admin: apps/admin (Next.js 16, Coolify VPS) ───────────────┐
  │ /login (+ invitation sign-up) · /recovery · /denied · /w/[site]/{dashboard, leads,     │
  │ leads/[id], tasks, mail, chat, analytics, automations, settings/*};                    │
  │ every call = fetch(API, bearer)                                                        │

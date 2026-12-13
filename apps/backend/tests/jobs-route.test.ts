@@ -167,16 +167,4 @@ describe('/api/internal/jobs/run', () => {
     expect(response.status).toBe(403);
     expect(run).not.toHaveBeenCalled();
   });
-
-  it('honours the VERCEL_ENV fallback when DEPLOYMENT_ENV is unset', async () => {
-    const { run, url } = await setup({
-      environment: loadDeploymentEnvironment({ VERCEL_ENV: 'preview' }),
-    });
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${SECRET}` },
-    });
-    expect(response.status).toBe(403);
-    expect(run).not.toHaveBeenCalled();
-  });
 });

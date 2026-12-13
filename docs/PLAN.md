@@ -135,13 +135,13 @@ getcanadasim.com ──┐
 CanadaWide site ───┼── service credential ──►  Backend (Express, Railway) ──► Supabase Postgres
 next website ──────┘                                   ▲          │             (pooled, RLS)
                                                        │          └──► Supabase Storage (S3 API)
-                                            Admin / CRM (Next.js, Vercel)
+                                            Admin / CRM (Next.js, Coolify)
                                             Supabase Auth session
 ```
 
 Hosting: the backend on Railway in Singapore (`asia-southeast1`), the region
 nearest the Mumbai database, because every staff request is a chain of
-sequential database round trips; the admin on Vercel; database, Auth and
+sequential database round trips; the admin on Coolify (VPS); database, Auth and
 Storage in the one Supabase project. Details: [HANDOFF.md](HANDOFF.md) §1 and
 [ARCHITECTURE.md](ARCHITECTURE.md).
 

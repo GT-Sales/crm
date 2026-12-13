@@ -24,9 +24,6 @@ blob-report/
 # not committed straight from a local run.
 e2e-evidence/
 
-# Vercel
-.vercel/
-
 # Editor / OS
 .DS_Store
 *.log

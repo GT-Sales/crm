@@ -36,7 +36,7 @@ store (nothing is uploaded or opened). Each start resets and reseeds the e2e
 sites.
 
 The seam is compiled out of every normal build (CI greps for it), and
-`next.config.ts` refuses to build it on Vercel. Locally the suite needs
+`next.config.ts` refuses to build it for a deployment. Locally the suite needs
 Postgres on `localhost:5432` with a `gt_sales_crm_e2e_test` database
 (`createdb gt_sales_crm_e2e_test`). A journey with real Supabase sign-in still
 belongs in a staging run.

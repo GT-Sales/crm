@@ -13,16 +13,19 @@ import { originOf } from './src/lib/csp';
 const apiOrigin = originOf(process.env.NEXT_PUBLIC_API_BASE_URL);
 const supabaseOrigin = originOf(process.env.NEXT_PUBLIC_SUPABASE_URL);
 
+// The deployment marks itself with NEXT_PUBLIC_DEPLOYMENT_ENV (set in Coolify).
+const deploymentEnv = process.env.NEXT_PUBLIC_DEPLOYMENT_ENV;
+
 // With connect-src pinned to these origins, a production deployment missing
 // either would silently block the API or sign-in at runtime: fail the build.
-if (process.env.VERCEL_ENV === 'production' && (!apiOrigin || !supabaseOrigin)) {
+if (deploymentEnv === 'production' && (!apiOrigin || !supabaseOrigin)) {
   throw new Error(
     'NEXT_PUBLIC_API_BASE_URL and NEXT_PUBLIC_SUPABASE_URL must be set for the production CSP',
   );
 }
 
 // CQ-01: the browser-test session seam must never reach a deployment.
-if (process.env.NEXT_PUBLIC_E2E_STAFF_BEARER && (process.env.VERCEL || process.env.VERCEL_ENV)) {
+if (process.env.NEXT_PUBLIC_E2E_STAFF_BEARER && deploymentEnv) {
   throw new Error('NEXT_PUBLIC_E2E_STAFF_BEARER is for the local/CI e2e build only');
 }
 
