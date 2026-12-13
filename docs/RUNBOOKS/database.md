@@ -94,7 +94,7 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0053         | Hiring runtime privileges, FORCE RLS and tenant policies                                                                                                        | 2026-12-09              |
 | 0054         | The application rejection email template key                                                                                                                    | 2026-12-13              |
 | 0055         | `app.has_pending_staff_invitation`, `app.staff_has_account` (the /join check and the invitation email)                                                          | 2026-12-13              |
-| 0056         | The `hiring` role (`app.role_name` value)                                                                                                                       | **Not applied**         |
+| 0056         | The `hiring` role (`app.role_name` value)                                                                                                                       | 2026-12-13              |
 
 "By 2026-11-19" means the migration was found applied when the whole
 database was checked that day. What each migration contains is its SQL file

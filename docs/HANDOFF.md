@@ -153,11 +153,9 @@ ENV.md and set on Railway, Coolify or GitHub.
   (migrations 0054 and 0055 applied with their tracker rows; Magic Link and
   Confirm signup templates carry `{{ .Token }}`; OTP expiry 3600 s, length 6).
   Left: invite a spare address and walk through `/join` once.
-- **Migration 0056 (the Hiring role)**. Apply before inviting anyone with the
-  Hiring role; until then such an invite fails and nothing else changes. _How:_
-  run `packages/db/drizzle/0056_hiring_role.sql` (safe to run twice) with its
-  tracker row. A site's `hiring` row in `app.roles` is created by the first
-  invitation that names the role.
+- **The Hiring role**: migration 0056 applied 2026-12-13 (57 tracker rows).
+  A site's `hiring` row in `app.roles` is created by the first invitation
+  that names the role.
 - **Does either site have a contact form?** `contact_message` is on all four
   active keys as a precaution. _How:_ Confirm; remove the type from a key that
   does not need it.
