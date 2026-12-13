@@ -1,0 +1,181 @@
+import { randomUUID } from 'node:crypto';
+
+import postgres from 'postgres';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { STAFF_INVITATION_JOB_TYPE } from '@gt-sales/contracts';
+import { createDatabaseClient, type DatabaseClient } from '@gt-sales/db';
+import { applyMigrations } from '@gt-sales/db/migrations';
+import { TEST_RUNTIME_PASSWORD } from '@gt-sales/db/test-helpers';
+
+import { DatabaseOutboxStore } from '../src/jobs/store.js';
+import { DatabaseStaffStore } from '../src/staff/store.js';
+import { disposableTestDatabaseUrl } from './support/flows.js';
+
+/**
+ * An invitation queues its email in the same transaction; a resend queues
+ * another without moving the expiry; the address is gone once the job ends.
+ */
+
+const migrationUrl = disposableTestDatabaseUrl();
+const databaseTest = migrationUrl ? describe : describe.skip;
+
+const SITE = '18000000-0000-4000-8000-000000008901';
+const OWNER = '28000000-0000-4000-8000-000000008901';
+const RUNNER = '28000000-0000-4000-8000-000000008999';
+
+interface JobRow {
+  id: string;
+  status: string;
+  payload: Record<string, unknown>;
+}
+
+databaseTest('staff invitation email queue', () => {
+  let admin: ReturnType<typeof postgres>;
+  let database: DatabaseClient;
+  let store: DatabaseStaffStore;
+
+  const invite = (email: string) =>
+    store.inviteStaff({
+      actorId: OWNER,
+      workspaceId: SITE,
+      normalizedEmail: email,
+      roleNames: ['leads'],
+      requestId: randomUUID(),
+    });
+  const jobsFor = (membershipId: string) =>
+    admin<JobRow[]>`
+      select id, status, payload from app.outbox_jobs
+      where workspace_id = ${SITE} and job_type = ${STAFF_INVITATION_JOB_TYPE}
+        and payload->>'membershipId' = ${membershipId}
+      order by created_at, id
+    `;
+
+  beforeAll(async () => {
+    if (!migrationUrl) throw new Error('TEST_MIGRATION_DATABASE_URL is required');
+    await applyMigrations({ connectionString: migrationUrl, ssl: false });
+    admin = postgres(migrationUrl, { max: 1, prepare: false, ssl: false, onnotice: () => {} });
+    await admin.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(745284914)`;
+      await tx.unsafe(`ALTER ROLE app_runtime PASSWORD '${TEST_RUNTIME_PASSWORD}'`);
+    });
+    await admin`delete from app.workspaces where id = ${SITE}`;
+    await admin`insert into app.workspaces (id, slug, name) values (${SITE}, 'queue-8901', 'Get Canada Sim')`;
+    await admin`insert into app.roles (workspace_id, name) values (${SITE}, 'leads'), (${SITE}, 'owner')`;
+    await admin`
+      insert into app.memberships (workspace_id, user_id, membership_type, status, display_name)
+      values (${SITE}, ${OWNER}, 'staff', 'active', 'Takib')
+    `;
+    const runtimeUrl = new URL(migrationUrl);
+    runtimeUrl.username = 'app_runtime';
+    runtimeUrl.password = TEST_RUNTIME_PASSWORD;
+    database = createDatabaseClient({
+      connectionString: runtimeUrl.toString(),
+      ssl: false,
+      maxConnections: 2,
+    });
+    store = new DatabaseStaffStore(database);
+  });
+
+  afterAll(async () => {
+    if (admin) await admin`delete from app.workspaces where id = ${SITE}`;
+    await database?.close();
+    await admin?.end();
+  });
+
+  it('queues one invitation email with the invite', async () => {
+    const membershipId = await invite('ana.queue@example.test');
+    const jobs = await jobsFor(membershipId);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.payload).toMatchObject({
+      payloadVersion: 1,
+      membershipId,
+      toAddress: 'ana.queue@example.test',
+      siteName: 'Get Canada Sim',
+      roles: ['leads'],
+      inviterName: 'Takib',
+      hasAccount: false,
+    });
+  });
+
+  it('lists the pending invitation with its expiry 14 days on', async () => {
+    const membershipId = await invite('list.queue@example.test');
+    const invitations = await store.listInvitations({ actorId: OWNER, workspaceId: SITE });
+    const row = invitations.find((entry) => entry.membershipId === membershipId);
+    expect(row).toMatchObject({ email: 'list.queue@example.test', roles: ['leads'] });
+    if (!row) throw new Error('missing invitation');
+    expect(new Date(row.expiresAt).getTime() - new Date(row.invitedAt).getTime()).toBe(
+      14 * 24 * 60 * 60 * 1000,
+    );
+  });
+
+  it('queues a fresh email on each resend without moving the expiry', async () => {
+    const membershipId = await invite('again.queue@example.test');
+    const resend = () =>
+      store.resendInvitation({
+        actorId: OWNER,
+        workspaceId: SITE,
+        membershipId,
+        requestId: randomUUID(),
+      });
+    expect(await resend()).toBe('queued');
+    expect(await resend()).toBe('queued');
+    const jobs = await jobsFor(membershipId);
+    expect(jobs).toHaveLength(3);
+    expect(new Set(jobs.map((job) => job.payload['expiresAt'])).size).toBe(1);
+  });
+
+  it('refuses a resend for a revoked or expired invitation', async () => {
+    const revoked = await invite('revoked.queue@example.test');
+    await admin`update app.memberships set status = 'revoked', revoked_at = now() where id = ${revoked}`;
+    const expired = await invite('expired.queue@example.test');
+    await admin`update app.memberships set created_at = now() - interval '15 days' where id = ${expired}`;
+    for (const membershipId of [revoked, expired]) {
+      expect(
+        await store.resendInvitation({
+          actorId: OWNER,
+          workspaceId: SITE,
+          membershipId,
+          requestId: randomUUID(),
+        }),
+      ).toBe('not_found');
+    }
+  });
+
+  it('drops the address when the job ends', async () => {
+    const membershipId = await invite('ended.queue@example.test');
+    await admin`
+      update app.outbox_jobs set available_at = now() - interval '1 minute'
+      where workspace_id = ${SITE}
+    `;
+    const outbox = new DatabaseOutboxStore(database);
+    const leaseOwnerId = randomUUID();
+    const now = new Date();
+    const claimed = await outbox.claim({
+      workspaceId: SITE,
+      actorId: RUNNER,
+      leaseOwnerId,
+      limit: 50,
+      now,
+      leaseExpiresAt: new Date(now.getTime() + 60_000),
+      maxAttempts: 8,
+    });
+    const mine = claimed.find(
+      (job) => (job.payload as Record<string, unknown>)['membershipId'] === membershipId,
+    );
+    if (!mine) throw new Error('invitation job not claimed');
+    expect(
+      await outbox.recordOutcome({
+        workspaceId: SITE,
+        actorId: RUNNER,
+        jobId: mine.id,
+        leaseOwnerId,
+        outcome: { status: 'completed', providerId: 'fake' },
+        now: new Date(),
+      }),
+    ).toBe('recorded');
+    const [ended] = await jobsFor(membershipId);
+    expect(ended?.status).toBe('completed');
+    expect(ended?.payload).not.toHaveProperty('toAddress');
+    expect(ended?.payload).toMatchObject({ membershipId, siteName: 'Get Canada Sim' });
+  });
+});
