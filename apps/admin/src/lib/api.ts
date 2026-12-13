@@ -121,6 +121,9 @@ import {
   type HealthResponse,
   type InviteStaffRequest,
   type InviteStaffResponse,
+  type JoinCheckResponse,
+  type ListInvitationsResponse,
+  type ResendInvitationResponse,
   type ListAssignableMembersResponse,
   type ListServiceCredentialsResponse,
   type ListWorkspaceJobsResponse,
@@ -540,6 +543,30 @@ export async function listStaffTasks(
   query?: ListWorkspaceTasksQuery,
 ): Promise<ListWorkspaceTasksResponse> {
   return client(accessToken).staff.listTasks(workspaceId, query);
+}
+
+/**
+ * The public /join check: whether the address has a staff invitation it can
+ * still claim. No session yet, so the bearer is a placeholder the backend
+ * ignores on this route.
+ */
+export async function checkJoin(email: string): Promise<JoinCheckResponse> {
+  return createBackendClient({ baseUrl: API_BASE_URL, credential: 'join' }).join.check({ email });
+}
+
+export async function listInvitations(
+  accessToken: string,
+  workspaceId: string,
+): Promise<ListInvitationsResponse> {
+  return client(accessToken).staff.listInvitations(workspaceId);
+}
+
+export async function resendInvitation(
+  accessToken: string,
+  workspaceId: string,
+  membershipId: string,
+): Promise<ResendInvitationResponse> {
+  return client(accessToken).staff.resendInvitation(workspaceId, membershipId);
 }
 
 export async function updateStaffProfile(
