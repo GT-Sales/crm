@@ -32,7 +32,7 @@ contracts in `packages/contracts/src/`, rendered in `docs/api/openapi.json`.
                  ▲
                  │ NEXT_PUBLIC_SUPABASE_* (browser signs in directly with Supabase Auth, nothing else)
  ┌───────────────┴────────── admin: apps/admin (Next.js 16, Coolify VPS) ───────────────┐
- │ /login (+ invitation sign-up) · /recovery · /denied · /w/[site]/{dashboard, leads,     │
+ │ /login · /join (invitation) · /recovery · /denied · /w/[site]/{dashboard, leads,   │
  │ leads/[id], tasks, mail, chat, analytics, automations, settings/*};                    │
  │ every call = fetch(API, bearer)                                                        │
  └────────────────────────────────────────────────────────────────────────────────────────┘
@@ -267,8 +267,14 @@ the database on every request, so a revoked member is out on their next call.
 There is no multi-factor step (owner decision, 2026-10-25).
 
 **Staff sign-in.** The admin signs the user in with Supabase Auth in the
-browser (email and password; an invited person signs up with the invited
-email and confirms it). The first `GET /staff/workspaces` calls
+browser (email and password). An owner's invitation queues a
+`staff_invitation_email` job in the same transaction (`staff/invitation-email.ts`),
+linking to `/join`; there the person's email is checked first by the public,
+IP-limited `POST /api/v1/join/check` (`routes/join.ts`, SECURITY DEFINER
+`app.has_pending_staff_invitation`, 0055), so Supabase only emails a one-time
+code to an invited address; after `verifyOtp` they set a password and name.
+Owners list and resend pending invitations (a resend keeps the 14 days). The
+first `GET /staff/workspaces` calls
 `accept_staff_invitations(verified_email)`, which turns pending memberships
 for that email into active ones; an invitation is claimable for 14 days. The
 backend verifies a token with `auth.getUser(token)` (`auth/session.ts`),

@@ -13,7 +13,11 @@ import {
   type EmailDeliveryRecorder,
   type JobHandlerRegistry,
 } from '@gt-sales/jobs';
-import { STAFF_NOTIFICATION_JOB_TYPE, TRACKING_CODE_JOB_TYPE } from '@gt-sales/contracts';
+import {
+  STAFF_INVITATION_JOB_TYPE,
+  STAFF_NOTIFICATION_JOB_TYPE,
+  TRACKING_CODE_JOB_TYPE,
+} from '@gt-sales/contracts';
 import { z } from 'zod';
 
 import {
@@ -26,6 +30,7 @@ import type { DocumentService } from '../documents/service.js';
 import { customerEmailEnvironmentFromEnv } from '../email/senders.js';
 import { DatabaseEmailStore } from '../email/store.js';
 import { loadMachineRegistryOrDenyAll, type MachineRegistry } from '../machines/registry.js';
+import { createStaffInvitationHandler } from '../staff/invitation-email.js';
 import { createTrackingCodeHandler } from '../tracking/delivery.js';
 import { loadTrackingSecret } from '../tracking/secrets.js';
 
@@ -217,6 +222,15 @@ export function createOutboxJobHandlers(
   handlers.set(
     STAFF_NOTIFICATION_JOB_TYPE,
     createStaffNotificationHandler({
+      email,
+      eligibility,
+      delivery,
+      environment: staffNotificationEnvironmentFromEnv(env),
+    }),
+  );
+  handlers.set(
+    STAFF_INVITATION_JOB_TYPE,
+    createStaffInvitationHandler({
       email,
       eligibility,
       delivery,

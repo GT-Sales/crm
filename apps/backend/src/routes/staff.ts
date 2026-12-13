@@ -47,7 +47,7 @@ import { DatabaseAnalyticsStore, type AnalyticsStore } from '../analytics/store.
 import { DatabaseReportStore, type ReportStore } from '../reports/store.js';
 import type { PropertyStore } from '../properties/store.js';
 import { createAuthorize, denyReasonOf, type StaffAction } from '../staff/authorization.js';
-import { DatabaseStaffStore, type StaffStore } from '../staff/store.js';
+import { DatabaseStaffStore, type StaffInvitationStore, type StaffStore } from '../staff/store.js';
 import { DatabaseSavedViewStore, type SavedViewStore } from '../views/store.js';
 import { createSavedViewRoutes } from './views.js';
 import { DatabaseWebsiteCredentialStore, type WebsiteCredentialStore } from '../website/store.js';
@@ -84,6 +84,8 @@ export interface StaffRouteDependencies {
   /** Per-IP limit applied before any session check; omitted in route tests. */
   rateLimit?: StaffRateLimit;
   store: StaffStore;
+  /** Pending invitations for owners; omitted in route tests that do not reach them. */
+  invitationStore?: StaffInvitationStore;
   credentialStore: WebsiteCredentialStore;
   leadStore: LeadStore;
   /** The lead page, board, notes and tasks; omitted in route tests that do not reach them. */
@@ -177,6 +179,7 @@ export function createDefaultStaffRouteDependencies(): StaffRouteDependencies {
     sessionVerifier: defaultStaffSessionVerifier(),
     rateLimit: rateLimitHit,
     store: new DatabaseStaffStore(),
+    invitationStore: new DatabaseStaffStore(),
     credentialStore: new DatabaseWebsiteCredentialStore(),
     leadStore: new DatabaseLeadStore(),
     leadWorkStore: new DatabaseLeadWorkStore(),

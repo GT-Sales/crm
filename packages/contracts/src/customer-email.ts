@@ -334,6 +334,38 @@ export const staffNotificationJobPayloadSchema = z
 export type StaffNotificationJobPayload = z.infer<typeof staffNotificationJobPayloadSchema>;
 
 /**
+ * The outbox job that emails a staff invitation: the site, the roles, who
+ * invited, and a link to /join (or /login when the address already signs in).
+ * Queued in the same transaction as the invitation, and again on each resend.
+ */
+export const STAFF_INVITATION_JOB_TYPE = 'staff_invitation_email';
+
+/**
+ * The payload of a `staff_invitation_email` job (payload version 1). It
+ * carries the address, as an invitee has no member record to read it from;
+ * the address is scrubbed when the job ends.
+ */
+export const staffInvitationJobPayloadSchema = z
+  .object({
+    payloadVersion: z.literal(1),
+    membershipId: z.uuid(),
+    toAddress: z.email(),
+    siteName: z.string().min(1).max(100),
+    roles: z.array(z.string().min(1).max(40)).min(1).max(10),
+    inviterName: z.string().min(1).max(80).nullable(),
+    hasAccount: z.boolean(),
+    expiresAt: isoDateTimeSchema,
+  })
+  .strict();
+export type StaffInvitationJobPayload = z.infer<typeof staffInvitationJobPayloadSchema>;
+
+/** What a `staff_invitation_email` job keeps once it ends: no address. */
+export const staffInvitationScrubbedPayloadSchema = staffInvitationJobPayloadSchema.omit({
+  toAddress: true,
+});
+export type StaffInvitationScrubbedPayload = z.infer<typeof staffInvitationScrubbedPayloadSchema>;
+
+/**
  * A site's email settings (`app.email_settings`, Settings → Email): who its
  * mails come from and how they look. `replyTo`, `logoUrl` and `siteUrl` are
  * null when left empty. `accentColor` colours the status pill of the `hero`

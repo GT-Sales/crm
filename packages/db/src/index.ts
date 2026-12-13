@@ -55,6 +55,13 @@ export interface DatabaseClient {
   withTenantTx<T>(ctx: TenantContext, fn: (tx: TenantTransaction) => Promise<T> | T): Promise<T>;
   resolveWebsiteCredential(secretHash: string): Promise<WebsiteCredentialResolution | undefined>;
   rateLimitHit(input: RateLimitInput): Promise<RateLimitResult>;
+  /**
+   * Pre-sign-in: whether the address has a staff invitation still claimable
+   * (pending, sent in the last 14 days). Yes/no only; migration 0055.
+   */
+  hasPendingStaffInvitation(email: string): Promise<boolean>;
+  /** Whether the address already signs in as active staff somewhere (migration 0055). */
+  staffHasAccount(email: string): Promise<boolean>;
   /** The actor's staff membership in the site, any status; undefined when there is none. */
   staffAccessSnapshot(ctx: TenantContext): Promise<StaffAccessRow | undefined>;
   /** One `select 1` round trip, refused after `timeoutMs` (the readiness check). */
@@ -229,6 +236,18 @@ export function createDatabaseClient(options: DatabaseClientOptions): DatabaseCl
       if (!row) throw new Error('rate_limit_hit returned no row');
       return { allowed: row.allowed, retryAfterSeconds: row.retryAfterSeconds };
     },
+    hasPendingStaffInvitation: async (email) => {
+      const rows = await db.execute<{ [key: string]: unknown; invited: boolean }>(
+        sql`select app.has_pending_staff_invitation(${email}) as invited`,
+      );
+      return rows[0]?.invited === true;
+    },
+    staffHasAccount: async (email) => {
+      const rows = await db.execute<{ [key: string]: unknown; exists: boolean }>(
+        sql`select app.staff_has_account(${email}) as exists`,
+      );
+      return rows[0]?.exists === true;
+    },
     // Every staff request's authorization read: one autocommit call with the
     // ids as literals, so one round trip instead of a transaction's four.
     staffAccessSnapshot: async (ctx) => {
@@ -334,6 +353,16 @@ export function resolveWebsiteCredential(
 /** Records one hit against a bounded per-key rate-limit window and reports whether it is allowed. */
 export function rateLimitHit(input: RateLimitInput): Promise<RateLimitResult> {
   return getDefaultClient().rateLimitHit(input);
+}
+
+/** Whether the address has a claimable staff invitation (the public /join check). */
+export function hasPendingStaffInvitation(email: string): Promise<boolean> {
+  return getDefaultClient().hasPendingStaffInvitation(email);
+}
+
+/** Whether the address already signs in as active staff somewhere. */
+export function staffHasAccount(email: string): Promise<boolean> {
+  return getDefaultClient().staffHasAccount(email);
 }
 
 /** Readiness: one round trip on the shared pool. Throws without `DATABASE_URL`. */

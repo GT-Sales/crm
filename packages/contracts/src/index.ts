@@ -95,6 +95,16 @@ export {
   type StaffWorkspace,
   type StaffWorkspaceAccessResponse,
   type StaffWorkspacesResponse,
+  joinCheckRequestSchema,
+  joinCheckResponseSchema,
+  listInvitationsResponseSchema,
+  pendingInvitationSchema,
+  resendInvitationResponseSchema,
+  type JoinCheckRequest,
+  type JoinCheckResponse,
+  type ListInvitationsResponse,
+  type PendingInvitation,
+  type ResendInvitationResponse,
 } from './staff-auth';
 
 export {
@@ -446,6 +456,11 @@ export {
   type UpdateEmailSettingsRequest,
   type UpdateEmailSettingsRequestInput,
   type UpdateEmailTemplateRequest,
+  STAFF_INVITATION_JOB_TYPE,
+  staffInvitationJobPayloadSchema,
+  staffInvitationScrubbedPayloadSchema,
+  type StaffInvitationJobPayload,
+  type StaffInvitationScrubbedPayload,
 } from './customer-email';
 
 export * from './automation-keys';

@@ -230,6 +230,14 @@ import {
   apiErrorResponseSchema,
   inviteStaffRequestSchema,
   inviteStaffResponseSchema,
+  joinCheckRequestSchema,
+  joinCheckResponseSchema,
+  listInvitationsResponseSchema,
+  resendInvitationResponseSchema,
+  type JoinCheckRequest,
+  type JoinCheckResponse,
+  type ListInvitationsResponse,
+  type ResendInvitationResponse,
   revokeStaffResponseSchema,
   staffWorkspaceAccessResponseSchema,
   staffWorkspacesResponseSchema,
@@ -568,6 +576,10 @@ export interface CustomerGrantOption {
 
 export interface BackendClient {
   health(): Promise<HealthResponse>;
+  join: {
+    /** Public: the bearer is ignored, so any placeholder credential will do. */
+    check(body: JoinCheckRequest): Promise<JoinCheckResponse>;
+  };
   leads: {
     read(leadId: string, options: { draftGrant: string }): Promise<ReadLeadResponse>;
     create(
@@ -642,6 +654,8 @@ export interface BackendClient {
     invite(workspaceId: string, body: InviteStaffRequest): Promise<InviteStaffResponse>;
     revokeMembership(workspaceId: string, membershipId: string): Promise<RevokeStaffResponse>;
     listMembers(workspaceId: string): Promise<ListAssignableMembersResponse>;
+    listInvitations(workspaceId: string): Promise<ListInvitationsResponse>;
+    resendInvitation(workspaceId: string, membershipId: string): Promise<ResendInvitationResponse>;
     listServiceCredentials(workspaceId: string): Promise<ListServiceCredentialsResponse>;
     createServiceCredential(
       workspaceId: string,
@@ -1250,6 +1264,15 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
   return {
     health: () =>
       call({ method: 'GET', path: '/api/v1/health', responseSchema: healthResponseSchema }),
+    join: {
+      check: (body) =>
+        call({
+          method: 'POST',
+          path: '/api/v1/join/check',
+          body: joinCheckRequestSchema.parse(body),
+          responseSchema: joinCheckResponseSchema,
+        }),
+    },
 
     leads: {
       read: (leadId, opts) =>
@@ -1426,6 +1449,18 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           method: 'GET',
           path: `/api/v1/staff/workspaces/${encode(workspaceId)}/members`,
           responseSchema: listAssignableMembersResponseSchema,
+        }),
+      listInvitations: (workspaceId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/invitations`,
+          responseSchema: listInvitationsResponseSchema,
+        }),
+      resendInvitation: (workspaceId, membershipId) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/invitations/${encode(membershipId)}/resend`,
+          responseSchema: resendInvitationResponseSchema,
         }),
       listServiceCredentials: (workspaceId) =>
         call({

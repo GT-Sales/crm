@@ -110,6 +110,39 @@ export const inviteStaffResponseSchema = z.object({
 
 export type InviteStaffResponse = z.infer<typeof inviteStaffResponseSchema>;
 
+/**
+ * The public /join check: does this address have a staff invitation it can
+ * still claim? Answered before Supabase sends a one-time code, so only invited
+ * people get one. Yes/no only.
+ */
+export const joinCheckRequestSchema = z.object({ email: z.email().max(254) });
+export type JoinCheckRequest = z.infer<typeof joinCheckRequestSchema>;
+
+export const joinCheckResponseSchema = z.object({ invited: z.boolean() });
+export type JoinCheckResponse = z.infer<typeof joinCheckResponseSchema>;
+
+/** A staff invitation not yet accepted, as owners see it in Settings → Team. */
+export const pendingInvitationSchema = z.object({
+  membershipId: z.uuid(),
+  email: z.string().min(1).max(254),
+  roles: z.array(staffRoleNameSchema),
+  invitedAt: z.iso.datetime(),
+  expiresAt: z.iso.datetime(),
+});
+export type PendingInvitation = z.infer<typeof pendingInvitationSchema>;
+
+export const listInvitationsResponseSchema = z.object({
+  invitations: z.array(pendingInvitationSchema),
+  requestId: z.uuid(),
+});
+export type ListInvitationsResponse = z.infer<typeof listInvitationsResponseSchema>;
+
+export const resendInvitationResponseSchema = z.object({
+  membershipId: z.uuid(),
+  requestId: z.uuid(),
+});
+export type ResendInvitationResponse = z.infer<typeof resendInvitationResponseSchema>;
+
 export const revokeStaffResponseSchema = z.object({
   membershipId: z.uuid(),
   status: z.literal('revoked'),

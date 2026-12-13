@@ -14,10 +14,11 @@ const siteContentEmailTemplates = CUSTOMER_EMAIL_TEMPLATES;
 
 /**
  * Mail to a site's staff the backend renders itself and sends from the
- * deployment's sender (an automation's "notify staff" step), so no copy for
+ * deployment's sender (an automation's "notify staff" step, a staff
+ * invitation), so no copy for
  * it lives here either.
  */
-const renderedStaffEmailTemplates = ['staff_notification'] as const;
+const renderedStaffEmailTemplates = ['staff_notification', 'staff_invitation'] as const;
 
 /**
  * Email templates the CRM sends,
@@ -317,6 +318,7 @@ function renderTemplateBody(message: BuiltInMessage): {
     case 'application_received':
     case 'application_rejected':
     case 'staff_notification':
+    case 'staff_invitation':
       // Never reached: `contentFor` refuses these without a rendered message.
       throw new Error('rendered_message_missing');
     case 'abandoned_form_marketing':

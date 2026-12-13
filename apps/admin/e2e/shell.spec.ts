@@ -38,8 +38,11 @@ test('an unconfigured or unauthenticated deployment never renders a workspace sh
 
 test('invitation acceptance and recovery entry points stay usable', async ({ page }) => {
   await page.goto('/login');
-  await page.getByRole('button', { name: 'I have a staff invitation' }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Accept staff invitation');
+  await page.getByRole('link', { name: 'Invited? Create your account' }).click();
+  await expect(page).toHaveURL('/join');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Create your staff account');
+  await page.getByRole('link', { name: 'Already have an account? Sign in' }).click();
+  await expect(page).toHaveURL('/login');
   await page.getByRole('link', { name: 'Recover access' }).click();
   await expect(page).toHaveURL('/recovery');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Recover staff access');

@@ -47,6 +47,10 @@ export function createStaffSiteRoutes(context: StaffRouteContext): Router {
   const { dependencies, authorize, decide, reportFailure, replyAddressing, defaultWebAnalytics } =
     context;
   const router = Router();
+  const invitationStore = () => {
+    if (!dependencies.invitationStore) throw new Error('invitation_store_unavailable');
+    return dependencies.invitationStore;
+  };
 
   /** Active staff members of this workspace, for the assignment controls. */
   router.get('/workspaces/:workspaceId/members', async (req, res) => {
@@ -230,6 +234,61 @@ export function createStaffSiteRoutes(context: StaffRouteContext): Router {
         isUniqueViolation(error) ? 'membership_conflict' : 'internal_error',
         isUniqueViolation(error) ? 409 : 500,
       );
+    }
+  });
+
+  router.get('/workspaces/:workspaceId/invitations', async (req, res) => {
+    const workspaceId = z.uuid().safeParse(req.params['workspaceId']);
+    if (!workspaceId.success) {
+      sendStaffAuthError(res, req.id, 'invalid_request', 400);
+      return;
+    }
+
+    try {
+      const { actor, decision } = await decide(req, workspaceId.data, 'staff.invite');
+      if (!decision.allowed) {
+        sendStaffAuthError(res, req.id, denyReasonOf(decision), 403);
+        return;
+      }
+      const invitations = await invitationStore().listInvitations({
+        actorId: actor.actorId,
+        workspaceId: workspaceId.data,
+      });
+      res.json({ invitations, requestId: req.id });
+    } catch (error) {
+      reportFailure(req, error);
+      sendStaffAuthError(res, req.id, 'internal_error', 500);
+    }
+  });
+
+  router.post('/workspaces/:workspaceId/invitations/:membershipId/resend', async (req, res) => {
+    const workspaceId = z.uuid().safeParse(req.params['workspaceId']);
+    const membershipId = z.uuid().safeParse(req.params['membershipId']);
+    if (!workspaceId.success || !membershipId.success) {
+      sendStaffAuthError(res, req.id, 'invalid_request', 400);
+      return;
+    }
+
+    try {
+      const { actor, decision } = await decide(req, workspaceId.data, 'staff.invite');
+      if (!decision.allowed) {
+        sendStaffAuthError(res, req.id, denyReasonOf(decision), 403);
+        return;
+      }
+      const result = await invitationStore().resendInvitation({
+        actorId: actor.actorId,
+        workspaceId: workspaceId.data,
+        membershipId: membershipId.data,
+        requestId: req.id,
+      });
+      if (result === 'not_found') {
+        sendStaffAuthError(res, req.id, 'membership_not_found', 404);
+        return;
+      }
+      res.status(202).json({ membershipId: membershipId.data, requestId: req.id });
+    } catch (error) {
+      reportFailure(req, error);
+      sendStaffAuthError(res, req.id, 'internal_error', 500);
     }
   });
 
