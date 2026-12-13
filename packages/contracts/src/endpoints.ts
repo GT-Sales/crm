@@ -147,6 +147,10 @@ import {
 import {
   inviteStaffRequestSchema,
   inviteStaffResponseSchema,
+  joinCheckRequestSchema,
+  joinCheckResponseSchema,
+  listInvitationsResponseSchema,
+  resendInvitationResponseSchema,
   revokeStaffResponseSchema,
   staffWorkspaceAccessResponseSchema,
   staffWorkspacesResponseSchema,
@@ -331,6 +335,17 @@ export const endpoints: readonly EndpointDef[] = [
     successStatus: 200,
     response: readyResponseSchema,
   },
+  {
+    operationId: 'checkStaffJoin',
+    method: 'POST',
+    path: '/api/v1/join/check',
+    summary:
+      'Whether an address has a staff invitation it can still claim (the /join page asks before a one-time code is sent). Rate limited per IP.',
+    auth: 'public',
+    successStatus: 200,
+    request: joinCheckRequestSchema,
+    response: joinCheckResponseSchema,
+  },
 
   // Staff — bootstrap and workspace access
   {
@@ -370,6 +385,24 @@ export const endpoints: readonly EndpointDef[] = [
     successStatus: 201,
     request: inviteStaffRequestSchema,
     response: inviteStaffResponseSchema,
+  },
+  {
+    operationId: 'listStaffInvitations',
+    method: 'GET',
+    path: '/api/v1/staff/workspaces/{workspaceId}/invitations',
+    summary: 'Staff invitations not yet accepted and not expired (Owner).',
+    auth: 'staff',
+    successStatus: 200,
+    response: listInvitationsResponseSchema,
+  },
+  {
+    operationId: 'resendStaffInvitation',
+    method: 'POST',
+    path: '/api/v1/staff/workspaces/{workspaceId}/invitations/{membershipId}/resend',
+    summary: 'Email a pending invitation again; its 14 days are not reset (Owner).',
+    auth: 'staff',
+    successStatus: 202,
+    response: resendInvitationResponseSchema,
   },
   {
     operationId: 'revokeStaff',
