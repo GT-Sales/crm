@@ -44,7 +44,8 @@ live) → this file → [ARCHITECTURE.md](ARCHITECTURE.md) (how it works) →
   Bucket `documents` holds the CRM's files (and Get Canada Sim's originals,
   which the CRM only reads).
 - **Auth**: Supabase Auth on the same project: email and password,
-  confirmation required, sign-ups allowed (the invitation flow needs them).
+  confirmation required, sign-ups allowed (the invitation flow needs them:
+  `/join` signs an invited person up with an email one-time code).
   Site URL `https://crm.gtsales.ca`, redirect URL
   `https://crm.gtsales.ca/**`. Custom SMTP (Authentication →
   Emails → SMTP): host `smtp.resend.com`, port 465, user `resend`, password a
@@ -151,6 +152,19 @@ ENV.md and set on Railway, Coolify or GitHub.
 - **Migration 0054** allows owners to save the application rejection email
   template. Apply it to the hosted database before editing that template.
   See [RUNBOOKS/careers.md](RUNBOOKS/careers.md#check-applicant-emails).
+- **Staff invitations by email and /join (migration 0055, Supabase email
+  templates)**. Invitations are now emailed and accepted at `/join` with a
+  one-time code. Until the steps below are done, inviting still works but
+  `/join` answers "No invitation found" (no 0055) or sends a link instead of
+  a code (templates). _How:_
+  1. Apply `packages/db/drizzle/0055_staff_invitation_lookup.sql` in the SQL
+     editor, with its tracker row (safe to run twice).
+  2. Authentication → Emails → Templates: in **Magic Link** and **Confirm
+     signup**, add the code, e.g. `<p>Your code: <strong>{{ .Token }}</strong></p>`
+     (keep or remove the link; the page only uses the code).
+  3. Authentication → Providers → Email: **Email OTP Expiration** 3600
+     seconds, **Email OTP Length** 6.
+  4. Invite yourself with a spare address and walk through `/join`.
 - **Does either site have a contact form?** `contact_message` is on all four
   active keys as a precaution. _How:_ Confirm; remove the type from a key that
   does not need it.
@@ -211,9 +225,11 @@ ENV.md and set on Railway, Coolify or GitHub.
   checking the website does not send the same email. Decide whether the Orders
   role alone may override the documents check (today it also needs
   `lead.manage`).
-- **Team**. The other admins are not invited. _How:_ Settings → Team; each
-  sets their own name. An invitation older than 14 days no longer works and
-  needs a new one.
+- **Team**. The other admins are not invited. _How:_ Settings → Team (after
+  the 0055 step above): each gets an email with a link to `/join`, where they
+  enter their email, a one-time code, their name and a password. An
+  invitation older than 14 days no longer works; Resend keeps the same 14
+  days, so invite again after that.
 - **Accounts and secrets**. The Railway project is in a personal workspace;
   several secrets were generated during the build. _How:_ Move the project to
   a GT Sales workspace; rotate the `app_runtime` password, `CRON_SECRET` (32+
@@ -254,7 +270,7 @@ submission so a retry never makes a second order.
 - **Not built**: Export on the board's own selection and exports over 5,000
   leads; attachments on a customer reply, an unread count and staff
   notification of a reply, branded reply domains; a `List-Unsubscribe`
-  header; a pending-invitations list with revoke; visitors per source beside
+  header; visitors per source beside
   the source report.
 
 **Open follow-ups**
