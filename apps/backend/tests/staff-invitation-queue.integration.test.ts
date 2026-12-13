@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { STAFF_INVITATION_JOB_TYPE } from '@gt-sales/contracts';
 import { createDatabaseClient, type DatabaseClient } from '@gt-sales/db';
 import { applyMigrations } from '@gt-sales/db/migrations';
@@ -160,7 +161,9 @@ databaseTest('staff invitation email queue', () => {
       maxAttempts: 8,
     });
     const mine = claimed.find(
-      (job) => (job.payload as Record<string, unknown>)['membershipId'] === membershipId,
+      (job) =>
+        z.object({ membershipId: z.string() }).safeParse(job.payload).data?.membershipId ===
+        membershipId,
     );
     if (!mine) throw new Error('invitation job not claimed');
     expect(

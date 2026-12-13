@@ -17,6 +17,11 @@ import { DatabasePlanStore } from './plans/store.js';
 import { DatabasePropertyStore } from './properties/store.js';
 import { createReadyHandler, getHealth } from './routes/health.js';
 import {
+  createDefaultJoinRouteDependencies,
+  createJoinRouter,
+  type JoinRouteDependencies,
+} from './routes/join.js';
+import {
   createDefaultStaffRouteDependencies,
   createStaffRouter,
   type StaffRouteDependencies,
@@ -60,6 +65,8 @@ export interface CreateAppOptions {
   /** Customer replies coming in; defaults to the environment's settings. */
   inboundMail?: InboundMailDependencies;
   errorTracker?: ErrorTracker;
+  /** The public /join invitation check; by default the database lookup and limiter. */
+  join?: JoinRouteDependencies;
   /** The readiness check's database round trip; by default the shared pool. */
   ping?: (timeoutMs: number) => Promise<void>;
 }
@@ -215,6 +222,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
     '/api/internal/jobs',
     createIntakeCheckRouter(options.intakeCheck ?? createDefaultIntakeCheckRouteDependencies()),
   );
+  // Public: the /join page asks before a one-time code is sent (routes/join.ts).
+  app.use('/api/v1/join', createJoinRouter(options.join ?? createDefaultJoinRouteDependencies()));
   const staffDependencies = options.staff ?? createDefaultStaffRouteDependencies();
   const propertyStore = staffDependencies.propertyStore ?? new DatabasePropertyStore();
   const planStore = staffDependencies.planStore ?? new DatabasePlanStore();
