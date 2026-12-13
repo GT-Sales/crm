@@ -8,6 +8,7 @@ import { ChevronDown, Mail, Plus, Trash2, UserPlus } from 'lucide-react';
 import { inviteStaff } from '../lib/api';
 import { describeError } from '../lib/error-text';
 import { ROLE_LABELS } from '../lib/people';
+import { INVITATIONS_CHANGED_EVENT } from './pending-invitations';
 import { useStaffSession } from './staff-session-provider';
 import { toastPromise } from '../lib/toast';
 
@@ -94,7 +95,7 @@ export function StaffInviteForm({ workspaceSlug }: { workspaceSlug: string }) {
         throw new Error(
           sent === 0
             ? failure
-            : `${sent} of ${total} invitations are pending and were removed from the list. ${failure}`,
+            : `${sent} of ${total} invitations were sent and removed from the list. ${failure}`,
         );
       }
     })();
@@ -103,8 +104,8 @@ export function StaffInviteForm({ workspaceSlug }: { workspaceSlug: string }) {
         loading: total === 1 ? 'Sending the invitation…' : `Sending ${total} invitations…`,
         success:
           total === 1
-            ? 'Invitation is pending. The recipient can now accept it from the sign-in page.'
-            : `${total} invitations are pending. The recipients can now accept them from the sign-in page.`,
+            ? `Invitation sent to ${activeRows[0]?.email.trim() ?? 'them'}. They'll get an email with a link to create their account.`
+            : `${total} invitations sent. Each person will get an email with a link to create their account.`,
         error: (error) =>
           error instanceof Error ? error.message : describeError(error, 'send the invitation'),
       });
@@ -114,6 +115,7 @@ export function StaffInviteForm({ workspaceSlug }: { workspaceSlug: string }) {
       // The toast says what was sent and why the rest was not; those rows stay.
     } finally {
       setBusy(false);
+      if (sent > 0) window.dispatchEvent(new Event(INVITATIONS_CHANGED_EVENT));
     }
   }
 
