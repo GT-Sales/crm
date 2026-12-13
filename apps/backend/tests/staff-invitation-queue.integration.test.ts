@@ -98,6 +98,28 @@ databaseTest('staff invitation email queue', () => {
     });
   });
 
+  it('invites to the Hiring role on a site set up before the role existed', async () => {
+    // The site's role rows (beforeAll) predate Hiring: the invite creates it.
+    const membershipId = await store.inviteStaff({
+      actorId: OWNER,
+      workspaceId: SITE,
+      normalizedEmail: 'hiring.queue@example.test',
+      roleNames: ['hiring'],
+      requestId: randomUUID(),
+    });
+    const [row] = await admin<{ roles: string[] }[]>`
+      select array_agg(r.name::text) as roles
+      from app.membership_roles mr
+      join app.roles r on r.workspace_id = mr.workspace_id and r.id = mr.role_id
+      where mr.membership_id = ${membershipId}
+    `;
+    expect(row?.roles).toEqual(['hiring']);
+    const [count] = await admin<{ n: number }[]>`
+      select count(*)::int as n from app.roles where workspace_id = ${SITE} and name = 'hiring'
+    `;
+    expect(count?.n).toBe(1);
+  });
+
   it('lists the pending invitation with its expiry 14 days on', async () => {
     const membershipId = await invite('list.queue@example.test');
     const invitations = await store.listInvitations({ actorId: OWNER, workspaceId: SITE });

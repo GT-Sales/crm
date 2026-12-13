@@ -23,7 +23,7 @@ import { getLeadsSummary } from '../lib/api';
 import { STAFF_DISPLAY_NAME_CHANGED, initials } from '../lib/people';
 import { useLeadWorkspace } from './leads/use-lead-workspace';
 import { useAskAiPageAvailable } from './ai/chat-nav';
-import { mainNavGroups, showsHiring } from './nav-items';
+import { holdsHiringRole, mainNavGroups, showsHiring } from './nav-items';
 import { useStaffSession } from './staff-session-provider';
 import { WorkspaceSwitcher } from './workspace-switcher';
 
@@ -70,7 +70,7 @@ export function AppSidebar({ workspace }: { workspace: string }) {
   // Ask AI sits under Dashboard, outside the headed groups, once it is available.
   const groups = mainNavGroups(
     askAi,
-    showsHiring(currentWorkspace?.slug, currentWorkspace?.roles.includes('owner') ?? false),
+    showsHiring(currentWorkspace?.slug, holdsHiringRole(currentWorkspace?.roles)),
   );
   const unopened = useUnopenedLeads(workspace, pathname);
   // What a menu entry is waiting on, said beside it and to screen readers.

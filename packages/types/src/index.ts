@@ -11,7 +11,9 @@ const tuple = <const Values extends readonly string[]>(...values: Values): Value
  * Staff roles within one workspace (one website). `owner` holds every action;
  * `leads` works the CRM inbox; `orders`, `partners`, `finance` and `content`
  * map to Get Canada Sim's admin sections; `viewer` reads without contact
- * details. Site access is the membership itself — a role never crosses sites.
+ * details; `hiring` works the site's job posts and applications (Hiring) and
+ * nothing else. Site access is the membership itself — a role never crosses
+ * sites.
  */
 export const staffRoleNames = tuple(
   'owner',
@@ -21,6 +23,7 @@ export const staffRoleNames = tuple(
   'finance',
   'content',
   'viewer',
+  'hiring',
 );
 export type StaffRoleName = (typeof staffRoleNames)[number];
 

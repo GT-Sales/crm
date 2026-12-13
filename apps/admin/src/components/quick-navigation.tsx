@@ -19,7 +19,7 @@ import { openLeadSearch } from '../lib/lead-search-handoff';
 import { describeError } from '../lib/error-text';
 import { leadDisplayName } from './leads/lead-display';
 import { useAskAiPageAvailable } from './ai/chat-nav';
-import { mainNavEntries, showsHiring } from './nav-items';
+import { holdsHiringRole, mainNavEntries, showsHiring } from './nav-items';
 import { useStaffSession } from './staff-session-provider';
 
 /** Leads are searched once this many characters are typed, a moment after typing stops. */
@@ -52,8 +52,7 @@ export function QuickNavigation({
 }) {
   const router = useRouter();
   const { accessToken, workspaces } = useStaffSession();
-  const owner =
-    workspaces.find((site) => site.slug === workspaceSlug)?.roles.includes('owner') ?? false;
+  const canHire = holdsHiringRole(workspaces.find((site) => site.slug === workspaceSlug)?.roles);
   const askAi = useAskAiPageAvailable();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -104,7 +103,7 @@ export function QuickNavigation({
     return () => clearTimeout(timer);
   }, [searchable, term, accessToken, workspaceId]);
 
-  const pages = mainNavEntries(askAi, showsHiring(workspaceSlug, owner)).filter((item) =>
+  const pages = mainNavEntries(askAi, showsHiring(workspaceSlug, canHire)).filter((item) =>
     item.label.toLowerCase().includes(term.toLowerCase()),
   );
   const leads = search.status === 'done' ? search.leads : [];

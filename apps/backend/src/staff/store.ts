@@ -231,6 +231,12 @@ export class DatabaseStaffStore implements StaffStore, StaffInvitationStore {
           .returning({ id: memberships.id, createdAt: memberships.createdAt });
         if (!membership) throw new Error('membership insert did not return an id');
 
+        // A role added after a site was set up (Hiring, 13 Dec 2026) has no
+        // row there yet: create the ones this invitation names, once.
+        await tx
+          .insert(roles)
+          .values(input.roleNames.map((name) => ({ workspaceId: input.workspaceId, name })))
+          .onConflictDoNothing({ target: [roles.workspaceId, roles.name] });
         const roleRows = await tx
           .select({ id: roles.id, name: roles.name })
           .from(roles)

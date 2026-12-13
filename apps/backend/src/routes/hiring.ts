@@ -37,9 +37,9 @@ const BASE = '/workspaces/:workspaceId/hiring';
 /**
  * Hiring, under `/workspaces/:workspaceId/hiring`: the site's job posts and
  * the applications its careers page sends. Every route needs
- * `hiring.manage`, which only the owner role holds and no individual
- * permission grants: applicants' CVs, voice notes and contact details are
- * seen by no one else.
+ * `hiring.manage`, which only the owner and Hiring roles hold and no
+ * individual permission grants: applicants' CVs, voice notes and contact
+ * details are seen by no one else.
  */
 export function createHiringRoutes(dependencies: HiringRouteDependencies): Router {
   const router = Router();

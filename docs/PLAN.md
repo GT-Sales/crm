@@ -231,7 +231,8 @@ signs that path too.
 ### 5.7 Staff auth and roles
 
 Supabase Auth, email and password, no authenticator step. Roles: `owner`,
-`leads`, `orders`, `partners`, `finance`, `content`, `viewer`. Recovery of a
+`leads`, `orders`, `partners`, `finance`, `content`, `viewer`, `hiring`
+(Hiring only, added 13 Dec 2026). Recovery of a
 locked-out owner goes through the Supabase Auth dashboard.
 
 ### 5.8 Intake API

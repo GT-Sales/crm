@@ -46,7 +46,7 @@ The numbers are cited from code comments ("AGENTS.md rule 7"); keep them.
    empty file), and a seed/test touching it. Never edit an applied migration.
 4. **Staff authorization is per action** (`apps/backend/src/staff/authorization.ts`).
    Roles: `owner`, `leads`, `orders`, `partners`, `finance`, `content`,
-   `viewer`. A privileged action needs only the role or per-member permission
+   `viewer`, `hiring`. A privileged action needs only the role or per-member permission
    that grants it; there is no authenticator-code step. Contact details, a
    lead's form, notes and tasks (and search, which would reveal them) are
    shown only to roles with `lead.manage`, `order.manage` or `financial.read`;

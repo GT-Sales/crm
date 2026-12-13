@@ -33,6 +33,7 @@ const ROLE_LABELS: Record<string, string> = {
   finance: 'Finance',
   content: 'Content',
   viewer: 'Viewer',
+  hiring: 'Hiring',
 };
 
 const escapeHtml = (text: string) =>

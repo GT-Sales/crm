@@ -149,22 +149,15 @@ ENV.md and set on Railway, Coolify or GitHub.
   checklist in [RUNBOOKS/careers.md](RUNBOOKS/careers.md#release-checklist-the-one-to-follow)
   (the one source; the review fixes add no migration),
   [RUNBOOKS/database.md](RUNBOOKS/database.md#0052-and-0053-applied-2026-12-09).
-- **Migration 0054** allows owners to save the application rejection email
-  template. Apply it to the hosted database before editing that template.
-  See [RUNBOOKS/careers.md](RUNBOOKS/careers.md#check-applicant-emails).
-- **Staff invitations by email and /join (migration 0055, Supabase email
-  templates)**. Invitations are now emailed and accepted at `/join` with a
-  one-time code. **Apply 0055 before this code is deployed**: the invite
-  step calls its function, so without it inviting fails. Without the template
-  change `/join` emails a link instead of a code. _How:_
-  1. Apply `packages/db/drizzle/0055_staff_invitation_lookup.sql` in the SQL
-     editor, with its tracker row (safe to run twice).
-  2. Authentication → Emails → Templates: in **Magic Link** and **Confirm
-     signup**, add the code, e.g. `<p>Your code: <strong>{{ .Token }}</strong></p>`
-     (keep or remove the link; the page only uses the code).
-  3. Authentication → Providers → Email: **Email OTP Expiration** 3600
-     seconds, **Email OTP Length** 6.
-  4. Invite yourself with a spare address and walk through `/join`.
+- **Staff invitations by email and /join**: live since 2026-12-13
+  (migrations 0054 and 0055 applied with their tracker rows; Magic Link and
+  Confirm signup templates carry `{{ .Token }}`; OTP expiry 3600 s, length 6).
+  Left: invite a spare address and walk through `/join` once.
+- **Migration 0056 (the Hiring role)**. Apply before inviting anyone with the
+  Hiring role; until then such an invite fails and nothing else changes. _How:_
+  run `packages/db/drizzle/0056_hiring_role.sql` (safe to run twice) with its
+  tracker row. A site's `hiring` row in `app.roles` is created by the first
+  invitation that names the role.
 - **Does either site have a contact form?** `contact_message` is on all four
   active keys as a precaution. _How:_ Confirm; remove the type from a key that
   does not need it.

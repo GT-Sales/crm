@@ -264,7 +264,7 @@ export const CRM_GUIDE_TOPICS: readonly CrmGuideTopic[] = [
       '1. Under "Invite new members by email address" enter the Staff email and pick a Role. Tick extra roles if needed.',
       '2. "Add more" adds another row (up to 10).',
       '3. Press "Invite". The person accepts from the sign-in page.',
-      'Roles: Owner, Leads, Orders, Partners, Finance, Content, Viewer. Leads manages leads (stages, notes, tasks, archive); Orders reviews documents and can move orders without documents; owner has full access.',
+      'Roles: Owner, Leads, Orders, Partners, Finance, Content, Viewer, Hiring. Leads manages leads (stages, notes, tasks, archive); Orders reviews documents and can move orders without documents; Hiring works job posts and applications (Hiring) only; owner has full access.',
       'Remove (owner only): press "Remove" beside the member and confirm; they lose access to this site.',
     ),
   },

@@ -393,6 +393,13 @@
       "when": 1797167036427,
       "tag": "0055_staff_invitation_lookup",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797172260277,
+      "tag": "0056_hiring_role",
+      "breakpoints": true
     }
   ]
 }
