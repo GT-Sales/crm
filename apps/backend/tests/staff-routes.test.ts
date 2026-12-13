@@ -27,6 +27,7 @@ import type {
   BootstrapStaffInput,
   InviteStaffInput,
   RevokeResult,
+  SetMemberRolesResult,
   StaffInvitationStore,
   StaffStore,
 } from '../src/staff/store.js';
@@ -198,6 +199,7 @@ class MemoryStaffStore implements StaffStore, StaffInvitationStore {
   setDisplayName = vi.fn(async () => 1);
   listInvitations = vi.fn(async () => [PENDING]);
   resendInvitation = vi.fn(async (): Promise<'queued' | 'not_found'> => 'queued');
+  setMemberRoles = vi.fn(async (): Promise<SetMemberRolesResult> => 'updated');
 
   async bootstrapStaff(_input: BootstrapStaffInput) {
     return this.access.status === 'active' ? [workspace] : [];
@@ -605,5 +607,59 @@ describe('protected staff routes', () => {
 
     expect(response.status).toBe(403);
     expect(jobStore.listCalls).toEqual([]);
+  });
+});
+
+describe('PUT /workspaces/:workspaceId/memberships/:membershipId/roles', () => {
+  const TARGET = '00000000-0000-4000-8000-0000000000aa';
+  const put = (body: unknown) =>
+    fetch(`${baseUrl}/api/v1/staff/workspaces/${WORKSPACE}/memberships/${TARGET}/roles`, {
+      method: 'PUT',
+      headers: { authorization: 'Bearer token', 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+  it("replaces a member's roles for an owner", async () => {
+    const response = await put({ roles: ['leads', 'hiring'] });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      membershipId: TARGET,
+      roles: ['leads', 'hiring'],
+    });
+    expect(store.setMemberRoles).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorId: ACTOR,
+        workspaceId: WORKSPACE,
+        membershipId: TARGET,
+        roleNames: ['leads', 'hiring'],
+      }),
+    );
+  });
+
+  it('refuses anyone who is not an owner, before touching the store', async () => {
+    store.access = { ...store.access, roles: ['leads'] };
+    const response = await put({ roles: ['viewer'] });
+    expect(response.status).toBe(403);
+    expect(store.setMemberRoles).not.toHaveBeenCalled();
+  });
+
+  it('refuses an empty, repeated or unknown role list', async () => {
+    for (const body of [{ roles: [] }, { roles: ['leads', 'leads'] }, { roles: ['admin'] }, {}]) {
+      expect((await put(body)).status).toBe(400);
+    }
+    expect(store.setMemberRoles).not.toHaveBeenCalled();
+  });
+
+  it('maps the store outcomes: missing member, own roles, last owner, no longer owner', async () => {
+    const cases: [SetMemberRolesResult, number][] = [
+      ['not_found', 404],
+      ['self', 400],
+      ['last_owner', 400],
+      ['forbidden', 403],
+    ];
+    for (const [result, status] of cases) {
+      store.setMemberRoles.mockResolvedValueOnce(result);
+      expect((await put({ roles: ['viewer'] })).status).toBe(status);
+    }
   });
 });

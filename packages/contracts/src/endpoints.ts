@@ -152,6 +152,8 @@ import {
   listInvitationsResponseSchema,
   resendInvitationResponseSchema,
   revokeStaffResponseSchema,
+  setMemberRolesRequestSchema,
+  setMemberRolesResponseSchema,
   staffWorkspaceAccessResponseSchema,
   staffWorkspacesResponseSchema,
 } from './staff-auth';
@@ -412,6 +414,16 @@ export const endpoints: readonly EndpointDef[] = [
     auth: 'staff',
     successStatus: 200,
     response: revokeStaffResponseSchema,
+  },
+  {
+    operationId: 'setMemberRoles',
+    method: 'PUT',
+    path: '/api/v1/staff/workspaces/{workspaceId}/memberships/{membershipId}/roles',
+    summary: "Replace an active member's roles; not your own, and a site keeps an owner (Owner).",
+    auth: 'staff',
+    successStatus: 200,
+    request: setMemberRolesRequestSchema,
+    response: setMemberRolesResponseSchema,
   },
   {
     operationId: 'listWorkspaceMembers',

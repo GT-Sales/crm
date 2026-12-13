@@ -120,6 +120,60 @@ databaseTest('staff invitation email queue', () => {
     expect(count?.n).toBe(1);
   });
 
+  it("changes an active member's roles, audited, but never the owner's own", async () => {
+    const MEMBER_USER = '28000000-0000-4000-8000-000000008902';
+    await admin`delete from app.memberships where workspace_id = ${SITE} and user_id = ${MEMBER_USER}`;
+    const [member] = await admin<{ id: string }[]>`
+      insert into app.memberships (workspace_id, user_id, membership_type, status)
+      values (${SITE}, ${MEMBER_USER}, 'staff', 'active')
+      returning id
+    `;
+    if (!member) throw new Error('member insert failed');
+    await admin`
+      insert into app.membership_roles (workspace_id, membership_id, role_id)
+      select ${SITE}, ${member.id}, id from app.roles where workspace_id = ${SITE} and name = 'leads'
+    `;
+    const [ownerRow] = await admin<{ id: string }[]>`
+      select id from app.memberships where workspace_id = ${SITE} and user_id = ${OWNER}
+    `;
+    await admin`
+      insert into app.membership_roles (workspace_id, membership_id, role_id)
+      select ${SITE}, ${ownerRow?.id ?? ''}, id from app.roles where workspace_id = ${SITE} and name = 'owner'
+      on conflict do nothing
+    `;
+    const change = (membershipId: string, roleNames: ('leads' | 'hiring' | 'viewer')[]) =>
+      store.setMemberRoles({
+        actorId: OWNER,
+        workspaceId: SITE,
+        membershipId,
+        roleNames,
+        requestId: randomUUID(),
+      });
+
+    expect(await change(member.id, ['leads', 'hiring'])).toBe('updated');
+    const rolesOf = async (membershipId: string) =>
+      (
+        await admin<{ name: string }[]>`
+          select r.name::text as name from app.membership_roles mr
+          join app.roles r on r.workspace_id = mr.workspace_id and r.id = mr.role_id
+          where mr.membership_id = ${membershipId} order by r.name
+        `
+      ).map((row) => row.name);
+    expect(await rolesOf(member.id)).toEqual(['leads', 'hiring']);
+
+    expect(await change(member.id, ['viewer'])).toBe('updated');
+    expect(await rolesOf(member.id)).toEqual(['viewer']);
+    const [audit] = await admin<{ before: unknown; after: unknown }[]>`
+      select before, after from app.audit_events
+      where workspace_id = ${SITE} and action = 'membership.roles_changed' and entity_id = ${member.id}
+      order by created_at desc limit 1
+    `;
+    expect(audit).toEqual({ before: { roles: ['leads', 'hiring'] }, after: { roles: ['viewer'] } });
+
+    expect(await change(ownerRow?.id ?? '', ['viewer'])).toBe('self');
+    expect(await change(randomUUID(), ['viewer'])).toBe('not_found');
+  });
+
   it('lists the pending invitation with its expiry 14 days on', async () => {
     const membershipId = await invite('list.queue@example.test');
     const invitations = await store.listInvitations({ actorId: OWNER, workspaceId: SITE });

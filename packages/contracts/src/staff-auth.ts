@@ -150,3 +150,26 @@ export const revokeStaffResponseSchema = z.object({
 });
 
 export type RevokeStaffResponse = z.infer<typeof revokeStaffResponseSchema>;
+
+/**
+ * `PUT /staff/workspaces/{workspaceId}/memberships/{membershipId}/roles` — an
+ * owner replaces an active member's roles (Settings → Team, "Edit access").
+ * The whole set is sent; at least one role, no repeats.
+ */
+export const setMemberRolesRequestSchema = z
+  .object({
+    roles: z
+      .array(staffRoleNameSchema)
+      .min(1)
+      .max(staffRoleNames.length)
+      .refine((roles) => new Set(roles).size === roles.length, 'roles must not repeat'),
+  })
+  .strict();
+export type SetMemberRolesRequest = z.infer<typeof setMemberRolesRequestSchema>;
+
+export const setMemberRolesResponseSchema = z.object({
+  membershipId: z.uuid(),
+  roles: z.array(staffRoleNameSchema),
+  requestId: z.uuid(),
+});
+export type SetMemberRolesResponse = z.infer<typeof setMemberRolesResponseSchema>;

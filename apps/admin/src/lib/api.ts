@@ -10,6 +10,7 @@ import type {
   AiAutomationSaveResponse,
   AiAutomationSimulation,
 } from '@gt-sales/contracts';
+import type { StaffRoleName } from '@gt-sales/types';
 import type { AiAutomationSimulateRequest } from '@gt-sales/contracts';
 import type {
   AiAttachmentLinkResponse,
@@ -137,6 +138,7 @@ import {
   type ReviewFileResponse,
   type RevokeServiceCredentialResponse,
   type RevokeStaffResponse,
+  type SetMemberRolesResponse,
   type UpdateServiceCredentialRequest,
   type UpdateServiceCredentialResponse,
   type StaffWorkspaceAccessResponse,
@@ -224,6 +226,18 @@ export async function revokeStaff(
 ): Promise<RevokeStaffResponse> {
   return thenForgetMembersInFlight(
     client(accessToken).staff.revokeMembership(workspaceId, membershipId),
+  );
+}
+
+/** An owner replaces another member's roles (Settings → Team, "Edit access"). */
+export async function setMemberRoles(
+  accessToken: string,
+  workspaceId: string,
+  membershipId: string,
+  roles: readonly StaffRoleName[],
+): Promise<SetMemberRolesResponse> {
+  return thenForgetMembersInFlight(
+    client(accessToken).staff.setMemberRoles(workspaceId, membershipId, { roles: [...roles] }),
   );
 }
 

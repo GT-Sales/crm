@@ -16,7 +16,7 @@ import {
 } from '@gt-sales/ui';
 import { Search, ShieldCheck } from 'lucide-react';
 
-import { listWorkspaceMembers, revokeStaff } from '../lib/api';
+import { listWorkspaceMembers, revokeStaff, setMemberRoles } from '../lib/api';
 import { memberName, ROLE_LABELS } from '../lib/people';
 import { describeError } from '../lib/error-text';
 import { useResource } from '../lib/use-resource';
@@ -35,8 +35,9 @@ function memberInitials(name: string): string {
  * Who works on this site: each active member under the name they chose, with
  * their roles, so the owner can see who has not set a name yet. Names only,
  * never emails: every role can read this list. The owner can also remove
- * someone's access; the backend refuses removing yourself, so the button is
- * not offered there, and past work stays on the leads.
+ * someone's access or change their roles ("Edit access"); the backend refuses
+ * both on yourself, so neither is offered there, and past work stays on the
+ * leads.
  */
 export function TeamList({ workspaceSlug }: { workspaceSlug: string }) {
   const staff = useStaffSession();
@@ -51,6 +52,8 @@ export function TeamList({ workspaceSlug }: { workspaceSlug: string }) {
   );
   const team = useResource(load);
   const [removeTarget, setRemoveTarget] = useState<AssignableMember>();
+  const [editTarget, setEditTarget] = useState<AssignableMember>();
+  const [editRoles, setEditRoles] = useState<readonly StaffRoleName[]>([]);
   const [busy, setBusy] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | StaffRoleName>('all');
@@ -71,6 +74,42 @@ export function TeamList({ workspaceSlug }: { workspaceSlug: string }) {
       }));
     } catch {
       // The toast says why they still have access.
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openEdit(member: AssignableMember) {
+    setEditTarget(member);
+    setEditRoles(member.roles);
+  }
+
+  function toggleEditRole(role: StaffRoleName) {
+    setEditRoles((current) =>
+      current.includes(role)
+        ? current.filter((entry) => entry !== role)
+        : staffRoleNames.filter((entry) => entry === role || current.includes(entry)),
+    );
+  }
+
+  async function saveRoles(member: AssignableMember, roles: readonly StaffRoleName[]) {
+    if (!accessToken || !workspaceId) return;
+    setBusy(true);
+    try {
+      await toastPromise(setMemberRoles(accessToken, workspaceId, member.membershipId, roles), {
+        loading: `Saving ${memberName(member)}'s access…`,
+        success: `${memberName(member)} now has: ${roles.map((role) => ROLE_LABELS[role]).join(', ')}.`,
+        error: (error) =>
+          `${memberName(member)}'s access did not change. ${describeError(error, 'change their roles')}`,
+      });
+      team.mutate((current) => ({
+        ...current,
+        members: current.members.map((entry) =>
+          entry.membershipId === member.membershipId ? { ...entry, roles: [...roles] } : entry,
+        ),
+      }));
+    } catch {
+      // The toast says why their access did not change.
     } finally {
       setBusy(false);
     }
@@ -148,7 +187,7 @@ export function TeamList({ workspaceSlug }: { workspaceSlug: string }) {
         <LoadingSkeleton label="Loading the team…" variant="list" />
       ) : (
         <div className="overflow-hidden rounded-xl border border-border/80 bg-card/30">
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border/70 bg-muted/20 px-4 py-2.5 text-xs font-medium text-muted-foreground md:grid-cols-[minmax(0,1.4fr)_minmax(120px,1fr)_88px_112px]">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border/70 bg-muted/20 px-4 py-2.5 text-xs font-medium text-muted-foreground md:grid-cols-[minmax(0,1.4fr)_minmax(120px,1fr)_88px_200px]">
             <span>Members ({filteredMembers.length})</span>
             <span className="hidden md:block">Role</span>
             <span className="hidden md:block">Status</span>
@@ -161,7 +200,7 @@ export function TeamList({ workspaceSlug }: { workspaceSlug: string }) {
               return (
                 <li
                   key={member.membershipId}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-3 text-sm transition-colors hover:bg-muted/20 md:gap-y-0 md:grid-cols-[minmax(0,1.4fr)_minmax(120px,1fr)_88px_112px]"
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-3 text-sm transition-colors hover:bg-muted/20 md:gap-y-0 md:grid-cols-[minmax(0,1.4fr)_minmax(120px,1fr)_88px_200px]"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <div
@@ -205,16 +244,28 @@ export function TeamList({ workspaceSlug }: { workspaceSlug: string }) {
 
                   <div className="flex items-center justify-end gap-2 max-md:col-start-2 max-md:row-span-2 max-md:row-start-1">
                     {isOwner && !member.isSelf ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={busy}
-                        aria-label={`Remove ${name}`}
-                        onClick={() => setRemoveTarget(member)}
-                      >
-                        Remove
-                      </Button>
+                      <>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          aria-label={`Edit access for ${name}`}
+                          onClick={() => openEdit(member)}
+                        >
+                          Edit access
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          aria-label={`Remove ${name}`}
+                          onClick={() => setRemoveTarget(member)}
+                        >
+                          Remove
+                        </Button>
+                      </>
                     ) : (
                       <span className="text-xs text-muted-foreground">
                         {member.roles.includes('owner') ? 'Full access' : 'Role access'}
@@ -227,6 +278,59 @@ export function TeamList({ workspaceSlug }: { workspaceSlug: string }) {
           </ul>
         </div>
       )}
+
+      <Dialog
+        open={editTarget !== undefined}
+        onOpenChange={(open) => {
+          if (!open) setEditTarget(undefined);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit access</DialogTitle>
+            <DialogDescription>
+              Choose what {editTarget ? memberName(editTarget) : 'this person'} can do on this site.
+              The change applies at their next request.
+            </DialogDescription>
+          </DialogHeader>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="sr-only">Roles</legend>
+            {staffRoleNames.map((role) => (
+              <label key={role} className="flex cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={editRoles.includes(role)}
+                  disabled={busy}
+                  onChange={() => toggleEditRole(role)}
+                  className="size-4 accent-primary"
+                />
+                {ROLE_LABELS[role]}
+              </label>
+            ))}
+          </fieldset>
+          {editRoles.length === 0 ? (
+            <p className="text-xs text-muted-foreground">Choose at least one role.</p>
+          ) : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setEditTarget(undefined)}>
+              Close
+            </Button>
+            <Button
+              type="button"
+              disabled={busy || editRoles.length === 0}
+              onClick={async () => {
+                if (!editTarget) return;
+                const target = editTarget;
+                const roles = editRoles;
+                setEditTarget(undefined);
+                await saveRoles(target, roles);
+              }}
+            >
+              Save access
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={removeTarget !== undefined}
