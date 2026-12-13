@@ -154,9 +154,9 @@ ENV.md and set on Railway, Coolify or GitHub.
   See [RUNBOOKS/careers.md](RUNBOOKS/careers.md#check-applicant-emails).
 - **Staff invitations by email and /join (migration 0055, Supabase email
   templates)**. Invitations are now emailed and accepted at `/join` with a
-  one-time code. Until the steps below are done, inviting still works but
-  `/join` answers "No invitation found" (no 0055) or sends a link instead of
-  a code (templates). _How:_
+  one-time code. **Apply 0055 before this code is deployed**: the invite
+  step calls its function, so without it inviting fails. Without the template
+  change `/join` emails a link instead of a code. _How:_
   1. Apply `packages/db/drizzle/0055_staff_invitation_lookup.sql` in the SQL
      editor, with its tracker row (safe to run twice).
   2. Authentication → Emails → Templates: in **Magic Link** and **Confirm
