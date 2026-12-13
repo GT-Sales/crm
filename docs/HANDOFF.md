@@ -27,7 +27,8 @@ live) → this file → [ARCHITECTURE.md](ARCHITECTURE.md) (how it works) →
   developer's personal Railway workspace for now.
 - **Admin**: Coolify on the owner's VPS (`40.160.152.71`), project
   `GT Sales`, application `crm-admin`, root `apps/admin`, Node 22 (Railpack),
-  follows `main` through the `coolifyvpsgtsales` GitHub App. Live at
+  deploys every push to `main` through the `coolifyvpsgtsales` GitHub App
+  (installed on the GT-Sales organization). Live at
   **`https://crm.gtsales.ca`** (Cloudflare DNS, DNS-only `A` record; Coolify
   issues the certificate), which is also the CORS origin (`ADMIN_ORIGIN`).
   Moved off Vercel on 13 Dec 2026.
