@@ -124,12 +124,19 @@ beforeEach(() => {
 });
 
 describe('HiringPage', () => {
-  it('shows nothing of hiring to a member who is not an owner', () => {
-    mocks.roles = ['sales'];
+  it('shows nothing of hiring to a member who is neither an owner nor Hiring', () => {
+    mocks.roles = ['leads'];
     render(<HiringPage workspaceSlug="getcanadasim" />);
-    expect(screen.getByText('Only owners can see hiring')).toBeTruthy();
+    expect(screen.getByText('Only owners and the Hiring role can see hiring')).toBeTruthy();
     expect(mocks.listJobApplications).not.toHaveBeenCalled();
     expect(mocks.listJobPostings).not.toHaveBeenCalled();
+  });
+
+  it('opens hiring for a member with the Hiring role', async () => {
+    mocks.roles = ['hiring'];
+    render(<HiringPage workspaceSlug="getcanadasim" />);
+    expect(await screen.findByRole('button', { name: 'Rahim Uddin' })).toBeTruthy();
+    expect(screen.queryByText('Only owners and the Hiring role can see hiring')).toBeNull();
   });
 
   it('lists applications with the "No" flag and opens one with its answers', async () => {
