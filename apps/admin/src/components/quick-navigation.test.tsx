@@ -9,7 +9,8 @@ const LEAD = '40000000-0000-4000-8000-000000000001';
 
 const mocks = vi.hoisted(() => {
   const accessToken: string | undefined = 'staff-token';
-  return { getStaffLeads: vi.fn(), push: vi.fn(), accessToken };
+  const roles: string[] = ['owner'];
+  return { getStaffLeads: vi.fn(), push: vi.fn(), accessToken, roles };
 });
 vi.mock('../lib/api', () => ({
   getStaffLeads: mocks.getStaffLeads,
@@ -17,7 +18,10 @@ vi.mock('../lib/api', () => ({
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock('./staff-session-provider', () => ({
-  useStaffSession: () => ({ accessToken: mocks.accessToken, workspaces: [] }),
+  useStaffSession: () => ({
+    accessToken: mocks.accessToken,
+    workspaces: ['canadawide', 'gt-sales'].map((slug) => ({ slug, roles: mocks.roles })),
+  }),
 }));
 
 const nadia = {
@@ -32,6 +36,7 @@ beforeEach(() => {
   mocks.getStaffLeads.mockReset();
   mocks.push.mockReset();
   mocks.accessToken = 'staff-token';
+  mocks.roles = ['owner'];
 });
 
 async function openPalette() {
@@ -143,4 +148,25 @@ it('lists the pages in the sidebar’s order, without a Documents page', async (
       .getAllByRole('link')
       .map((link) => link.textContent),
   ).toEqual(['Dashboard', 'Leads', 'My tasks', 'Mail', 'Analytics', 'Automations', 'Settings']);
+});
+
+it('gives a Hiring-only member Hiring and Settings, and no lead search', async () => {
+  mocks.roles = ['hiring'];
+  render(<QuickNavigation workspaceSlug="gt-sales" workspaceId={WORKSPACE} />);
+  fireEvent.keyDown(window, { ctrlKey: true, key: 'k' });
+  const dialog = await screen.findByRole('dialog', { name: 'Search' });
+  expect(within(dialog).getByText('Go to a page.')).toBeTruthy();
+  const pages = within(dialog).getByRole('navigation', { name: 'Page results' });
+  expect(
+    within(pages)
+      .getAllByRole('link')
+      .map((link) => link.textContent),
+  ).toEqual(['Hiring', 'Settings']);
+  fireEvent.change(within(dialog).getByRole('textbox', { name: 'Search leads and pages' }), {
+    target: { value: 'Nadia' },
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  });
+  expect(mocks.getStaffLeads).not.toHaveBeenCalled();
 });

@@ -86,12 +86,11 @@ it('marks General only on the settings root', () => {
 it('drops the AI group, heading and all, for everyone but the owner: AI usage shows every member’s usage', () => {
   mocks.roles = ['leads', 'orders'];
   render(<SettingsNavigation workspaceSlug="canadawide" />);
-  expect(linkGroups().map((group) => group.heading)).toEqual([
-    'Workspace',
-    'Sales',
-    'Communication',
-    'System',
-  ]);
+  expect(linkGroups().map((group) => group.heading)).toEqual(['Workspace', 'Sales', 'System']);
+  // Email and Integrations are the owner's (integration.manage).
+  expect(screen.queryByRole('link', { name: 'Email' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Integrations' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Background jobs' })).toBeTruthy();
   expect(screen.queryByRole('link', { name: 'AI usage' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'AI models' })).toBeNull();
   expect(screen.queryByText('AI', { selector: 'p' })).toBeNull();
@@ -145,4 +144,14 @@ it('leaves AI usage out of the select for a limited role', () => {
   expect(within(select).queryByRole('option', { name: 'AI usage' })).toBeNull();
   expect(within(select).queryByRole('option', { name: 'AI models' })).toBeNull();
   expect(within(select).queryByRole('group', { name: 'AI' })).toBeNull();
+});
+
+it('shows a Hiring-only member only their own settings and the team', () => {
+  mocks.roles = ['hiring'];
+  render(<SettingsNavigation workspaceSlug="canadawide" />);
+  expect(linkGroups().map((group) => group.heading)).toEqual(['Workspace']);
+  expect(screen.getByRole('link', { name: 'General' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Team' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Plans' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Background jobs' })).toBeNull();
 });

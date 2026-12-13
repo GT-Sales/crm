@@ -7,6 +7,7 @@ import { Button, SidebarInset, SidebarProvider } from '@gt-sales/ui';
 import { describeError, isRetryable } from '../lib/error-text';
 
 import { AppSidebar } from './app-sidebar';
+import { homeSection, navAccess, sectionAllowed } from './nav-items';
 import { useStaffSession } from './staff-session-provider';
 import { TopBar } from './top-bar';
 import { AssistantPanel } from './ai/assistant-panel';
@@ -76,6 +77,14 @@ export function ProtectedWorkspaceShell({
   // retry instead of the "Access denied" page.
   const unreachable =
     staff.status === 'error' && isRetryable(staff.failure ?? staff.reason ?? 'internal_error');
+  // A page outside this member's roles (a Hiring-only member opening Leads from
+  // an old link) goes to their own first page instead of an empty screen. Ask
+  // AI's own switch is left to its page.
+  const access = workspace ? navAccess(workspace.slug, workspace.roles, true) : undefined;
+  const section = pathname?.split('/')[3];
+  const outOfReach =
+    access !== undefined && section !== undefined && !sectionAllowed(section, access);
+  const home = access ? homeSection(access) : undefined;
 
   useEffect(() => {
     if (staff.status === 'signed_out') router.replace('/login');
@@ -85,7 +94,10 @@ export function ProtectedWorkspaceShell({
     if (staff.status === 'signed_in' && !workspace) {
       router.replace('/denied?reason=workspace_not_found');
     }
-  }, [router, staff.reason, staff.status, unreachable, workspace]);
+    if (outOfReach && home !== undefined) {
+      router.replace(`/w/${encodeURIComponent(workspaceSlug)}/${home}`);
+    }
+  }, [home, outOfReach, router, staff.reason, staff.status, unreachable, workspace, workspaceSlug]);
 
   if (unreachable) {
     return (
@@ -120,7 +132,7 @@ export function ProtectedWorkspaceShell({
       </main>
     );
   }
-  if (staff.status !== 'signed_in' || !workspace) {
+  if (staff.status !== 'signed_in' || !workspace || outOfReach) {
     return (
       <main id="main-content" tabIndex={-1} className="outline-none" aria-busy="true">
         <LoadingSkeleton

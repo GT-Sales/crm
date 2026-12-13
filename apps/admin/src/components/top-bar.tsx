@@ -8,6 +8,7 @@ import { NAV_ITEMS } from './nav-items';
 import { ThemeToggle } from './theme-toggle';
 import { QuickNavigation } from './quick-navigation';
 import { AssistantTrigger } from './ai/assistant-trigger';
+import { worksSales } from './nav-items';
 import { ASK_AI_NAV_ITEM } from './ai/chat-nav';
 
 export function TopBar({ workspace }: { workspace: StaffWorkspace }) {
@@ -39,7 +40,8 @@ export function TopBar({ workspace }: { workspace: StaffWorkspace }) {
         </span>
       )}
       <div className="ml-auto flex min-w-0 items-center gap-2">
-        <AssistantTrigger />
+        {/* Ask AI reads leads and orders: not for a Hiring-only member. */}
+        {worksSales(workspace.roles) ? <AssistantTrigger /> : null}
         <QuickNavigation workspaceSlug={workspace.slug} workspaceId={workspace.id} />
         <ThemeToggle />
       </div>

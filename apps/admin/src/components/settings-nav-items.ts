@@ -18,8 +18,10 @@ export interface SettingsNavItem {
   readonly path: string;
   readonly label: string;
   readonly icon: LucideIcon;
-  /** Only the owner sees the page (AI usage, AI models); the backend refuses anyone else. */
+  /** Only the owner sees the page (AI usage, AI models, email, integrations); the backend refuses anyone else. */
   readonly ownerOnly?: true;
+  /** A sales page (plans, fields, background jobs): not shown to a Hiring-only member. */
+  readonly salesOnly?: true;
 }
 
 const GENERAL: SettingsNavItem = { path: '', label: 'General', icon: SlidersHorizontalIcon };
@@ -28,9 +30,16 @@ const FIELDS: SettingsNavItem = {
   path: '/properties',
   label: 'Fields and layouts',
   icon: ShapesIcon,
+  salesOnly: true,
 };
-const PLANS: SettingsNavItem = { path: '/plans', label: 'Plans', icon: LayersIcon };
-const EMAIL: SettingsNavItem = { path: '/email', label: 'Email', icon: MailIcon };
+const PLANS: SettingsNavItem = {
+  path: '/plans',
+  label: 'Plans',
+  icon: LayersIcon,
+  salesOnly: true,
+};
+/** Sender, templates and mail settings: `integration.manage`, the owner's. */
+const EMAIL: SettingsNavItem = { path: '/email', label: 'Email', icon: MailIcon, ownerOnly: true };
 const AI_USAGE: SettingsNavItem = {
   path: '/ai-usage',
   label: 'AI usage',
@@ -48,8 +57,14 @@ const INTEGRATIONS: SettingsNavItem = {
   path: '/integrations',
   label: 'Integrations',
   icon: PlugIcon,
+  ownerOnly: true,
 };
-const JOBS: SettingsNavItem = { path: '/jobs', label: 'Background jobs', icon: ActivityIcon };
+const JOBS: SettingsNavItem = {
+  path: '/jobs',
+  label: 'Background jobs',
+  icon: ActivityIcon,
+  salesOnly: true,
+};
 
 const SETTINGS_LAYOUT: readonly NavGroup<SettingsNavItem>[] = [
   { id: 'workspace', label: 'Workspace', items: [GENERAL, TEAM] },
@@ -59,19 +74,28 @@ const SETTINGS_LAYOUT: readonly NavGroup<SettingsNavItem>[] = [
   { id: 'system', label: 'System', items: [INTEGRATIONS, JOBS] },
 ];
 
+/** Whether this person may open `item`. */
+export function settingsItemAllowed(
+  item: SettingsNavItem,
+  { isOwner, sales }: { isOwner: boolean; sales: boolean },
+): boolean {
+  if (item.ownerOnly && !isOwner) return false;
+  if (item.salesOnly && !sales) return false;
+  return true;
+}
+
 /**
- * The Settings sub-navigation for this person. An item keeps its own rule
- * (today AI usage and AI models, owner only); a group whose items are all hidden is
- * dropped, so no heading is left over an empty list.
+ * The Settings sub-navigation for this person: only the pages they can use
+ * (owner-only and sales-only items keep their rules). A group whose items are
+ * all hidden is dropped, so no heading is left over an empty list.
  */
-export function settingsNavGroups({
-  isOwner,
-}: {
+export function settingsNavGroups(who: {
   isOwner: boolean;
+  sales: boolean;
 }): readonly NavGroup<SettingsNavItem>[] {
   return SETTINGS_LAYOUT.map((group) => ({
     ...group,
-    items: group.items.filter((item) => !item.ownerOnly || isOwner),
+    items: group.items.filter((item) => settingsItemAllowed(item, who)),
   })).filter((group) => group.items.length > 0);
 }
 

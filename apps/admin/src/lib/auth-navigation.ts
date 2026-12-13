@@ -2,11 +2,15 @@
 
 import type { StaffWorkspace } from '@gt-sales/contracts';
 
+import { homeSection, navAccess } from '../components/nav-items';
+
 import { getStaffWorkspaces } from './api';
 
 export function firstWorkspacePath(workspaces: readonly StaffWorkspace[]): string {
   const first = workspaces[0];
-  return first ? `/w/${first.slug}/dashboard` : '/denied?reason=membership_missing';
+  if (!first) return '/denied?reason=membership_missing';
+  // A Hiring-only member starts on Hiring, everyone else on the dashboard.
+  return `/w/${first.slug}/${homeSection(navAccess(first.slug, first.roles, true))}`;
 }
 
 /**

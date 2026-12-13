@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { NativeSelect } from '@gt-sales/ui';
 
 import { useStaffSession } from './staff-session-provider';
+import { worksSales } from './nav-items';
 import { settingsItemActive, settingsNavGroups } from './settings-nav-items';
 
 /**
@@ -16,11 +17,10 @@ export function SettingsNavigation({ workspaceSlug }: { workspaceSlug: string })
   const pathname = usePathname();
   const router = useRouter();
   const staff = useStaffSession();
-  const isOwner =
-    staff.workspaces.find((entry) => entry.slug === workspaceSlug)?.roles.includes('owner') ??
-    false;
+  const roles = staff.workspaces.find((entry) => entry.slug === workspaceSlug)?.roles;
+  const isOwner = roles?.includes('owner') ?? false;
   const base = `/w/${workspaceSlug}/settings`;
-  const groups = settingsNavGroups({ isOwner });
+  const groups = settingsNavGroups({ isOwner, sales: worksSales(roles) });
   const current = groups
     .flatMap((group) => group.items)
     .find((item) => settingsItemActive(base, pathname, item));
