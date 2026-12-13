@@ -9,6 +9,7 @@ import {
   ZapIcon,
   type LucideIcon,
 } from 'lucide-react';
+import type { StaffRoleName } from '@gt-sales/types';
 
 import { ASK_AI_NAV_ITEM } from './ai/chat-nav';
 
@@ -58,9 +59,17 @@ const MAIN_LAYOUT: readonly { id: string; label?: string; sections: readonly str
  */
 export const HIRING_WORKSPACE_SLUGS: readonly string[] = ['gt-sales'];
 
-/** Whether the Hiring page belongs in `slug`'s menu for an owner. */
-export function showsHiring(slug: string | undefined, owner: boolean): boolean {
-  return owner && slug !== undefined && HIRING_WORKSPACE_SLUGS.includes(slug);
+/** The roles that work Hiring (the backend's `hiring.manage`). */
+const HIRING_ROLES: readonly StaffRoleName[] = ['owner', 'hiring'];
+
+/** Whether a member with `roles` works Hiring: an owner or the Hiring role. */
+export function holdsHiringRole(roles: readonly StaffRoleName[] | undefined): boolean {
+  return roles?.some((role) => HIRING_ROLES.includes(role)) ?? false;
+}
+
+/** Whether the Hiring page belongs in `slug`'s menu for a member who works Hiring. */
+export function showsHiring(slug: string | undefined, canHire: boolean): boolean {
+  return canHire && slug !== undefined && HIRING_WORKSPACE_SLUGS.includes(slug);
 }
 
 /**
@@ -69,7 +78,7 @@ export function showsHiring(slug: string | undefined, owner: boolean): boolean {
  * so no heading is left over an empty list.
  */
 export function mainNavGroups(askAi: boolean, hiring = false): readonly NavGroup<NavEntry>[] {
-  // Hiring (job posts and applicants' CVs) is the owner's alone.
+  // Hiring (job posts and applicants' CVs) is for owners and the Hiring role.
   const base = NAV_ITEMS.filter((entry) => hiring || entry.section !== 'hiring');
   const entries: readonly NavEntry[] = askAi ? [...base, ASK_AI_NAV_ITEM] : base;
   return MAIN_LAYOUT.map(({ id, label, sections }) => ({

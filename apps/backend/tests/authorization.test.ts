@@ -228,16 +228,33 @@ describe('central staff authorization', () => {
     }
   });
 
-  it('hiring.manage (applications, CVs, job posts) is the owner role only, never a permission', () => {
+  it('hiring.manage (applications, CVs, job posts) is the owner and Hiring roles only, never a permission', () => {
     const everyPermission = staffPermissionNames.map((name) => ({
       name,
       effect: 'allow' as const,
     }));
     for (const role of staffRoleNames) {
-      expect(decideAccess(activeAccess([role]), 'hiring.manage').allowed).toBe(role === 'owner');
+      const hires = role === 'owner' || role === 'hiring';
+      expect(decideAccess(activeAccess([role]), 'hiring.manage').allowed).toBe(hires);
       expect(decideAccess(activeAccess([role], everyPermission), 'hiring.manage').allowed).toBe(
-        role === 'owner',
+        hires,
       );
+    }
+  });
+
+  it('the Hiring role reads the site and works Hiring, and nothing else', () => {
+    const hiring = activeAccess(['hiring']);
+    expect(decideAccess(hiring, 'workspace.read').allowed).toBe(true);
+    expect(decideAccess(hiring, 'hiring.manage').allowed).toBe(true);
+    for (const action of [
+      'lead.manage',
+      'order.manage',
+      'financial.read',
+      'revenue.view',
+      'lead.export',
+      'staff.invite',
+    ] as const) {
+      expect(decideAccess(hiring, action).allowed).toBe(false);
     }
   });
 

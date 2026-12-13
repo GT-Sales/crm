@@ -233,7 +233,7 @@ Every legacy row is also in `app.leads` under its own id
 
 **Seeded sites.** `getcanadasim` (`10000000-0000-4000-8000-000000000101`)
 and `canadawide` (`…102`, domain `canadawideinternet.com`), each with the
-seven roles and six permissions. The test site `intake-check`
+roles and six permissions (a role added later, such as `hiring`, gets its row on the first invitation that names it). The test site `intake-check`
 (`abf5dabe-5fcc-4976-a3d1-d4b1838dd39f`) has no members, roles, site keys,
 email settings or automations, by design.
 
@@ -241,7 +241,9 @@ email settings or automations, by design.
 
 Roles: `owner` (everything), `leads` (`workspace.read`, `lead.manage`),
 `orders` (`order.manage`, `order.override`), `finance` (`financial.read`,
-`invoice.approve`), `partners`, `content`, `viewer` (read only).
+`invoice.approve`), `partners`, `content`, `viewer` (read only), `hiring`
+(`workspace.read`, `hiring.manage`: job posts and applications, no lead
+detail or money).
 
 Actions: `workspace.read`, `lead.manage`, `order.manage`, `order.override`,
 `staff.invite`, `staff.remove`, `staff.roles.manage`, `document.download`,

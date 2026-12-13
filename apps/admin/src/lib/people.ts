@@ -17,6 +17,7 @@ export const ROLE_LABELS: Record<StaffRoleName, string> = {
   finance: 'Finance',
   content: 'Content',
   viewer: 'Viewer',
+  hiring: 'Hiring',
 };
 
 export function memberName(member: AssignableMember): string {

@@ -239,12 +239,16 @@ import {
   type ListInvitationsResponse,
   type ResendInvitationResponse,
   revokeStaffResponseSchema,
+  setMemberRolesRequestSchema,
+  setMemberRolesResponseSchema,
   staffWorkspaceAccessResponseSchema,
   staffWorkspacesResponseSchema,
   type ApiErrorCode,
   type InviteStaffRequest,
   type InviteStaffResponse,
   type RevokeStaffResponse,
+  type SetMemberRolesRequest,
+  type SetMemberRolesResponse,
   type StaffWorkspaceAccessResponse,
   type StaffWorkspacesResponse,
 } from './staff-auth';
@@ -653,6 +657,11 @@ export interface BackendClient {
     workspaceAccess(workspaceId: string): Promise<StaffWorkspaceAccessResponse>;
     invite(workspaceId: string, body: InviteStaffRequest): Promise<InviteStaffResponse>;
     revokeMembership(workspaceId: string, membershipId: string): Promise<RevokeStaffResponse>;
+    setMemberRoles(
+      workspaceId: string,
+      membershipId: string,
+      body: SetMemberRolesRequest,
+    ): Promise<SetMemberRolesResponse>;
     listMembers(workspaceId: string): Promise<ListAssignableMembersResponse>;
     listInvitations(workspaceId: string): Promise<ListInvitationsResponse>;
     resendInvitation(workspaceId: string, membershipId: string): Promise<ResendInvitationResponse>;
@@ -1443,6 +1452,13 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           method: 'DELETE',
           path: `/api/v1/staff/workspaces/${encode(workspaceId)}/memberships/${encode(membershipId)}`,
           responseSchema: revokeStaffResponseSchema,
+        }),
+      setMemberRoles: (workspaceId, membershipId, body) =>
+        call({
+          method: 'PUT',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/memberships/${encode(membershipId)}/roles`,
+          body: setMemberRolesRequestSchema.parse(body),
+          responseSchema: setMemberRolesResponseSchema,
         }),
       listMembers: (workspaceId) =>
         call({

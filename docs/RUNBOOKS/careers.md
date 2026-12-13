@@ -2,8 +2,10 @@
 
 The GT Sales website's careers pages (`/careers`, `/careers/<slug>`) read open job
 posts from the CRM and send applications back to it. Staff work both under
-**Hiring** in the sidebar. Only owners see it (`hiring.manage`); the backend
-checks this on every call.
+**Hiring** in the sidebar. Only owners and members with the **Hiring** role
+see it (`hiring.manage`); the backend checks this on every call. To give
+someone Hiring without making them an owner, invite them with the Hiring
+role, or choose **Edit access** beside an existing member (Settings → Team).
 
 In Hiring → Applications, use **Filter** beside the tabs to narrow the list by
 job, stage (Table only), or applicants who answered “No.” Remove an active filter

@@ -66,8 +66,27 @@ export type RevokeResult =
   /** Removing this owner would leave the site without one. */
   | 'last_owner';
 
-/** The owner's view of invitations not yet accepted (Settings → Team). */
+/** What changing a member's roles came to. */
+export type SetMemberRolesResult =
+  | 'updated'
+  | 'not_found'
+  /** Owners do not change their own roles, so no one demotes themselves by mistake. */
+  | 'self'
+  /** The caller is no longer an active owner. */
+  | 'forbidden'
+  /** Taking the owner role away would leave the site without one. */
+  | 'last_owner';
+
+/** The owner's view of the team: invitations not yet accepted and members' roles (Settings → Team). */
 export interface StaffInvitationStore {
+  /** Owner: replaces an active member's roles, audited. */
+  setMemberRoles(input: {
+    actorId: string;
+    workspaceId: string;
+    membershipId: string;
+    roleNames: readonly StaffRoleName[];
+    requestId: string;
+  }): Promise<SetMemberRolesResult>;
   /** Owner: invitations not yet accepted and still claimable. */
   listInvitations(input: { actorId: string; workspaceId: string }): Promise<PendingInvitation[]>;
   /** Owner: emails a pending invitation again; its 14 days are not reset. */
@@ -231,6 +250,12 @@ export class DatabaseStaffStore implements StaffStore, StaffInvitationStore {
           .returning({ id: memberships.id, createdAt: memberships.createdAt });
         if (!membership) throw new Error('membership insert did not return an id');
 
+        // A role added after a site was set up (Hiring, 13 Dec 2026) has no
+        // row there yet: create the ones this invitation names, once.
+        await tx
+          .insert(roles)
+          .values(input.roleNames.map((name) => ({ workspaceId: input.workspaceId, name })))
+          .onConflictDoNothing({ target: [roles.workspaceId, roles.name] });
         const roleRows = await tx
           .select({ id: roles.id, name: roles.name })
           .from(roles)
@@ -349,6 +374,116 @@ export class DatabaseStaffStore implements StaffStore, StaffInvitationStore {
           after: { status: 'revoked' },
         });
         return 'revoked';
+      },
+    );
+  }
+
+  async setMemberRoles(input: {
+    actorId: string;
+    workspaceId: string;
+    membershipId: string;
+    roleNames: readonly StaffRoleName[];
+    requestId: string;
+  }): Promise<SetMemberRolesResult> {
+    return this.database.withTenantTx(
+      { actorId: input.actorId, workspaceId: input.workspaceId },
+      async (tx) => {
+        // The site's active owners are locked first, as revokeStaff does, so
+        // two owners changing each other at once take turns and the site
+        // always keeps one. `staff.roles.manage` was checked before this
+        // transaction and is checked again here against the locked rows.
+        const owners = await tx.execute<{ id: string; userId: string | null }>(sql`
+          select m.id, m.user_id as "userId"
+          from app.memberships m
+          where m.workspace_id = ${input.workspaceId}
+            and m.membership_type = 'staff' and m.status = 'active'
+            and exists (
+              select 1
+              from app.membership_roles mr
+              join app.roles r on r.workspace_id = mr.workspace_id and r.id = mr.role_id
+              where mr.workspace_id = m.workspace_id and mr.membership_id = m.id
+                and r.name = 'owner'
+            )
+          order by m.id
+          for update of m
+        `);
+        if (!owners.some((owner) => owner.userId === input.actorId)) return 'forbidden';
+
+        const [target] = await tx
+          .select({ id: memberships.id, userId: memberships.userId })
+          .from(memberships)
+          .where(
+            and(
+              eq(memberships.workspaceId, input.workspaceId),
+              eq(memberships.id, input.membershipId),
+              eq(memberships.membershipType, 'staff'),
+              eq(memberships.status, 'active'),
+            ),
+          )
+          .limit(1);
+        if (!target) return 'not_found';
+        if (target.userId === input.actorId) return 'self';
+        const wasOwner = owners.some((owner) => owner.id === target.id);
+        if (
+          wasOwner &&
+          !input.roleNames.includes('owner') &&
+          !owners.some((owner) => owner.id !== target.id)
+        ) {
+          return 'last_owner';
+        }
+
+        const before = await tx.execute<{ name: StaffRoleName }>(sql`
+          select r.name::text as name
+          from app.membership_roles mr
+          join app.roles r on r.workspace_id = mr.workspace_id and r.id = mr.role_id
+          where mr.workspace_id = ${input.workspaceId} and mr.membership_id = ${target.id}
+          order by r.name
+        `);
+
+        // A role added after the site was set up has no row there yet.
+        await tx
+          .insert(roles)
+          .values(input.roleNames.map((name) => ({ workspaceId: input.workspaceId, name })))
+          .onConflictDoNothing({ target: [roles.workspaceId, roles.name] });
+        const roleRows = await tx
+          .select({ id: roles.id })
+          .from(roles)
+          .where(
+            and(
+              eq(roles.workspaceId, input.workspaceId),
+              inArray(roles.name, [...input.roleNames]),
+            ),
+          );
+        if (roleRows.length !== new Set(input.roleNames).size) {
+          throw new Error('workspace role seed is incomplete');
+        }
+        await tx
+          .delete(membershipRoles)
+          .where(
+            and(
+              eq(membershipRoles.workspaceId, input.workspaceId),
+              eq(membershipRoles.membershipId, target.id),
+            ),
+          );
+        await tx.insert(membershipRoles).values(
+          roleRows.map((role) => ({
+            workspaceId: input.workspaceId,
+            membershipId: target.id,
+            roleId: role.id,
+          })),
+        );
+        await tx.insert(auditEvents).values({
+          workspaceId: input.workspaceId,
+          actorId: input.actorId,
+          actorLabel: 'staff actor',
+          action: 'membership.roles_changed',
+          entity: 'membership',
+          entityId: target.id,
+          requestId: input.requestId,
+          before: { roles: before.map((row) => row.name) },
+          after: { roles: [...input.roleNames] },
+        });
+        return 'updated';
       },
     );
   }

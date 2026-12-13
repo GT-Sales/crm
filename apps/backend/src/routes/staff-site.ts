@@ -4,6 +4,7 @@ import {
   updateServiceCredentialRequestSchema,
   inviteStaffRequestSchema,
   resolveUncertainJobRequestSchema,
+  setMemberRolesRequestSchema,
   MAILBOX_PAGE_SIZE,
   mailboxQuerySchema,
   webAnalyticsQuerySchema,
@@ -327,6 +328,47 @@ export function createStaffSiteRoutes(context: StaffRouteContext): Router {
         return;
       }
       res.json({ membershipId: membershipId.data, status: 'revoked', requestId: req.id });
+    } catch (error) {
+      reportFailure(req, error);
+      sendStaffAuthError(res, req.id, 'internal_error', 500);
+    }
+  });
+
+  router.put('/workspaces/:workspaceId/memberships/:membershipId/roles', async (req, res) => {
+    const workspaceId = z.uuid().safeParse(req.params['workspaceId']);
+    const membershipId = z.uuid().safeParse(req.params['membershipId']);
+    const body = setMemberRolesRequestSchema.safeParse(req.body);
+    if (!workspaceId.success || !membershipId.success || !body.success) {
+      sendStaffAuthError(res, req.id, 'invalid_request', 400);
+      return;
+    }
+
+    try {
+      const { actor, decision } = await decide(req, workspaceId.data, 'staff.roles.manage');
+      if (!decision.allowed) {
+        sendStaffAuthError(res, req.id, denyReasonOf(decision), 403);
+        return;
+      }
+      const result = await invitationStore().setMemberRoles({
+        actorId: actor.actorId,
+        workspaceId: workspaceId.data,
+        membershipId: membershipId.data,
+        roleNames: body.data.roles,
+        requestId: req.id,
+      });
+      if (result === 'not_found') {
+        sendStaffAuthError(res, req.id, 'membership_not_found', 404);
+        return;
+      }
+      if (result === 'self' || result === 'last_owner') {
+        sendStaffAuthError(res, req.id, 'invalid_request', 400);
+        return;
+      }
+      if (result === 'forbidden') {
+        sendStaffAuthError(res, req.id, 'permission_denied', 403);
+        return;
+      }
+      res.json({ membershipId: membershipId.data, roles: body.data.roles, requestId: req.id });
     } catch (error) {
       reportFailure(req, error);
       sendStaffAuthError(res, req.id, 'internal_error', 500);

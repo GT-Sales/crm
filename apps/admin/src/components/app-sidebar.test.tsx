@@ -15,6 +15,7 @@ const getLeadsSummary = vi.fn();
 const listWorkspaceMembers = vi.fn();
 const signOut = vi.fn();
 const askAi = vi.hoisted(() => ({ enabled: false }));
+const gtSales = vi.hoisted((): { roles: string[] } => ({ roles: ['owner'] }));
 vi.mock('./ai/assistant-provider', () => ({
   useOptionalAssistant: () => ({ conversations: { enabled: askAi.enabled } }),
 }));
@@ -44,7 +45,7 @@ vi.mock('./staff-session-provider', () => ({
         id: '10000000-0000-4000-8000-000000000003',
         slug: 'gt-sales',
         name: 'GT Sales',
-        roles: ['owner'],
+        roles: gtSales.roles,
       },
     ],
   }),
@@ -67,6 +68,7 @@ describe('AppSidebar', () => {
     });
     getLeadsSummary.mockReset();
     askAi.enabled = false;
+    gtSales.roles = ['owner'];
     getLeadsSummary.mockResolvedValue({
       types: [],
       archived: 0,
@@ -175,6 +177,18 @@ describe('AppSidebar', () => {
       expect(screen.queryByRole('link', { name: /^hiring$/i })).toBeNull();
       view.unmount();
     }
+  });
+
+  it('shows Hiring to the Hiring role and hides it from other roles', () => {
+    usePathname.mockReturnValue('/w/gt-sales/leads');
+    gtSales.roles = ['hiring'];
+    const hiring = renderSidebar('gt-sales');
+    expect(screen.getByRole('link', { name: /^hiring$/i })).toBeTruthy();
+    hiring.unmount();
+
+    gtSales.roles = ['leads', 'viewer'];
+    renderSidebar('gt-sales');
+    expect(screen.queryByRole('link', { name: /^hiring$/i })).toBeNull();
   });
 
   it('puts Ask AI under Dashboard, outside the headed groups, only when conversations are stored', () => {
