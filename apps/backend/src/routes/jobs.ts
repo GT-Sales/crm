@@ -53,8 +53,7 @@ export function createJobsRouter(dependencies: JobsRouteDependencies): Router {
   const router = Router();
   const runJobs: RequestHandler = async (req, res) => {
     // This guard prevents a copied URL/secret from making a preview deployment
-    // act as a scheduler. It is platform-neutral: `DEPLOYMENT_ENV` on Railway,
-    // with `VERCEL_ENV` still honoured as the fallback during cutover (D6).
+    // act as a scheduler. It is platform-neutral: `DEPLOYMENT_ENV` on Railway.
     if (dependencies.deploymentEnvironment === 'preview') {
       sendWebsiteError(res, req.id, 'machine_unknown', 403);
       return;

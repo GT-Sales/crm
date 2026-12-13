@@ -13,7 +13,7 @@ then [docs/HANDOFF.md](docs/HANDOFF.md) (what is live and what comes next),
 | Path           | What it is                                                                                                   |
 | -------------- | ------------------------------------------------------------------------------------------------------------ |
 | `apps/backend` | Express + strict TypeScript API. The only database client. Docker image on Railway.                          |
-| `apps/admin`   | Next.js CRM for staff. Backend API client only. Vercel.                                                      |
+| `apps/admin`   | Next.js CRM for staff. Backend API client only. Coolify (VPS).                                               |
 | `packages/*`   | Shared code: contracts (Zod + typed client), db (Drizzle + RLS), types, adapters, ui, config, observability. |
 | `jobs`         | Outbox job handlers; the backup, monitor, retention and restore CLIs.                                        |
 | `docs/`        | Handoff, architecture, decisions, environment variables, runbooks, the generated OpenAPI document.           |

@@ -255,7 +255,7 @@ On, after the saved chat is on:
    URL. With a signed URL from an intent:
 
    ```
-   curl -i -X OPTIONS '<signed url>' -H 'Origin: https://gt-sales-crm-admin.vercel.app' \
+   curl -i -X OPTIONS '<signed url>' -H 'Origin: https://crm.gtsales.ca' \
      -H 'Access-Control-Request-Method: PUT' -H 'Access-Control-Request-Headers: content-type'
    ```
 

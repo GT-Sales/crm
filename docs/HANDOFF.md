@@ -25,12 +25,12 @@ live) → this file → [ARCHITECTURE.md](ARCHITECTURE.md) (how it works) →
   health check `GET /api/v1/ready`. Public URL
   `https://crm-production-cf2e.up.railway.app`, `PORT` 4000. In the
   developer's personal Railway workspace for now.
-- **Admin**: Vercel team `gt-sales` (`team_PDmnYZIjHmPgGmDSYFB0Ru3K`), project
-  `gt-sales-crm-admin` (`prj_cjhH8QnFnO5RdOHHRZVhOrxsStnp`), root
-  `apps/admin`, Node 22.x, production branch `main`, functions in `iad1`. Live
-  at **`https://gt-sales-crm-admin.vercel.app`**, which is also the CORS
-  origin (`ADMIN_ORIGIN`). Other aliases and preview deployments sit behind
-  Vercel's login wall.
+- **Admin**: Coolify on the owner's VPS (`40.160.152.71`), project
+  `GT Sales`, application `crm-admin`, root `apps/admin`, Node 22 (Railpack),
+  follows `main` through the `coolifyvpsgtsales` GitHub App. Live at
+  **`https://crm.gtsales.ca`** (Cloudflare DNS, DNS-only `A` record; Coolify
+  issues the certificate), which is also the CORS origin (`ADMIN_ORIGIN`).
+  Moved off Vercel on 13 Dec 2026.
 - **Database**: Supabase project `xykrphbgpwisqacpyeiv` (`gtsales-crm`),
   region `ap-south-1` (Mumbai), shared with the Get Canada Sim website's
   `public` schema. The CRM owns the `app` schema and the `app_runtime` role.
@@ -44,8 +44,8 @@ live) → this file → [ARCHITECTURE.md](ARCHITECTURE.md) (how it works) →
   which the CRM only reads).
 - **Auth**: Supabase Auth on the same project: email and password,
   confirmation required, sign-ups allowed (the invitation flow needs them).
-  Site URL `https://gt-sales-crm-admin.vercel.app`, redirect URL
-  `https://gt-sales-crm-admin.vercel.app/**`. Custom SMTP (Authentication →
+  Site URL `https://crm.gtsales.ca`, redirect URL
+  `https://crm.gtsales.ca/**`. Custom SMTP (Authentication →
   Emails → SMTP): host `smtp.resend.com`, port 465, user `resend`, password a
   Resend API key of Get Canada Sim's account, a sender on `getcanadasim.com`
   (for example `GT Sales CRM <crm@getcanadasim.com>`). No multi-factor step.
@@ -73,7 +73,7 @@ live) → this file → [ARCHITECTURE.md](ARCHITECTURE.md) (how it works) →
 
 Secrets never live in this repository. The `app_runtime` password exists
 only in Railway's `DATABASE_URL`; every other secret is listed by name in
-ENV.md and set on Railway, Vercel or GitHub.
+ENV.md and set on Railway, Coolify or GitHub.
 
 ## 2. What is live
 
@@ -302,7 +302,7 @@ submission so a retry never makes a second order.
 
 - **Backend serves, scheduler runs**: `GET /api/v1/health` and `/api/v1/ready`
   200; no `scheduler_task_failed` in the deploy logs
-- **Admin is reachable and wired**: `/login` 200 on `gt-sales-crm-admin.vercel.app`
+- **Admin is reachable and wired**: `/login` 200 on `crm.gtsales.ca`
 - **Code gates**: CI on every PR and on `main`
 - **Tenant isolation**: `apps/backend/tests/isolation.spec.ts` and the RLS
   integration suites; every migration verified against the catalogue

@@ -191,7 +191,7 @@ Only for a real incident, after steps 1–4 passed:
    Variables: `DATABASE_URL` (`app_runtime.<target ref>` with its new
    password, transaction pooler port 6543), `SUPABASE_URL`,
    `SUPABASE_ANON_KEY` and the storage variables ([ENV.md](../ENV.md)
-   "Documents"). Vercel → `gt-sales-crm-admin` → Environment Variables:
+   "Documents"). Coolify → `GT Sales` → `crm-admin` → Environment Variables:
    `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Redeploy
    both.
 3. **Get Canada Sim's own site and admin** read its `public` tables straight
@@ -289,7 +289,7 @@ under a `## Verify <date>` heading here.
 - Staff accounts, when the run recorded `auth_data_skipped_by_operator`.
 - The documents listed in the manifest's `missingObjects`, when the run
   completed with that warning.
-- Railway, Vercel and GitHub settings, the B2 keys and the recovery key.
+- Railway, Coolify and GitHub settings, the B2 keys and the recovery key.
 
 Recreate these from [HANDOFF.md](../HANDOFF.md) §1, [ENV.md](../ENV.md) and
 the password manager.

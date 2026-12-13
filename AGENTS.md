@@ -18,7 +18,7 @@ admin.
 | Path                                                       | Role                                                                                                                   |
 | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `apps/backend`                                             | Express 5 + strict TypeScript. **The only database client.** Docker image for Railway (`apps/backend/Dockerfile`).     |
-| `apps/admin`                                               | Next.js staff app (Tailwind + shadcn). Talks to the backend only. Vercel, root `apps/admin`.                           |
+| `apps/admin`                                               | Next.js staff app (Tailwind + shadcn). Talks to the backend only. Coolify on the VPS, root `apps/admin`.               |
 | `packages/db`                                              | Drizzle schema (`src/schema.ts`), migrations (`drizzle/`), pooled runtime client, synthetic seed. Backend-only import. |
 | `packages/contracts`                                       | Zod request/response schemas, the endpoint registry, the generated OpenAPI document and the one typed client.          |
 | `packages/types`                                           | Value lists (roles, permissions, lead statuses, scopes) that schema, contracts and apps all derive from.               |
@@ -74,7 +74,7 @@ The numbers are cited from code comments ("AGENTS.md rule 7"); keep them.
    or an audit event. The leads search (a name, email or phone) travels in a
    request body, never in a URL.
 8. **No secrets in the repo.** Keys, passwords and customer data live in
-   Railway/Vercel/Supabase. Treat the repository as public.
+   Railway/Coolify/Supabase. Treat the repository as public.
 9. **Demo-proof tests.** Integration suites run against a disposable database
    whose name ends in `_test`; the synthetic seed refuses hosted databases.
    Every integration test must be re-runnable on a persistent local database
@@ -270,8 +270,7 @@ The full domain rules are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §6.
 ## Git
 
 Feature branches (`claude/<topic>`), PR into `main`. CI must be green. Pushing
-`main` is a release (Railway builds the backend image, Vercel builds the
-admin), so push there only with the owner's say-so; both skip builds when
-only docs change. Migrations are applied deliberately
+`main` is a release (Railway builds the backend image, Coolify builds the
+admin), so push there only with the owner's say-so. Migrations are applied deliberately
 (docs/RUNBOOKS/database.md), not by the deploy. Commit messages explain the
 why; one change per commit.

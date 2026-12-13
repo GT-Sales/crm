@@ -1,7 +1,7 @@
 # Environment variables
 
 Every variable the backend and the admin read, where it is set, and what
-happens when it is missing. Secrets are set in the host (Railway, Vercel, CI)
+happens when it is missing. Secrets are set in the host (Railway, Coolify, CI)
 and never committed; `.env*` files are gitignored.
 
 Values that end in `_test` or `_e2e` database names, and anything named
@@ -192,17 +192,24 @@ nothing saved, every turn is served exactly as before.
 | `OUTBOX_ADAPTERS`                                                                    | `fake` swaps analytics for an in-memory sink. Ignored in production.                                                                                                                                                                                                                                                                                                                                                                                        |
 | `SENTRY_DSN`, `RELEASE_SHA`                                                          | Error tracking and release tagging.                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
-## Admin (Vercel project, root `apps/admin`)
+## Admin (Coolify application `crm-admin`, root `apps/admin`)
 
-| Variable                                                                          | Purpose                                                                                                    |
-| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`                                                        | Same as the backend's `SUPABASE_URL`. Staff sign in with Supabase Auth in the browser.                     |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY`                                                   | The publishable key. Public by design.                                                                     |
-| `NEXT_PUBLIC_API_BASE_URL`                                                        | The backend's public URL (Railway). The production build refuses to start without it and the Supabase URL. |
-| `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_DEPLOYMENT_ENV`, `NEXT_PUBLIC_RELEASE_SHA` | Optional error tracking and release tagging.                                                               |
+| Variable                                            | Purpose                                                                                                    |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`                          | Same as the backend's `SUPABASE_URL`. Staff sign in with Supabase Auth in the browser.                     |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY`                     | The publishable key. Public by design.                                                                     |
+| `NEXT_PUBLIC_API_BASE_URL`                          | The backend's public URL (Railway). The production build refuses to start without it and the Supabase URL. |
+| `NEXT_PUBLIC_DEPLOYMENT_ENV`                        | `production` on the deployment. Turns on the build's production checks and tags error reports.             |
+| `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_RELEASE_SHA` | Optional error tracking and release tagging.                                                               |
+
+Every `NEXT_PUBLIC_*` value is inlined at build time, so in Coolify each one is
+marked "Available at Buildtime". The build itself is Railpack (Node from
+`.node-version`) running `pnpm install --frozen-lockfile`,
+`pnpm --filter admin build` and `pnpm --filter admin start` on port 3000.
 
 `NEXT_PUBLIC_E2E_STAFF_BEARER` and `ADMIN_DIST_DIR` exist only for the browser
-test build; `next.config.ts` refuses the first on Vercel.
+test build; `next.config.ts` refuses the first when `NEXT_PUBLIC_DEPLOYMENT_ENV`
+is set.
 
 ## Migrations, seed and tests (never in the runtime service)
 

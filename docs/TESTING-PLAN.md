@@ -53,7 +53,7 @@ Cheap, run on every pull request, and catch regressions for good.
 | Test            | Tool                            | What it answers                                                            |
 | --------------- | ------------------------------- | -------------------------------------------------------------------------- |
 | Page speed      | Lighthouse CI (from phase 1)    | Are the Leads, lead, Tasks and Dashboard pages fast to load and respond?   |
-| Real-user speed | Vercel Speed Insights           | Core Web Vitals from actual staff sessions                                 |
+| Real-user speed | Umami / browser Web Vitals      | Core Web Vitals from actual staff sessions                                 |
 | API load test   | k6                              | How many lead submissions and staff requests per second before errors?     |
 | Spike test      | k6                              | Does a burst of website orders get through without a lost lead?            |
 | Soak test       | k6, a few hours                 | Do the outbox and scheduler keep up over time, with no memory growth?      |

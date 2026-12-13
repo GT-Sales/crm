@@ -9,14 +9,8 @@ describe('loadDeploymentEnvironment', () => {
     }
   });
 
-  it('prefers DEPLOYMENT_ENV over the VERCEL_ENV fallback', () => {
-    expect(loadDeploymentEnvironment({ DEPLOYMENT_ENV: 'production', VERCEL_ENV: 'preview' })).toBe(
-      'production',
-    );
-  });
-
-  it('falls back to VERCEL_ENV when DEPLOYMENT_ENV is unset', () => {
-    expect(loadDeploymentEnvironment({ VERCEL_ENV: 'preview' })).toBe('preview');
+  it('ignores VERCEL_ENV', () => {
+    expect(loadDeploymentEnvironment({ VERCEL_ENV: 'preview' })).toBeUndefined();
   });
 
   it('fails closed to undefined for an unknown or unset value', () => {
