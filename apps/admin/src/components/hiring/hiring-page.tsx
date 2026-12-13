@@ -5,6 +5,7 @@ import { ApplicationRecord } from './application-record';
 import { BriefcaseBusinessIcon } from 'lucide-react';
 import { EmptyState, Tabs, TabsContent } from '@gt-sales/ui';
 
+import { holdsHiringRole } from '../nav-items';
 import { PageHeader } from '../page-header';
 import { useStaffSession } from '../staff-session-provider';
 import { ApplicationsView } from './applications-view';
@@ -12,8 +13,8 @@ import { HiringToolbar, type ApplicationFilters, type ApplicationView } from './
 import { JobsView } from './jobs-view';
 
 /**
- * Hiring: the careers page's applications and the job posts it shows. Owner
- * only; the backend checks `hiring.manage` again on every call, so this gate
+ * Hiring: the careers page's applications and the job posts it shows. Owners
+ * and the Hiring role only; the backend checks `hiring.manage` again on every call, so this gate
  * only spares other roles a page that would refuse them.
  */
 export function HiringPage({
@@ -28,9 +29,9 @@ export function HiringPage({
   const [view, setView] = useState<ApplicationView>('table');
   const staff = useStaffSession();
   const workspace = staff.workspaces.find((item) => item.slug === workspaceSlug);
-  const isOwner = workspace?.roles.includes('owner') ?? false;
+  const canHire = holdsHiringRole(workspace?.roles);
 
-  if (applicationId && workspace && isOwner) {
+  if (applicationId && workspace && canHire) {
     return (
       <ApplicationRecord
         key={applicationId}
@@ -46,11 +47,11 @@ export function HiringPage({
         title="Hiring"
         description="Job posts on the careers page and the applications they bring in."
       />
-      {!workspace || !isOwner ? (
+      {!workspace || !canHire ? (
         <EmptyState
           icon={<BriefcaseBusinessIcon />}
-          title="Only owners can see hiring"
-          description="Applications hold applicants' CVs and contact details, so only site owners can open them."
+          title="Only owners and the Hiring role can see hiring"
+          description="Applications hold applicants' CVs and contact details, so only site owners and members with the Hiring role can open them."
         />
       ) : (
         <Tabs value={tab} onValueChange={setTab}>
