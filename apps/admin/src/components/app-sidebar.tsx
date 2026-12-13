@@ -23,7 +23,7 @@ import { getLeadsSummary } from '../lib/api';
 import { STAFF_DISPLAY_NAME_CHANGED, initials } from '../lib/people';
 import { useLeadWorkspace } from './leads/use-lead-workspace';
 import { useAskAiPageAvailable } from './ai/chat-nav';
-import { holdsHiringRole, mainNavGroups, showsHiring } from './nav-items';
+import { mainNavGroups, navAccess } from './nav-items';
 import { useStaffSession } from './staff-session-provider';
 import { WorkspaceSwitcher } from './workspace-switcher';
 
@@ -68,10 +68,7 @@ export function AppSidebar({ workspace }: { workspace: string }) {
   const { isMobile, setOpenMobile } = useSidebar();
   const askAi = useAskAiPageAvailable();
   // Ask AI sits under Dashboard, outside the headed groups, once it is available.
-  const groups = mainNavGroups(
-    askAi,
-    showsHiring(currentWorkspace?.slug, holdsHiringRole(currentWorkspace?.roles)),
-  );
+  const groups = mainNavGroups(navAccess(currentWorkspace?.slug, currentWorkspace?.roles, askAi));
   const unopened = useUnopenedLeads(workspace, pathname);
   // What a menu entry is waiting on, said beside it and to screen readers.
   const badgeOf = (section: string) =>

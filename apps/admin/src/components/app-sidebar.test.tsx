@@ -184,6 +184,24 @@ describe('AppSidebar', () => {
     gtSales.roles = ['hiring'];
     const hiring = renderSidebar('gt-sales');
     expect(screen.getByRole('link', { name: /^hiring$/i })).toBeTruthy();
+    // A Hiring-only member sees Hiring and Settings: no sales pages.
+    expect(
+      screen
+        .getAllByRole('link')
+        .map((link) => link.textContent?.trim())
+        .filter((name) =>
+          [
+            'Dashboard',
+            'Leads',
+            'My tasks',
+            'Mail',
+            'Analytics',
+            'Automations',
+            'Hiring',
+            'Settings',
+          ].includes(name ?? ''),
+        ),
+    ).toEqual(['Hiring', 'Settings']);
     hiring.unmount();
 
     gtSales.roles = ['leads', 'viewer'];

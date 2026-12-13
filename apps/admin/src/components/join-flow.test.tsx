@@ -116,7 +116,7 @@ describe('JoinFlow', () => {
     await reachProfile();
     mocks.updateUser.mockResolvedValue({ error: null });
     mocks.getStaffWorkspaces.mockResolvedValue({
-      workspaces: [{ id: 'w1', slug: 'getcanadasim', name: 'Get Canada Sim' }],
+      workspaces: [{ id: 'w1', slug: 'getcanadasim', name: 'Get Canada Sim', roles: ['leads'] }],
     });
     mocks.updateStaffProfile.mockResolvedValue({});
     type('Your name', '  Ana Silva ');

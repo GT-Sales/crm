@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/w/getcanadasim/leads',
+  usePathname: () => '/w/gt-sales/leads',
   useRouter: () => ({ replace: mocks.replace, push: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -95,5 +95,51 @@ describe('ProtectedWorkspaceShell', () => {
     render(<ProtectedWorkspaceShell workspaceSlug="getcanadasim">page</ProtectedWorkspaceShell>);
     expect(mocks.replace).toHaveBeenCalledWith('/denied?reason=membership_revoked');
     expect(screen.queryByRole('heading', { name: 'The CRM is not responding' })).toBeNull();
+  });
+});
+
+describe('pages outside the member’s roles', () => {
+  it('sends a Hiring-only member from a sales page to Hiring', () => {
+    mocks.session = {
+      status: 'signed_in',
+      workspaces: [
+        {
+          id: '10000000-0000-4000-8000-000000000001',
+          slug: 'gt-sales',
+          name: 'GT Sales',
+          membershipId: '30000000-0000-4000-8000-000000000001',
+          roles: ['hiring'],
+        },
+      ],
+    };
+    render(
+      <ProtectedWorkspaceShell workspaceSlug="gt-sales">
+        <p>Leads page</p>
+      </ProtectedWorkspaceShell>,
+    );
+    expect(screen.queryByText('Leads page')).toBeNull();
+    expect(mocks.replace).toHaveBeenCalledWith('/w/gt-sales/hiring');
+  });
+
+  it('lets a sales role open the page', () => {
+    mocks.session = {
+      status: 'signed_in',
+      workspaces: [
+        {
+          id: '10000000-0000-4000-8000-000000000001',
+          slug: 'gt-sales',
+          name: 'GT Sales',
+          membershipId: '30000000-0000-4000-8000-000000000001',
+          roles: ['leads'],
+        },
+      ],
+    };
+    render(
+      <ProtectedWorkspaceShell workspaceSlug="gt-sales">
+        <p>Leads page</p>
+      </ProtectedWorkspaceShell>,
+    );
+    expect(screen.getByText('Leads page')).toBeTruthy();
+    expect(mocks.replace).not.toHaveBeenCalled();
   });
 });
