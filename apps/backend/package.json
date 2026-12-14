@@ -26,7 +26,7 @@
     "@gt-sales/config": "workspace:*",
     "@types/express": "5.0.6",
     "@types/node": "catalog:",
-    "fflate": "0.8.3",
+    "fflate": "0.8.4",
     "postgres": "3.4.9",
     "tsup": "9.0.0",
     "tsx": "catalog:",
