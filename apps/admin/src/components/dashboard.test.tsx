@@ -207,7 +207,10 @@ describe('Dashboard analytics', () => {
 
   it('opens on the busiest type over the last 30 days against the previous period', async () => {
     render(<Dashboard workspaceSlug="getcanadasim" />);
+    // The default type depends on the summary, which is still pending here.
+    expect(mocks.getAnalytics).not.toHaveBeenCalled();
     await screen.findByRole('heading', { name: 'New orders' });
+    expect(mocks.getAnalytics).toHaveBeenCalledTimes(1);
     expect(mocks.getAnalytics).toHaveBeenCalledWith('staff-token', WORKSPACE, {
       from: FROM,
       to: TODAY,
@@ -387,7 +390,11 @@ describe('Dashboard analytics', () => {
     resetMocks({ ...owner, comparison: null, leadType: null });
     navigation.search = 'period=custom&from=2026-09-01&to=2026-09-30&type=all&compare=none';
     render(<Dashboard workspaceSlug="getcanadasim" />);
+    // React has started both effects, before the summary promise resolves.
+    expect(mocks.getLeadsSummary).toHaveBeenCalledTimes(1);
+    expect(mocks.getAnalytics).toHaveBeenCalledTimes(1);
     await screen.findByRole('heading', { name: 'New leads' });
+    expect(mocks.getAnalytics).toHaveBeenCalledTimes(1);
     expect(mocks.getAnalytics).toHaveBeenCalledWith('staff-token', WORKSPACE, {
       from: '2026-09-01',
       to: '2026-09-30',
