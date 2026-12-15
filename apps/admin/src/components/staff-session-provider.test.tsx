@@ -76,6 +76,47 @@ it('swaps only the token when the same user refreshes, without reloading the scr
   expect(mocks.load).toHaveBeenCalledTimes(2);
 });
 
+it('loads sites once for overlapping notifications of the same session', async () => {
+  const session = { access_token: 'same', user: { id: 'u1' } };
+  mocks.load.mockResolvedValue({
+    workspaces: [],
+    requestId: '70000000-0000-4000-8000-000000000003',
+  });
+  render(
+    <StaffSessionProvider>
+      <Status />
+    </StaffSessionProvider>,
+  );
+  await screen.findByText('signed_out:none');
+  act(() => {
+    mocks.changed?.('INITIAL_SESSION', session);
+    mocks.changed?.('SIGNED_IN', session);
+  });
+  await screen.findByText('signed_in:same');
+  expect(mocks.load).toHaveBeenCalledTimes(1);
+});
+
+it('starts a fresh check after logout even when the same session returns', async () => {
+  const session = { access_token: 'same', user: { id: 'u1' } };
+  mocks.load.mockResolvedValue({
+    workspaces: [],
+    requestId: '70000000-0000-4000-8000-000000000003',
+  });
+  render(
+    <StaffSessionProvider>
+      <Status />
+    </StaffSessionProvider>,
+  );
+  await screen.findByText('signed_out:none');
+  act(() => {
+    mocks.changed?.('SIGNED_IN', session);
+    mocks.changed?.('SIGNED_OUT', null);
+    mocks.changed?.('SIGNED_IN', session);
+  });
+  await screen.findByText('signed_in:same');
+  expect(mocks.load).toHaveBeenCalledTimes(2);
+});
+
 it('ignores a workspace response arriving after logout', async () => {
   let finish: ((value: StaffWorkspacesResponse) => void) | undefined;
   mocks.load.mockReturnValue(
