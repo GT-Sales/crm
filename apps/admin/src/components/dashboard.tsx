@@ -183,12 +183,15 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
     .split(/\s+/)[0];
 
   const query = useMemo(() => analyticsQueryOf(state, leadType), [state, leadType]);
+  // Only a specific or default type needs the catalogue to resolve its fallback.
+  // Keep this boolean stable when the summary arrives on the all-types view.
+  const typeReady = state.type === 'all' || summary.data !== undefined;
   const loadAnalytics = useMemo(
     () =>
-      accessToken && workspaceId && summary.data
+      accessToken && workspaceId && typeReady
         ? () => getAnalytics(accessToken, workspaceId, query)
         : undefined,
-    [accessToken, workspaceId, summary.data, query],
+    [accessToken, workspaceId, typeReady, query],
   );
   const analytics = useResource(loadAnalytics);
   // Loaded here, not in the card: the card is drawn inside the skeleton and
