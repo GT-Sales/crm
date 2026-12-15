@@ -66,6 +66,13 @@ export function StaffSessionProvider({ children }: { children: ReactNode }) {
   const [reason, setReason] = useState<string>();
   const [failure, setFailure] = useState<unknown>();
   const generation = useRef(0);
+  // getSession and the initial auth event can announce the same session
+  // while its workspace request is still waiting for the server.
+  const pending = useRef<{
+    token: string;
+    userId: string | undefined;
+    generation: number;
+  }>(undefined);
   // The sign-in of a site check that failed, so `retry` can ask again with it.
   const failedLoad = useRef<{ token: string; userId?: string; userEmail?: string }>(undefined);
   // The signed-in user, so a token refresh for the same person only swaps the
@@ -85,6 +92,7 @@ export function StaffSessionProvider({ children }: { children: ReactNode }) {
   const load = useCallback(
     async (token: string, userId?: string, userEmail?: string) => {
       const requestGeneration = ++generation.current;
+      pending.current = { token, userId, generation: requestGeneration };
       signedInUser.current = undefined;
       setAccessToken(undefined);
       setEmail(undefined);
@@ -114,6 +122,8 @@ export function StaffSessionProvider({ children }: { children: ReactNode }) {
           ...(userEmail !== undefined ? { userEmail } : {}),
         };
         setStatus('error');
+      } finally {
+        if (pending.current?.generation === requestGeneration) pending.current = undefined;
       }
     },
     [setStatus],
@@ -141,6 +151,16 @@ export function StaffSessionProvider({ children }: { children: ReactNode }) {
     });
     const listener = auth.onAuthStateChange((_event, nextSession) => {
       if (!current) return;
+      const active = pending.current;
+      if (
+        nextSession &&
+        active &&
+        active.generation === generation.current &&
+        active.token === nextSession.access_token &&
+        active.userId === nextSession.user?.id
+      ) {
+        return;
+      }
       const sameUser =
         nextSession?.user?.id !== undefined &&
         statusRef.current === 'signed_in' &&
