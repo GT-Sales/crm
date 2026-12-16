@@ -12,7 +12,6 @@ import {
   leadTypeCatalog,
   leadTypeEntry,
   leadTypeLabel,
-  SAVED_VIEW_LIMIT,
   type LeadExportFilter,
   type LeadPropertyFilter,
   type LeadPropertyOperator,
@@ -49,18 +48,11 @@ import {
   TableIcon,
   XIcon,
 } from 'lucide-react';
-import {
-  createSavedView,
-  deleteSavedView,
-  getLeadsSummary,
-  listSavedViews,
-  setLeadArchived,
-  updateSavedView,
-} from '../../lib/api';
+import { getLeadsSummary, setLeadArchived } from '../../lib/api';
 import { todayDay } from '../../lib/dates';
 import { memberName } from '../../lib/people';
 import { describeError } from '../../lib/error-text';
-import { errorReason, useResource } from '../../lib/use-resource';
+import { useResource } from '../../lib/use-resource';
 import { MenuItem, MenuPanel } from '../crm/menu';
 import { SidePanel } from '../crm/side-panel';
 import { dollarsToCents } from '../properties/property-value';
@@ -71,6 +63,7 @@ import {
   legacySearchParam,
   type InboxQuery,
 } from './inbox-query';
+import { useInboxViews } from './use-inbox-views';
 import { useInboxQuery } from './use-inbox-query';
 import { propertyFilterParts, propertyOperatorLabel } from './lead-fields';
 import { LeadExportDialog } from './lead-export-dialog';
@@ -123,24 +116,6 @@ const SEARCH_DELAY_MS = 300;
 const countFormat = new Intl.NumberFormat('en-CA');
 /** The most leads one bulk archive or restore changes. */
 const BULK_ARCHIVE_MAX = 100;
-
-/** What a failed saved-view call says to the person who made it. */
-function savedViewFailure(error: unknown): string {
-  const reason = errorReason(error);
-  if (reason === 'saved_view_name_taken') {
-    return 'You already have a view with that name. Choose a different name.';
-  }
-  if (reason === 'saved_view_limit') {
-    return `You already have ${SAVED_VIEW_LIMIT} views. Delete one you no longer use first.`;
-  }
-  if (reason === 'version_conflict') {
-    return 'This view was changed in another tab or window. Reload the page and try again.';
-  }
-  if (reason === 'saved_view_not_found') {
-    return 'This view no longer exists. Reload the page to see your views.';
-  }
-  return describeError(error, 'save the view');
-}
 
 /**
  * The leads inbox: a tab per lead type the site has and the archive, with the
@@ -213,23 +188,8 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   // The site's catalogue could not be read and there is no earlier copy:
   // only the built-in properties are understood.
   const catalogFailed = properties.error !== undefined && properties.model === undefined;
-  // The viewer's own saved views, once loaded (`undefined` until then).
-  const loadViews = useMemo(
-    () => (accessToken && workspaceId ? () => listSavedViews(accessToken, workspaceId) : undefined),
-    [accessToken, workspaceId],
-  );
-  const savedViews = useResource(loadViews);
-  const views = useMemo(() => savedViews.data?.views ?? [], [savedViews.data]);
-  const viewsRef = useRef<readonly SavedView[] | undefined>(undefined);
-  useEffect(() => {
-    viewsRef.current = savedViews.data?.views;
-  }, [savedViews.data]);
-  /** Keeps the list, and the copy `update` reads, in step with a change that just landed. */
-  function commitViews(next: readonly SavedView[]) {
-    viewsRef.current = next;
-    if (savedViews.data) savedViews.mutate((current) => ({ ...current, views: [...next] }));
-    else void savedViews.reload();
-  }
+  const { savedViews, views, viewsRef, saveView, saveViewAs, renameView, removeView } =
+    useInboxViews(accessToken, workspaceId, latestQuery, update);
 
   function openQuery(next: InboxQuery, search: string) {
     latestQuery.current = next;
@@ -409,65 +369,6 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     };
     openQuery(next, inboxSearch(next));
   }
-  async function saveView(): Promise<string | undefined> {
-    const view = viewsRef.current?.find((entry) => entry.id === latestQuery.current.view);
-    if (!view || !accessToken || !workspaceId) return undefined;
-    try {
-      const result = await updateSavedView(accessToken, workspaceId, view.id, {
-        expectedVersion: view.version,
-        state: inboxQueryToViewState(latestQuery.current),
-      });
-      commitViews(
-        (viewsRef.current ?? []).map((entry) => (entry.id === view.id ? result.view : entry)),
-      );
-      return undefined;
-    } catch (error) {
-      return savedViewFailure(error);
-    }
-  }
-  async function saveViewAs(name: string): Promise<string | undefined> {
-    if (!accessToken || !workspaceId) return undefined;
-    try {
-      const result = await createSavedView(accessToken, workspaceId, {
-        object: 'lead',
-        name,
-        state: inboxQueryToViewState(latestQuery.current),
-      });
-      commitViews([...(viewsRef.current ?? []), result.view]);
-      update({ view: result.view.id });
-      return undefined;
-    } catch (error) {
-      return savedViewFailure(error);
-    }
-  }
-  async function renameView(view: SavedView, name: string): Promise<string | undefined> {
-    if (!accessToken || !workspaceId) return undefined;
-    try {
-      const result = await updateSavedView(accessToken, workspaceId, view.id, {
-        expectedVersion: view.version,
-        name,
-      });
-      commitViews(
-        (viewsRef.current ?? []).map((entry) => (entry.id === view.id ? result.view : entry)),
-      );
-      return undefined;
-    } catch (error) {
-      return savedViewFailure(error);
-    }
-  }
-  async function removeView(view: SavedView): Promise<string | undefined> {
-    if (!accessToken || !workspaceId) return undefined;
-    try {
-      await deleteSavedView(accessToken, workspaceId, view.id);
-      commitViews((viewsRef.current ?? []).filter((entry) => entry.id !== view.id));
-      // The filters stay as they are; only the link to the deleted view goes.
-      if (latestQuery.current.view === view.id) update({ view: undefined });
-      return undefined;
-    } catch (error) {
-      return savedViewFailure(error);
-    }
-  }
-
   const activeView = views.find((entry) => entry.id === query.view);
   const viewsPending = query.view !== undefined && savedViews.data === undefined;
   const dirty =
