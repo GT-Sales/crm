@@ -228,7 +228,9 @@ databaseTest('the analytics dashboard (analytics store)', () => {
       expect(row?.['statement_timeout']).toBe('15s');
     });
     for (const queryTimeoutMs of [0, -1, 1.5, 15_001, Infinity]) {
-      await expect(analytics({ queryTimeoutMs })).rejects.toThrow('invalid tenant statement timeout');
+      await expect(analytics({ queryTimeoutMs })).rejects.toThrow(
+        'invalid tenant statement timeout',
+      );
     }
   });
 

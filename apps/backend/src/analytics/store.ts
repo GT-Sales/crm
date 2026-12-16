@@ -17,7 +17,12 @@ import {
   type LeadPropertyFilter,
   type PropertyCatalog,
 } from '@gt-sales/contracts';
-import { contextWorkspaceId, statementTimeoutMs, withTenantTx, type DatabaseClient } from '@gt-sales/db';
+import {
+  contextWorkspaceId,
+  statementTimeoutMs,
+  withTenantTx,
+  type DatabaseClient,
+} from '@gt-sales/db';
 import { z } from 'zod';
 
 import { QUEUE_ROWS } from '../documents/review-queue.js';
