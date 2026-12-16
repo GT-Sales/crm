@@ -27,7 +27,7 @@
     "@types/express": "5.0.6",
     "@types/node": "catalog:",
     "fflate": "0.8.3",
-    "postgres": "3.4.9",
+    "postgres": "4.2.0",
     "tsup": "9.0.0",
     "tsx": "catalog:",
     "typescript": "catalog:",
