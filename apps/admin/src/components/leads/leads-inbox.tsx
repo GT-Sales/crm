@@ -76,7 +76,7 @@ import {
 import { LEAD_SEARCH_OPENED, peekLeadSearch, takeLeadSearch } from '../../lib/lead-search-handoff';
 import { propertyFilterParts, propertyOperatorLabel } from './lead-fields';
 import { LeadExportDialog } from './lead-export-dialog';
-import { LeadRecord } from './lead-record';
+import { LeadRecordContent } from './lead-record';
 import { LeadsBoard } from './leads-board';
 import { LeadsTable, NO_LEAD_SELECTION, type LeadSelection } from './leads-table';
 import { SavedViewSwitcher } from './saved-view-switcher';
@@ -160,7 +160,8 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const urlKey = searchParams.toString();
-  const { workspaceId, accessToken, members } = useLeadWorkspace(workspaceSlug);
+  const workspace = useLeadWorkspace(workspaceSlug);
+  const { workspaceId, accessToken, members } = workspace;
   const properties = usePropertyModel(workspaceId);
   const catalog = properties.catalog;
   const parsedQuery = useMemo(
@@ -1694,8 +1695,10 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
             }
           >
             {query.lead ? (
-              <LeadRecord
+              <LeadRecordContent
                 key={query.lead}
+                workspace={workspace}
+                properties={properties}
                 workspaceSlug={workspaceSlug}
                 leadId={query.lead}
                 variant="panel"

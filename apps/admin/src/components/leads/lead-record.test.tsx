@@ -1829,6 +1829,7 @@ describe('LeadRecord from the site layout', () => {
     expect(screen.getByText('12 Example Street')).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Home' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.queryByRole('region', { name: 'Timeline' })).toBeNull();
+    expect(screen.queryByLabelText('Add a note')).toBeNull();
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Activity' }), { button: 0 });
     expect(screen.getByRole('region', { name: 'Timeline' })).toBeTruthy();
   });

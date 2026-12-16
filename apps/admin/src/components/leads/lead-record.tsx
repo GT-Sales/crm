@@ -167,20 +167,33 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
  * column, with Home, Tasks, Notes, Files and Activity tabs. Drafts stay mounted
  * while switching sections.
  */
-export function LeadRecord({
-  workspaceSlug,
-  leadId,
-  variant = 'page',
-  onChange,
-}: {
+interface LeadRecordProps {
   workspaceSlug: string;
   leadId: string;
   variant?: 'page' | 'panel';
   /** After any change saved here (stage, owner, properties, notes, tasks, archive, opened). */
   onChange?(): void;
+}
+
+export function LeadRecord(props: LeadRecordProps) {
+  const workspace = useLeadWorkspace(props.workspaceSlug);
+  const properties = usePropertyModel(workspace.workspaceId);
+  return <LeadRecordContent {...props} workspace={workspace} properties={properties} />;
+}
+
+/** The inbox already owns these resources. Its panel only fetches the selected record. */
+export function LeadRecordContent({
+  workspaceSlug,
+  leadId,
+  variant = 'page',
+  onChange,
+  workspace,
+  properties,
+}: LeadRecordProps & {
+  workspace: ReturnType<typeof useLeadWorkspace>;
+  properties: ReturnType<typeof usePropertyModel>;
 }) {
-  const { workspaceId, accessToken, members } = useLeadWorkspace(workspaceSlug);
-  const properties = usePropertyModel(workspaceId);
+  const { workspaceId, accessToken, members } = workspace;
   const catalog = properties.catalog;
   const load = useMemo(
     () =>
@@ -237,7 +250,14 @@ export function LeadRecord({
   const [simEmail, setSimEmail] = useState<'ask' | 'sending' | 'sent'>();
   const [simEmailMessage, setSimEmailMessage] = useState<string>();
   const [editingContact, setEditingContact] = useState(false);
-  const [panelTab, setPanelTab] = useState('home');
+  const [panelTab, selectTab] = useState('home');
+  // Avoid mounting hidden editors and the timeline until the first visit.
+  // Keep visited tabs mounted so an unsaved draft survives tab changes.
+  const [visited, setVisited] = useState<ReadonlySet<string>>(() => new Set(['home']));
+  function setPanelTab(tab: string) {
+    selectTab(tab);
+    setVisited((previous) => (previous.has(tab) ? previous : new Set(previous).add(tab)));
+  }
   const [message, setMessage] = useState<string>();
   // The stage a move waits on details for (the dispatch or activation dialog).
   const [moveTo, setMoveTo] = useState<string>();
@@ -1294,60 +1314,66 @@ export function LeadRecord({
         </TabsContent>
         {access.contacts ? (
           <>
-            <TabsContent value="tasks" hidden={activeTab !== 'tasks'} forceMount className="p-4">
-              {anchored('tasks', tasksSection)}
-            </TabsContent>
-            <TabsContent value="notes" hidden={activeTab !== 'notes'} forceMount className="p-4">
-              <Card>
-                <CardContent>
-                  <LeadTimeline
-                    mode="notes"
-                    lead={lead}
-                    activities={activities}
-                    members={members}
-                    canWrite={canWrite}
-                    accessToken={accessToken}
-                    workspaceSlug={workspaceSlug}
-                    catalog={catalog}
-                    onNoteAdded={noteAdded}
-                  />
-                </CardContent>
-              </Card>
-            </TabsContent>
+            {visited.has('tasks') ? (
+              <TabsContent value="tasks" hidden={activeTab !== 'tasks'} forceMount className="p-4">
+                {anchored('tasks', tasksSection)}
+              </TabsContent>
+            ) : null}
+            {visited.has('notes') ? (
+              <TabsContent value="notes" hidden={activeTab !== 'notes'} forceMount className="p-4">
+                <Card>
+                  <CardContent>
+                    <LeadTimeline
+                      mode="notes"
+                      lead={lead}
+                      activities={activities}
+                      members={members}
+                      canWrite={canWrite}
+                      accessToken={accessToken}
+                      workspaceSlug={workspaceSlug}
+                      catalog={catalog}
+                      onNoteAdded={noteAdded}
+                    />
+                  </CardContent>
+                </Card>
+              </TabsContent>
+            ) : null}
           </>
         ) : null}
-        <TabsContent
-          value="files"
-          hidden={activeTab !== 'files'}
-          forceMount
-          className="flex flex-col gap-3 p-4"
-        >
-          {/* The customer's uploads waiting for a decision come first, with Approve and Reject. */}
-          {access.contacts && requestHasDocuments
-            ? requestOnFilesOnly
-              ? anchored('change-request', changeRequestSection)
-              : changeRequestSection
-            : null}
-          {documents.length > 0 ? (
-            anchored('documents', documentsSection)
-          ) : access.contacts && requestHasDocuments ? null : (
-            <Card>
-              <CardContent className="flex flex-col items-center gap-2 py-8 text-center">
-                <FilesIcon className="size-6 text-muted-foreground" aria-hidden="true" />
-                <h2 className="text-sm font-medium">No files yet</h2>
-                <p className="text-sm text-muted-foreground">
-                  Documents uploaded for this lead will appear here.
-                </p>
-              </CardContent>
-            </Card>
-          )}
-        </TabsContent>
-        {access.contacts ? (
+        {visited.has('files') ? (
+          <TabsContent
+            value="files"
+            hidden={activeTab !== 'files'}
+            forceMount
+            className="flex flex-col gap-3 p-4"
+          >
+            {/* The customer's uploads waiting for a decision come first, with Approve and Reject. */}
+            {access.contacts && requestHasDocuments
+              ? requestOnFilesOnly
+                ? anchored('change-request', changeRequestSection)
+                : changeRequestSection
+              : null}
+            {documents.length > 0 ? (
+              anchored('documents', documentsSection)
+            ) : access.contacts && requestHasDocuments ? null : (
+              <Card>
+                <CardContent className="flex flex-col items-center gap-2 py-8 text-center">
+                  <FilesIcon className="size-6 text-muted-foreground" aria-hidden="true" />
+                  <h2 className="text-sm font-medium">No files yet</h2>
+                  <p className="text-sm text-muted-foreground">
+                    Documents uploaded for this lead will appear here.
+                  </p>
+                </CardContent>
+              </Card>
+            )}
+          </TabsContent>
+        ) : null}
+        {access.contacts && visited.has('mail') ? (
           <TabsContent value="mail" hidden={activeTab !== 'mail'} forceMount className="p-4">
             {mailSection}
           </TabsContent>
         ) : null}
-        {access.contacts ? (
+        {access.contacts && visited.has('activity') ? (
           <TabsContent
             value="activity"
             hidden={activeTab !== 'activity'}
