@@ -17,12 +17,26 @@ function isEditingTarget(target: EventTarget | null): boolean {
 }
 
 /**
+ * A docked panel starts just under the top bar, which scrolls away with the
+ * page: once it has, the panel reaches the top of the window.
+ */
+function dockedTop(): number {
+  const bar = document.querySelector('.crm-topbar');
+  return bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
+}
+
+/**
  * The record side panel: on a computer it opens beside the list and
  * pushes it over, so the list stays visible; on a phone it becomes a
  * full-screen sheet. Escape and the × button close it; Escape typed in a
  * field (input, textarea, select, contenteditable) does not, so a half-written
  * note or edit is never lost. Focus moves into the
  * panel when it opens; the caller returns focus to the list when it closes.
+ *
+ * `docked` (the leads inbox) runs the panel the full height of the window
+ * beside the top bar, flush with the right edge and in the panel's own
+ * lighter gray, as Linear and Asana do; the slot it leaves in the page moves
+ * the list over.
  */
 export function SidePanel({
   open,
@@ -31,6 +45,7 @@ export function SidePanel({
   actions,
   recordKey,
   padded = true,
+  docked = false,
   children,
 }: {
   open: boolean;
@@ -42,6 +57,8 @@ export function SidePanel({
   recordKey?: string;
   /** Tabbed records supply their own content padding beneath the fixed header. */
   padded?: boolean;
+  /** Full height at the window's right edge, below the top bar. */
+  docked?: boolean;
   children: ReactNode;
 }) {
   const isMobile = useIsMobile();
@@ -102,6 +119,21 @@ export function SidePanel({
     return () => window.clearTimeout(timer);
   }, [closing, finishClose]);
 
+  // Follow the top bar as the page scrolls. Set on the element directly: a
+  // re-render per scroll event would be wasted work.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!docked || !open || isMobile || !panel) return;
+    const place = () => panel.style.setProperty('--crm-panel-top', `${String(dockedTop())}px`);
+    place();
+    document.addEventListener('scroll', place, { capture: true, passive: true });
+    window.addEventListener('resize', place);
+    return () => {
+      document.removeEventListener('scroll', place, { capture: true });
+      window.removeEventListener('resize', place);
+    };
+  }, [docked, open, isMobile]);
+
   useEffect(() => {
     // Without preventScroll the browser scrolls a panel taller than what is
     // left of the viewport into view, pushing the page header out of sight.
@@ -125,7 +157,12 @@ export function SidePanel({
   if (!open) return null;
 
   const header = (
-    <div className="flex h-12 shrink-0 items-center gap-1 border-b border-border bg-crm-header px-3">
+    <div
+      className={cn(
+        'flex h-12 shrink-0 items-center gap-1 border-b border-border px-3',
+        docked && !isMobile ? 'bg-crm-panel' : 'bg-crm-header',
+      )}
+    >
       <h2 className="min-w-0 flex-1 truncate text-[13px] font-semibold">{title}</h2>
       {actions}
       {isMobile ? <AssistantTrigger /> : null}
@@ -169,6 +206,7 @@ export function SidePanel({
   return (
     <div
       className="crm-lead-panel-slot"
+      data-docked={docked}
       data-state={closing ? 'closed' : 'open'}
       data-entered={entered}
       style={{ transitionDuration: `${closing ? CLOSE_MS : OPEN_MS}ms` }}
@@ -181,12 +219,18 @@ export function SidePanel({
         tabIndex={-1}
         aria-label={title}
         data-state={closing ? 'closed' : 'open'}
+        data-docked={docked}
         inert={closing}
         style={{ transitionDuration: `${closing ? CLOSE_MS : OPEN_MS}ms` }}
         onTransitionEnd={(event) => {
           if (event.target === event.currentTarget) finishClose();
         }}
-        className="crm-lead-panel absolute inset-y-0 right-0 flex w-[560px] max-w-[50vw] shrink-0 flex-col overflow-hidden rounded-2xl border border-border bg-background outline-none"
+        className={cn(
+          'crm-lead-panel flex shrink-0 flex-col overflow-hidden border border-border outline-none',
+          docked
+            ? 'text-foreground'
+            : 'absolute inset-y-0 right-0 w-[560px] max-w-[50vw] rounded-2xl bg-background',
+        )}
       >
         {header}
         <div className={cn('min-h-0 flex-1 overflow-y-auto', padded && 'p-3')}>{children}</div>

@@ -941,6 +941,15 @@ describe('LeadRecord order details', () => {
       }
     });
 
+    it('flags the waiting request on the Home tab of the panel too', async () => {
+      mocks.getStaffLead.mockResolvedValue(loaded());
+      render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} variant="panel" />);
+      const strip = await screen.findByRole('region', { name: 'Needs attention' });
+      expect(
+        within(strip).getByRole('button', { name: 'Change request #70 waiting' }),
+      ).toBeTruthy();
+    });
+
     it('has no card when the lead has no pending request', async () => {
       mocks.getStaffLead.mockResolvedValue(loaded({ changeRequest: null, activities: [] }));
       render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} />);
@@ -2211,11 +2220,35 @@ describe('LeadRecord header', () => {
     expect(controls?.textContent).toBe('New');
   });
 
-  it('keeps the boxed Stage and Assignee controls in the side panel', async () => {
+  it('lists Stage, Assignee and the key facts as one column of properties in the side panel', async () => {
+    render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} variant="panel" />);
+    const name = await screen.findByRole('heading', { level: 2, name: 'Avery Example' });
+    const stage = screen.getByRole('combobox', { name: 'Stage' });
+    const assignee = screen.getByRole('combobox', { name: 'Assignee' });
+    expect(stage.closest('[data-slot="lead-work-controls"]')).toBeNull();
+    const properties = screen.getByRole('group', { name: 'Properties' });
+    expect(properties.contains(stage)).toBe(true);
+    expect(properties.contains(assignee)).toBe(true);
+    expect(within(properties).getByText('Next task')).toBeTruthy();
+    expect(within(properties).getByText('Source')).toBeTruthy();
+    // No second strip of key facts under it.
+    expect(screen.queryByRole('group', { name: 'Key facts' })).toBeNull();
+    // The name and actions come first, then the section tabs.
+    const tabs = screen.getByRole('tablist', { name: 'Lead sections' });
+    expect(name.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Copy info' }).compareDocumentPosition(tabs) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('shows the stage and owner as plain values in the panel to a role that cannot change the lead', async () => {
+    mocks.getStaffLead.mockResolvedValue(response({ access: { contacts: true, manage: false } }));
     render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} variant="panel" />);
     await screen.findByRole('heading', { level: 2, name: 'Avery Example' });
-    const stage = screen.getByRole('combobox', { name: 'Stage' });
-    expect(stage.closest('[data-slot="lead-work-controls"]')).toBeNull();
-    expect(stage.closest('label')?.parentElement?.className).toContain('border');
+    expect(screen.queryByRole('combobox', { name: 'Stage' })).toBeNull();
+    const properties = screen.getByRole('group', { name: 'Properties' });
+    expect(within(properties).getByText('New')).toBeTruthy();
+    expect(within(properties).getByText('Assignee')).toBeTruthy();
   });
 });

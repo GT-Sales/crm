@@ -159,12 +159,46 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
+ * One row of the side panel's property list, as Linear and Asana lay out an
+ * item's fields: the label in a narrow column, the value beside it, one fact
+ * per line so the eye runs straight down. A row that holds a control is its
+ * label, so the control keeps the row's name.
+ */
+function PanelProperty({
+  label,
+  control = false,
+  children,
+}: {
+  label: string;
+  control?: boolean;
+  children: ReactNode;
+}) {
+  const Row = control ? 'label' : 'div';
+  return (
+    <Row
+      data-slot="panel-property"
+      className="grid min-h-10 grid-cols-[7.5rem_minmax(0,1fr)] items-center gap-3 py-1 text-sm"
+    >
+      <span className="text-muted-foreground">{label}</span>
+      <span className={cn('min-w-0', control ? undefined : 'truncate font-medium')}>
+        {children}
+      </span>
+    </Row>
+  );
+}
+
+/** A select that reads as a value until pointed at, as a property does in Linear. */
+const PANEL_SELECT =
+  'h-8 -ml-2 border-transparent bg-transparent px-2 font-medium shadow-none hover:bg-muted/70 dark:bg-transparent dark:hover:bg-muted/60';
+
+/**
  * The lead page, laid out like a CRM record: the stage, owner and archive in
  * the header; contact, the site's property sections and source on the left;
  * tasks and the timeline on the right. Roles that only read leads see the
  * stage and source without the customer's details. In the inbox's side panel
  * (`variant="panel"`) the same record goes without the page's chrome, in one
- * column, with Home, Tasks, Notes, Files and Activity tabs. Drafts stay mounted
+ * column: who the lead is and the actions first, then Home, Tasks, Notes, Files
+ * and Activity tabs, Home opening on one list of the lead's properties. Drafts stay mounted
  * while switching sections.
  */
 interface LeadRecordProps {
@@ -707,7 +741,6 @@ export function LeadRecordContent({
     ) : null;
 
   const activeTab = !access.contacts && panelTab !== 'files' ? 'home' : panelTab;
-  const showOverview = !inPanel || activeTab === 'home';
   const headerChips = (
     <>
       <span className="rounded-md bg-muted/60 px-2 py-1 font-medium text-foreground">
@@ -730,7 +763,7 @@ export function LeadRecordContent({
     <NativeSelect
       value={lead.stage}
       disabled={saving}
-      className={inPanel ? undefined : 'sm:h-8 sm:w-52'}
+      className={inPanel ? PANEL_SELECT : 'sm:h-8 sm:w-52'}
       onChange={(event) => changeStage(event.target.value)}
     >
       {stageListed ? null : <option value={lead.stage}>{lead.stage}</option>}
@@ -745,7 +778,7 @@ export function LeadRecordContent({
     <NativeSelect
       value={lead.assignedActorId ?? ''}
       disabled={saving}
-      className={inPanel ? undefined : 'sm:h-8 sm:w-52'}
+      className={inPanel ? PANEL_SELECT : 'sm:h-8 sm:w-52'}
       onChange={(event) => void update({ assignedActorId: event.target.value || null })}
     >
       <option value="">Unassigned</option>
@@ -763,24 +796,49 @@ export function LeadRecordContent({
       ) : null}
     </NativeSelect>
   );
-  // The panel keeps its boxed controls; the page puts them in one quiet row under the
-  // title, label beside control from `sm` and stacked in two columns on a phone.
+  const assignee = lead.assignedActorId
+    ? members.find((member) => member.actorId === lead.assignedActorId)
+    : undefined;
+  // The panel lists Stage, Assignee and the key facts as one column of properties;
+  // the page puts the controls in one quiet row under the title, label beside
+  // control from `sm` and stacked in two columns on a phone.
   const workControls = inPanel ? (
-    <div className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/30 p-3">
+    <div
+      role="group"
+      aria-label="Properties"
+      data-slot="lead-properties"
+      className="flex flex-col divide-y rounded-xl border bg-card px-4 py-1"
+    >
       {canWrite ? (
         <>
-          <label className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-xs font-medium text-muted-foreground">Stage</span>
+          <PanelProperty label="Stage" control>
             {stageSelect}
-          </label>
-          <label className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-xs font-medium text-muted-foreground">Assignee</span>
+          </PanelProperty>
+          <PanelProperty label="Assignee" control>
             {assigneeSelect}
-          </label>
+          </PanelProperty>
         </>
       ) : (
-        <StageBadge leadType={lead.leadType} stage={lead.stage} />
+        <>
+          <PanelProperty label="Stage">
+            <StageBadge leadType={lead.leadType} stage={lead.stage} />
+          </PanelProperty>
+          {access.contacts ? (
+            <PanelProperty label="Assignee">
+              {assignee
+                ? memberName(assignee)
+                : lead.assignedActorId
+                  ? 'Former teammate'
+                  : 'Unassigned'}
+            </PanelProperty>
+          ) : null}
+        </>
       )}
+      {keyFacts.map((fact) => (
+        <PanelProperty key={fact.label} label={fact.label}>
+          {fact.value}
+        </PanelProperty>
+      ))}
     </div>
   ) : canWrite ? (
     <div
@@ -827,7 +885,7 @@ export function LeadRecordContent({
         </span>
         {inPanel ? (
           <div className="min-w-0 flex-1">
-            <Title className="text-xl leading-7 font-semibold tracking-tight break-words">
+            <Title className="text-xl leading-7 font-semibold tracking-tight text-balance break-words">
               {leadDisplayName(lead.contact)}
             </Title>
             <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -894,13 +952,13 @@ export function LeadRecordContent({
           </span>
         </div>
       </div>
-      {showOverview ? (
+      {inPanel ? null : (
         <>
           {workControls}
           {keyFactsRow}
           <LeadAttentionStrip items={attention} onJump={jumpTo} />
         </>
-      ) : null}
+      )}
       {lead.deletedAt ? (
         <p
           role="status"
@@ -1250,9 +1308,12 @@ export function LeadRecordContent({
         // The panel is narrow: cards sit closer, with less padding and no shadow.
         className="min-w-0 [&_[data-slot=card-content]]:px-4 [&_[data-slot=card]]:gap-3 [&_[data-slot=card]]:rounded-lg [&_[data-slot=card]]:py-4 [&_[data-slot=card]]:shadow-none"
       >
+        {/* Who the lead is and what can be done with it stay above the sections, as a
+            record's header does in Linear, Asana and Attio; the tabs stick under it. */}
+        <div className="px-5 pt-5 pb-4">{header}</div>
         <TabsList
           aria-label="Lead sections"
-          className="sticky top-0 z-10 overflow-x-auto bg-background px-2"
+          className="sticky top-0 z-10 overflow-x-auto bg-background px-3"
         >
           <TabsTrigger value="home" className="gap-1.5 px-2 text-xs">
             <HouseIcon className="size-3.5" aria-hidden="true" />
@@ -1293,13 +1354,14 @@ export function LeadRecordContent({
             </TabsTrigger>
           ) : null}
         </TabsList>
-        <div className="border-b p-4">{header}</div>
         <TabsContent
           value="home"
           hidden={activeTab !== 'home'}
           forceMount
           className="flex flex-col gap-3 p-4"
         >
+          {workControls}
+          <LeadAttentionStrip items={attention} onJump={jumpTo} />
           {access.contacts && !requestOnFilesOnly
             ? anchored('change-request', changeRequestSection)
             : null}

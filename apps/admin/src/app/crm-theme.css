@@ -10,6 +10,7 @@
   --color-crm-chip: var(--crm-chip);
   --color-crm-chip-border: var(--crm-chip-border);
   --color-crm-chip-foreground: var(--crm-chip-foreground);
+  --color-crm-panel: var(--crm-panel);
 }
 
 /* Admin-only palette: the shared storefront tokens remain independent. */
@@ -38,6 +39,9 @@
   --sidebar-ring: var(--ring);
   --sidebar-border: var(--border);
   --crm-header: var(--card);
+  /* The lead side panel: a soft gray beside the white table, with white sections. */
+  --crm-panel: oklch(0.955 0.006 255);
+  --crm-panel-surface: oklch(1 0 0);
   --chart-1: #2563eb;
   --chart-2: #0f766e;
   --chart-3: #b45309;
@@ -73,6 +77,9 @@
   --ring: #60a5fa;
   --sidebar-accent: #172554;
   --sidebar-accent-foreground: #bfdbfe;
+  /* A lighter gray than the page and table, with sections a step lighter again. */
+  --crm-panel: oklch(0.205 0 0);
+  --crm-panel-surface: oklch(0.235 0 0);
   --chart-1: #60a5fa;
   --chart-2: #5eead4;
   --chart-3: #fbbf24;
@@ -279,6 +286,35 @@
   opacity: 1;
   transform: translateX(0);
   transition-property: transform, opacity;
+}
+/* Docked (the leads inbox): the panel runs from under the top bar to the
+   bottom of the window, flush with its right edge, in its own lighter gray.
+   The slot stays in the page as a spacer, so the list moves over rather than
+   sitting under the panel. Inside, cards and the page background take the
+   panel's palette. */
+.crm-lead-panel-slot[data-docked='true'] {
+  --crm-panel-width: min(600px, 50vw);
+  /* The panel covers the page's 1.5rem right padding and keeps 1rem from the list. */
+  width: calc(var(--crm-panel-width) - 0.5rem);
+  margin-left: 0;
+  overflow: visible;
+}
+.crm-lead-panel[data-docked='true'] {
+  --background: var(--crm-panel);
+  --card: var(--crm-panel-surface);
+  position: fixed;
+  top: var(--crm-panel-top, 3.5rem);
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  width: var(--crm-panel-width);
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+  background: var(--crm-panel);
+  box-shadow: -12px 0 32px -20px rgb(15 23 42 / 0.35);
+}
+.crm-ui.dark .crm-lead-panel[data-docked='true'] {
+  box-shadow: -12px 0 32px -16px rgb(0 0 0 / 0.7);
 }
 .crm-lead-panel-slot[data-entered='false'],
 .crm-lead-panel-slot[data-state='closed'] {
