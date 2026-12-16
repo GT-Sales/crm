@@ -941,6 +941,15 @@ describe('LeadRecord order details', () => {
       }
     });
 
+    it('flags the waiting request on the Home tab of the panel too', async () => {
+      mocks.getStaffLead.mockResolvedValue(loaded());
+      render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} variant="panel" />);
+      const strip = await screen.findByRole('region', { name: 'Needs attention' });
+      expect(
+        within(strip).getByRole('button', { name: 'Change request #70 waiting' }),
+      ).toBeTruthy();
+    });
+
     it('has no card when the lead has no pending request', async () => {
       mocks.getStaffLead.mockResolvedValue(loaded({ changeRequest: null, activities: [] }));
       render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} />);

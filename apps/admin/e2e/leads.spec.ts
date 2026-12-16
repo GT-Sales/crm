@@ -1411,12 +1411,21 @@ test('lead panel tabs preserve drafts and work on desktop and mobile', async ({
     'true',
   );
   await expect(panel.getByRole('heading', { name: 'Contact', exact: true })).toBeVisible();
+  // The name and actions head the panel; Home opens on one list of properties.
   const recordHeader = panel.locator('[data-slot="lead-record-header"]');
-  await expect(recordHeader.getByText('Stage', { exact: true })).toBeVisible();
-  await expect(recordHeader.getByText('Assignee', { exact: true })).toBeVisible();
+  const properties = panel.getByRole('group', { name: 'Properties', exact: true });
+  await expect(properties.getByText('Stage', { exact: true })).toBeVisible();
+  await expect(properties.getByText('Assignee', { exact: true })).toBeVisible();
   await expect(recordHeader.getByRole('button', { name: 'Copy info' })).toBeVisible();
   await expect(recordHeader.getByRole('button', { name: 'Archive', exact: true })).toBeVisible();
   await expect(recordHeader.getByRole('link', { name: 'Print delivery letter' })).toHaveCount(0);
+  // Docked: search and the list's menus step aside while the panel runs the full height.
+  await expect(page.getByRole('searchbox', { name: 'Search leads', exact: true })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeHidden();
+  await page.screenshot({
+    path: testInfo.outputPath('design-inbox-with-panel-light.png'),
+    animations: 'disabled',
+  });
   await checkDropdownContrast();
   await panel.getByRole('tab', { name: 'Notes', exact: true }).click();
   await panel.getByRole('textbox', { name: 'Add a note' }).fill('Call about the installation date');
@@ -1484,6 +1493,7 @@ test('lead panel tabs preserve drafts and work on desktop and mobile', async ({
   });
   await panel.getByRole('button', { name: 'Close panel' }).click();
   await expect(page).not.toHaveURL(/lead=/);
+  await expect(page.getByRole('searchbox', { name: 'Search leads', exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('link', { name: 'Avery Example', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Lead', exact: true });
