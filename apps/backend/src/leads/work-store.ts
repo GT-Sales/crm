@@ -19,12 +19,8 @@ import {
   leadStageLabel,
   requiredDocumentsFor,
   type AiActionDraft,
-  leadTypeEntry,
   type EmailFillInName,
   type LeadActivity,
-  type LeadAssigneeFilter,
-  type LeadDetail,
-  type LeadPropertyFilter,
   type LeadTaskStatus,
   type PropertyCatalog,
   type TaskAssigneeFilter,
@@ -49,20 +45,9 @@ import {
   isNotNullViolation,
   type PlainTaskSchemaProbe,
 } from './task-schema.js';
-import {
-  iso,
-  selectLeadBoard,
-  selectLeadDetail,
-  selectLeadStats,
-  selectLeadSummary,
-} from './staff-queries.js';
-import {
-  selectLeadWithWork,
-  selectWorkspaceTasks,
-  toLeadActivity,
-  type ActivityRow,
-} from './lead-work-queries.js';
-import { type LeadFilters } from './lead-filters.js';
+import { iso } from './staff-queries.js';
+import { selectWorkspaceTasks, toLeadActivity, type ActivityRow } from './lead-work-queries.js';
+import { LeadReads } from './work-reads.js';
 import type { Scope, WriteScope } from '../tenant-scope.js';
 import { cancelLeadWork } from '../automations/records.js';
 import {
@@ -145,68 +130,15 @@ type LeadDatabase = Pick<DatabaseClient, 'withTenantTx'>;
 
 const defaultLeadDatabase: LeadDatabase = { withTenantTx };
 
-export class DatabaseLeadWorkStore implements LeadWorkStore {
+export class DatabaseLeadWorkStore extends LeadReads implements LeadWorkStore {
   constructor(
-    private readonly database: LeadDatabase = defaultLeadDatabase,
+    database: LeadDatabase = defaultLeadDatabase,
     /** What customer mail needs from the deployment: the provider and the hash secret. */
     private readonly emailEnvironment: CustomerEmailEnvironment = customerEmailEnvironmentFromEnv(),
     /** Whether the database takes plain tasks (migration 0038); asked, then cached. */
     private readonly plainTaskSchema: PlainTaskSchemaProbe = new DatabasePlainTaskSchemaProbe(),
-  ) {}
-
-  summary(input: Scope & { dueBy?: string }) {
-    return this.database.withTenantTx(input, (tx) => selectLeadSummary(tx, input.dueBy));
-  }
-
-  stats(input: Scope & { leadType: string; days?: number }) {
-    const lost = leadTypeEntry(input.leadType)?.outcomes?.lost.stages ?? [];
-    return this.database.withTenantTx(input, (tx) =>
-      selectLeadStats(tx, { leadType: input.leadType, days: input.days, lost }),
-    );
-  }
-
-  board(
-    input: Scope & {
-      leadType: string;
-      assignee?: LeadAssigneeFilter;
-      search?: string;
-      where?: readonly LeadPropertyFilter[];
-      catalog: PropertyCatalog;
-    },
-    perStage: number,
   ) {
-    const filters: LeadFilters & { leadType: string } = {
-      workspaceId: input.workspaceId,
-      actorId: input.actorId,
-      leadType: input.leadType,
-      assignee: input.assignee,
-      search: input.search,
-      where: input.where,
-      catalog: input.catalog,
-    };
-    return this.database.withTenantTx(input, (tx) => selectLeadBoard(tx, filters, perStage));
-  }
-
-  getLead(input: Scope & { leadId: string; includeWork: boolean; catalog: PropertyCatalog }) {
-    return this.database.withTenantTx(input, async (tx) => {
-      if (input.includeWork) {
-        return selectLeadWithWork(tx, input.workspaceId, input.leadId, input.catalog);
-      }
-      const detail = await selectLeadDetail(tx, input.workspaceId, input.leadId, input.catalog);
-      if (!detail) return undefined;
-      // Custom values and the order travel with contact visibility, as the form does.
-      const { customValues: _customValues, order: _order, ...rest } = detail;
-      const lead: LeadDetail = rest;
-      return {
-        lead,
-        activities: [],
-        tasks: [],
-        related: [],
-        identities: [],
-        documents: [],
-        changeRequest: null,
-      };
-    });
+    super(database);
   }
 
   async updateLead(input: UpdateLeadWorkInput): Promise<UpdateLeadWorkOutcome> {
