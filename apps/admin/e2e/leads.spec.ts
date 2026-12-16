@@ -47,6 +47,46 @@ async function openInboxMenu(page: Page, name: 'Filters' | 'View options' | 'Sav
   if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
 }
 
+test('a delayed saved view list does not block rows or the lead panel', async ({ page }) => {
+  const counts = { members: 0, properties: 0, views: 0 };
+  page.on('request', (request) => {
+    if (request.method() !== 'GET') return;
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith('/members')) counts.members++;
+    if (path.endsWith('/properties')) counts.properties++;
+    if (path.endsWith('/views')) counts.views++;
+  });
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/workspaces\/[^/]+\/views(?:\?|$)/, async (route) => {
+    if (route.request().method() === 'GET') await gate;
+    await route.continue();
+  });
+  try {
+    const started = Date.now();
+    await page.goto('/w/canadawide/leads?type=internet');
+    const row = page.getByRole('link', { name: 'Avery Example', exact: true });
+    await expect(row).toBeVisible();
+    const rowMs = Date.now() - started;
+    const clicked = Date.now();
+    await row.click();
+    const panel = page.getByRole('complementary', { name: 'Lead', exact: true });
+    await expect(panel.getByRole('heading', { name: 'Contact', exact: true })).toBeVisible();
+    const panelMs = Date.now() - clicked;
+    await panel.getByRole('button', { name: 'Close panel' }).click();
+    await expect(panel).toBeHidden();
+    await expect(page).toHaveURL(/type=internet/);
+    await expect(page).not.toHaveURL(/lead=/);
+    await expect(row).toBeVisible();
+    expect(counts.views).toBeGreaterThan(0);
+    console.info('Synthetic inbox journey', { rowMs, panelMs, ...counts });
+  } finally {
+    release();
+  }
+});
+
 test('the inbox shows each lead type with counts and searches as you type', async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto('/w/canadawide/leads');
