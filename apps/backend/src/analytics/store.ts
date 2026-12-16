@@ -178,7 +178,8 @@ const rowSchema = z.object({
 export class DatabaseAnalyticsStore implements AnalyticsStore {
   constructor(private readonly database: AnalyticsDatabase = { withTenantTx }) {}
 
-  analytics(input: AnalyticsInput): Promise<AnalyticsFigures> {
+  /** The same query is used by the disposable database plan check. */
+  static buildQuery(input: AnalyticsInput) {
     const comparison = comparisonRange(input.from, input.to, input.compare);
     const today = input.today ?? new Date().toISOString().slice(0, 10);
     // An empty range when there is no comparison, so its sums are zero.
@@ -524,6 +525,11 @@ export class DatabaseAnalyticsStore implements AnalyticsStore {
         ) as team
     `;
 
+    return { statement, comparison };
+  }
+
+  analytics(input: AnalyticsInput): Promise<AnalyticsFigures> {
+    const { statement, comparison } = DatabaseAnalyticsStore.buildQuery(input);
     const scope = {
       workspaceId: input.workspaceId,
       actorId: input.actorId,
