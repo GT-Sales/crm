@@ -1596,6 +1596,8 @@ describe('LeadsInbox side panel', () => {
     expect(within(panel).getByRole('link', { name: 'Open full page' }).getAttribute('href')).toBe(
       `/w/canadawide/leads/${LEAD_ID}`,
     );
+    expect(mocks.getPropertyModel).toHaveBeenCalledTimes(1);
+    expect(mocks.listWorkspaceMembers).toHaveBeenCalledTimes(1);
     // The list stays where it was.
     expect(screen.getByRole('table')).toBeTruthy();
   });
