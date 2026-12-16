@@ -234,6 +234,64 @@ databaseTest('the analytics dashboard (analytics store)', () => {
     }
   });
 
+  // Disposable database only. Report aggregate plan and transaction costs, never SQL or rows.
+  test('compares both analytics setups on identical reports', async () => {
+    const scope = { workspaceId: SITE, actorId: ACTOR };
+    const shorter = { ...scope, [statementTimeoutMs]: 10_000 };
+    const reports = [
+      { label: 'all', from: FROM },
+      { label: 'filtered', from: day(-89), leadType: 'sim_order', delivery: 'pickup' },
+    ];
+    for (const report of reports) {
+      const { statement } = DatabaseAnalyticsStore.buildQuery({
+        ...scope,
+        ...report,
+        to: TO,
+        today: TO,
+        compare: 'previous',
+        group: 'day',
+      });
+      const plan = await database.withTenantTx(shorter, async (tx) => {
+        await tx.execute(sql`set transaction read only`);
+        const rows = await tx.execute(sql`explain (analyze, timing off) ${statement}`);
+        const nodes = rows.map((row) => String(row['QUERY PLAN']));
+        return {
+          sequential: nodes.filter((line) => line.includes('Seq Scan')).length,
+          indexed: nodes.filter((line) => /Index (Only )?Scan/.test(line)).length,
+          sorts: nodes.filter((line) => line.includes('Sort Method')).length,
+        };
+      });
+      const run = (separate: boolean) =>
+        database.withTenantTx(separate ? scope : shorter, async (tx) => {
+          await tx.execute(sql`set transaction read only`);
+          if (separate) {
+            await tx.execute(sql`select set_config('statement_timeout', ${'10000'}, true)`);
+          }
+          const [row] = await tx.execute(statement);
+          return row;
+        });
+      const original = await run(true);
+      expect(original).toBeDefined();
+      expect(await run(false)).toEqual(original);
+      const before: number[] = [];
+      const after: number[] = [];
+      for (let pair = 0; pair < 100; pair++) {
+        for (const separate of [pair % 2 === 0, pair % 2 !== 0]) {
+          const start = performance.now();
+          await run(separate);
+          const samples = separate ? before : after;
+          samples.push(Math.round((performance.now() - start) * 100) / 100);
+        }
+      }
+      const summarize = (values: number[]) => {
+        values.sort((a, b) => a - b);
+        return { n: values.length, p50Ms: values[49], p95Ms: values[94] };
+      };
+      const result = { plan, before: summarize(before), after: summarize(after) };
+      console.info('Synthetic analytics', report.label, JSON.stringify(result));
+    }
+  }, 60_000);
+
   test('counts new, won and paid against the previous range', async () => {
     const figures = await analytics();
     expect(figures.range).toEqual({ from: FROM, to: TO, days: 10 });
