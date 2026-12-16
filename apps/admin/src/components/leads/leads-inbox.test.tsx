@@ -1602,6 +1602,23 @@ describe('LeadsInbox side panel', () => {
     expect(screen.getByRole('table')).toBeTruthy();
   });
 
+  it('docks the panel beside the whole inbox and puts search and the menus aside while it is open', async () => {
+    navigation.search = `type=internet&lead=${LEAD_ID}`;
+    render(<LeadsInbox workspaceSlug="canadawide" />);
+    const panel = await screen.findByRole('complementary', { name: 'Lead' });
+    expect(panel.getAttribute('data-docked')).toBe('true');
+    // The tabs share a column with the list, and the panel sits beside that column.
+    const tabs = screen.getByRole('tablist', { name: 'Lead types' });
+    const column = tabs.parentElement?.parentElement;
+    expect(column?.contains(screen.getByRole('table'))).toBe(true);
+    expect(column?.contains(panel)).toBe(false);
+    // On a computer the toolbar is hidden, not removed: a typed search survives the panel.
+    const toolbar = screen
+      .getByRole('searchbox', { name: 'Search leads' })
+      .closest('[data-slot="inbox-toolbar"]');
+    expect(toolbar?.className).toContain('md:hidden');
+  });
+
   it('opens the panel from a row or its name, keeping the filters and the page', async () => {
     navigation.search = 'type=internet&page=2';
     render(<LeadsInbox workspaceSlug="canadawide" />);

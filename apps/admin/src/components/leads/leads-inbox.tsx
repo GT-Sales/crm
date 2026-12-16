@@ -1332,154 +1332,166 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
       </Button>
     ) : null;
 
+  const panelOpen = query.lead !== undefined;
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 lg:flex-nowrap">
-        <div
-          role="tablist"
-          aria-label="Lead types"
-          className="flex w-full min-w-0 overflow-x-auto overflow-y-hidden lg:w-auto lg:flex-1"
-        >
-          {decidingType ? (
-            <Skeleton aria-hidden="true" className="my-1 h-8 w-28" />
-          ) : soleType ? null : (
-            <TabButton
-              active={!query.type && !query.archived}
-              onClick={() =>
-                update({
-                  type: undefined,
-                  archived: false,
-                  stage: undefined,
-                  layout: 'table',
-                  ...propertiesFor(undefined),
-                })
-              }
-            >
-              All leads <Count value={summary.data ? totalActive : undefined} />
-            </TabButton>
-          )}
-          {tabTypes.map((entry) => (
-            <TabButton
-              key={entry.leadType}
-              active={query.type === entry.leadType}
-              onClick={() =>
-                update({
-                  type: entry.leadType,
-                  archived: false,
-                  stage: undefined,
-                  ...propertiesFor(entry.leadType),
-                })
-              }
-            >
-              {leadTypeLabel(entry.leadType)} <Count value={entry.total} />
-            </TabButton>
-          ))}
-          {(summary.data?.archived ?? 0) > 0 || query.archived ? (
-            <TabButton
-              active={query.archived}
-              onClick={() =>
-                update({
-                  archived: true,
-                  type: undefined,
-                  stage: undefined,
-                  where: undefined,
-                  sort: undefined,
-                  columns: undefined,
-                  layout: 'table',
-                })
-              }
-            >
-              <ArchiveIcon className="size-3.5" aria-hidden="true" /> Archive{' '}
-              <Count value={summary.data?.archived} />
-            </TabButton>
-          ) : null}
-        </div>
-        <div className="ml-auto flex w-full min-w-0 items-center gap-2 pb-2 lg:w-auto lg:shrink-0 lg:pb-0">
-          <label className="relative min-w-0 flex-1 lg:w-64 lg:flex-none">
-            <span className="sr-only">Search leads</span>
-            <SearchIcon
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+    // The panel sits beside the whole inbox, tabs included, so it can run the
+    // window's full height; the column on the left narrows to make room.
+    <div className="flex min-w-0 items-start">
+      <div className="flex min-w-0 flex-1 flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 lg:flex-nowrap">
+          <div
+            role="tablist"
+            aria-label="Lead types"
+            className="flex w-full min-w-0 overflow-x-auto overflow-y-hidden lg:w-auto lg:flex-1"
+          >
+            {decidingType ? (
+              <Skeleton aria-hidden="true" className="my-1 h-8 w-28" />
+            ) : soleType ? null : (
+              <TabButton
+                active={!query.type && !query.archived}
+                onClick={() =>
+                  update({
+                    type: undefined,
+                    archived: false,
+                    stage: undefined,
+                    layout: 'table',
+                    ...propertiesFor(undefined),
+                  })
+                }
+              >
+                All leads <Count value={summary.data ? totalActive : undefined} />
+              </TabButton>
+            )}
+            {tabTypes.map((entry) => (
+              <TabButton
+                key={entry.leadType}
+                active={query.type === entry.leadType}
+                onClick={() =>
+                  update({
+                    type: entry.leadType,
+                    archived: false,
+                    stage: undefined,
+                    ...propertiesFor(entry.leadType),
+                  })
+                }
+              >
+                {leadTypeLabel(entry.leadType)} <Count value={entry.total} />
+              </TabButton>
+            ))}
+            {(summary.data?.archived ?? 0) > 0 || query.archived ? (
+              <TabButton
+                active={query.archived}
+                onClick={() =>
+                  update({
+                    archived: true,
+                    type: undefined,
+                    stage: undefined,
+                    where: undefined,
+                    sort: undefined,
+                    columns: undefined,
+                    layout: 'table',
+                  })
+                }
+              >
+                <ArchiveIcon className="size-3.5" aria-hidden="true" /> Archive{' '}
+                <Count value={summary.data?.archived} />
+              </TabButton>
+            ) : null}
+          </div>
+          {/* While a lead is open beside the list, search and the list's menus step aside
+            (on a phone the panel covers the page anyway). They stay mounted, so a
+            search typed before opening a lead is still there after closing it. */}
+          <div
+            data-slot="inbox-toolbar"
+            className={cn(
+              'ml-auto flex w-full min-w-0 items-center gap-2 pb-2 lg:w-auto lg:shrink-0 lg:pb-0',
+              panelOpen && 'md:hidden',
+            )}
+          >
+            <label className="relative min-w-0 flex-1 lg:w-64 lg:flex-none">
+              <span className="sr-only">Search leads</span>
+              <SearchIcon
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                type="search"
+                value={searchText}
+                onChange={(event) => setSearchText(event.target.value)}
+                placeholder={
+                  access && !access.contacts
+                    ? 'Search needs contact access'
+                    : 'Search name, email, phone…'
+                }
+                disabled={access ? !access.contacts : false}
+                className="pl-8"
+                maxLength={100}
+              />
+            </label>
+            {filterMenu}
+            {viewMenu}
+            {exportButton}
+            <SavedViewSwitcher
+              compact
+              views={views}
+              activeViewId={activeView?.id}
+              dirty={dirty}
+              total={viewTotal}
+              onSelect={selectView}
+              onSave={saveView}
+              onSaveAs={saveViewAs}
+              onRename={renameView}
+              onDelete={removeView}
             />
-            <Input
-              type="search"
-              value={searchText}
-              onChange={(event) => setSearchText(event.target.value)}
-              placeholder={
-                access && !access.contacts
-                  ? 'Search needs contact access'
-                  : 'Search name, email, phone…'
-              }
-              disabled={access ? !access.contacts : false}
-              className="pl-8"
-              maxLength={100}
-            />
-          </label>
-          {filterMenu}
-          {viewMenu}
-          {exportButton}
-          <SavedViewSwitcher
-            compact
-            views={views}
-            activeViewId={activeView?.id}
-            dirty={dirty}
-            total={viewTotal}
-            onSelect={selectView}
-            onSave={saveView}
-            onSaveAs={saveViewAs}
-            onRename={renameView}
-            onDelete={removeView}
-          />
+          </div>
         </div>
-      </div>
 
-      {appliedFilters.length > 0 ? (
-        <div
-          role="region"
-          aria-label="Active filters"
-          className="flex flex-wrap items-center gap-2"
-        >
-          {appliedFilters.map((filter) => (
-            <ActiveFilterChip
-              key={filter.key}
-              label={filter.label}
-              value={filter.value}
-              onRemove={filter.remove}
-            />
-          ))}
-          {appliedFilters.length > 1 ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={clearAppliedFilters}
-              className="h-7 px-2 text-xs"
-            >
-              Clear all
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+        {appliedFilters.length > 0 ? (
+          <div
+            role="region"
+            aria-label="Active filters"
+            className="flex flex-wrap items-center gap-2"
+          >
+            {appliedFilters.map((filter) => (
+              <ActiveFilterChip
+                key={filter.key}
+                label={filter.label}
+                value={filter.value}
+                onRemove={filter.remove}
+              />
+            ))}
+            {appliedFilters.length > 1 ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={clearAppliedFilters}
+                className="h-7 px-2 text-xs"
+              >
+                Clear all
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
 
-      {summary.error ? (
-        <p role="alert" className="text-sm text-muted-foreground">
-          {describeError(summary.failure, 'load the lead counts')}
-        </p>
-      ) : null}
-      {savedViews.error ? (
-        <p role="alert" className="text-sm text-muted-foreground">
-          {describeError(savedViews.failure, 'load your saved views')}
-        </p>
-      ) : null}
-      {catalogFailed ? (
-        <p role="alert" className="text-sm text-muted-foreground">
-          {describeError(properties.failure ?? properties.error, "load the site's properties")}{' '}
-          Showing the built-in properties for now.
-        </p>
-      ) : null}
+        {summary.error ? (
+          <p role="alert" className="text-sm text-muted-foreground">
+            {describeError(summary.failure, 'load the lead counts')}
+          </p>
+        ) : null}
+        {savedViews.error ? (
+          <p role="alert" className="text-sm text-muted-foreground">
+            {describeError(savedViews.failure, 'load your saved views')}
+          </p>
+        ) : null}
+        {catalogFailed ? (
+          <p role="alert" className="text-sm text-muted-foreground">
+            {describeError(properties.failure ?? properties.error, "load the site's properties")}{' '}
+            Showing the built-in properties for now.
+          </p>
+        ) : null}
 
-      <div className="flex min-w-0 items-start">
-        <div data-slot="lead-list" className="min-w-0 flex-1">
+        <div data-slot="lead-list" className="min-w-0">
           {!accessToken || !workspaceId ? null : decidingType ? (
             <div role="status" aria-busy="true" aria-label="Loading leads…">
               <span className="sr-only">Loading leads…</span>
@@ -1529,50 +1541,43 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
             />
           )}
         </div>
-        {/* Beside the list the panel stays in view while the list scrolls; a phone gets a
-            sheet. The window scrolls (the top bar scrolls away with it), so once the panel
-            sticks at the page's 1.5rem padding its height leaves that much above and below. */}
-        <div
-          className={cn(
-            'sticky top-6 flex self-start overflow-hidden',
-            query.lead !== undefined && 'md:h-[calc(100dvh-3rem)]',
-          )}
-        >
-          <SidePanel
-            recordKey={query.lead ?? workspaceSlug}
-            padded={false}
-            open={query.lead !== undefined}
-            // A stable title: the panel keeps focus while one lead replaces another.
-            title="Lead"
-            onClose={closePanel}
-            actions={
-              query.lead ? (
-                <Link
-                  href={`/w/${workspaceSlug}/leads/${query.lead}`}
-                  className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <ExternalLinkIcon aria-hidden="true" className="size-3.5" />
-                  Open full page
-                </Link>
-              ) : undefined
-            }
-          >
-            {query.lead ? (
-              <LeadRecordContent
-                key={query.lead}
-                workspace={workspace}
-                properties={properties}
-                workspaceSlug={workspaceSlug}
-                leadId={query.lead}
-                variant="panel"
-                onChange={() => {
-                  panelChanged.current = true;
-                }}
-              />
-            ) : null}
-          </SidePanel>
-        </div>
       </div>
+      {/* On a computer the panel is docked: from under the top bar to the bottom of the
+          window, fixed while the list scrolls. A phone gets a sheet. */}
+      <SidePanel
+        docked
+        recordKey={query.lead ?? workspaceSlug}
+        padded={false}
+        open={panelOpen}
+        // A stable title: the panel keeps focus while one lead replaces another.
+        title="Lead"
+        onClose={closePanel}
+        actions={
+          query.lead ? (
+            <Link
+              href={`/w/${workspaceSlug}/leads/${query.lead}`}
+              className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ExternalLinkIcon aria-hidden="true" className="size-3.5" />
+              Open full page
+            </Link>
+          ) : undefined
+        }
+      >
+        {query.lead ? (
+          <LeadRecordContent
+            key={query.lead}
+            workspace={workspace}
+            properties={properties}
+            workspaceSlug={workspaceSlug}
+            leadId={query.lead}
+            variant="panel"
+            onChange={() => {
+              panelChanged.current = true;
+            }}
+          />
+        ) : null}
+      </SidePanel>
       {canManage ? (
         <Dialog open={archiveOpen} onOpenChange={(open) => !archiving && setArchiveOpen(open)}>
           <DialogContent className="sm:max-w-md">

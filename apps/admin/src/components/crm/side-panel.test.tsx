@@ -24,6 +24,34 @@ describe('SidePanel', () => {
     expect(screen.queryByRole('complementary')).toBeNull();
   });
 
+  it('docks under the top bar and follows it as the page scrolls', () => {
+    const bar = document.createElement('header');
+    bar.className = 'crm-topbar';
+    document.body.append(bar);
+    let bottom = 56;
+    const rect = vi
+      .spyOn(bar, 'getBoundingClientRect')
+      .mockImplementation(() => new DOMRect(0, bottom - 56, 1440, 56));
+    try {
+      render(
+        <SidePanel open docked title="Lead details" onClose={vi.fn()}>
+          <p>Details</p>
+        </SidePanel>,
+      );
+      const panel = screen.getByRole('complementary', { name: 'Lead details' });
+      expect(panel.getAttribute('data-docked')).toBe('true');
+      expect(panel.parentElement?.getAttribute('data-docked')).toBe('true');
+      expect(panel.style.getPropertyValue('--crm-panel-top')).toBe('56px');
+      // The top bar scrolled away: the panel reaches the top of the window.
+      bottom = -20;
+      fireEvent.scroll(document);
+      expect(panel.style.getPropertyValue('--crm-panel-top')).toBe('0px');
+    } finally {
+      rect.mockRestore();
+      bar.remove();
+    }
+  });
+
   it('opens with the title as its accessible name and takes focus', () => {
     render(
       <SidePanel open title="Lead details" onClose={vi.fn()}>
