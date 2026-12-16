@@ -8,7 +8,11 @@ import { postgresSsl, sslModeFromEnv, type SslMode } from './ssl.js';
 export * from './schema.js';
 export { postgresSsl, sslModeFromEnv, type SslMode } from './ssl.js';
 
+// Opt in explicitly. An extra field in a request body cannot change the limit.
+export const statementTimeoutMs = Symbol('statementTimeoutMs');
+
 export interface TenantContext {
+  [statementTimeoutMs]?: number;
   workspaceId: string;
   actorId: string;
 }
@@ -105,19 +109,28 @@ function uuidLiteral(value: string): string {
  * Every tenant transaction's default limits (audit L-8): one slow statement or
  * a transaction left open could otherwise hold one of the few pooled
  * connections until the pooler gives up, and stall intake. A read that needs
- * longer (or less) sets its own `statement_timeout` with `set_config(…, true)`
+ * longer can still set its own `statement_timeout` with `set_config(…, true)`
  * after this, which wins for the rest of the transaction.
  */
 export const TENANT_STATEMENT_TIMEOUT_MS = 15_000;
 export const TENANT_IDLE_IN_TRANSACTION_TIMEOUT_MS = 30_000;
 
-export function tenantContextStatement(ctx: { workspaceId?: string; actorId: string }): string {
+export function tenantContextStatement(ctx: {
+  workspaceId?: string;
+  actorId: string;
+  [statementTimeoutMs]?: number;
+}): string {
+  const timeout = ctx[statementTimeoutMs] ?? TENANT_STATEMENT_TIMEOUT_MS;
+  // Only a bounded positive integer can reach the unparameterized statement.
+  if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > TENANT_STATEMENT_TIMEOUT_MS) {
+    throw new Error('invalid tenant statement timeout');
+  }
   const settings: string[] = [];
   if (ctx.workspaceId !== undefined) {
     settings.push(`set_config('app.workspace_id', ${uuidLiteral(ctx.workspaceId)}, true)`);
   }
   settings.push(`set_config('app.actor_id', ${uuidLiteral(ctx.actorId)}, true)`);
-  settings.push(`set_config('statement_timeout', '${TENANT_STATEMENT_TIMEOUT_MS}', true)`);
+  settings.push(`set_config('statement_timeout', '${timeout}', true)`);
   settings.push(
     `set_config('idle_in_transaction_session_timeout', '${TENANT_IDLE_IN_TRANSACTION_TIMEOUT_MS}', true)`,
   );

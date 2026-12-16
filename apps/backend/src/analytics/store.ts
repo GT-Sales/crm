@@ -17,7 +17,7 @@ import {
   type LeadPropertyFilter,
   type PropertyCatalog,
 } from '@gt-sales/contracts';
-import { contextWorkspaceId, withTenantTx, type DatabaseClient } from '@gt-sales/db';
+import { contextWorkspaceId, statementTimeoutMs, withTenantTx, type DatabaseClient } from '@gt-sales/db';
 import { z } from 'zod';
 
 import { QUEUE_ROWS } from '../documents/review-queue.js';
@@ -519,11 +519,13 @@ export class DatabaseAnalyticsStore implements AnalyticsStore {
         ) as team
     `;
 
-    return this.database.withTenantTx(input, async (tx) => {
+    const scope = {
+      workspaceId: input.workspaceId,
+      actorId: input.actorId,
+      [statementTimeoutMs]: input.queryTimeoutMs ?? 10_000,
+    };
+    return this.database.withTenantTx(scope, async (tx) => {
       await tx.execute(sql`set transaction read only`);
-      await tx.execute(
-        sql`select set_config('statement_timeout', ${String(input.queryTimeoutMs ?? 10_000)}, true)`,
-      );
       const [raw] = await tx.execute<{ [key: string]: unknown }>(statement);
       const row = rowSchema.parse(raw);
       const previous = <T>(value: T): T | null => (comparison ? value : null);
