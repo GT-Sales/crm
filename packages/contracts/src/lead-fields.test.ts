@@ -52,6 +52,8 @@ const expectedLeadFieldCatalog: Readonly<Record<string, readonly LeadFieldDefini
     { key: 'aptUnit', label: 'Apt / unit', kind: 'text' },
     { key: 'city', label: 'City', kind: 'text' },
     { key: 'postalCode', label: 'Postal code', kind: 'text' },
+    { key: 'state', label: 'State', kind: 'text' },
+    { key: 'zipCode', label: 'ZIP code', kind: 'text' },
     { key: 'landingCity', label: 'Landing city', kind: 'text' },
     { key: 'dateOfBirth', label: 'Date of birth', kind: 'date' },
     { key: 'currentProvider', label: 'Current provider', kind: 'text' },
