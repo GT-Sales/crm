@@ -46,6 +46,8 @@ const ADDRESS_OR_NUMBER_KEYS: ReadonlySet<string> = new Set([
   'aptUnit',
   'city',
   'postalCode',
+  'state',
+  'zipCode',
   'shippingAddress',
   'canadaAddress',
   'simNumber',

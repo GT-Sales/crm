@@ -18,10 +18,76 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD');
 const canadianPostalCode = z
   .string()
   .regex(/^[A-Za-z]\d[A-Za-z][ -]?\d[A-Za-z]\d$/, 'Canadian postal code');
+/** A US ZIP code: five digits, or ZIP+4. */
+const usZipCode = z.string().regex(/^\d{5}(-\d{4})?$/, 'US ZIP code');
+/** A US state, DC or territory as its two-letter USPS code, e.g. `TX`. */
+export const US_STATE_CODES = [
+  'AL',
+  'AK',
+  'AZ',
+  'AR',
+  'CA',
+  'CO',
+  'CT',
+  'DE',
+  'DC',
+  'FL',
+  'GA',
+  'HI',
+  'ID',
+  'IL',
+  'IN',
+  'IA',
+  'KS',
+  'KY',
+  'LA',
+  'ME',
+  'MD',
+  'MA',
+  'MI',
+  'MN',
+  'MS',
+  'MO',
+  'MT',
+  'NE',
+  'NV',
+  'NH',
+  'NJ',
+  'NM',
+  'NY',
+  'NC',
+  'ND',
+  'OH',
+  'OK',
+  'OR',
+  'PA',
+  'RI',
+  'SC',
+  'SD',
+  'TN',
+  'TX',
+  'UT',
+  'VT',
+  'VA',
+  'WA',
+  'WV',
+  'WI',
+  'WY',
+  'AS',
+  'GU',
+  'MP',
+  'PR',
+  'VI',
+] as const;
+const usState = z.enum(US_STATE_CODES);
 const required = (max: number) => z.string().min(1).max(max);
 const optional = (max: number) => z.string().min(1).max(max).optional();
 
-/** CanadaWide home-internet order (`internet`). Mirrors `lib/lead.ts` there. */
+/**
+ * Home-internet order (`internet`). CanadaWide sends a Canadian address
+ * (`postalCode`; mirrors `lib/lead.ts` there); the T-Mobile site sends a US
+ * one (`state` and `zipCode`). A payload carries one or the other, never both.
+ */
 export const internetLeadPayloadSchema = z
   .object({
     /** The plan catalogue id, e.g. `ab-1gbps`. */
@@ -34,12 +100,22 @@ export const internetLeadPayloadSchema = z
     aptUnit: optional(40),
     city: required(80),
     postalCode: canadianPostalCode.optional(),
+    /** US service address only. */
+    state: usState.optional(),
+    /** US service address only. */
+    zipCode: usZipCode.optional(),
     currentProvider: optional(120),
     preferredInstallationTime: optional(120),
     consent: z.literal(true),
     consentedAt: z.iso.datetime(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (payload) =>
+      payload.postalCode === undefined ||
+      (payload.state === undefined && payload.zipCode === undefined),
+    { message: 'A Canadian postal code and a US state or ZIP code cannot both be set' },
+  );
 export type InternetLeadPayload = z.infer<typeof internetLeadPayloadSchema>;
 
 /** How a Get Canada Sim order reaches the customer: an eSIM, or `pickup`, a physical SIM mailed to them. */

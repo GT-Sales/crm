@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { requiredDocumentsFor } from './lead-types';
+import { internetLeadPayloadSchema, requiredDocumentsFor } from './lead-types';
 
 describe('requiredDocumentsFor', () => {
   const required = ['visa', 'passport', 'photo', 'passport'];
@@ -34,5 +34,43 @@ describe('requiredDocumentsFor', () => {
       'passport',
       'photo',
     ]);
+  });
+});
+
+describe('internetLeadPayloadSchema addresses', () => {
+  const base = {
+    planId: 'fiber-1-gig',
+    planLabel: 'Fiber 1 Gig',
+    dateOfBirth: '1990-04-12',
+    streetAddress: '123 Main St',
+    city: 'Austin',
+    consent: true,
+    consentedAt: '2026-12-16T07:00:00.000Z',
+  };
+
+  it('accepts a Canadian postal code, a US state and ZIP, or neither', () => {
+    expect(internetLeadPayloadSchema.safeParse({ ...base, postalCode: 'T2P 1J9' }).success).toBe(
+      true,
+    );
+    expect(
+      internetLeadPayloadSchema.safeParse({ ...base, state: 'TX', zipCode: '73301' }).success,
+    ).toBe(true);
+    expect(
+      internetLeadPayloadSchema.safeParse({ ...base, state: 'TX', zipCode: '73301-1234' }).success,
+    ).toBe(true);
+    expect(internetLeadPayloadSchema.safeParse(base).success).toBe(true);
+  });
+
+  it('refuses a bad state or ZIP, and a Canadian and US address together', () => {
+    expect(internetLeadPayloadSchema.safeParse({ ...base, state: 'tx' }).success).toBe(false);
+    expect(internetLeadPayloadSchema.safeParse({ ...base, state: 'ON' }).success).toBe(false);
+    expect(internetLeadPayloadSchema.safeParse({ ...base, zipCode: '7330' }).success).toBe(false);
+    expect(internetLeadPayloadSchema.safeParse({ ...base, zipCode: 'T2P 1J9' }).success).toBe(
+      false,
+    );
+    expect(
+      internetLeadPayloadSchema.safeParse({ ...base, postalCode: 'T2P 1J9', zipCode: '73301' })
+        .success,
+    ).toBe(false);
   });
 });
