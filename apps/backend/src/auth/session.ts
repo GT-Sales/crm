@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import type { RateLimitInput, RateLimitResult } from '@gt-sales/db';
+import { measurePhase, type RateLimitInput, type RateLimitResult } from '@gt-sales/db';
 import { createClient } from '@supabase/supabase-js';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 
@@ -175,10 +175,12 @@ export function requireStaffSession(
     if (rateLimit) {
       let limit: RateLimitResult | undefined;
       try {
-        limit = await rateLimit({
-          bucketKey: `staff:ip:${req.ip ?? req.socket.remoteAddress ?? 'unknown'}`,
-          ...STAFF_RATE_LIMIT,
-        });
+        limit = await measurePhase('limitMs', () =>
+          rateLimit({
+            bucketKey: `staff:ip:${req.ip ?? req.socket.remoteAddress ?? 'unknown'}`,
+            ...STAFF_RATE_LIMIT,
+          }),
+        );
       } catch {
         // The limiter shares the database every staff route needs; failing
         // closed here would turn a limiter fault into a staff lockout.
@@ -203,7 +205,7 @@ export function requireStaffSession(
     }
 
     try {
-      const session = await verifier.verify(token);
+      const session = await measurePhase('authMs', () => verifier.verify(token));
       if (!session) {
         sendStaffAuthError(res, req.id, 'invalid_session', 401);
         return;
