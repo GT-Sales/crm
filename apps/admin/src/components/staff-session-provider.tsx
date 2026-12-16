@@ -13,6 +13,7 @@ import {
 import type { StaffWorkspace } from '@gt-sales/contracts';
 
 import { BackendError, getStaffWorkspaces } from '../lib/api';
+import { clearReferenceReads } from '../lib/reference-reads';
 import { e2eStaffBearer } from '../lib/e2e-session';
 import { getStaffAuth, isStaffAuthConfigured } from '../lib/supabase-auth';
 
@@ -61,6 +62,7 @@ const StaffSessionContext = createContext<StaffSessionState | undefined>(undefin
 export function StaffSessionProvider({ children }: { children: ReactNode }) {
   const [status, setStatusState] = useState<SessionStatus>('loading');
   const [accessToken, setAccessToken] = useState<string>();
+  useEffect(() => clearReferenceReads, [accessToken]);
   const [email, setEmail] = useState<string>();
   const [workspaces, setWorkspaces] = useState<readonly StaffWorkspace[]>([]);
   const [reason, setReason] = useState<string>();

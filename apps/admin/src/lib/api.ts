@@ -146,6 +146,12 @@ import {
 } from '@gt-sales/contracts';
 
 import { trackedFetch } from './activity';
+import {
+  clearReferenceReads,
+  membersInFlight,
+  plansInFlight,
+  propertiesInFlight,
+} from './reference-reads';
 
 const API_BASE_URL =
   process.env['NEXT_PUBLIC_API_BASE_URL'] ?? process.env['API_BASE_URL'] ?? 'http://localhost:4000';
@@ -191,23 +197,13 @@ export async function getStaffWorkspaceAccess(
   return client(accessToken).staff.workspaceAccess(workspaceId);
 }
 
-/**
- * The member lists being fetched right now, by token and site. The sidebar
- * and the page under it each ask for the site's members as they mount; while
- * one request is on its way the others wait for it instead of sending their
- * own. Nothing is kept once it answers, so a later call always asks again.
- */
-const membersInFlight = new Map<string, Promise<ListAssignableMembersResponse>>();
-
-/**
- * After a change to who the members are or what they are called: a list asked
- * for from now on must not be answered by a request sent before the change.
- */
-async function thenForgetMembersInFlight<T>(change: Promise<T>): Promise<T> {
+/** A write can change roster access, property options or plans. */
+async function afterReferenceChange<T>(change: Promise<T>): Promise<T> {
   try {
     return await change;
   } finally {
-    membersInFlight.clear();
+    // Plan edits also change the options in property catalogues.
+    clearReferenceReads();
   }
 }
 
@@ -216,7 +212,7 @@ export async function inviteStaff(
   workspaceId: string,
   input: InviteStaffRequest,
 ): Promise<InviteStaffResponse> {
-  return thenForgetMembersInFlight(client(accessToken).staff.invite(workspaceId, input));
+  return afterReferenceChange(client(accessToken).staff.invite(workspaceId, input));
 }
 
 export async function revokeStaff(
@@ -224,7 +220,7 @@ export async function revokeStaff(
   workspaceId: string,
   membershipId: string,
 ): Promise<RevokeStaffResponse> {
-  return thenForgetMembersInFlight(
+  return afterReferenceChange(
     client(accessToken).staff.revokeMembership(workspaceId, membershipId),
   );
 }
@@ -236,7 +232,7 @@ export async function setMemberRoles(
   membershipId: string,
   roles: readonly StaffRoleName[],
 ): Promise<SetMemberRolesResponse> {
-  return thenForgetMembersInFlight(
+  return afterReferenceChange(
     client(accessToken).staff.setMemberRoles(workspaceId, membershipId, { roles: [...roles] }),
   );
 }
@@ -245,16 +241,9 @@ export async function listWorkspaceMembers(
   accessToken: string,
   workspaceId: string,
 ): Promise<ListAssignableMembersResponse> {
-  const key = `${accessToken}\n${workspaceId}`;
-  const sent = membersInFlight.get(key);
-  if (sent) return sent;
-  const request = client(accessToken)
-    .staff.listMembers(workspaceId)
-    .finally(() => {
-      if (membersInFlight.get(key) === request) membersInFlight.delete(key);
-    });
-  membersInFlight.set(key, request);
-  return request;
+  return membersInFlight.read(accessToken, workspaceId, null, () =>
+    client(accessToken).staff.listMembers(workspaceId),
+  );
 }
 
 export async function listServiceCredentials(
@@ -587,7 +576,7 @@ export async function updateStaffProfile(
   accessToken: string,
   displayName: string,
 ): Promise<UpdateStaffProfileResponse> {
-  return thenForgetMembersInFlight(client(accessToken).staff.updateProfile({ displayName }));
+  return afterReferenceChange(client(accessToken).staff.updateProfile({ displayName }));
 }
 
 export async function listWorkspaceJobs(
@@ -624,7 +613,9 @@ export async function getPropertyModel(
   workspaceId: string,
   object?: PropertyObject,
 ): Promise<PropertyModelResponse> {
-  return client(accessToken).staff.getPropertyModel(workspaceId, objectQuery(object));
+  return propertiesInFlight.read(accessToken, workspaceId, object ?? 'lead', () =>
+    client(accessToken).staff.getPropertyModel(workspaceId, objectQuery(object)),
+  );
 }
 
 export async function createProperty(
@@ -633,7 +624,9 @@ export async function createProperty(
   body: Parameters<StaffClient['createProperty']>[1],
   object?: PropertyObject,
 ): Promise<PropertyResponse> {
-  return client(accessToken).staff.createProperty(workspaceId, body, objectQuery(object));
+  return afterReferenceChange(
+    client(accessToken).staff.createProperty(workspaceId, body, objectQuery(object)),
+  );
 }
 
 export async function updateProperty(
@@ -643,7 +636,9 @@ export async function updateProperty(
   body: UpdateProperty,
   object?: PropertyObject,
 ): Promise<PropertyResponse> {
-  return client(accessToken).staff.updateProperty(workspaceId, key, body, objectQuery(object));
+  return afterReferenceChange(
+    client(accessToken).staff.updateProperty(workspaceId, key, body, objectQuery(object)),
+  );
 }
 
 export async function deleteProperty(
@@ -652,7 +647,9 @@ export async function deleteProperty(
   key: string,
   object?: PropertyObject,
 ): Promise<DeletePropertyResponse> {
-  return client(accessToken).staff.deleteProperty(workspaceId, key, objectQuery(object));
+  return afterReferenceChange(
+    client(accessToken).staff.deleteProperty(workspaceId, key, objectQuery(object)),
+  );
 }
 
 export async function savePropertyLayout(
@@ -662,11 +659,8 @@ export async function savePropertyLayout(
   body: SavePropertyLayoutRequest,
   object?: PropertyObject,
 ): Promise<PropertyLayoutResponse> {
-  return client(accessToken).staff.savePropertyLayout(
-    workspaceId,
-    leadType,
-    body,
-    objectQuery(object),
+  return afterReferenceChange(
+    client(accessToken).staff.savePropertyLayout(workspaceId, leadType, body, objectQuery(object)),
   );
 }
 
@@ -678,7 +672,9 @@ export async function listPlans(
   workspaceId: string,
   query?: ListPlansQueryInput,
 ): Promise<ListPlansResponse> {
-  return client(accessToken).staff.listPlans(workspaceId, query);
+  return plansInFlight.read(accessToken, workspaceId, query, () =>
+    client(accessToken).staff.listPlans(workspaceId, query),
+  );
 }
 
 export async function createPlan(
@@ -686,7 +682,7 @@ export async function createPlan(
   workspaceId: string,
   body: CreatePlanRequestInput,
 ): Promise<PlanResponse> {
-  return client(accessToken).staff.createPlan(workspaceId, body);
+  return afterReferenceChange(client(accessToken).staff.createPlan(workspaceId, body));
 }
 
 export async function updatePlan(
@@ -695,7 +691,7 @@ export async function updatePlan(
   planId: string,
   body: UpdatePlanRequest,
 ): Promise<PlanResponse> {
-  return client(accessToken).staff.updatePlan(workspaceId, planId, body);
+  return afterReferenceChange(client(accessToken).staff.updatePlan(workspaceId, planId, body));
 }
 
 // ---- Hiring: job posts and the careers page's applications. Owner only
