@@ -1,6 +1,7 @@
+import { sql } from 'drizzle-orm';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { createDatabaseClient, type DatabaseClient } from '@gt-sales/db';
+import { createDatabaseClient, statementTimeoutMs, type DatabaseClient } from '@gt-sales/db';
 import { applyMigrations } from '@gt-sales/db/migrations';
 
 import { DatabaseAnalyticsStore, comparisonRange } from '../src/analytics/store.js';
@@ -210,6 +211,27 @@ databaseTest('the analytics dashboard (analytics store)', () => {
     if (admin) await admin`delete from app.workspaces where id in (${SITE}, ${OTHER_SITE})`;
     await database?.close();
     await admin?.end();
+  });
+
+  test('keeps the shorter timeout local to the transaction, even on rollback', async () => {
+    const scope = { workspaceId: SITE, actorId: ACTOR };
+    const short = { ...scope, [statementTimeoutMs]: 10_000 };
+    await expect(
+      database.withTenantTx(short, async (tx) => {
+        const [row] = await tx.execute(sql`show statement_timeout`);
+        expect(row?.['statement_timeout']).toBe('10s');
+        throw new Error('test rollback');
+      }),
+    ).rejects.toThrow('test rollback');
+    await database.withTenantTx(scope, async (tx) => {
+      const [row] = await tx.execute(sql`show statement_timeout`);
+      expect(row?.['statement_timeout']).toBe('15s');
+    });
+    for (const queryTimeoutMs of [0, -1, 1.5, 15_001, Infinity]) {
+      await expect(analytics({ queryTimeoutMs })).rejects.toThrow(
+        'invalid tenant statement timeout',
+      );
+    }
   });
 
   test('counts new, won and paid against the previous range', async () => {
