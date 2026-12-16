@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { apiErrorResponseSchema, createLeadResponseSchema } from '@gt-sales/contracts';
+import { createSiteIntake } from '@gt-sales/contracts/site-intake';
 import { createDatabaseClient, type DatabaseClient } from '@gt-sales/db';
 import { applyMigrations } from '@gt-sales/db/migrations';
 
@@ -238,6 +239,46 @@ databaseTest('website keys are limited to their lead types', () => {
       );
       expect(created.status).toBe(201);
     }
+  });
+
+  it('replays a final website submission and refuses other sites and lead types', async () => {
+    const options = {
+      baseUrl: 'https://intake.example.test',
+      credential: limited.secret,
+      credentialHash: limited.secretHash,
+      leadTypes: ['contact_message', 'partner_application'],
+      workspaceId: SITE,
+      // Only the synthetic transport goes to the disposable local Express server.
+      fetch: async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        const path = new URL(String(url)).pathname;
+        return fetch(baseUrl + path, init);
+      },
+    };
+    expect(() => createSiteIntake({ ...options, credential: unlimited.secret })).toThrow();
+    const submit = createSiteIntake(options);
+    const input = {
+      body: {
+        ...lead('contact_message', 'lead-types-84-pilot@example.test'),
+        submit: true as const,
+      },
+      idempotencyKey: 'synthetic-intake-pilot',
+      consentAccepted: true as const,
+    };
+    const before = await leadsOf('contact_message');
+    const first = await submit(input);
+    expect(first.status).toBe('submitted');
+    expect(await submit(input)).toEqual({ ...first, replayed: true });
+    const denied = { ...input.body, leadType: 'partner_application' };
+    const other = { ...input, body: denied, idempotencyKey: 'synthetic-intake-denied' };
+    expect(await submit(other)).toEqual({ status: 'rejected' });
+    const outage = createSiteIntake({
+      ...options,
+      fetch: async () => new Response(null, { status: 503 }),
+    });
+    expect(await outage(input)).toEqual({ status: 'uncertain' });
+    const missing = { ...input, body: { ...input.body, consentVersion: '' } };
+    expect(await submit(missing)).toEqual({ status: 'invalid' });
+    expect(await leadsOf('contact_message')).toHaveLength(before.length + 1);
   });
 
   it('issues a key with its lead types and lists them', async () => {

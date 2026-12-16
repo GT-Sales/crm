@@ -287,6 +287,8 @@ request.
 
 ## 5. How a website integrates
 
+For new server-side final submissions see the [v1 intake pilot](RUNBOOKS/site-intake.md).
+
 1. An owner creates a site key in the admin (Settings → Integrations) with
    the scopes `leads:write`, `uploads:customer` and, for customer tracking,
    `tracking`, and the **lead types** the site sends. The secret is shown
