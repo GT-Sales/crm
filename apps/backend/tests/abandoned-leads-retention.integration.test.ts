@@ -1,3 +1,4 @@
+import { LEGACY_TABLES_LOCK_KEY } from './support/legacy-canadawide.js';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { createDatabaseClient, type DatabaseClient } from '@gt-sales/db';
@@ -68,6 +69,10 @@ databaseTest('abandoned lead retention (restrictAbandoned)', () => {
       await tx`select pg_advisory_xact_lock(745284914)`;
       await tx.unsafe(`ALTER ROLE app_runtime PASSWORD '${TEST_RUNTIME_PASSWORD}'`);
     });
+    // Erasure probes the optional legacy tables before using them. Keep other
+    // suites from dropping them between the probe and the DELETE. This shared
+    // lock lasts until the single admin connection closes in afterAll.
+    await admin`select pg_advisory_lock_shared(${LEGACY_TABLES_LOCK_KEY})`;
     await admin`delete from app.workspaces where id = ${WORKSPACE}`;
     await admin`delete from app.contacts where id in (${ORPHAN_CONTACT}, ${SHARED_CONTACT})`;
     await admin`
@@ -82,7 +87,7 @@ databaseTest('abandoned lead retention (restrictAbandoned)', () => {
     runtimeUrl.username = 'app_runtime';
     runtimeUrl.password = TEST_RUNTIME_PASSWORD;
     database = createDatabaseClient({ connectionString: runtimeUrl.toString(), ssl: false });
-  });
+  }, 120_000);
 
   afterAll(async () => {
     if (admin) await admin`delete from app.workspaces where id = ${WORKSPACE}`;
