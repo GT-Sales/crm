@@ -1,10 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
-  CUSTOM_PROPERTY_KEY_PREFIX,
   DEFAULT_LEAD_VIEW_STATE,
   isValidLeadPropertyFilter,
   leadCountdownField,
@@ -70,10 +69,9 @@ import {
   filterQueryForLeadType,
   inboxSearch,
   legacySearchParam,
-  parseInboxQuery,
   type InboxQuery,
 } from './inbox-query';
-import { LEAD_SEARCH_OPENED, peekLeadSearch, takeLeadSearch } from '../../lib/lead-search-handoff';
+import { useInboxQuery } from './use-inbox-query';
 import { propertyFilterParts, propertyOperatorLabel } from './lead-fields';
 import { LeadExportDialog } from './lead-export-dialog';
 import { LeadRecordContent } from './lead-record';
@@ -118,7 +116,6 @@ import {
   splitSort,
   takeLegacyHiddenColumns,
   takeSiteTableDefaults,
-  useStableValue,
 } from './inbox-url';
 
 const SEARCH_DELAY_MS = 300;
@@ -158,47 +155,12 @@ const soleTypeBySite = new Map<string, string | undefined>();
 export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   const router = useRouter();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const urlKey = searchParams.toString();
   const workspace = useLeadWorkspace(workspaceSlug);
   const { workspaceId, accessToken, members } = workspace;
   const properties = usePropertyModel(workspaceId);
   const catalog = properties.catalog;
-  const parsedQuery = useMemo(
-    () => parseInboxQuery(new URLSearchParams(urlKey), catalog),
-    [urlKey, catalog],
-  );
-  // Every parse builds new `where` and `cols` arrays; keep the old ones while
-  // their content is the same, so opening a panel does not reload the list.
-  const where = useStableValue(parsedQuery.where);
-  const columns = useStableValue(parsedQuery.columns);
-  // The search is page state, never in the address (#83). It starts from a
-  // search handed over by Ctrl/Cmd K, or from an old link's `?q=`, which the
-  // effect below takes out of the address.
-  const [searchTerm, setSearchTerm] = useState<string | undefined>(
-    () => peekLeadSearch() ?? legacySearchParam(searchParams),
-  );
-  useEffect(() => {
-    const opened = () => {
-      const term = takeLeadSearch();
-      if (term !== undefined) setSearchTerm(term.trim().slice(0, 100) || undefined);
-    };
-    opened();
-    window.addEventListener(LEAD_SEARCH_OPENED, opened);
-    return () => window.removeEventListener(LEAD_SEARCH_OPENED, opened);
-  }, []);
-  const query = useMemo<InboxQuery>(
-    () => ({ ...parsedQuery, where, columns, ...(searchTerm ? { q: searchTerm } : {}) }),
-    [parsedQuery, where, columns, searchTerm],
-  );
-  // A link naming a custom property can only be read once the site's
-  // catalogue is here; until then the list waits rather than load without it.
-  const catalogSettled = properties.model !== undefined || properties.error !== undefined;
-  const waitingForCatalog =
-    !catalogSettled &&
-    ['where', 'cols', 'columns', 'sort'].some((name) =>
-      (searchParams.get(name) ?? '').includes(CUSTOM_PROPERTY_KEY_PREFIX),
-    );
+  const { query, urlKey, catalogSettled, waitingForCatalog, setSearchTerm } =
+    useInboxQuery(properties);
 
   // Follow-ups count as due by the viewer's own today.
   const today = todayDay();
@@ -400,7 +362,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     const search = archivedFirst ? `?archived=1${rest ? `&${rest}` : ''}` : rest ? `?${rest}` : '';
     latestUrl.current = search.slice(1);
     router.replace(`${pathname}${search}`, { scroll: false });
-  }, [urlKey, workspaceId, workspaceSlug, pathname, router]);
+  }, [urlKey, workspaceId, workspaceSlug, pathname, router, setSearchTerm]);
 
   // The search box answers as staff type, without a request per keystroke.
   // Always on screen: the most used control should not hide behind an icon.
