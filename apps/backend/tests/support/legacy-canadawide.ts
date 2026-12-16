@@ -83,7 +83,7 @@ export const LEGACY_TABLES_DDL = `
 `;
 
 // Next to the runtime-password key (745284914) in packages/db/src/test-helpers.ts.
-const LEGACY_TABLES_LOCK_KEY = 745284915;
+export const LEGACY_TABLES_LOCK_KEY = 745284915;
 
 /**
  * Takes the legacy tables for one suite: waits for any other suite using
