@@ -1,10 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
-  CUSTOM_PROPERTY_KEY_PREFIX,
   DEFAULT_LEAD_VIEW_STATE,
   isValidLeadPropertyFilter,
   leadCountdownField,
@@ -13,7 +12,6 @@ import {
   leadTypeCatalog,
   leadTypeEntry,
   leadTypeLabel,
-  SAVED_VIEW_LIMIT,
   type LeadExportFilter,
   type LeadPropertyFilter,
   type LeadPropertyOperator,
@@ -50,18 +48,11 @@ import {
   TableIcon,
   XIcon,
 } from 'lucide-react';
-import {
-  createSavedView,
-  deleteSavedView,
-  getLeadsSummary,
-  listSavedViews,
-  setLeadArchived,
-  updateSavedView,
-} from '../../lib/api';
+import { getLeadsSummary, setLeadArchived } from '../../lib/api';
 import { todayDay } from '../../lib/dates';
 import { memberName } from '../../lib/people';
 import { describeError } from '../../lib/error-text';
-import { errorReason, useResource } from '../../lib/use-resource';
+import { useResource } from '../../lib/use-resource';
 import { MenuItem, MenuPanel } from '../crm/menu';
 import { SidePanel } from '../crm/side-panel';
 import { dollarsToCents } from '../properties/property-value';
@@ -70,10 +61,10 @@ import {
   filterQueryForLeadType,
   inboxSearch,
   legacySearchParam,
-  parseInboxQuery,
   type InboxQuery,
 } from './inbox-query';
-import { LEAD_SEARCH_OPENED, peekLeadSearch, takeLeadSearch } from '../../lib/lead-search-handoff';
+import { useInboxViews } from './use-inbox-views';
+import { useInboxQuery } from './use-inbox-query';
 import { propertyFilterParts, propertyOperatorLabel } from './lead-fields';
 import { LeadExportDialog } from './lead-export-dialog';
 import { LeadRecordContent } from './lead-record';
@@ -118,7 +109,6 @@ import {
   splitSort,
   takeLegacyHiddenColumns,
   takeSiteTableDefaults,
-  useStableValue,
 } from './inbox-url';
 
 const SEARCH_DELAY_MS = 300;
@@ -126,24 +116,6 @@ const SEARCH_DELAY_MS = 300;
 const countFormat = new Intl.NumberFormat('en-CA');
 /** The most leads one bulk archive or restore changes. */
 const BULK_ARCHIVE_MAX = 100;
-
-/** What a failed saved-view call says to the person who made it. */
-function savedViewFailure(error: unknown): string {
-  const reason = errorReason(error);
-  if (reason === 'saved_view_name_taken') {
-    return 'You already have a view with that name. Choose a different name.';
-  }
-  if (reason === 'saved_view_limit') {
-    return `You already have ${SAVED_VIEW_LIMIT} views. Delete one you no longer use first.`;
-  }
-  if (reason === 'version_conflict') {
-    return 'This view was changed in another tab or window. Reload the page and try again.';
-  }
-  if (reason === 'saved_view_not_found') {
-    return 'This view no longer exists. Reload the page to see your views.';
-  }
-  return describeError(error, 'save the view');
-}
 
 /**
  * The leads inbox: a tab per lead type the site has and the archive, with the
@@ -158,47 +130,12 @@ const soleTypeBySite = new Map<string, string | undefined>();
 export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   const router = useRouter();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const urlKey = searchParams.toString();
   const workspace = useLeadWorkspace(workspaceSlug);
   const { workspaceId, accessToken, members } = workspace;
   const properties = usePropertyModel(workspaceId);
   const catalog = properties.catalog;
-  const parsedQuery = useMemo(
-    () => parseInboxQuery(new URLSearchParams(urlKey), catalog),
-    [urlKey, catalog],
-  );
-  // Every parse builds new `where` and `cols` arrays; keep the old ones while
-  // their content is the same, so opening a panel does not reload the list.
-  const where = useStableValue(parsedQuery.where);
-  const columns = useStableValue(parsedQuery.columns);
-  // The search is page state, never in the address (#83). It starts from a
-  // search handed over by Ctrl/Cmd K, or from an old link's `?q=`, which the
-  // effect below takes out of the address.
-  const [searchTerm, setSearchTerm] = useState<string | undefined>(
-    () => peekLeadSearch() ?? legacySearchParam(searchParams),
-  );
-  useEffect(() => {
-    const opened = () => {
-      const term = takeLeadSearch();
-      if (term !== undefined) setSearchTerm(term.trim().slice(0, 100) || undefined);
-    };
-    opened();
-    window.addEventListener(LEAD_SEARCH_OPENED, opened);
-    return () => window.removeEventListener(LEAD_SEARCH_OPENED, opened);
-  }, []);
-  const query = useMemo<InboxQuery>(
-    () => ({ ...parsedQuery, where, columns, ...(searchTerm ? { q: searchTerm } : {}) }),
-    [parsedQuery, where, columns, searchTerm],
-  );
-  // A link naming a custom property can only be read once the site's
-  // catalogue is here; until then the list waits rather than load without it.
-  const catalogSettled = properties.model !== undefined || properties.error !== undefined;
-  const waitingForCatalog =
-    !catalogSettled &&
-    ['where', 'cols', 'columns', 'sort'].some((name) =>
-      (searchParams.get(name) ?? '').includes(CUSTOM_PROPERTY_KEY_PREFIX),
-    );
+  const { query, urlKey, catalogSettled, waitingForCatalog, setSearchTerm } =
+    useInboxQuery(properties);
 
   // Follow-ups count as due by the viewer's own today.
   const today = todayDay();
@@ -251,23 +188,8 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   // The site's catalogue could not be read and there is no earlier copy:
   // only the built-in properties are understood.
   const catalogFailed = properties.error !== undefined && properties.model === undefined;
-  // The viewer's own saved views, once loaded (`undefined` until then).
-  const loadViews = useMemo(
-    () => (accessToken && workspaceId ? () => listSavedViews(accessToken, workspaceId) : undefined),
-    [accessToken, workspaceId],
-  );
-  const savedViews = useResource(loadViews);
-  const views = useMemo(() => savedViews.data?.views ?? [], [savedViews.data]);
-  const viewsRef = useRef<readonly SavedView[] | undefined>(undefined);
-  useEffect(() => {
-    viewsRef.current = savedViews.data?.views;
-  }, [savedViews.data]);
-  /** Keeps the list, and the copy `update` reads, in step with a change that just landed. */
-  function commitViews(next: readonly SavedView[]) {
-    viewsRef.current = next;
-    if (savedViews.data) savedViews.mutate((current) => ({ ...current, views: [...next] }));
-    else void savedViews.reload();
-  }
+  const { savedViews, views, viewsRef, saveView, saveViewAs, renameView, removeView } =
+    useInboxViews(accessToken, workspaceId, latestQuery, update);
 
   function openQuery(next: InboxQuery, search: string) {
     latestQuery.current = next;
@@ -400,7 +322,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     const search = archivedFirst ? `?archived=1${rest ? `&${rest}` : ''}` : rest ? `?${rest}` : '';
     latestUrl.current = search.slice(1);
     router.replace(`${pathname}${search}`, { scroll: false });
-  }, [urlKey, workspaceId, workspaceSlug, pathname, router]);
+  }, [urlKey, workspaceId, workspaceSlug, pathname, router, setSearchTerm]);
 
   // The search box answers as staff type, without a request per keystroke.
   // Always on screen: the most used control should not hide behind an icon.
@@ -447,65 +369,6 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     };
     openQuery(next, inboxSearch(next));
   }
-  async function saveView(): Promise<string | undefined> {
-    const view = viewsRef.current?.find((entry) => entry.id === latestQuery.current.view);
-    if (!view || !accessToken || !workspaceId) return undefined;
-    try {
-      const result = await updateSavedView(accessToken, workspaceId, view.id, {
-        expectedVersion: view.version,
-        state: inboxQueryToViewState(latestQuery.current),
-      });
-      commitViews(
-        (viewsRef.current ?? []).map((entry) => (entry.id === view.id ? result.view : entry)),
-      );
-      return undefined;
-    } catch (error) {
-      return savedViewFailure(error);
-    }
-  }
-  async function saveViewAs(name: string): Promise<string | undefined> {
-    if (!accessToken || !workspaceId) return undefined;
-    try {
-      const result = await createSavedView(accessToken, workspaceId, {
-        object: 'lead',
-        name,
-        state: inboxQueryToViewState(latestQuery.current),
-      });
-      commitViews([...(viewsRef.current ?? []), result.view]);
-      update({ view: result.view.id });
-      return undefined;
-    } catch (error) {
-      return savedViewFailure(error);
-    }
-  }
-  async function renameView(view: SavedView, name: string): Promise<string | undefined> {
-    if (!accessToken || !workspaceId) return undefined;
-    try {
-      const result = await updateSavedView(accessToken, workspaceId, view.id, {
-        expectedVersion: view.version,
-        name,
-      });
-      commitViews(
-        (viewsRef.current ?? []).map((entry) => (entry.id === view.id ? result.view : entry)),
-      );
-      return undefined;
-    } catch (error) {
-      return savedViewFailure(error);
-    }
-  }
-  async function removeView(view: SavedView): Promise<string | undefined> {
-    if (!accessToken || !workspaceId) return undefined;
-    try {
-      await deleteSavedView(accessToken, workspaceId, view.id);
-      commitViews((viewsRef.current ?? []).filter((entry) => entry.id !== view.id));
-      // The filters stay as they are; only the link to the deleted view goes.
-      if (latestQuery.current.view === view.id) update({ view: undefined });
-      return undefined;
-    } catch (error) {
-      return savedViewFailure(error);
-    }
-  }
-
   const activeView = views.find((entry) => entry.id === query.view);
   const viewsPending = query.view !== undefined && savedViews.data === undefined;
   const dirty =
