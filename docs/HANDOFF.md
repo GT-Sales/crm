@@ -279,7 +279,13 @@ submission so a retry never makes a second order.
   email.**
 - **Latency.** A warm staff read is one round trip Singapore to Mumbai
   (~58 ms) per statement, Auth's `getUser` (~100 ms, cached 60 s) and the
-  data transaction. Levers, safest first: send BEGIN and the tenant context
+  data transaction. Staff HTTP logs include elapsed milliseconds for rate limiting
+  (`limitMs`), verification (`authMs`), the access snapshot (`accessMs`), pool
+  checkout plus BEGIN (`poolAndBeginMs`), context setup (`contextMs`) and the
+  transaction callback including SQL and mapping (`workMs`). Repeated phases
+  accumulate, so concurrent work can overlap. Missing fields mean no completed
+  measurement. Compare by route and status, without exporting raw logs.
+  Levers, safest first: send BEGIN and the tenant context
   together; the session pooler with `prepare: true`; the access read and the
   data in one transaction. The query plans are not the problem.
 - **Error tracking is unset** (`SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`).

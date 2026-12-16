@@ -2,10 +2,12 @@ import { sql, type SQL } from 'drizzle-orm';
 import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 
+import { measurePhase, startPhase } from './timings.js';
 import { schema } from './schema.js';
 import { postgresSsl, sslModeFromEnv, type SslMode } from './ssl.js';
 
 export * from './schema.js';
+export { measurePhase, withStaffTimings } from './timings.js';
 export { postgresSsl, sslModeFromEnv, type SslMode } from './ssl.js';
 
 export interface TenantContext {
@@ -196,18 +198,24 @@ export function createDatabaseClient(options: DatabaseClientOptions): DatabaseCl
   const sqlClient = createClient(options);
   const db = drizzle(sqlClient, { schema });
 
+  function transaction<T>(
+    context: { actorId: string; workspaceId?: string },
+    run: (tx: TenantTransaction) => Promise<T> | T,
+  ): Promise<T> {
+    // Drizzle enters this callback after checkout and BEGIN. The driver
+    // does not expose a separate pool wait time here.
+    const acquired = startPhase('poolAndBeginMs');
+    return db.transaction(async (tx) => {
+      acquired();
+      await measurePhase('contextMs', () => tx.execute(sql.raw(tenantContextStatement(context))));
+      return measurePhase('workMs', () => run(tx));
+    });
+  }
+
   return {
     db,
-    withActorTx: (actorId, fn) =>
-      db.transaction(async (tx) => {
-        await tx.execute(sql.raw(tenantContextStatement({ actorId })));
-        return fn(tx);
-      }),
-    withTenantTx: (ctx, fn) =>
-      db.transaction(async (tx) => {
-        await tx.execute(sql.raw(tenantContextStatement(ctx)));
-        return fn(tx);
-      }),
+    withActorTx: (actorId, fn) => transaction({ actorId }, fn),
+    withTenantTx: transaction,
     // Pre-tenant website bootstrap: resolve a credential
     // to its own workspace/scopes/revocation through the SECURITY DEFINER
     // function without any caller-supplied workspace and without tenant context.
@@ -250,19 +258,20 @@ export function createDatabaseClient(options: DatabaseClientOptions): DatabaseCl
     },
     // Every staff request's authorization read: one autocommit call with the
     // ids as literals, so one round trip instead of a transaction's four.
-    staffAccessSnapshot: async (ctx) => {
-      const rows = await db.execute<StaffAccessRow & { [key: string]: unknown }>(
-        sql.raw(`
-          select
-            membership_id as "membershipId",
-            status,
-            role_names as "roleNames",
-            permission_rows as "permissionRows"
-          from app.staff_access_snapshot(${uuidLiteral(ctx.workspaceId)}, ${uuidLiteral(ctx.actorId)})
-        `),
-      );
-      return rows[0];
-    },
+    staffAccessSnapshot: (ctx) =>
+      measurePhase('accessMs', async () => {
+        const rows = await db.execute<StaffAccessRow & { [key: string]: unknown }>(
+          sql.raw(`
+            select
+              membership_id as "membershipId",
+              status,
+              role_names as "roleNames",
+              permission_rows as "permissionRows"
+            from app.staff_access_snapshot(${uuidLiteral(ctx.workspaceId)}, ${uuidLiteral(ctx.actorId)})
+          `),
+        );
+        return rows[0];
+      }),
     ping: async (timeoutMs) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {

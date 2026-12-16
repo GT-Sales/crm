@@ -1,3 +1,4 @@
+import { withStaffTimings } from '@gt-sales/db';
 import type { NextFunction, Request, Response } from 'express';
 import { logEvent } from '@gt-sales/adapters';
 
@@ -14,6 +15,7 @@ function paramWorkspaceId(value: string | string[] | undefined): string | undefi
 }
 
 export function requestLog(req: Request, res: Response, next: NextFunction): void {
+  const phases = {};
   const startedAt = process.hrtime.bigint();
   res.on('finish', () => {
     const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
@@ -25,8 +27,9 @@ export function requestLog(req: Request, res: Response, next: NextFunction): voi
       route:
         (req.route?.path ? `${req.baseUrl}${req.route.path}` : req.baseUrl || req.path) || req.path,
       durationMs,
-      extra: { status: res.statusCode, method: req.method },
+      extra: { status: res.statusCode, method: req.method, ...phases },
     });
   });
-  next();
+  if (req.path.startsWith('/api/v1/staff/')) withStaffTimings(phases, next);
+  else next();
 }
