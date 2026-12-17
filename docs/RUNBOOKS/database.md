@@ -95,7 +95,7 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0054         | The application rejection email template key                                                                                                                    | 2026-12-13              |
 | 0055         | `app.has_pending_staff_invitation`, `app.staff_has_account` (the /join check and the invitation email)                                                          | 2026-12-13              |
 | 0056         | The `hiring` role (`app.role_name` value)                                                                                                                       | 2026-12-13              |
-| 0057         | `workspace_branding` (a site's CRM accent colour and logo)                                                                                                      | **Not applied**         |
+| 0057         | `workspace_branding` (a site's CRM accent colour and logo)                                                                                                      | 2026-12-17              |
 | 0058         | Branding runtime privileges, FORCE RLS and `app.list_staff_workspace_branding()`                                                                                | **Not applied**         |
 
 "By 2026-11-19" means the migration was found applied when the whole
@@ -188,7 +188,12 @@ Verify that `app_runtime` has SELECT, INSERT and UPDATE and that
 operational pruning is enabled. Enable the website switch only after the
 CRM is deployed and the site key has tracking scope.
 
-### 0057 and 0058, not applied yet
+### 0057 and 0058 (applied 2026-12-17)
+
+Applied on 2026-12-17 in one transaction with their tracker rows (59 rows);
+FORCE RLS, both policies, the runtime grants (no DELETE) and the function's
+EXECUTE (app_runtime only) were checked against the catalogue. How it was
+done, for a rebuilt database:
 
 Settings → Branding (a site's accent colour and logo in the CRM). They
 depend only on 0056, so they can go in now, before or after the deploy. In
