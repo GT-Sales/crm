@@ -95,6 +95,8 @@ const KNOWN: Record<string, string | ((action: string) => string)> = {
   rate_limited: 'Too many requests in a short time. Wait a minute, then try again.',
   payload_too_large: 'That is too much to send at once. Make it smaller and try again.',
   feature_not_ready: 'This part of the CRM is not switched on for this site yet. Ask the owner.',
+  branding_not_ready:
+    'Branding can’t be saved until a database update is applied. Ask whoever looks after the CRM’s database to apply it, then try again.',
   idempotency_in_progress:
     'The CRM is still finishing your last request. Wait a few seconds, then reload the page.',
   idempotency_conflict: `This request clashes with one sent a moment ago. ${RELOAD}`,

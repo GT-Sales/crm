@@ -243,3 +243,11 @@ describe('describeInvalid', () => {
     );
   });
 });
+
+describe('branding', () => {
+  it('says plainly that branding waits for a database update', () => {
+    expect(describeError(backend('branding_not_ready', 409), 'save the branding')).toBe(
+      'Branding can’t be saved until a database update is applied. Ask whoever looks after the CRM’s database to apply it, then try again.',
+    );
+  });
+});

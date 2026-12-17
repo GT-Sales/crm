@@ -36,6 +36,8 @@ import {
 } from '../email/senders.js';
 import type { ChangeRequestService } from '../tracking/change-requests.js';
 import { DatabaseEmailSettingsStore, type EmailSettingsStore } from '../email/settings-store.js';
+import { DatabaseBrandingStore, type BrandingStore } from '../branding/store.js';
+import { createBrandingRoutes } from './branding.js';
 import { DatabaseIdentityStore, type IdentityStore } from '../leads/identity-store.js';
 import { DatabaseLeadExportStore, type LeadExportStore } from '../leads/export/store.js';
 import { DatabaseLeadStore, type LeadStore } from '../leads/store.js';
@@ -127,6 +129,8 @@ export interface StaffRouteDependencies {
   replyAddressing?: ReplyAddressing;
   /** The site's email settings and templates; omitted in route tests that do not reach them. */
   emailSettingsStore?: EmailSettingsStore;
+  /** Settings → Branding; the database store when absent. */
+  brandingStore?: BrandingStore;
   /** The transaction runner the test mail is composed and queued in; the database's by default. */
   withTenantTx?: DatabaseClient['withTenantTx'];
   /** Decides customers' change requests; `createApp` supplies the tracking one when omitted. */
@@ -440,6 +444,14 @@ export function createStaffRouter(dependencies: StaffRouteDependencies): Router 
   router.use(createStaffFileRoutes(context));
 
   router.use(createPropertyRoutes({ store: propertyStore, decide, reportFailure }));
+
+  router.use(
+    createBrandingRoutes({
+      store: dependencies.brandingStore ?? new DatabaseBrandingStore(),
+      decide,
+      reportFailure,
+    }),
+  );
 
   router.use(
     createEmailSettingsRoutes({

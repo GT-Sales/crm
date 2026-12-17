@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { membershipStatuses, staffPermissionNames, staffRoleNames } from '@gt-sales/types';
 
 import { domainErrorCodeSchema, errorDetailsSchema, requestIdSchema } from './common';
+import { siteBrandingSchema } from './site-branding';
 import { websiteAuthErrorCodeSchema } from './website-auth';
 
 export const staffRoleNameSchema = z.enum(staffRoleNames);
@@ -76,6 +77,8 @@ export const staffWorkspaceSchema = z.object({
   name: z.string().min(1).max(160),
   membershipId: z.uuid(),
   roles: z.array(staffRoleNameSchema),
+  /** Settings → Branding; null or absent (an older backend) until an owner saves it. */
+  branding: siteBrandingSchema.nullable().optional(),
 });
 
 export type StaffWorkspace = z.infer<typeof staffWorkspaceSchema>;

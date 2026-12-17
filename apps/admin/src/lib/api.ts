@@ -68,6 +68,8 @@ import {
   type PreviewEmailTemplateResponse,
   type SendTestEmailResponse,
   type UpdateEmailSettingsRequestInput,
+  type UpdateSiteBrandingRequestInput,
+  type SiteBrandingResponse,
   type UpdateEmailTemplateRequest,
   type DeletePropertyResponse,
   type ListPlansQueryInput,
@@ -929,6 +931,15 @@ export async function getEmailSettings(
   workspaceId: string,
 ): Promise<EmailSettingsResponse> {
   return client(accessToken).staff.getEmailSettings(workspaceId);
+}
+
+/** Settings → Branding: the site's accent colour and logo inside the admin. */
+export async function updateSiteBranding(
+  accessToken: string,
+  workspaceId: string,
+  body: UpdateSiteBrandingRequestInput,
+): Promise<SiteBrandingResponse> {
+  return client(accessToken).staff.updateSiteBranding(workspaceId, body);
 }
 
 export async function updateEmailSettings(

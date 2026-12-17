@@ -99,6 +99,7 @@ const messages: Partial<Record<ApiErrorCode, string>> = {
   email_template_builtin: 'A built-in email template cannot be archived.',
   email_template_limit_reached:
     'This site already has 50 email templates of its own. Archive one first.',
+  branding_not_ready: 'Branding needs a database update that has not been applied yet.',
   ai_unavailable: 'Ask AI is not available here.',
   ai_rate_limited: 'Too many Ask AI questions just now. Try again shortly.',
   conversation_not_found: 'You have no Ask AI conversation with this id on this site.',

@@ -2075,6 +2075,42 @@ export const siteCounters = appSchema
   .enableRLS();
 
 /**
+ * A site's look inside the admin (Settings → Branding): its accent colour and
+ * logo, so staff see which site they are in. One row per site, absent until an
+ * owner saves it; a null colour is the admin's default blue. The logo is a
+ * small raster data URL the browser made (the admin's CSP shows no image from
+ * another host), never a link. Customer emails keep Settings → Email's own.
+ * Every member reads all of their sites' branding through
+ * `app.list_staff_workspace_branding()` (migration 0058).
+ */
+export const workspaceBranding = appSchema
+  .table(
+    'workspace_branding',
+    {
+      workspaceId: uuid('workspace_id')
+        .primaryKey()
+        .references(() => workspaces.id, { onDelete: 'cascade' }),
+      accentColor: text('accent_color'),
+      logoData: text('logo_data'),
+      updatedBy: uuid('updated_by').notNull(),
+      updatedAt: updatedAt(),
+    },
+    (table) => [
+      check(
+        'workspace_branding_accent_color_check',
+        sql`${table.accentColor} is null or ${table.accentColor} ~ '^#[0-9a-f]{6}$'`,
+      ),
+      check(
+        'workspace_branding_logo_data_check',
+        sql`${table.logoData} is null or (char_length(${table.logoData}) <= 100000 and ${table.logoData} ~ '^data:image/(png|jpeg|webp)\\u003bbase64,[A-Za-z0-9+/]+={0,2}$')`,
+      ),
+      tenantPolicy('workspace_branding_tenant_policy', table.workspaceId),
+      backupReadPolicy('workspace_branding'),
+    ],
+  )
+  .enableRLS();
+
+/**
  * A site's customer email identity and look (Settings → Email): the sender,
  * reply-to, logo, brand colour, footer, website link, layout style and accent
  * colour every customer email of the site uses. One row per site, absent until

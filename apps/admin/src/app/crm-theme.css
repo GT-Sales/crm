@@ -17,41 +17,31 @@
 .crm-ui {
   color-scheme: light;
   --radius: 0.625rem;
-  --background: oklch(0.975 0.004 255);
+  /* The page sits a step below the white cards; the sidebar between them. */
+  --background: oklch(0.963 0.007 255);
   --foreground: oklch(0.145 0 0);
-  --primary: #2563eb;
-  --primary-foreground: #ffffff;
   --card: oklch(1 0 0);
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
-  --muted: oklch(0.962 0.005 255);
+  --muted: oklch(0.955 0.007 255);
   --muted-foreground: oklch(0.51 0 0);
-  --accent: #eff6ff;
-  --accent-foreground: #1d4ed8;
-  --ring: #2563eb;
-  --border: oklch(0.91 0.006 255);
+  --border: oklch(0.905 0.008 255);
   --input: var(--border);
-  --sidebar: oklch(0.988 0.002 255);
+  --sidebar: oklch(0.984 0.004 255);
   --sidebar-foreground: var(--foreground);
-  --sidebar-accent: #eff6ff;
-  --sidebar-accent-foreground: #1d4ed8;
-  --sidebar-ring: var(--ring);
   --sidebar-border: var(--border);
   --crm-header: var(--card);
   /* The lead side panel: a soft gray beside the white table, with white sections. */
   --crm-panel: oklch(0.955 0.006 255);
   --crm-panel-surface: oklch(1 0 0);
-  --chart-1: #2563eb;
+  /* Cards and tables: a hairline shadow under a soft wider one. */
+  --crm-shadow-card: 0 1px 2px rgb(15 23 42 / 0.05), 0 2px 8px -2px rgb(15 23 42 / 0.06);
+  --crm-shadow-raised: 0 1px 2px rgb(15 23 42 / 0.06), 0 8px 24px -8px rgb(15 23 42 / 0.12);
   --chart-2: #0f766e;
   --chart-3: #b45309;
   --chart-4: #7c3aed;
   --chart-5: #64748b;
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --crm-chip: #eff6ff;
-  --crm-chip-border: #bfdbfe;
-  --crm-chip-foreground: #1d4ed8;
   --crm-success: #047857;
   --crm-success-surface: #ecfdf5;
   --crm-warning: #b45309;
@@ -62,38 +52,80 @@
 
 .crm-ui.dark {
   color-scheme: dark;
-  --background: oklch(0.145 0 0);
+  /* Layered as in the light theme: page, sidebar, then cards a step lighter. */
+  --background: oklch(0.138 0.004 255);
   --foreground: oklch(0.985 0 0);
-  --card: oklch(0.18 0 0);
+  --card: oklch(0.205 0.006 255);
   --card-foreground: var(--foreground);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --border: oklch(1 0 0 / 10%);
-  --sidebar: oklch(0.18 0 0);
-  --primary: #93c5fd;
-  --primary-foreground: #172554;
-  --accent: #172554;
-  --accent-foreground: #bfdbfe;
-  --ring: #60a5fa;
-  --sidebar-accent: #172554;
-  --sidebar-accent-foreground: #bfdbfe;
+  --popover: oklch(0.215 0.006 255);
+  --muted: oklch(0.255 0.007 255);
+  --muted-foreground: oklch(0.72 0.005 255);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 12%);
+  --sidebar: oklch(0.172 0.006 255);
   /* A lighter gray than the page and table, with sections a step lighter again. */
-  --crm-panel: oklch(0.205 0 0);
-  --crm-panel-surface: oklch(0.235 0 0);
-  --chart-1: #60a5fa;
+  --crm-panel: oklch(0.21 0.006 255);
+  --crm-panel-surface: oklch(0.24 0.007 255);
+  --crm-shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.03);
+  --crm-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -12px rgb(0 0 0 / 0.6);
   --chart-2: #5eead4;
   --chart-3: #fbbf24;
   --chart-4: #c4b5fd;
   --chart-5: #94a3b8;
-  --crm-chip: #172554;
-  --crm-chip-border: #1e40af;
-  --crm-chip-foreground: #bfdbfe;
   --crm-success: #6ee7b7;
   --crm-success-surface: #062e25;
   --crm-warning: #fcd34d;
   --crm-warning-surface: #38270b;
   --crm-danger: #fda4af;
   --crm-danger-surface: #3b1423;
+}
+
+/*
+ * The accent is the open site's (Settings → Branding): `useSiteTheme` sets
+ * `--brand` and `--brand-foreground` on <html>, and every accent token is
+ * mixed from it here, so one colour recolours buttons, the active menu item,
+ * focus rings, chips and the first chart series. Without one, the default
+ * blue. `.crm-brand-scope` with its own `--brand` re-derives them inside one
+ * box: Settings → Branding's preview of a colour not saved yet.
+ */
+.crm-ui,
+.crm-brand-scope {
+  --crm-brand: var(--brand, #2563eb);
+  /* Text, rings and buttons use the text-safe shade (4.5:1 on white,
+     `inkOnLight`); tints and the chart keep the raw colour. */
+  --primary: var(--brand-ink, var(--crm-brand));
+  --primary-foreground: var(--brand-foreground, #ffffff);
+  --accent: color-mix(in oklch, var(--crm-brand) 9%, white);
+  --accent-foreground: color-mix(in oklch, var(--primary) 78%, black);
+  --ring: var(--primary);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: color-mix(in oklch, var(--crm-brand) 11%, white);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-ring: var(--ring);
+  --chart-1: var(--crm-brand);
+  --crm-chip: color-mix(in oklch, var(--crm-brand) 9%, white);
+  --crm-chip-border: color-mix(in oklch, var(--crm-brand) 30%, white);
+  --crm-chip-foreground: var(--accent-foreground);
+}
+
+/* In the dark the accent is lifted toward white (`inkOnDark`), so text on it is always dark. */
+.crm-ui.dark,
+.dark .crm-brand-scope {
+  --primary: var(--brand-ink-dark, color-mix(in oklch, var(--crm-brand) 48%, white));
+  --primary-foreground: var(
+    --brand-foreground-dark,
+    color-mix(in oklch, var(--crm-brand) 40%, black)
+  );
+  --accent: color-mix(in oklch, var(--crm-brand) 28%, oklch(0.205 0.006 255));
+  --accent-foreground: color-mix(in oklch, var(--crm-brand) 30%, white);
+  --ring: var(--primary);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --chart-1: color-mix(in oklch, var(--crm-brand) 70%, white);
+  --crm-chip: var(--accent);
+  --crm-chip-border: color-mix(in oklch, var(--crm-brand) 55%, oklch(0.205 0.006 255));
+  --crm-chip-foreground: var(--accent-foreground);
 }
 
 .crm-content {
@@ -129,7 +161,7 @@
   border-radius: 0.75rem;
 }
 .crm-content :where(thead) {
-  background: var(--sidebar);
+  background: color-mix(in oklch, var(--muted) 70%, var(--card));
 }
 .crm-content :where(th) {
   font-size: 0.75rem;
@@ -172,18 +204,17 @@
 .crm-ui [data-slot='sidebar-menu-button'] {
   font-weight: 400;
 }
-/* The selected page: a quiet neutral highlight (aria-current says which), as in
-   a plain shadcn admin; colour stays for actions and data. */
+/* The selected page: a light tint of the site's accent (aria-current says which). */
 .crm-ui [data-slot='sidebar-menu-button'][data-active='true'] {
-  background: var(--muted);
-  color: var(--foreground);
+  background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
   font-weight: 500;
 }
 .crm-ui [data-slot='sidebar-menu-button'] > svg {
   color: var(--muted-foreground);
 }
 .crm-ui [data-slot='sidebar-menu-button'][data-active='true'] > svg {
-  color: var(--foreground);
+  color: var(--primary);
 }
 .crm-ui [data-slot='tabs-trigger'][data-state='active'] {
   border-bottom-color: var(--primary);
@@ -336,23 +367,31 @@
   }
 }
 
-/* Light theme depth: white surfaces on the tinted page, as top dashboards do
-   (white cards, a thin border and a soft shadow). Dark keeps its own palette. */
-.crm-ui:not(.dark) .crm-content :where([data-slot='card']) {
-  box-shadow:
-    0 1px 2px rgb(15 23 42 / 0.04),
-    0 1px 3px rgb(15 23 42 / 0.05);
+/* Depth, in both themes: card surfaces on the page with a thin border and a
+   soft two-layer shadow (the page-wrapping card stays flat). */
+.crm-ui .crm-content :where([data-slot='card']) {
+  border: 1px solid var(--border);
+  box-shadow: var(--crm-shadow-card);
 }
-.crm-ui:not(.dark) .crm-content > [data-slot='card'],
-.crm-ui:not(.dark) .crm-settings-content > [data-slot='card'] {
+.crm-ui .crm-content > [data-slot='card'],
+.crm-ui .crm-settings-content > [data-slot='card'] {
+  border: 0;
   box-shadow: none;
 }
-.crm-ui:not(.dark) .crm-content :where([data-slot='table-container']) {
+.crm-ui .crm-content :where([data-slot='table-container']) {
   background: var(--card);
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+  box-shadow: var(--crm-shadow-card);
 }
-.crm-ui:not(.dark) .crm-content :where(input, textarea, select) {
+.crm-ui .crm-content :where(input, textarea, select) {
   background-color: var(--card);
+}
+.crm-ui
+  :where(
+    [data-slot='popover-content'],
+    [data-slot='dropdown-menu-content'],
+    [data-slot='select-content']
+  ) {
+  box-shadow: var(--crm-shadow-raised);
 }
 
 .crm-kpi-strip {

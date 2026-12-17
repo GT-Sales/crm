@@ -96,6 +96,16 @@ line gives the routes and the action needed.
   `…/{preview,test,archive,restore}`; `integration.manage`, reading included).
   Every template save is a new version (`expectedVersion`). A test goes only
   to the caller's own verified address.
+- **Site branding** (`PUT /branding`; `integration.manage`). A site's CRM
+  accent colour and logo (a PNG data URL of at most 100,000 characters, made
+  in the browser, so the admin's `img-src` needs no new source). Reading
+  needs no call: `GET /staff/workspaces` carries each site's `branding` from
+  `app.list_staff_workspace_branding()`, which returns only sites the actor
+  is an active staff member of. The admin sets `--brand` and
+  `--brand-foreground` (picked by contrast) on `<html>` and `crm-theme.css`
+  mixes every accent token from them. Before migrations 0057 and 0058 the
+  list carries no branding and a save answers `409 branding_not_ready`.
+  Customer emails keep their own colour and logo (Settings → Email).
 - **Automations** (`/automations[/:key]`,
   `…/{draft,activate,reset,archive,restore,test,runs,versions}`,
   `/automations/catalog`; `workspace.read` to read, `integration.manage` to

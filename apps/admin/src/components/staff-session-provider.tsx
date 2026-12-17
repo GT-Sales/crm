@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { StaffWorkspace } from '@gt-sales/contracts';
+import type { SiteBranding, StaffWorkspace } from '@gt-sales/contracts';
 
 import { BackendError, getStaffWorkspaces } from '../lib/api';
 import { clearReferenceReads } from '../lib/reference-reads';
@@ -28,6 +28,8 @@ interface StaffSessionState {
   /** The error that put the session in `error`, for `describeError` and `isRetryable`. */
   failure?: unknown;
   refreshWorkspaces(): Promise<void>;
+  /** After Settings → Branding saves: the one site's branding, changed in place (no reload). */
+  setWorkspaceBranding(workspaceId: string, branding: SiteBranding): void;
   /** After `error`: ask for the sites again with the same sign-in. */
   retry(): Promise<void>;
   signOut(): Promise<void>;
@@ -197,6 +199,11 @@ export function StaffSessionProvider({ children }: { children: ReactNode }) {
   const refreshWorkspaces = useCallback(async () => {
     if (accessToken) await load(accessToken, signedInUser.current, email);
   }, [accessToken, email, load]);
+  const setWorkspaceBranding = useCallback((workspaceId: string, branding: SiteBranding) => {
+    setWorkspaces((current) =>
+      current.map((site) => (site.id === workspaceId ? { ...site, branding } : site)),
+    );
+  }, []);
   const retry = useCallback(async () => {
     const failed = failedLoad.current;
     if (failed) await load(failed.token, failed.userId, failed.userEmail);
@@ -222,10 +229,22 @@ export function StaffSessionProvider({ children }: { children: ReactNode }) {
       reason,
       failure,
       refreshWorkspaces,
+      setWorkspaceBranding,
       retry,
       signOut,
     }),
-    [status, accessToken, email, workspaces, reason, failure, refreshWorkspaces, retry, signOut],
+    [
+      status,
+      accessToken,
+      email,
+      workspaces,
+      reason,
+      failure,
+      refreshWorkspaces,
+      setWorkspaceBranding,
+      retry,
+      signOut,
+    ],
   );
 
   return <StaffSessionContext.Provider value={value}>{children}</StaffSessionContext.Provider>;

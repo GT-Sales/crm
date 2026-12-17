@@ -164,6 +164,12 @@ import {
   type UpdateEmailTemplateRequest,
 } from './customer-email';
 import {
+  siteBrandingResponseSchema,
+  updateSiteBrandingRequestSchema,
+  type SiteBrandingResponse,
+  type UpdateSiteBrandingRequestInput,
+} from './site-branding';
+import {
   IDEMPOTENCY_KEY_HEADER,
   createLeadRequestSchema,
   createLeadResponseSchema,
@@ -823,6 +829,11 @@ export interface BackendClient {
       fileId: string,
       disposition?: 'inline' | 'attachment',
     ): Promise<JobApplicationFileLinkResponse>;
+    /** Settings → Branding: the site's accent colour and logo inside the admin. */
+    updateSiteBranding(
+      workspaceId: string,
+      body: UpdateSiteBrandingRequestInput,
+    ): Promise<SiteBrandingResponse>;
     getEmailSettings(workspaceId: string): Promise<EmailSettingsResponse>;
     updateEmailSettings(
       workspaceId: string,
@@ -1902,6 +1913,13 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           method: 'GET',
           path: `/api/v1/staff/workspaces/${encode(workspaceId)}/email/settings`,
           responseSchema: emailSettingsResponseSchema,
+        }),
+      updateSiteBranding: (workspaceId, body) =>
+        call({
+          method: 'PUT',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/branding`,
+          body: updateSiteBrandingRequestSchema.parse(body),
+          responseSchema: siteBrandingResponseSchema,
         }),
       updateEmailSettings: (workspaceId, body) =>
         call({

@@ -211,6 +211,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
     '/api/v1/staff/workspaces/:workspaceId/ai/automations/revise',
     express.json({ limit: '96kb' }),
   );
+  // A site's logo is a data URL of up to 100,000 characters (SITE_LOGO_MAX_CHARS).
+  app.use('/api/v1/staff/workspaces/:workspaceId/branding', express.json({ limit: '128kb' }));
   app.use(express.json({ limit: '64kb' }));
   app.get('/api/v1/health', getHealth);
   app.get('/api/v1/ready', createReadyHandler(options.ping ?? pingDatabase));

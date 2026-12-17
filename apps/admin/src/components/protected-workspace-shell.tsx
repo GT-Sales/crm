@@ -5,6 +5,7 @@ import { useEffect, type ReactNode } from 'react';
 import { Button, SidebarInset, SidebarProvider } from '@gt-sales/ui';
 
 import { describeError, isRetryable } from '../lib/error-text';
+import { useSiteTheme } from '../lib/site-theme';
 
 import { AppSidebar } from './app-sidebar';
 import { homeSection, navAccess, sectionAllowed } from './nav-items';
@@ -35,7 +36,9 @@ function pageShape(pathname: string | null) {
     case 'automations':
       return subpage ? 'flow' : 'list';
     case 'settings':
-      return subpage === undefined || subpage === 'email' ? 'form' : 'list';
+      return subpage === undefined || subpage === 'email' || subpage === 'branding'
+        ? 'form'
+        : 'list';
     default:
       return 'list';
   }
@@ -72,6 +75,8 @@ export function ProtectedWorkspaceShell({
   const searchParams = useSearchParams();
   const staff = useStaffSession();
   const workspace = staff.workspaces.find((item) => item.slug === workspaceSlug);
+  // The open site's accent colour (Settings → Branding) across the whole admin.
+  useSiteTheme(workspace?.branding);
   // The CRM did not answer the access check (offline, a timeout, an outage):
   // that says nothing about the person's access, so it is shown here with a
   // retry instead of the "Access denied" page.

@@ -44,7 +44,7 @@ function linkGroups() {
 it('groups the sections under Workspace, Sales, Communication, AI and System for the owner', () => {
   render(<SettingsNavigation workspaceSlug="canadawide" />);
   expect(linkGroups()).toEqual([
-    { heading: 'Workspace', links: ['General', 'Team'] },
+    { heading: 'Workspace', links: ['General', 'Team', 'Branding'] },
     { heading: 'Sales', links: ['Plans', 'Fields and layouts'] },
     { heading: 'Communication', links: ['Email'] },
     { heading: 'AI', links: ['AI usage', 'AI models'] },
@@ -87,8 +87,9 @@ it('drops the AI group, heading and all, for everyone but the owner: AI usage sh
   mocks.roles = ['leads', 'orders'];
   render(<SettingsNavigation workspaceSlug="canadawide" />);
   expect(linkGroups().map((group) => group.heading)).toEqual(['Workspace', 'Sales', 'System']);
-  // Email and Integrations are the owner's (integration.manage).
+  // Email, Branding and Integrations are the owner's (integration.manage).
   expect(screen.queryByRole('link', { name: 'Email' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Branding' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'Integrations' })).toBeNull();
   expect(screen.getByRole('link', { name: 'Background jobs' })).toBeTruthy();
   expect(screen.queryByRole('link', { name: 'AI usage' })).toBeNull();
@@ -120,7 +121,7 @@ it('offers a select with the same groups at phone width, showing the current pag
         .map((option) => option.textContent),
     }));
   expect(groups).toEqual([
-    { label: 'Workspace', options: ['General', 'Team'] },
+    { label: 'Workspace', options: ['General', 'Team', 'Branding'] },
     { label: 'Sales', options: ['Plans', 'Fields and layouts'] },
     { label: 'Communication', options: ['Email'] },
     { label: 'AI', options: ['AI usage', 'AI models'] },
