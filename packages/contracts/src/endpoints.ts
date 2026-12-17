@@ -45,6 +45,7 @@ import {
   updateEmailSettingsRequestSchema,
   updateEmailTemplateRequestSchema,
 } from './customer-email';
+import { siteBrandingResponseSchema, updateSiteBrandingRequestSchema } from './site-branding';
 import {
   IDEMPOTENCY_KEY_HEADER,
   createLeadRequestSchema,
@@ -368,6 +369,17 @@ export const endpoints: readonly EndpointDef[] = [
     successStatus: 200,
     request: updateStaffProfileRequestSchema,
     response: updateStaffProfileResponseSchema,
+  },
+  {
+    operationId: 'updateSiteBranding',
+    method: 'PUT',
+    path: '/api/v1/staff/workspaces/{workspaceId}/branding',
+    summary:
+      "Save the site's accent colour and logo inside the admin (integration management); nulls reset them.",
+    auth: 'staff',
+    successStatus: 200,
+    request: updateSiteBrandingRequestSchema,
+    response: siteBrandingResponseSchema,
   },
   {
     operationId: 'getStaffWorkspaceAccess',

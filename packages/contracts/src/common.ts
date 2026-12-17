@@ -150,6 +150,8 @@ export const domainErrorCodeSchema = z.enum([
   'email_template_not_found',
   'email_template_builtin',
   'email_template_limit_reached',
+  // Settings → Branding saved before its migration is applied (409).
+  'branding_not_ready',
   // The staff AI assistant. `ai_unavailable` covers the owner's switch, a
   // deployment without its key or model, and a site outside the allowlist, so a
   // disabled feature tells a caller who may know nothing about the cause.
