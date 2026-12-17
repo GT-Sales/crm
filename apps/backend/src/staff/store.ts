@@ -21,6 +21,7 @@ import {
 import { permissionEffects, type StaffRoleName } from '@gt-sales/types';
 import { z } from 'zod';
 
+import { readStaffBranding } from '../branding/store.js';
 import type { StaffAccessSnapshot, StaffAccessStore } from './authorization.js';
 import { queueStaffInvitationEmail } from './invitation-email.js';
 
@@ -188,12 +189,16 @@ export class DatabaseStaffStore implements StaffStore, StaffInvitationStore {
         from app.list_staff_workspaces()
       `);
 
+      // Settings → Branding, read for every site at once (the switcher shows
+      // each site's mark); none before migration 0058 is applied.
+      const branding = await readStaffBranding(tx);
       return rows.map((row) => ({
         id: row.id,
         slug: row.slug,
         name: row.name,
         membershipId: row.membershipId,
         roles: staffRoleNameSchema.array().parse(row.roleNames),
+        branding: branding.get(row.id) ?? null,
       }));
     });
   }
