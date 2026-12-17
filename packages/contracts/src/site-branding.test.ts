@@ -66,7 +66,7 @@ describe('site branding', () => {
       membershipId: SITE,
       roles: ['owner'],
     });
-    expect(workspace.branding).toBeNull();
+    expect(workspace.branding ?? null).toBeNull();
   });
 
   it('is saved with PUT …/branding and can answer branding_not_ready', async () => {

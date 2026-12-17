@@ -77,8 +77,8 @@ export const staffWorkspaceSchema = z.object({
   name: z.string().min(1).max(160),
   membershipId: z.uuid(),
   roles: z.array(staffRoleNameSchema),
-  /** Settings → Branding; null until an owner saves it, or from a backend that predates it. */
-  branding: siteBrandingSchema.nullable().default(null),
+  /** Settings → Branding; null or absent (an older backend) until an owner saves it. */
+  branding: siteBrandingSchema.nullable().optional(),
 });
 
 export type StaffWorkspace = z.infer<typeof staffWorkspaceSchema>;

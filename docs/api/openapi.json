@@ -722,7 +722,6 @@
                             }
                           },
                           "branding": {
-                            "default": null,
                             "anyOf": [
                               {
                                 "type": "object",
@@ -751,7 +750,7 @@
                             ]
                           }
                         },
-                        "required": ["id", "slug", "name", "membershipId", "roles", "branding"],
+                        "required": ["id", "slug", "name", "membershipId", "roles"],
                         "additionalProperties": false
                       }
                     },
@@ -1490,7 +1489,6 @@
                           }
                         },
                         "branding": {
-                          "default": null,
                           "anyOf": [
                             {
                               "type": "object",
@@ -1519,7 +1517,7 @@
                           ]
                         }
                       },
-                      "required": ["id", "slug", "name", "membershipId", "roles", "branding"],
+                      "required": ["id", "slug", "name", "membershipId", "roles"],
                       "additionalProperties": false
                     },
                     "permissions": {
