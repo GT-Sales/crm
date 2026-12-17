@@ -144,6 +144,12 @@ ENV.md and set on Railway, Coolify or GitHub.
   applied to the hosted database. Apply both after 0048 and 0049 before
   enabling confirmation links on Get Canada Sim.
   [RUNBOOKS/database.md](RUNBOOKS/database.md#0050-and-0051-not-applied-yet).
+- **Migrations 0057 and 0058** (Settings → Branding: each site's accent
+  colour and logo in the CRM). Not applied. Until then every site keeps the
+  default blue and initials and a save explains that a database update is
+  missing. _How:_
+  [RUNBOOKS/database.md](RUNBOOKS/database.md#0057-and-0058-not-applied-yet),
+  then pick a colour and logo for each site as its owner.
 - **Careers: deploy, open the job, switch the website on**. Migrations 0052
   and 0053 were applied and the Cold Callers job pre-loaded as a draft on
   2026-12-09. Left: deploy the CRM, open the job under Hiring, check Settings

@@ -95,6 +95,8 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0054         | The application rejection email template key                                                                                                                    | 2026-12-13              |
 | 0055         | `app.has_pending_staff_invitation`, `app.staff_has_account` (the /join check and the invitation email)                                                          | 2026-12-13              |
 | 0056         | The `hiring` role (`app.role_name` value)                                                                                                                       | 2026-12-13              |
+| 0057         | `workspace_branding` (a site's CRM accent colour and logo)                                                                                                      | **Not applied**         |
+| 0058         | Branding runtime privileges, FORCE RLS and `app.list_staff_workspace_branding()`                                                                                | **Not applied**         |
 
 "By 2026-11-19" means the migration was found applied when the whole
 database was checked that day. What each migration contains is its SQL file
@@ -185,6 +187,33 @@ Verify that `app_runtime` has SELECT, INSERT and UPDATE and that
 `app.prune_operational_rows` removes links 30 days after expiry when
 operational pruning is enabled. Enable the website switch only after the
 CRM is deployed and the site key has tracking scope.
+
+### 0057 and 0058, not applied yet
+
+Settings → Branding (a site's accent colour and logo in the CRM). They
+depend only on 0056, so they can go in now, before or after the deploy. In
+one transaction in the Supabase SQL editor as `postgres`, paste
+[`0057_workspace_branding.sql`](../../packages/db/drizzle/0057_workspace_branding.sql)
+followed by
+[`0058_workspace_branding_runtime.sql`](../../packages/db/drizzle/0058_workspace_branding_runtime.sql),
+remove the `--> statement-breakpoint` markers, and append these tracker rows
+before committing (59 rows in total):
+
+```sql
+insert into drizzle.__drizzle_migrations (hash, created_at)
+values
+  ('ad54992704fe7e27195b41d7e1ca00f8ec768ed118ef69673774a0d85513de50', 1797501589213),
+  ('eb8da87528e898f0b8a1f27a883ec5c5e06c9bdd93d4c28c3a1d9278d1486b4e', 1797501594216);
+```
+
+Verify FORCE RLS and the two policies on `app.workspace_branding`, that
+`app_runtime` has SELECT, INSERT and UPDATE on it and EXECUTE on
+`app.list_staff_workspace_branding()`, and that PUBLIC has no EXECUTE.
+Until they are applied every site keeps the default blue with its
+initials, and saving on Settings → Branding answers
+`409 branding_not_ready` with a plain message; nothing else is affected.
+The backend notices the function within five minutes of the apply, without
+a restart.
 
 ### 0052 and 0053 (applied 2026-12-09)
 

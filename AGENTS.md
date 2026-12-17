@@ -171,6 +171,12 @@ Backend paths are under `apps/backend/src/`, admin paths under
   `inbound.ts`, `reply-address.ts`), `routes/email-settings.ts`,
   `routes/email.ts`. Contracts and admin: `customer-email.ts`; admin
   `components/email/`, `components/mail/`, `settings/email`.
+- **Site branding** (the CRM's per-site accent and logo, not customer
+  email): `branding/` (`store.ts`, `schema-probe.ts`),
+  `routes/branding.ts`. Contracts and admin: `site-branding.ts`; admin
+  `lib/site-theme.ts` (sets `--brand` on `<html>`), `lib/logo-image.ts`,
+  `components/site-mark.tsx`, `components/branding/`, `settings/branding`;
+  the accent tokens are mixed from `--brand` in `app/crm-theme.css`.
 - **Customer tracking**: `tracking/` (`secrets.ts`, `store.ts`, `service.ts`,
   `delivery.ts`, `change-requests.ts`), `routes/tracking.ts`. Contracts and
   admin: `tracking.ts`.

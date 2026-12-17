@@ -60,7 +60,7 @@ surfaces: clearer separation between page, sidebar, cards and tables.
 ## The how
 
 - `app.workspace_branding(workspace_id pk, accent_color, logo_data,
-  updated_by, updated_at)`; checks: color `^#[0-9a-f]{6}$` or null, logo a
+updated_by, updated_at)`; checks: color `^#[0-9a-f]{6}$` or null, logo a
   `data:image/(png|jpeg|webp);base64,` URL of at most 96 KB or null.
 - `app.list_staff_workspace_branding()` (SECURITY DEFINER): branding of every
   site where the actor has an active staff membership.
