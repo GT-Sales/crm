@@ -169,18 +169,21 @@ ENV.md and set on Railway, Coolify or GitHub.
 - **Does either site have a contact form?** `contact_message` is on all four
   active keys as a precaution. _How:_ Confirm; remove the type from a key that
   does not need it.
-- **T-Mobile: email, plans, old key** (checked 2026-12-17; intake works).
+- **T-Mobile: email, old key** (plans done) (checked 2026-12-17; intake works).
   _Email_: no domain of the site's is in the Resend account yet, and its
   Settings → Email is not saved, so it sends no customer mail. _How:_ add
   and verify the domain in the Resend account `RESEND_API_KEY` belongs to,
   save Settings → Email on `t-mobile`, send a test of each template; for
   replies, add `{"workspaceId":"aab7b385-e6a3-42da-af55-381aa1c9a1da","tag":"tm"}`
   to `EMAIL_INBOUND_SITES` on Railway (the values could not be read from
-  here, so whether it is there is not known). _Plans_: none in the CRM, so
-  an order matches no plan in the reports; the website's seven plan ids
-  (`fiber-300`, `fiber-1-gig`, `fiber-2-gig`, `fiber-5-gig`, `rely`,
-  `amplified`, `all-in`, in its `lib/plans.ts`) need a plan each with a
-  Website slug, as CanadaWide's have. _Old key_: the first key
+  here, so whether it is there is not known). _Plans_: the website's seven
+  plan ids (`fiber-300`, `fiber-1-gig`, `fiber-2-gig`, `fiber-5-gig`,
+  `rely`, `amplified`, `all-in`, in its `lib/plans.ts`) have a plan each
+  with that Website slug since 2026-12-17 (added by SQL with their audit
+  rows, as CanadaWide's were). Their prices are in US dollars and
+  `plans.currency` allows only `CAD`, so each is priced 0 with its USD
+  price in its name; real USD prices need currency support (schema and
+  contracts) first. _Old key_: the first key
   (2026-12-15, `contact_message` only) is still active; the site uses the
   second one, so revoke the first in Settings → Integrations. Also not
   known: whether `AI_ASSISTANT_WORKSPACE_IDS` and
