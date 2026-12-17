@@ -36,7 +36,9 @@ function pageShape(pathname: string | null) {
     case 'automations':
       return subpage ? 'flow' : 'list';
     case 'settings':
-      return subpage === undefined || subpage === 'email' ? 'form' : 'list';
+      return subpage === undefined || subpage === 'email' || subpage === 'branding'
+        ? 'form'
+        : 'list';
     default:
       return 'list';
   }

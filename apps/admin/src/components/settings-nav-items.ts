@@ -3,6 +3,7 @@ import {
   BotIcon,
   LayersIcon,
   MailIcon,
+  PaletteIcon,
   PlugIcon,
   ShapesIcon,
   SlidersHorizontalIcon,
@@ -18,7 +19,7 @@ export interface SettingsNavItem {
   readonly path: string;
   readonly label: string;
   readonly icon: LucideIcon;
-  /** Only the owner sees the page (AI usage, AI models, email, integrations); the backend refuses anyone else. */
+  /** Only the owner sees the page (AI usage, AI models, email, branding, integrations); the backend refuses anyone else. */
   readonly ownerOnly?: true;
   /** A sales page (plans, fields, background jobs): not shown to a Hiring-only member. */
   readonly salesOnly?: true;
@@ -26,6 +27,13 @@ export interface SettingsNavItem {
 
 const GENERAL: SettingsNavItem = { path: '', label: 'General', icon: SlidersHorizontalIcon };
 const TEAM: SettingsNavItem = { path: '/team', label: 'Team', icon: UsersIcon };
+/** The site's accent colour and logo in the CRM: `integration.manage`, the owner's. */
+const BRANDING: SettingsNavItem = {
+  path: '/branding',
+  label: 'Branding',
+  icon: PaletteIcon,
+  ownerOnly: true,
+};
 const FIELDS: SettingsNavItem = {
   path: '/properties',
   label: 'Fields and layouts',
@@ -67,7 +75,7 @@ const JOBS: SettingsNavItem = {
 };
 
 const SETTINGS_LAYOUT: readonly NavGroup<SettingsNavItem>[] = [
-  { id: 'workspace', label: 'Workspace', items: [GENERAL, TEAM] },
+  { id: 'workspace', label: 'Workspace', items: [GENERAL, TEAM, BRANDING] },
   { id: 'sales', label: 'Sales', items: [PLANS, FIELDS] },
   { id: 'communication', label: 'Communication', items: [EMAIL] },
   { id: 'ai', label: 'AI', items: [AI_USAGE, AI_MODELS] },

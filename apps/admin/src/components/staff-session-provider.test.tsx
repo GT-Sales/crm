@@ -163,3 +163,41 @@ it('ignores an older response after switching accounts', async () => {
   );
   expect(screen.getByText('signed_in:new')).toBeTruthy();
 });
+
+it("updates one site's branding in place, without reloading the screen", async () => {
+  const SITE = '70000000-0000-4000-8000-000000000011';
+  mocks.load.mockResolvedValue({
+    workspaces: [
+      {
+        id: SITE,
+        slug: 'getcanadasim',
+        name: 'Get Canada Sim',
+        membershipId: '70000000-0000-4000-8000-000000000012',
+        roles: ['owner'],
+        branding: null,
+      },
+    ],
+    requestId: '70000000-0000-4000-8000-000000000013',
+  });
+  const seen: string[] = [];
+  let setBranding: ReturnType<typeof useStaffSession>['setWorkspaceBranding'] | undefined;
+  function Brand() {
+    const session = useStaffSession();
+    seen.push(session.status);
+    setBranding = session.setWorkspaceBranding;
+    return <p>{session.workspaces[0]?.branding?.accentColor ?? 'unbranded'}</p>;
+  }
+  render(
+    <StaffSessionProvider>
+      <Brand />
+    </StaffSessionProvider>,
+  );
+  await screen.findByText('unbranded');
+  act(() => mocks.changed?.('SIGNED_IN', { access_token: 'token', user: { id: 'u1' } }));
+  await waitFor(() => expect(seen.at(-1)).toBe('signed_in'));
+  seen.length = 0;
+  act(() => setBranding?.(SITE, { accentColor: '#0f766e', logo: null }));
+  await screen.findByText('#0f766e');
+  expect(seen).not.toContain('loading');
+  expect(mocks.load).toHaveBeenCalledTimes(1);
+});
