@@ -8,7 +8,7 @@ import { Button, FormField, Input, cn } from '@gt-sales/ui';
 import { updateSiteBranding } from '../../lib/api';
 import { describeError } from '../../lib/error-text';
 import { LOGO_ACCEPT, logoFromFile } from '../../lib/logo-image';
-import { readableOn } from '../../lib/site-theme';
+import { brandVars } from '../../lib/site-theme';
 import { toast } from '../../lib/toast';
 import { SiteMark } from '../site-mark';
 import { useStaffSession } from '../staff-session-provider';
@@ -22,10 +22,7 @@ const COLOR_HELP = `Enter a colour as #rrggbb, such as ${DEFAULT_SITE_ACCENT}.`;
  */
 function BrandingPreview({ siteName, branding }: { siteName: string; branding: SiteBranding }) {
   const accent = branding.accentColor ?? DEFAULT_SITE_ACCENT;
-  const scope: CSSProperties & Record<'--brand' | '--brand-foreground', string> = {
-    '--brand': accent,
-    '--brand-foreground': readableOn(accent),
-  };
+  const scope: CSSProperties & ReturnType<typeof brandVars> = brandVars(accent);
   return (
     <figure className="flex flex-col gap-2">
       <figcaption className="text-xs font-medium text-muted-foreground">Preview</figcaption>

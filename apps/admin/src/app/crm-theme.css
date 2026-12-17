@@ -91,11 +91,13 @@
 .crm-ui,
 .crm-brand-scope {
   --crm-brand: var(--brand, #2563eb);
-  --primary: var(--crm-brand);
+  /* Text, rings and buttons use the text-safe shade (4.5:1 on white,
+     `inkOnLight`); tints and the chart keep the raw colour. */
+  --primary: var(--brand-ink, var(--crm-brand));
   --primary-foreground: var(--brand-foreground, #ffffff);
   --accent: color-mix(in oklch, var(--crm-brand) 9%, white);
-  --accent-foreground: color-mix(in oklch, var(--crm-brand) 78%, black);
-  --ring: var(--crm-brand);
+  --accent-foreground: color-mix(in oklch, var(--primary) 78%, black);
+  --ring: var(--primary);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent: color-mix(in oklch, var(--crm-brand) 11%, white);
@@ -107,14 +109,17 @@
   --crm-chip-foreground: var(--accent-foreground);
 }
 
-/* In the dark the accent is lifted toward white, so text on it is always dark. */
+/* In the dark the accent is lifted toward white (`inkOnDark`), so text on it is always dark. */
 .crm-ui.dark,
 .dark .crm-brand-scope {
-  --primary: color-mix(in oklch, var(--crm-brand) 48%, white);
-  --primary-foreground: color-mix(in oklch, var(--crm-brand) 40%, black);
+  --primary: var(--brand-ink-dark, color-mix(in oklch, var(--crm-brand) 48%, white));
+  --primary-foreground: var(
+    --brand-foreground-dark,
+    color-mix(in oklch, var(--crm-brand) 40%, black)
+  );
   --accent: color-mix(in oklch, var(--crm-brand) 28%, oklch(0.205 0.006 255));
   --accent-foreground: color-mix(in oklch, var(--crm-brand) 30%, white);
-  --ring: color-mix(in oklch, var(--crm-brand) 70%, white);
+  --ring: var(--primary);
   --sidebar-accent: var(--accent);
   --sidebar-accent-foreground: var(--accent-foreground);
   --chart-1: color-mix(in oklch, var(--crm-brand) 70%, white);
