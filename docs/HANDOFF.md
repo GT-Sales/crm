@@ -74,7 +74,12 @@ live) → this file → [ARCHITECTURE.md](ARCHITECTURE.md) (how it works) →
 - **Websites**: Get Canada Sim (`Md-Takibuddin/Get-Canada-Sim`, Next.js on
   Vercel, its own admin and tables in `public`). CanadaWide
   (`Md-Takibuddin/Canadawide-Sales-website`, Next.js on Vercel in the owner's
-  personal team; reference client `lib/crm.ts`).
+  personal team; reference client `lib/crm.ts`). T-Mobile Home Internet
+  (`Md-Takibuddin/t-mobile-website`, Next.js on Coolify, application
+  `t-mobile-website`, still on its `sslip.io` address), site `t-mobile`
+  (`aab7b385-e6a3-42da-af55-381aa1c9a1da`): its order form sends `internet`
+  leads with a US address from `lib/crm.ts`, through the key in
+  `T_MOBILE_CRM_SITE_KEY`, checked against `T_MOBILE_CRM_KEY_FINGERPRINT`.
 
 Secrets never live in this repository. The `app_runtime` password exists
 only in Railway's `DATABASE_URL`; every other secret is listed by name in
@@ -95,7 +100,9 @@ ENV.md and set on Railway, Coolify or GitHub.
   numbered `MS-<n>` from the site's counter; the 0041 mirror copies each
   submitted order into `public.orders` for the old Get Canada Sim admin,
   which the owner keeps until he retires it. Both websites send lead
-  attribution since 2026-11-14.
+  attribution since 2026-11-14. T-Mobile's order form sends `internet`
+  leads since 2026-12-16 (first order that day, through the site's second
+  key).
 - **Site keys are limited to lead types.** The four active keys carry:
   CanadaWide `internet`, `mobility`, `contact_message`; Get Canada Sim
   `partner_application`, `sim_order`, `contact_message`. `contact_message`
@@ -162,6 +169,23 @@ ENV.md and set on Railway, Coolify or GitHub.
 - **Does either site have a contact form?** `contact_message` is on all four
   active keys as a precaution. _How:_ Confirm; remove the type from a key that
   does not need it.
+- **T-Mobile: email, plans, old key** (checked 2026-12-17; intake works).
+  _Email_: no domain of the site's is in the Resend account yet, and its
+  Settings → Email is not saved, so it sends no customer mail. _How:_ add
+  and verify the domain in the Resend account `RESEND_API_KEY` belongs to,
+  save Settings → Email on `t-mobile`, send a test of each template; for
+  replies, add `{"workspaceId":"aab7b385-e6a3-42da-af55-381aa1c9a1da","tag":"tm"}`
+  to `EMAIL_INBOUND_SITES` on Railway (the values could not be read from
+  here, so whether it is there is not known). _Plans_: none in the CRM, so
+  an order matches no plan in the reports; the website's seven plan ids
+  (`fiber-300`, `fiber-1-gig`, `fiber-2-gig`, `fiber-5-gig`, `rely`,
+  `amplified`, `all-in`, in its `lib/plans.ts`) need a plan each with a
+  Website slug, as CanadaWide's have. _Old key_: the first key
+  (2026-12-15, `contact_message` only) is still active; the site uses the
+  second one, so revoke the first in Settings → Integrations. Also not
+  known: whether `AI_ASSISTANT_WORKSPACE_IDS` and
+  `AI_AUTOMATION_WORKSPACE_IDS` list the site (Ask AI), and the site has no
+  Umami website for the Analytics page.
 - **Get Canada Sim's Settings → Email**. Not confirmed as saved. Without it
   the site sends no customer mail (SIM numbers, tracking codes, decision
   mails). _How:_ Settings → Email on `getcanadasim`, a test of each template.
