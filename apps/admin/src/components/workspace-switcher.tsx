@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { ChevronsUpDownIcon, Globe2Icon } from 'lucide-react';
+import { ChevronsUpDownIcon } from 'lucide-react';
 import type { StaffWorkspace } from '@gt-sales/contracts';
 import {
   Button,
@@ -10,6 +10,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@gt-sales/ui';
+
+import { SiteMark } from './site-mark';
 
 export function WorkspaceSwitcher({
   currentWorkspace,
@@ -33,7 +35,7 @@ export function WorkspaceSwitcher({
           title={currentWorkspace.name}
           className="h-10 w-full min-w-0 justify-start gap-2 px-2 group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0"
         >
-          <Globe2Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <SiteMark name={currentWorkspace.name} branding={currentWorkspace.branding} />
           <span className="min-w-0 flex-1 text-left group-data-[collapsible=icon]:hidden">
             <span className="block truncate text-sm font-medium">{currentWorkspace.name}</span>
             <span className="block text-xs font-normal text-muted-foreground">Switch website</span>
@@ -52,8 +54,10 @@ export function WorkspaceSwitcher({
               router.push(`/w/${workspace.slug}/${currentSection}`);
               onSelect?.();
             }}
+            className="gap-2"
           >
-            {workspace.name}
+            <SiteMark name={workspace.name} branding={workspace.branding} size="sm" />
+            <span className="truncate">{workspace.name}</span>
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
