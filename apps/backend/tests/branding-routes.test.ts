@@ -2,6 +2,7 @@ import type { Server } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   apiErrorResponseSchema,
+  SITE_LOGO_MAX_CHARS,
   siteBrandingResponseSchema,
   type StaffWorkspace,
 } from '@gt-sales/contracts';
@@ -151,6 +152,18 @@ describe('PUT …/branding', () => {
       expect((await errorOf(response)).code).toBe('invalid_request');
     }
     expect(branding.save).not.toHaveBeenCalled();
+  });
+
+  it('takes a logo at the largest size the contract allows, and refuses one past it', async () => {
+    const prefix = 'data:image/png;base64,';
+    const largest = prefix + 'A'.repeat(SITE_LOGO_MAX_CHARS - prefix.length);
+    const accepted = await put({ accentColor: null, logo: largest });
+    expect(accepted.status).toBe(200);
+    expect(branding.save).toHaveBeenCalledTimes(1);
+
+    const tooBig = await put({ accentColor: null, logo: largest + 'AAAA' });
+    expect(tooBig.status).toBe(400);
+    expect((await errorOf(tooBig)).code).toBe('invalid_request');
   });
 
   it('answers 409 branding_not_ready before the migration is applied', async () => {
