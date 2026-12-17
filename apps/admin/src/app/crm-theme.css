@@ -13,45 +13,53 @@
   --color-crm-panel: var(--crm-panel);
 }
 
-/* Admin-only palette: the shared storefront tokens remain independent. */
+/*
+ * Admin-only palette: the shared storefront tokens remain independent.
+ * The accent is the open site's (Settings → Branding): `useSiteTheme` sets
+ * `--brand` and `--brand-foreground` on <html>, and every accent token below
+ * is mixed from it, so one colour recolours buttons, the active menu item,
+ * focus rings, chips and the first chart series in light and dark. Without
+ * one, the default blue.
+ */
 .crm-ui {
   color-scheme: light;
+  --crm-brand: var(--brand, #2563eb);
   --radius: 0.625rem;
   --background: oklch(0.975 0.004 255);
   --foreground: oklch(0.145 0 0);
-  --primary: #2563eb;
-  --primary-foreground: #ffffff;
+  --primary: var(--crm-brand);
+  --primary-foreground: var(--brand-foreground, #ffffff);
   --card: oklch(1 0 0);
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
   --muted: oklch(0.962 0.005 255);
   --muted-foreground: oklch(0.51 0 0);
-  --accent: #eff6ff;
-  --accent-foreground: #1d4ed8;
-  --ring: #2563eb;
+  --accent: color-mix(in oklch, var(--crm-brand) 9%, white);
+  --accent-foreground: color-mix(in oklch, var(--crm-brand) 78%, black);
+  --ring: var(--crm-brand);
   --border: oklch(0.91 0.006 255);
   --input: var(--border);
   --sidebar: oklch(0.988 0.002 255);
   --sidebar-foreground: var(--foreground);
-  --sidebar-accent: #eff6ff;
-  --sidebar-accent-foreground: #1d4ed8;
+  --sidebar-accent: color-mix(in oklch, var(--crm-brand) 11%, white);
+  --sidebar-accent-foreground: var(--accent-foreground);
   --sidebar-ring: var(--ring);
   --sidebar-border: var(--border);
   --crm-header: var(--card);
   /* The lead side panel: a soft gray beside the white table, with white sections. */
   --crm-panel: oklch(0.955 0.006 255);
   --crm-panel-surface: oklch(1 0 0);
-  --chart-1: #2563eb;
+  --chart-1: var(--crm-brand);
   --chart-2: #0f766e;
   --chart-3: #b45309;
   --chart-4: #7c3aed;
   --chart-5: #64748b;
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --crm-chip: #eff6ff;
-  --crm-chip-border: #bfdbfe;
-  --crm-chip-foreground: #1d4ed8;
+  --crm-chip: color-mix(in oklch, var(--crm-brand) 9%, white);
+  --crm-chip-border: color-mix(in oklch, var(--crm-brand) 30%, white);
+  --crm-chip-foreground: var(--accent-foreground);
   --crm-success: #047857;
   --crm-success-surface: #ecfdf5;
   --crm-warning: #b45309;
@@ -70,24 +78,25 @@
   --muted-foreground: oklch(0.708 0 0);
   --border: oklch(1 0 0 / 10%);
   --sidebar: oklch(0.18 0 0);
-  --primary: #93c5fd;
-  --primary-foreground: #172554;
-  --accent: #172554;
-  --accent-foreground: #bfdbfe;
-  --ring: #60a5fa;
-  --sidebar-accent: #172554;
-  --sidebar-accent-foreground: #bfdbfe;
+  /* In the dark the accent is lifted toward white, so text on it is always dark. */
+  --primary: color-mix(in oklch, var(--crm-brand) 48%, white);
+  --primary-foreground: color-mix(in oklch, var(--crm-brand) 40%, black);
+  --accent: color-mix(in oklch, var(--crm-brand) 28%, oklch(0.18 0 0));
+  --accent-foreground: color-mix(in oklch, var(--crm-brand) 30%, white);
+  --ring: color-mix(in oklch, var(--crm-brand) 70%, white);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
   /* A lighter gray than the page and table, with sections a step lighter again. */
   --crm-panel: oklch(0.205 0 0);
   --crm-panel-surface: oklch(0.235 0 0);
-  --chart-1: #60a5fa;
+  --chart-1: color-mix(in oklch, var(--crm-brand) 70%, white);
   --chart-2: #5eead4;
   --chart-3: #fbbf24;
   --chart-4: #c4b5fd;
   --chart-5: #94a3b8;
-  --crm-chip: #172554;
-  --crm-chip-border: #1e40af;
-  --crm-chip-foreground: #bfdbfe;
+  --crm-chip: var(--accent);
+  --crm-chip-border: color-mix(in oklch, var(--crm-brand) 55%, oklch(0.18 0 0));
+  --crm-chip-foreground: var(--accent-foreground);
   --crm-success: #6ee7b7;
   --crm-success-surface: #062e25;
   --crm-warning: #fcd34d;
