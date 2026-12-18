@@ -48,7 +48,7 @@ export function SiteMark({
         className={cn(tile, 'bg-white ring-1 ring-black/5 dark:ring-white/10')}
         aria-hidden="true"
       >
-        <img src={branding.logo} alt="" className="size-full object-contain p-0.5" />
+        <img src={branding.logo} alt="" className="size-full object-contain" />
       </span>
     );
   }
