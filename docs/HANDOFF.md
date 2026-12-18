@@ -26,7 +26,7 @@ live) → this file → [ARCHITECTURE.md](ARCHITECTURE.md) (how it works) →
   `https://crm-production-cf2e.up.railway.app`, `PORT` 4000. In the
   developer's personal Railway workspace for now.
 - **Admin**: Coolify on the owner's VPS (`40.160.152.71`), project
-  `GT Sales`, application `crm-admin`, root `apps/admin`, Node 22 (Railpack),
+  `GT Sales`, application `crm-admin`, built from `apps/admin/Dockerfile`,
   deploys every push to `main` through the `coolifyvpsgtsales` GitHub App.
   The app is public so it can be installed on both accounts: on the GT-Sales
   organization with access to `crm` only (added 13 Dec 2026; before that no
