@@ -1,0 +1,51 @@
+# syntax=docker/dockerfile:1
+#
+# The staff admin's production image for Coolify (application `crm-admin`).
+# Build context is the repository root, since the admin imports workspace
+# packages (`@gt-sales/*`).
+#
+# Only the admin and the workspace packages it uses are installed, and the
+# runtime stage keeps nothing but Next.js's standalone server (output traced
+# from the repository root) and its static files. The previous Railpack build
+# shipped the whole monorepo install, which put several gigabytes on the VPS
+# for every deploy.
+FROM node:22.19.0-alpine AS base
+ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
+RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
+WORKDIR /repo
+
+FROM base AS build
+# Every workspace manifest is copied so pnpm can read the lockfile; only the
+# admin and its workspace dependencies are installed.
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc ./
+COPY apps/backend/package.json       apps/backend/
+COPY apps/admin/package.json         apps/admin/
+COPY jobs/package.json               jobs/
+COPY packages/adapters/package.json  packages/adapters/
+COPY packages/config/package.json    packages/config/
+COPY packages/contracts/package.json packages/contracts/
+COPY packages/db/package.json        packages/db/
+COPY packages/observability/package.json packages/observability/
+COPY packages/types/package.json     packages/types/
+COPY packages/ui/package.json        packages/ui/
+RUN pnpm install --frozen-lockfile --filter "admin..."
+COPY . .
+# NEXT_PUBLIC_* values are inlined at build time (Coolify marks them
+# "Available at Buildtime" and passes them as build arguments).
+ARG NEXT_PUBLIC_SUPABASE_URL
+ARG NEXT_PUBLIC_SUPABASE_ANON_KEY
+ARG NEXT_PUBLIC_API_BASE_URL
+ARG NEXT_PUBLIC_DEPLOYMENT_ENV
+ARG NEXT_PUBLIC_SENTRY_DSN
+ARG NEXT_PUBLIC_RELEASE_SHA
+ENV ADMIN_STANDALONE=1 NEXT_TELEMETRY_DISABLED=1
+RUN pnpm --filter admin build
+
+FROM node:22.19.0-alpine AS runtime
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
+WORKDIR /app
+COPY --from=build --chown=root:root /repo/apps/admin/.next/standalone ./
+COPY --from=build --chown=root:root /repo/apps/admin/.next/static ./apps/admin/.next/static
+USER node
+EXPOSE 3000
+CMD ["node", "apps/admin/server.js"]

@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 import type { NextConfig } from 'next';
 
 import { originOf } from './src/lib/csp';
@@ -29,7 +31,16 @@ if (process.env.NEXT_PUBLIC_E2E_STAFF_BEARER && deploymentEnv) {
   throw new Error('NEXT_PUBLIC_E2E_STAFF_BEARER is for the local/CI e2e build only');
 }
 
+// The Docker image (apps/admin/Dockerfile) sets ADMIN_STANDALONE=1 so the
+// build emits a self-contained server with only the files it needs, instead of
+// shipping the whole pnpm install. Traced from the repository root because the
+// admin imports workspace packages. Local, CI and e2e builds keep `next start`.
+const standalone = process.env.ADMIN_STANDALONE === '1';
+
 const nextConfig: NextConfig = {
+  ...(standalone
+    ? { output: 'standalone' as const, outputFileTracingRoot: path.resolve(process.cwd(), '../..') }
+    : {}),
   // No `X-Powered-By: Next.js` on responses (audit L-11).
   poweredByHeader: false,
   reactStrictMode: true,
