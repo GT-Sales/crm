@@ -394,6 +394,8 @@ databaseTest('approving and rejecting change requests', () => {
         })
       )?.documents.map((document) => document.id);
 
+    // The order has a passport, so each upload is a change for approval.
+    const original = await currentPassport(SITE, leadId);
     // Before approval: the second upload replaces the first in the waiting request.
     const first = await heldPassport(SITE, leadId);
     await send(first.fileId);
@@ -401,7 +403,7 @@ databaseTest('approving and rejecting change requests', () => {
     const waiting = await send(second.fileId);
     expect(waiting.stagedFiles).toEqual([{ fileId: second.fileId, documentType: 'passport' }]);
     expect((await fileRow(first.fileId))?.status).toBe('deleted');
-    expect(await currentDocuments()).toEqual([]);
+    expect(await currentDocuments()).toEqual([original]);
 
     const approved = await service.approve(
       decide({ leadId, changeRequestId: waiting.id, expectedVersion: waiting.version }),

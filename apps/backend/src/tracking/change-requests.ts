@@ -28,9 +28,11 @@ import { documentBucket } from '../documents/config.js';
 import {
   enqueueDeletedFile,
   insertFileReview,
+  lockDocumentSlot,
   releaseHeldFiles,
   tombstoneHeldFiles,
 } from '../documents/store.js';
+import { currentLeadDocuments } from '../leads/documents-check.js';
 import { composeCustomerEmail } from '../email/compose.js';
 import { queueComposedEmail } from '../email/queue.js';
 import { isPlanAvailable } from '../leads/order.js';
@@ -46,7 +48,12 @@ import {
 import { type UpdateLeadWorkInput } from '../leads/work-types.js';
 import { loadPlanForFreeze } from '../plans/store.js';
 import type { WriteScope } from '../tenant-scope.js';
-import { lockRequest, selectPending, type ChangeRequestRow } from './change-request-rows.js';
+import {
+  lockRequest,
+  selectPending,
+  type ChangeRequestDocumentType,
+  type ChangeRequestRow,
+} from './change-request-rows.js';
 import { normalizeTrackingEmail } from './secrets.js';
 import type { WebsiteScope } from './store.js';
 
@@ -73,6 +80,19 @@ export type CustomerChangeOutcome =
   | { status: 'not_allowed' }
   | { status: 'invalid_field'; field: string };
 
+/**
+ * A finalized upload: joined to the pending request (`saved`), or, as the
+ * order's first file of its type, made the order's own document at once
+ * (`attached`, with the pending request if the order has one), or refused.
+ */
+export type CustomerDocumentOutcome =
+  | CustomerChangeOutcome
+  | {
+      status: 'attached';
+      documentType: ChangeRequestDocumentType;
+      changeRequest: ChangeRequestRow | undefined;
+    };
+
 export interface ChangeRequestStore {
   requestChange(
     input: WebsiteScope & {
@@ -84,7 +104,12 @@ export interface ChangeRequestStore {
       now: Date;
     },
   ): Promise<CustomerChangeOutcome>;
-  /** A finalized held file joins the lead's pending request (made if none); an earlier held file of its type is tombstoned. */
+  /**
+   * A finalized held file. The order's first file of its type (none current,
+   * none waiting in the pending request) becomes the order's document at once,
+   * for staff to review like any other; otherwise it joins the lead's pending
+   * request (made if none), and an earlier held file of its type is tombstoned.
+   */
   attachDocument(
     input: WebsiteScope & {
       requestId: string;
@@ -93,7 +118,7 @@ export interface ChangeRequestStore {
       fileId: string;
       now: Date;
     },
-  ): Promise<CustomerChangeOutcome>;
+  ): Promise<CustomerDocumentOutcome>;
   pendingForLead(
     tx: TenantTransaction,
     workspaceId: string,
@@ -283,7 +308,7 @@ export class DatabaseChangeRequestStore implements ChangeRequestStore {
 
   attachDocument(
     input: Parameters<ChangeRequestStore['attachDocument']>[0],
-  ): Promise<CustomerChangeOutcome> {
+  ): Promise<CustomerDocumentOutcome> {
     return this.tx(input, async (tx) => {
       const locked = await lockChangeableLead(
         tx,
@@ -315,6 +340,37 @@ export class DatabaseChangeRequestStore implements ChangeRequestStore {
       if (pending?.stagedFiles.some((staged) => staged.fileId === file.id)) {
         // Already joined (a repeated finalize): nothing changes.
         return { status: 'saved', changeRequest: pending, removedObjectKeys: [] };
+      }
+
+      // The order's first passport or visa is not a change to approve: with
+      // none current and none waiting in the pending request, it becomes the
+      // order's document now (owner decision, 19 Dec 2026), unreviewed, for
+      // staff to review in Documents. Checked under the slot's lock, which the
+      // release takes too, so a staff upload at the same moment cannot also
+      // become current.
+      if (!pending?.stagedFiles.some((staged) => staged.documentType === documentType.data)) {
+        await lockDocumentSlot(tx, {
+          workspaceId: input.workspaceId,
+          recordType: 'lead',
+          recordId: input.leadId,
+          documentType: documentType.data,
+        });
+        const current = await tx.execute<{ id: string }>(sql`
+          select f.id from app.files f
+          where ${currentLeadDocuments(sql`${input.workspaceId}`, sql`${input.leadId}`)}
+            and f.document_type = ${documentType.data}
+          limit 1
+        `);
+        if (current.length === 0) {
+          const released = await releaseHeldFiles(tx, {
+            workspaceId: input.workspaceId,
+            actorId: input.actorId,
+            requestId: input.requestId,
+            fileIds: [file.id],
+          });
+          if (released.length !== 1) throw new Error('first document was not released');
+          return { status: 'attached', documentType: documentType.data, changeRequest: pending };
+        }
       }
 
       const removedObjectKeys: string[] = [];
@@ -588,7 +644,7 @@ export class ChangeRequestService {
 
   async attachDocument(
     input: Parameters<ChangeRequestStore['attachDocument']>[0],
-  ): Promise<CustomerChangeOutcome> {
+  ): Promise<CustomerDocumentOutcome> {
     const outcome = await this.dependencies.store.attachDocument(input);
     if (outcome.status === 'saved') {
       await this.deleteObjects(input.workspaceId, outcome.removedObjectKeys);

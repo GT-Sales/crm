@@ -141476,7 +141476,7 @@
     "/api/v1/website/tracking/orders/{reference}/uploads/{uploadId}/finalize": {
       "post": {
         "operationId": "finalizeTrackedOrderUpload",
-        "summary": "Verify the uploaded document and add it to the order’s pending change request.",
+        "summary": "Verify the uploaded document: the order’s first of its type becomes its document, any other joins the pending change request.",
         "tags": ["website"],
         "security": [{ "websiteCredential": [] }],
         "parameters": [
@@ -141510,74 +141510,177 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "changeRequest": {
+                  "anyOf": [
+                    {
                       "type": "object",
                       "properties": {
-                        "requestNo": {
-                          "type": "integer",
-                          "exclusiveMinimum": 0,
-                          "maximum": 9007199254740991
+                        "changeRequest": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "requestNo": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "fields": {
+                                  "type": "object",
+                                  "properties": {
+                                    "fullName": {
+                                      "type": "string",
+                                      "minLength": 2,
+                                      "maxLength": 160
+                                    },
+                                    "phone": { "type": "string", "minLength": 7, "maxLength": 40 },
+                                    "planId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "delivery": { "type": "string", "enum": ["esim", "pickup"] },
+                                    "arrivalDate": { "type": "string" },
+                                    "permitType": {
+                                      "type": "string",
+                                      "enum": ["newcomer", "student", "worker", "tourist"]
+                                    },
+                                    "canadaAddress": {
+                                      "anyOf": [
+                                        { "type": "string", "minLength": 1, "maxLength": 300 },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "shippingAddress": {
+                                      "anyOf": [
+                                        { "type": "string", "minLength": 5, "maxLength": 400 },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "flightBooked": { "type": "boolean" }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "documents": {
+                                  "type": "array",
+                                  "items": { "type": "string", "enum": ["passport", "visa"] }
+                                },
+                                "createdAt": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                "updatedAt": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "requestNo",
+                                "fields",
+                                "documents",
+                                "createdAt",
+                                "updatedAt"
+                              ],
+                              "additionalProperties": false
+                            },
+                            { "type": "null" }
+                          ]
                         },
-                        "fields": {
+                        "document": {
                           "type": "object",
                           "properties": {
-                            "fullName": { "type": "string", "minLength": 2, "maxLength": 160 },
-                            "phone": { "type": "string", "minLength": 7, "maxLength": 40 },
-                            "planId": {
-                              "type": "string",
-                              "format": "uuid",
-                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                            },
-                            "delivery": { "type": "string", "enum": ["esim", "pickup"] },
-                            "arrivalDate": { "type": "string" },
-                            "permitType": {
-                              "type": "string",
-                              "enum": ["newcomer", "student", "worker", "tourist"]
-                            },
-                            "canadaAddress": {
-                              "anyOf": [
-                                { "type": "string", "minLength": 1, "maxLength": 300 },
-                                { "type": "null" }
-                              ]
-                            },
-                            "shippingAddress": {
-                              "anyOf": [
-                                { "type": "string", "minLength": 5, "maxLength": 400 },
-                                { "type": "null" }
-                              ]
-                            },
-                            "flightBooked": { "type": "boolean" }
+                            "documentType": { "type": "string", "enum": ["passport", "visa"] }
                           },
+                          "required": ["documentType"],
                           "additionalProperties": false
                         },
-                        "documents": {
-                          "type": "array",
-                          "items": { "type": "string", "enum": ["passport", "visa"] }
-                        },
-                        "createdAt": {
+                        "requestId": {
                           "type": "string",
-                          "format": "date-time",
-                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                        },
-                        "updatedAt": {
-                          "type": "string",
-                          "format": "date-time",
-                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                         }
                       },
-                      "required": ["requestNo", "fields", "documents", "createdAt", "updatedAt"],
+                      "required": ["changeRequest", "document", "requestId"],
                       "additionalProperties": false
                     },
-                    "requestId": {
-                      "type": "string",
-                      "format": "uuid",
-                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "changeRequest": {
+                          "type": "object",
+                          "properties": {
+                            "requestNo": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "fields": {
+                              "type": "object",
+                              "properties": {
+                                "fullName": { "type": "string", "minLength": 2, "maxLength": 160 },
+                                "phone": { "type": "string", "minLength": 7, "maxLength": 40 },
+                                "planId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "delivery": { "type": "string", "enum": ["esim", "pickup"] },
+                                "arrivalDate": { "type": "string" },
+                                "permitType": {
+                                  "type": "string",
+                                  "enum": ["newcomer", "student", "worker", "tourist"]
+                                },
+                                "canadaAddress": {
+                                  "anyOf": [
+                                    { "type": "string", "minLength": 1, "maxLength": 300 },
+                                    { "type": "null" }
+                                  ]
+                                },
+                                "shippingAddress": {
+                                  "anyOf": [
+                                    { "type": "string", "minLength": 5, "maxLength": 400 },
+                                    { "type": "null" }
+                                  ]
+                                },
+                                "flightBooked": { "type": "boolean" }
+                              },
+                              "additionalProperties": false
+                            },
+                            "documents": {
+                              "type": "array",
+                              "items": { "type": "string", "enum": ["passport", "visa"] }
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            }
+                          },
+                          "required": [
+                            "requestNo",
+                            "fields",
+                            "documents",
+                            "createdAt",
+                            "updatedAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        }
+                      },
+                      "required": ["changeRequest", "requestId"],
+                      "additionalProperties": false
                     }
-                  },
-                  "required": ["changeRequest", "requestId"],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }

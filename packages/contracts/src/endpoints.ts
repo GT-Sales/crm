@@ -103,6 +103,7 @@ import {
   TRACKING_GRANT_HEADER,
   createTrackedChangeRequestSchema,
   trackedChangeResponseSchema,
+  trackedUploadResponseSchema,
   trackingCodeRequestSchema,
   trackingCodeResponseSchema,
   trackingOrderLinkRequestSchema,
@@ -1797,11 +1798,12 @@ export const endpoints: readonly EndpointDef[] = [
     operationId: 'finalizeTrackedOrderUpload',
     method: 'POST',
     path: '/api/v1/website/tracking/orders/{reference}/uploads/{uploadId}/finalize',
-    summary: 'Verify the uploaded document and add it to the order’s pending change request.',
+    summary:
+      'Verify the uploaded document: the order’s first of its type becomes its document, any other joins the pending change request.',
     auth: 'customer',
     successStatus: 200,
     request: finalizeUploadRequestSchema,
-    response: trackedChangeResponseSchema,
+    response: trackedUploadResponseSchema,
     headers: [CUSTOMER_GRANT],
   },
 ];
