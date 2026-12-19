@@ -169,7 +169,7 @@ ENV.md and set on Railway, Coolify or GitHub.
 - **Does either site have a contact form?** `contact_message` is on all four
   active keys as a precaution. _How:_ Confirm; remove the type from a key that
   does not need it.
-- **T-Mobile: email, old key** (plans done) (checked 2026-12-17; intake works).
+- **T-Mobile: email, Railway lists** (plans and old key done) (checked 2026-12-17; intake works).
   _Email_: no domain of the site's is in the Resend account yet, and its
   Settings → Email is not saved, so it sends no customer mail. _How:_ add
   and verify the domain in the Resend account `RESEND_API_KEY` belongs to,
@@ -184,9 +184,8 @@ ENV.md and set on Railway, Coolify or GitHub.
   `plans.currency` allows only `CAD`, so each is priced 0 with its USD
   price in its name; real USD prices need currency support (schema and
   contracts) first. _Old key_: the first key
-  (2026-12-15, `contact_message` only) is still active; the site uses the
-  second one, so revoke the first in Settings → Integrations. Also not
-  known: whether `AI_ASSISTANT_WORKSPACE_IDS` and
+  (2026-12-15, `contact_message` only) was revoked 2026-12-19 by SQL with
+  its audit row; the site uses the second one. Not known: whether `AI_ASSISTANT_WORKSPACE_IDS` and
   `AI_AUTOMATION_WORKSPACE_IDS` list the site (Ask AI), and the site has no
   Umami website for the Analytics page.
 - **Get Canada Sim's Settings → Email**. Not confirmed as saved. Without it
