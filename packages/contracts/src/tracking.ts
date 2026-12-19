@@ -338,6 +338,23 @@ export const trackedChangeResponseSchema = z.object({
 export type TrackedChangeResponse = z.infer<typeof trackedChangeResponseSchema>;
 
 /**
+ * A finalized `/track` upload. A file that joined the pending request answers
+ * as `trackedChangeResponseSchema`; the order's first file of its type became
+ * the order's document at once, so it carries `document` and the pending
+ * request, if the order has one, else null.
+ */
+export const trackedUploadResponseSchema = z.union([
+  // First: the plain change response would match this one too and drop `document`.
+  z.object({
+    changeRequest: trackingPendingChangeSchema.nullable(),
+    document: z.object({ documentType: z.enum(CHANGE_REQUEST_DOCUMENTS) }).strict(),
+    requestId: requestIdSchema,
+  }),
+  trackedChangeResponseSchema,
+]);
+export type TrackedUploadResponse = z.infer<typeof trackedUploadResponseSchema>;
+
+/**
  * `POST /website/tracking/orders/:reference/uploads/intents`: a passport or
  * visa for the order's pending change request. The parent is the order the
  * reference resolves to, never a value the website sends.

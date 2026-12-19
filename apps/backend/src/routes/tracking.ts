@@ -639,6 +639,17 @@ export function createTrackingRouter(dependencies: TrackingRouteDependencies): R
           sendDomainError(res, req.id, 'upload_not_found', 404);
           return;
         }
+        if (outcome.status === 'attached') {
+          // The order's first file of its type: now the order's document, no request needed.
+          res.status(200).json({
+            changeRequest: outcome.changeRequest
+              ? toTrackingPendingChange(outcome.changeRequest)
+              : null,
+            document: { documentType: outcome.documentType },
+            requestId: req.id,
+          });
+          return;
+        }
         sendChange(req, res, outcome, 200);
       } catch (error) {
         failRequest(

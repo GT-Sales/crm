@@ -16,6 +16,7 @@ import {
   getWorkspaceLeadResponseSchema,
   resolveChangeRequestResponseSchema,
   trackedChangeResponseSchema,
+  trackedUploadResponseSchema,
   trackingCodeResponseSchema,
   trackingOrdersResponseSchema,
   trackingVerifyResponseSchema,
@@ -423,7 +424,7 @@ databaseTest('a customer change request, from the tracking code to approval on t
       documents: [],
     });
 
-    // And sends a passport with it: intent, the browser's PUT, finalize.
+    // And sends her first passport: intent, the browser's PUT, finalize.
     const intent = await call(
       'POST',
       `${orderPath}/uploads/intents`,
@@ -443,12 +444,13 @@ databaseTest('a customer change request, from the tracking code to approval on t
       customer,
     );
     expect(finalized.status).toBe(200);
-    expect(trackedChangeResponseSchema.parse(finalized.body).changeRequest).toMatchObject({
-      requestNo: 1,
-      documents: ['passport'],
+    // The order had no passport, so it is the order's at once; the request keeps only the values.
+    expect(trackedUploadResponseSchema.parse(finalized.body)).toMatchObject({
+      changeRequest: { requestNo: 1, documents: [] },
+      document: { documentType: 'passport' },
     });
 
-    // Staff see the request on the lead; the held passport is not on its Documents card.
+    // Staff see the request on the lead, and the passport on its Documents card, to review.
     const before = await call('GET', leadPath(leadId), 'tracking-flow-leads');
     expect(before.status).toBe(200);
     const detail = getWorkspaceLeadResponseSchema.parse(before.body);
@@ -456,24 +458,26 @@ databaseTest('a customer change request, from the tracking code to approval on t
     expect(detail.changeRequest).toMatchObject({
       requestNo: 1,
       status: 'pending',
-      version: 2,
+      version: 1,
       fields: { phone: NEW_PHONE, arrivalDate: NEW_ARRIVAL },
-      documents: [{ fileId: upload.uploadId, documentType: 'passport' }],
+      documents: [],
     });
-    expect(detail.documents).toEqual([]);
+    expect(detail.documents).toEqual([
+      expect.objectContaining({ id: upload.uploadId, documentType: 'passport' }),
+    ]);
     expect(detail.lead.contact.phone).toBe(OLD_PHONE);
     const changeRequestId = detail.changeRequest?.id ?? '';
 
     // The Orders member may review documents but not decide the request.
     const decidePath = `${leadPath(leadId)}/change-requests/${changeRequestId}`;
     const refused = await call('POST', `${decidePath}/approve`, 'tracking-flow-orders', {
-      expectedVersion: 2,
+      expectedVersion: 1,
     });
     expect(refused.status).toBe(403);
 
     // The Leads member approves the version they saw.
     const approved = await call('POST', `${decidePath}/approve`, 'tracking-flow-leads', {
-      expectedVersion: 2,
+      expectedVersion: 1,
     });
     expect(approved.status).toBe(200);
     const decision = resolveChangeRequestResponseSchema.parse(approved.body);
@@ -487,17 +491,17 @@ databaseTest('a customer change request, from the tracking code to approval on t
     expect(after.changeRequest).toBeNull();
     expect(after.lead.contact.phone).toBe(NEW_PHONE);
     expect(after.lead.form?.payload['arrivalDate']).toBe(NEW_ARRIVAL);
-    // The approved passport is the lead's own now, waiting for a review.
+    // The passport stays the lead's own, waiting for a review.
     expect(after.documents).toEqual([
       expect.objectContaining({ id: upload.uploadId, documentType: 'passport' }),
     ]);
 
-    // The timeline, oldest first: asked twice by the website, the edit, the decision, its mail.
+    // The timeline, oldest first: asked once by the website, the edit, the decision, its mail.
     const entries = [...after.activities].reverse();
     const requested = entries.filter(
       (entry) => entry.kind === 'system' && entry.event === 'change_requested',
     );
-    expect(requested).toHaveLength(2);
+    expect(requested).toHaveLength(1);
     for (const entry of requested) {
       expect(entry).toMatchObject({ actorId: CREDENTIAL, requestNo: 1, changeRequestId });
     }
@@ -513,7 +517,7 @@ databaseTest('a customer change request, from the tracking code to approval on t
         actorId: LEADS_MEMBER,
         requestNo: 1,
         changeRequestId,
-        documents: ['passport'],
+        documents: [],
       }),
     );
     expect(entries).toContainEqual(
@@ -531,8 +535,8 @@ databaseTest('a customer change request, from the tracking code to approval on t
             ['change_requested', 'change_approved', 'customer_emailed'].includes(entry.event)),
       )
       .map((entry) => (entry.kind === 'system' ? entry.event : entry.kind));
-    expect(order.slice(0, 2)).toEqual(['change_requested', 'change_requested']);
-    expect(order.slice(2).sort()).toEqual(['change_approved', 'customer_emailed', 'edit'].sort());
+    expect(order.slice(0, 1)).toEqual(['change_requested']);
+    expect(order.slice(1).sort()).toEqual(['change_approved', 'customer_emailed', 'edit'].sort());
 
     // One outbox run sends the Change approved mail.
     const approvalJobs = await jobs(CUSTOMER_EMAIL_JOB_TYPE);
@@ -547,20 +551,23 @@ databaseTest('a customer change request, from the tracking code to approval on t
     });
     expect(email.deliveries[1]?.rendered?.text).toContain('Hi Nadia');
 
-    // The customer's list: nothing pending, the passport approved by that one decision.
-    expect(await listOrders()).toEqual([
-      expect.objectContaining({
-        reference,
-        pendingChange: null,
-        details: expect.objectContaining({ phone: NEW_PHONE, arrivalDate: NEW_ARRIVAL }),
+    // The customer's list: nothing pending, the passport received and waiting for its review.
+    const passportState = async () =>
+      (await listOrders()).map((entry) => ({
+        pending: entry.pendingChange,
+        documents: entry.documents,
+      }));
+    expect(await passportState()).toEqual([
+      {
+        pending: null,
         documents: [
-          { documentType: 'passport', state: 'approved' },
+          { documentType: 'passport', state: 'received' },
           { documentType: 'visa', state: 'missing' },
         ],
-      }),
+      },
     ]);
 
-    // An Orders member can still review it again later (here: approve once more).
+    // An Orders member reviews it like any other document.
     const reviewed = await call(
       'POST',
       `/api/v1/staff/workspaces/${SITE}/files/${upload.uploadId}/review`,
@@ -568,6 +575,10 @@ databaseTest('a customer change request, from the tracking code to approval on t
       { decision: 'approved' },
     );
     expect(reviewed.status).toBe(200);
+    expect((await passportState())[0]?.documents).toEqual([
+      { documentType: 'passport', state: 'approved' },
+      { documentType: 'visa', state: 'missing' },
+    ]);
 
     // The code job kept only the challenge id once it ended.
     const codeJobs = await jobs(TRACKING_CODE_JOB_TYPE);
@@ -705,9 +716,10 @@ databaseTest('a customer change request, from the tracking code to approval on t
       restricted,
     );
     expect(finalized.status).toBe(200);
-    expect(trackedChangeResponseSchema.parse(finalized.body).changeRequest).toMatchObject({
-      fields: {},
-      documents: ['passport'],
+    // Its first passport: the order's at once, with no request to open.
+    expect(trackedUploadResponseSchema.parse(finalized.body)).toMatchObject({
+      changeRequest: null,
+      document: { documentType: 'passport' },
     });
 
     // The link session may ask for a change to its own order, for staff to decide.

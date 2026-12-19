@@ -130,15 +130,18 @@ databaseTest('customer change requests and held documents', () => {
     return { fileId: file.id, objectKey: candidateKey };
   };
 
-  /** A staff-side current passport, approved. */
-  const currentPassport = async (leadId: string) => {
+  /** A staff-side current passport (or visa), approved. */
+  const currentPassport = async (
+    leadId: string,
+    documentType: 'passport' | 'visa' = 'passport',
+  ) => {
     const key = `candidate/${SITE}/${crypto.randomUUID()}`;
     const [row] = await admin<{ id: string }[]>`
       insert into app.files (workspace_id, record_type, record_id, document_type, bucket,
         staging_key, candidate_key, object_key, declared_content_type, detected_mime,
         declared_size_bytes, size_bytes, checksum_sha256, status, revision, uploaded_by,
         expires_at, finalized_at)
-      values (${SITE}, 'lead', ${leadId}, 'passport', 'documents', ${key}, ${key}, ${key},
+      values (${SITE}, 'lead', ${leadId}, ${documentType}, 'documents', ${key}, ${key}, ${key},
         'application/pdf', 'application/pdf', 10, 10, ${'f'.repeat(64)}, 'available', 100,
         ${LEGACY_ACTOR}, now(), now())
       returning id
@@ -399,9 +402,67 @@ databaseTest('customer change requests and held documents', () => {
     expect(others.every((entry) => entry.pendingChange === null)).toBe(true);
   });
 
+  it('makes an order’s first passport or visa its document at once, with no request', async () => {
+    const lead = await insertLead({ stage: 'pending' });
+    const attach = (fileId: string) =>
+      store.attachDocument({
+        ...scope,
+        normalizedEmail: NADIA,
+        requestId: crypto.randomUUID(),
+        leadId: lead,
+        fileId,
+        now: new Date(),
+      });
+    const passport = await heldFile(lead);
+    expect(await attach(passport.fileId)).toEqual({
+      status: 'attached',
+      documentType: 'passport',
+      changeRequest: undefined,
+    });
+    const [released] = await admin<{ held: boolean; status: string }[]>`
+      select held_for_change_request as held, status from app.files where id = ${passport.fileId}
+    `;
+    expect(released).toEqual({ held: false, status: 'available' });
+    expect(await admin`select 1 from app.change_requests where lead_id = ${lead}`).toEqual([]);
+    expect(
+      await admin`select 1 from app.audit_events where entity_id = ${passport.fileId} and action = 'file.released'`,
+    ).toHaveLength(1);
+    // On the Documents card, unreviewed: staff review it like any other.
+    const work = new DatabaseLeadWorkStore(database);
+    const page = await work.getLead({
+      ...scope,
+      catalog: codePropertyCatalog,
+      leadId: lead,
+      includeWork: true,
+    });
+    expect(page?.documents.map((document) => document.id)).toEqual([passport.fileId]);
+    expect(page?.changeRequest).toBeNull();
+
+    // A finalize sent again finds no held upload: nothing changes.
+    expect((await attach(passport.fileId)).status).toBe('not_found');
+
+    // With a pending request open, a first visa still becomes the order's at once;
+    // the request is answered beside it and keeps no documents.
+    const requested = await requestChange(lead, { phone: PHONE });
+    if (requested.status !== 'saved') throw new Error('not saved');
+    const visa = await heldFile(lead, 'visa');
+    const second = await attach(visa.fileId);
+    if (second.status !== 'attached') throw new Error(`not attached: ${second.status}`);
+    expect(second.changeRequest).toMatchObject({ requested: { phone: PHONE }, stagedFiles: [] });
+
+    // A second passport replaces a current one: that is a change, held for approval.
+    const replacement = await heldFile(lead);
+    const joined = await attach(replacement.fileId);
+    if (joined.status !== 'saved') throw new Error(`not saved: ${joined.status}`);
+    expect(joined.changeRequest.stagedFiles).toEqual([
+      { fileId: replacement.fileId, documentType: 'passport' },
+    ]);
+  });
+
   it('opens a request with no fields for a document sent on its own, numbered next', async () => {
     const lead = await insertLead({ stage: 'on_hold' });
     await requestChange(await insertLead({ stage: 'pending' }), { phone: PHONE });
+    await currentPassport(lead, 'visa');
     const { fileId } = await heldFile(lead, 'visa');
     const outcome = await store.attachDocument({
       ...scope,
@@ -434,6 +495,7 @@ databaseTest('customer change requests and held documents', () => {
 
   it('audits a replaced held file only when it was still there to tombstone', async () => {
     const lead = await insertLead({ stage: 'pending' });
+    await currentPassport(lead);
     const first = await heldFile(lead);
     const join = (fileId: string) =>
       store.attachDocument({
@@ -512,6 +574,7 @@ databaseTest('customer change requests and held documents', () => {
     // A file already joined to a pending request stays for staff to decide.
     deleteObject.mockClear();
     const kept = await insertLead({ stage: 'pending' });
+    await currentPassport(kept);
     const joined = await heldFile(kept);
     expect((await attach(kept, joined.fileId)).status).toBe('saved');
     await admin`update app.leads set stage = 'delivered' where id = ${kept}`;
