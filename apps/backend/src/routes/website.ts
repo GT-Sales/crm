@@ -31,6 +31,7 @@ import { isConnectionLevelError, logRequestError } from '../http/logger.js';
 import {
   idempotencyKeyHash,
   IdempotencyError,
+  leadKeyPolicy,
   requestFingerprint,
   type IdempotencyInput,
 } from '../leads/idempotency.js';
@@ -257,6 +258,22 @@ export function createWebsiteRouter(dependencies: WebsiteRouteDependencies): Rou
       if (!key.ok) {
         sendDomainError(res, req.id, 'validation_error', 400, { field: IDEMPOTENCY_KEY_HEADER });
         return;
+      }
+      if (key.keyHash === undefined) {
+        // GCS-133: one stable submission id per website lead. Until every site
+        // sends one, `optional` names the credential that did not (never the
+        // lead); `required` refuses before anything is written.
+        if (leadKeyPolicy() === 'required') {
+          sendDomainError(res, req.id, 'validation_error', 400, { field: IDEMPOTENCY_KEY_HEADER });
+          return;
+        }
+        console.warn(
+          JSON.stringify({
+            event: 'lead_submission_without_key',
+            credentialId: websiteContext(req).credentialId,
+            requestId: req.id,
+          }),
+        );
       }
       const idempotency: IdempotencyInput | undefined =
         key.keyHash === undefined

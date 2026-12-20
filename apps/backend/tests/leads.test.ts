@@ -1006,3 +1006,168 @@ describe('order intake', () => {
     }
   });
 });
+
+describe('Required submission id on website lead creates (GCS-133)', () => {
+  const KEY = 'cw_7c1e:submission.1';
+  const BODY = {
+    leadType: 'sim_order',
+    consentVersion: 'terms-2026-09',
+    submit: true,
+    contact: { fullName: 'Jane Doe', email: 'jane@example.test' },
+    form: { schemaVersion: 1, payload: { delivery: 'esim' } },
+    order: { planId: '93000000-0000-4000-8000-000000000303', quantity: 1 },
+  };
+  const post = (headers: Record<string, string>, body: unknown = BODY) =>
+    request('POST', '/api/v1/website/leads', headers, body);
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  async function logsOf(run: () => Promise<void>): Promise<string> {
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((method) =>
+      vi.spyOn(console, method).mockImplementation(() => {}),
+    );
+    try {
+      await run();
+      return JSON.stringify(spies.flatMap((spy) => spy.mock.calls));
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  }
+
+  /** A second app with its own auth seams, for the refusals that come before the route. */
+  async function withApp(
+    auth: Partial<{
+      rateLimit: () => Promise<{ allowed: boolean; retryAfterSeconds: number }>;
+    }>,
+    run: (url: string) => Promise<void>,
+  ): Promise<void> {
+    const other = createApp({
+      staff: staffOnly,
+      website: {
+        auth: {
+          resolveCredential: async (hash) => (hash === SECRET_HASH ? resolution : undefined),
+          rateLimit: auth.rateLimit ?? (async () => ({ allowed: true, retryAfterSeconds: 0 })),
+          botCheck: async () => true,
+        },
+        leads: { store: leadStore },
+      },
+    }).listen(0);
+    await new Promise<void>((resolve) => other.once('listening', resolve));
+    const address = other.address();
+    if (address === null || typeof address === 'string') throw new Error('expected TCP server');
+    try {
+      await run(`http://127.0.0.1:${address.port}`);
+    } finally {
+      await new Promise<void>((resolve) => other.close(() => resolve()));
+    }
+  }
+
+  it('keeps a create without a key working by default and names only the credential', async () => {
+    const logs = await logsOf(async () => {
+      expect((await post({})).status).toBe(201);
+    });
+    expect(leadStore.createCalls).toHaveLength(1);
+    expect(logs).toContain('lead_submission_without_key');
+    expect(logs).not.toContain('jane@example.test');
+    expect(logs).not.toContain('Jane Doe');
+  });
+
+  it('treats any value other than "required" as optional', async () => {
+    vi.stubEnv('WEBSITE_LEAD_IDEMPOTENCY', 'yes');
+    expect((await post({})).status).toBe(201);
+    expect(leadStore.createCalls).toHaveLength(1);
+  });
+
+  it('refuses a create without a key with 400 and writes nothing when required', async () => {
+    vi.stubEnv('WEBSITE_LEAD_IDEMPOTENCY', 'required');
+    const response = await post({});
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error: { code: 'validation_error', details: { field: 'Idempotency-Key' } },
+    });
+    expect(leadStore.createCalls).toHaveLength(0);
+  });
+
+  it('still takes a keyed create when required, with the hashed key and body fingerprint', async () => {
+    vi.stubEnv('WEBSITE_LEAD_IDEMPOTENCY', 'required');
+    expect((await post({ 'idempotency-key': KEY })).status).toBe(201);
+    expect(leadStore.createCalls[0]?.idempotency).toEqual({
+      keyHash: idempotencyKeyHash(KEY),
+      fingerprint: requestFingerprint(BODY),
+    });
+  });
+
+  it('answers a duplicate click (same key, same body) with the original receipt', async () => {
+    vi.stubEnv('WEBSITE_LEAD_IDEMPOTENCY', 'required');
+    expect((await post({ 'idempotency-key': KEY })).status).toBe(201);
+    leadStore.createReplayed = true;
+    const replay = await post({ 'idempotency-key': KEY });
+    expect(replay.status).toBe(201);
+    expect(await replay.json()).toMatchObject({ replayed: true });
+    // Both carry the same fingerprint, which is what lets the store replay.
+    expect(leadStore.createCalls[1]?.idempotency).toEqual(leadStore.createCalls[0]?.idempotency);
+  });
+
+  it('refuses the same key with a changed body (409) and sends the store another fingerprint', async () => {
+    vi.stubEnv('WEBSITE_LEAD_IDEMPOTENCY', 'required');
+    leadStore.createError = new IdempotencyError('idempotency_conflict');
+    const changed = { ...BODY, contact: { ...BODY.contact, fullName: 'Jane Q Doe' } };
+    const response = await post({ 'idempotency-key': KEY }, changed);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: { code: 'idempotency_conflict' } });
+    expect(leadStore.createCalls[0]?.idempotency?.fingerprint).not.toBe(requestFingerprint(BODY));
+  });
+
+  // The 4xx regression (plan, page 5): a refused request must claim no key and
+  // write no lead, so a client retrying it never meets its own half-claim.
+  it('writes nothing for a 400: a malformed body with a valid key', async () => {
+    vi.stubEnv('WEBSITE_LEAD_IDEMPOTENCY', 'required');
+    const response = await post({ 'idempotency-key': KEY }, { leadType: 'sim_order' });
+    expect(response.status).toBe(400);
+    expect(leadStore.createCalls).toHaveLength(0);
+  });
+
+  it('writes nothing for a 400: a malformed key', async () => {
+    const response = await post({ 'idempotency-key': ' ' });
+    expect(response.status).toBe(400);
+    expect(leadStore.createCalls).toHaveLength(0);
+  });
+
+  it('writes nothing for a 401: an unknown site key', async () => {
+    vi.stubEnv('WEBSITE_LEAD_IDEMPOTENCY', 'required');
+    const response = await fetch(`${baseUrl}/api/v1/website/leads`, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer not-a-real-site-key',
+        'content-type': 'application/json',
+        'idempotency-key': KEY,
+      },
+      body: JSON.stringify(BODY),
+    });
+    expect(response.status).toBe(401);
+    expect(leadStore.createCalls).toHaveLength(0);
+  });
+
+  it('writes nothing for a 429 and tells the caller when to retry', async () => {
+    vi.stubEnv('WEBSITE_LEAD_IDEMPOTENCY', 'required');
+    await withApp(
+      { rateLimit: async () => ({ allowed: false, retryAfterSeconds: 30 }) },
+      async (url) => {
+        const response = await fetch(`${url}/api/v1/website/leads`, {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${SECRET}`,
+            'content-type': 'application/json',
+            'idempotency-key': KEY,
+          },
+          body: JSON.stringify(BODY),
+        });
+        expect(response.status).toBe(429);
+        expect(response.headers.get('retry-after')).not.toBeNull();
+      },
+    );
+    expect(leadStore.createCalls).toHaveLength(0);
+  });
+});
