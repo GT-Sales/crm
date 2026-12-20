@@ -1,3 +1,4 @@
+import { staffWorkspaceSchema } from '@gt-sales/contracts';
 import { withActorTx, type TenantTransaction } from '@gt-sales/db';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -23,6 +24,20 @@ export class DatabaseCentralAdminStore implements CentralAdminStore {
         as ready
     `);
     return row?.ready === true;
+  }
+
+  // Listing memberships must never accept invitations or update notification details.
+  async listSites(actorId: string) {
+    return this.runAsActor(actorId, async (tx) => {
+      const rows = await tx.execute(sql`
+        select workspace_id as id, workspace_slug as slug, workspace_name as name,
+               membership_id as "membershipId", role_names as roles
+        from app.list_staff_workspaces()
+        where cardinality(role_names) > 0 and app.central_admin_grant_status() = 'active'
+        order by workspace_name, workspace_slug
+      `);
+      return staffWorkspaceSchema.array().parse(rows);
+    });
   }
 
   async loadGrant(actorId: string) {

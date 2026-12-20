@@ -1,3 +1,4 @@
+import type { StaffWorkspace } from '@gt-sales/contracts';
 import { z } from 'zod';
 
 import {
@@ -6,6 +7,8 @@ import {
   type StaffAction,
 } from '../staff/authorization.js';
 
+type CentralAction = 'central.session' | 'central.sites';
+
 type GrantDenial = 'grant_missing' | 'grant_revoked';
 export type CentralGrantStatus = 'active' | GrantDenial;
 export type CentralOutcome = 'allowed' | GrantDenial | 'site_denied' | 'unavailable';
@@ -13,18 +16,19 @@ export type CentralOutcome = 'allowed' | GrantDenial | 'site_denied' | 'unavaila
 interface CentralDecisionEvent {
   actorId: string;
   requestId: string;
-  action: 'central.session' | StaffAction;
+  action: CentralAction | StaffAction;
   outcome: CentralOutcome;
   workspaceId: string | null;
 }
 
 export interface CentralAdminStore {
+  listSites(actorId: string): Promise<StaffWorkspace[]>;
   loadGrant(actorId: string): Promise<CentralGrantStatus>;
   recordDecision(event: CentralDecisionEvent): Promise<CentralOutcome>;
 }
 
 export type CentralTarget =
-  { action: 'central.session' } | { workspaceId: string; action: StaffAction };
+  { action: CentralAction } | { workspaceId: string; action: StaffAction };
 
 const workspaceIdSchema = z.uuid();
 
@@ -43,9 +47,12 @@ export function createCentralAuthorize(grants: CentralAdminStore, accessStore: S
       const grant = await grants.loadGrant(actorId);
       if (grant !== 'active') {
         outcome = grant;
-      } else if (target.action === 'central.session') {
+      } else if (target.action === 'central.session' || target.action === 'central.sites') {
         outcome = 'workspaceId' in target ? 'site_denied' : 'allowed';
-      } else if (workspaceIdSchema.safeParse(target.workspaceId).success) {
+      } else if (
+        'workspaceId' in target &&
+        workspaceIdSchema.safeParse(target.workspaceId).success
+      ) {
         const { workspaceId, action } = target;
         const site = await authorizeSite({ actorId, workspaceId, action });
         outcome = site.allowed ? 'allowed' : 'site_denied';

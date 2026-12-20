@@ -111,6 +111,7 @@ databaseTest('central admin authorization with the runtime database role', () =>
         },
         store: staff,
         centralAdminStore: {
+          listSites: (actorId) => grants.listSites(actorId),
           loadGrant: async (actorId) => {
             if (failAt === 'lookup') throw new Error('fixture grant lookup failure');
             return grants.loadGrant(actorId);
@@ -211,6 +212,33 @@ databaseTest('central admin authorization with the runtime database role', () =>
       { actor_id: operator, outcome: 'grant_revoked', workspace_id: null },
     ]);
     expect((await request(`/workspaces/${ownerSite}/access`, 'operator')).status).toBe(200);
+  });
+
+  test('returns only active assigned sites without changing tenant data', async () => {
+    expect((await request('/central/sites', 'operator')).status).toBe(403);
+    await setGrant(true);
+    try {
+      const notifications = () =>
+        admin`select notification_email from app.memberships where user_id=${operator} order by id`;
+      const prior = await notifications();
+      const response = await request('/central/sites?workspaceId=' + foreignSite, 'operator');
+      expect(response.status).toBe(200);
+      const { workspaces, requestId } = await response.json();
+      expect(workspaces).toHaveLength(2);
+      expect(workspaces).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: ownerSite, roles: ['owner'] }),
+          expect.objectContaining({ id: viewerSite, roles: ['viewer'] }),
+        ]),
+      );
+      expect(await audit(requestId)).toMatchObject([
+        { action: 'central.sites', outcome: 'allowed' },
+      ]);
+      expect((await request('/central/sites', 'viewer')).status).toBe(403);
+      expect(await notifications()).toEqual(prior);
+    } finally {
+      await setGrant(false);
+    }
   });
 
   test('checks the actual site action and records only authorized scope', async () => {

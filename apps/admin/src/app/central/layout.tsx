@@ -106,7 +106,9 @@ export default function CentralLayout({ children }: { children: ReactNode }) {
         >
           <Link
             href="/central"
-            aria-current={path === '/central' ? 'page' : undefined}
+            aria-current={
+              path === '/central' || path.startsWith('/central/sites/') ? 'page' : undefined
+            }
             className="border-b-2 border-transparent py-3 text-sm font-medium aria-[current=page]:border-primary"
           >
             Sites

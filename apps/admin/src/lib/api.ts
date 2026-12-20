@@ -1180,3 +1180,7 @@ export function simulateAiAutomation(
 export function getCentralSession(token: string) {
   return client(token, { quiet: true }).staff.centralSession();
 }
+
+export function getCentralSites(token: string) {
+  return client(token).staff.centralSites();
+}

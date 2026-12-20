@@ -353,6 +353,15 @@ export const endpoints: readonly EndpointDef[] = [
   },
 
   {
+    operationId: 'centralSites',
+    method: 'GET',
+    path: '/api/v1/staff/central/sites',
+    summary: 'List the active sites assigned to the central operator without claiming invitations.',
+    auth: 'staff',
+    successStatus: 200,
+    response: staffWorkspacesResponseSchema,
+  },
+  {
     operationId: 'centralAdminSession',
     method: 'GET',
     path: '/api/v1/staff/central/session',

@@ -37,3 +37,7 @@ Each row depends on the previous one. Paths and behavior in [the audit](ARCHITEC
 ### GCS-169 · Protected navigation
 
 Keep login destinations unchanged and expose /central through the existing switcher. Revert the admin changes to remove central navigation. Backend authorization is independently deployable.
+
+### GCS-170 · Assigned site directory
+
+Directory and detail views are read-only. No new site lifecycle operations. Restore the prior admin before removing the additive API. Review the nonempty-role predicate if workspace.read ever becomes individually deniable.

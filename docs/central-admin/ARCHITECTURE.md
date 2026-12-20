@@ -66,3 +66,7 @@ Migrations 0060 and 0061 create `app.central_admin_grants` and `app.central_admi
 ## Protected navigation · GCS-169
 
 The Next.js /central layout gates its children on staff.centralSession(). The check runs on route or token changes, focus and page restoration. Failed checks hide content. The site menu checks on opening. The central switcher uses only session memberships and firstWorkspacePath for role-aware destinations. No database or API changes.
+
+## Assigned site directory · GCS-170
+
+GET /api/v1/staff/central/sites checks the live central grant and audits central.sites. The store reads app.list_staff_workspaces() without bootstrap and filters to active memberships with roles. All current roles grant workspace.read. The query rechecks the grant. No registry grants or schema changes. /central searches name and slug locally. /central/sites/[slug] resolves only a returned site. Management links use existing site settings and team authorization.

@@ -660,6 +660,7 @@ export interface BackendClient {
     ): Promise<TrackedChangeResponse>;
   };
   staff: {
+    centralSites(): Promise<StaffWorkspacesResponse>;
     centralSession(): Promise<CentralAdminSessionResponse>;
     listWorkspaces(): Promise<StaffWorkspacesResponse>;
     updateProfile(body: UpdateStaffProfileRequest): Promise<UpdateStaffProfileResponse>;
@@ -1435,6 +1436,12 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
     },
 
     staff: {
+      centralSites: () =>
+        call({
+          method: 'GET',
+          path: '/api/v1/staff/central/sites',
+          responseSchema: staffWorkspacesResponseSchema,
+        }),
       centralSession: () =>
         call({
           method: 'GET',

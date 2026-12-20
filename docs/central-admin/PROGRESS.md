@@ -4,9 +4,9 @@
 | ------- | ---------------- | --------------------------------------------------------- |
 | GCS-167 | Complete         | [Audit PR #190](https://github.com/GT-Sales/crm/pull/190) |
 | GCS-168 | Implemented      | [PR #191](https://github.com/GT-Sales/crm/pull/191)       |
-| GCS-169 | Ready for review | Protected navigation                                      |
-| GCS-170 | Next             | Website directory                                         |
-| GCS-171 | Queued           | Staff permissions                                         |
+| GCS-169 | Implemented      | Protected navigation                                      |
+| GCS-170 | Ready for review | Website directory                                         |
+| GCS-171 | Next             | Staff permissions                                         |
 | GCS-172 | Queued           | Sales overview                                            |
 | GCS-173 | Queued           | Reports and settings                                      |
 | GCS-174 | Queued           | Security verification                                     |
@@ -39,3 +39,11 @@
 - **Changed** · apps/admin/src/app/central/layout.test.tsx, apps/admin/src/app/central/layout.tsx, apps/admin/src/app/central/page.tsx, apps/admin/src/components/app-sidebar.test.tsx, apps/admin/src/components/app-sidebar.tsx, apps/admin/src/components/central-access.ts, apps/admin/src/components/workspace-switcher.test.tsx, apps/admin/src/components/workspace-switcher.tsx, apps/admin/src/lib/api.ts, docs/central-admin/ARCHITECTURE.md, docs/central-admin/PLAN.md, docs/central-admin/PROGRESS.md.
 - **Checks** · All 30 tests in five suites passed with pnpm exec vitest run after correcting a sidebar API mock. Coverage included the central layout, sidebar, switcher, session provider and protected workspace shell. Responsive behavior uses wrapping controls and horizontally scrollable navigation. Physical-device checks remain for staging.
 - **Next** · GCS-170 starts in apps/admin/src/app/central/page.tsx, apps/backend/src/routes/central-admin.ts, apps/backend/src/central-admin/authorization.ts and packages/contracts/src/endpoints.ts.
+
+## 2026-12-20 · GCS-170 · Assigned site directory
+
+- **Source** · [claude/gcs-170-site-directory](https://github.com/GT-Sales/crm/tree/claude/gcs-170-site-directory) from [444f67f8f733a15b70bf31bad40dba1e0d3c5127](https://github.com/GT-Sales/crm/commit/444f67f8f733a15b70bf31bad40dba1e0d3c5127). [Linear review and final commit](https://linear.app/gt-sales/issue/GCS-170).
+- **Decision** · GET /api/v1/staff/central/sites checks the live central grant and audits central.sites. The store reads app.list_staff_workspaces() without bootstrap and filters to active memberships with roles. All current roles grant workspace.read. The query rechecks the grant. No registry grants or schema changes. /central searches name and slug locally. /central/sites/[slug] resolves only a returned site. Management links use existing site settings and team authorization.
+- **Changed** · apps/admin/src/app/central/layout.test.tsx, apps/admin/src/app/central/layout.tsx, apps/admin/src/app/central/page.tsx, apps/admin/src/app/central/sites/[slug]/page.tsx, apps/admin/src/components/central-sites.tsx, apps/admin/src/lib/api.ts, apps/backend/src/central-admin/authorization.ts, apps/backend/src/central-admin/store.ts, apps/backend/src/routes/central-admin.ts, apps/backend/tests/central-admin.integration.test.ts, docs/api/openapi.json, docs/central-admin/ARCHITECTURE.md, docs/central-admin/PLAN.md, docs/central-admin/PROGRESS.md, packages/contracts/src/client.ts, packages/contracts/src/endpoints.ts.
+- **Checks** · pnpm --filter @gt-sales/contracts build generated 119 paths. pnpm exec vitest run passed 68 central backend and contract tests and 7 admin tests. No hosted writes.
+- **Next** · GCS-171 starts in apps/backend/src/routes/staff-site.ts, apps/backend/src/staff/store.ts, apps/backend/src/central-admin/authorization.ts and apps/admin/src/components/central-sites.tsx.
