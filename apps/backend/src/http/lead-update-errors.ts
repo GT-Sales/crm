@@ -19,6 +19,9 @@ export function sendLeadUpdateRefusal(
   outcome: LeadUpdateRefusal,
 ): void {
   switch (outcome.status) {
+    case 'lead_stage_locked':
+      sendDomainError(res, requestId, 'lead_stage_locked', 409);
+      return;
     case 'illegal_stage_move':
       sendDomainError(res, requestId, 'illegal_stage_move', 409, {
         from: outcome.from,

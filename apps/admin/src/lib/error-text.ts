@@ -104,6 +104,7 @@ const KNOWN: Record<string, string | ((action: string) => string)> = {
   // Leads
   lead_not_found: 'This lead no longer exists. Go back to the leads list and reload it.',
   lead_trashed: 'This lead is archived. Restore it first, then try again.',
+  lead_stage_locked: 'Use the legacy admin to change lead stages for this site until cutover.',
   illegal_stage_move:
     'A lead of this type cannot move to that stage from where it is. Pick one of the stages offered.',
   illegal_transition:

@@ -46,6 +46,7 @@ export type UpdateLeadWorkOutcome =
   | { status: 'invalid_field'; field: string }
   /** A move the type does not allow, or one whose dispatch or activation details are missing. */
   | StageMoveRefusal
+  | { status: 'lead_stage_locked' }
   /** The required documents of the order's plan that have no approved current file. */
   | { status: 'documents_incomplete'; missing: string[] }
   /** An override reason was given but is blank. */

@@ -253,6 +253,7 @@ function updateOutcome(outcome: UpdateLeadWorkOutcome, field?: string): StepResu
         detail: outcome.missing.join(','),
       };
     case 'invalid_stage':
+    case 'lead_stage_locked':
       return { outcome: 'skipped', reason: 'stage_unavailable' };
     case 'invalid_field':
       return { outcome: 'skipped', reason: 'invalid_field', detail: field ?? outcome.field };

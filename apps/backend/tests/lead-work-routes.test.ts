@@ -1055,6 +1055,7 @@ describe('staff lead work routes', () => {
       [{ status: 'not_found' }, 404, 'lead_not_found'],
       [{ status: 'trashed' }, 409, 'lead_trashed'],
       [{ status: 'invalid_stage' }, 400, 'validation_error'],
+      [{ status: 'lead_stage_locked' }, 409, 'lead_stage_locked'],
       [{ status: 'assignee_not_found' }, 422, 'assignee_not_found'],
     ] as const;
     for (const [outcome, status, code] of cases) {
