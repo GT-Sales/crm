@@ -16,7 +16,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   verify:
-    runs-on: ubuntu-24.04
+    # Blacksmith runner: its minutes don't count against GitHub Free's 2,000 a
+    # month for private repos (GCS-152). CI holds no production secrets; the
+    # backup jobs stay on GitHub-hosted runners.
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 60
     env:
       MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/gt_sales_crm_test
