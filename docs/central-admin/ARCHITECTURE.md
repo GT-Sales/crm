@@ -82,3 +82,7 @@ POST /api/v1/staff/central/sales accepts 1–32 unique assigned site UUIDs, a 1�
 ## GCS-173 · Sales report exports and shared preferences
 
 POST /api/v1/staff/central/sales with exportCsv true rechecks workspace.read and export.bulk per site before producing CSV from the same count rows. The file uses UUIDs and validated date, status and numeric fields. POST /api/v1/staff/central/report-settings accepts read or save. Every live central grant can manage only central report defaults. Migrations 0062 and 0063 store days (7, 30 or 90) and form status in append-only revisions. Actor and request IDs identify each change. A transaction lock and expected revision prevent stale saves. The default is 30 days and all statuses. Site secrets and settings are untouched.
+
+## GCS-174 · Security verification and release review
+
+The browser harness can toggle only its seeded owner’s grant. No production API or schema changes. The audited per-user grant controls enablement. Preserve additive migrations and history on application rollback.
