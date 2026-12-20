@@ -229,6 +229,26 @@ export class PsqlAndS3RestoreTarget implements RestoreTarget {
     for (const { key, bytes } of puts) await writer.putObject(key, bytes);
   }
 
+  async applyBucketObjects(
+    objects: readonly { bucket: string; key: string; bytes: Uint8Array }[],
+  ): Promise<void> {
+    if (objects.length === 0) return;
+    if (!this.storage) throw new Error('restore_storage_not_configured');
+    const writers = new Map<string, S3ArchiveWriter>();
+    for (const { bucket, key, bytes } of objects) {
+      let writer = writers.get(bucket);
+      if (!writer) {
+        writer = new S3ArchiveWriter(
+          { ...this.storage, bucket },
+          this.fetchImpl,
+          OBJECT_PUT_TIMEOUT_MS,
+        );
+        writers.set(bucket, writer);
+      }
+      await writer.putObject(key, bytes);
+    }
+  }
+
   async countRows(tables: readonly string[]): Promise<Record<string, number>> {
     if (tables.length === 0) return {};
     const sql = rowCountsQuery(tables);

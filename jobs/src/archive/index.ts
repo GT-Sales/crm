@@ -52,6 +52,7 @@ export {
   manifestArtifactSchema,
   verifyManifestArtifacts,
   type BackupManifest,
+  type ManifestBucketObject,
   type ManifestArtifact,
   type ManifestVerification,
 } from './manifest.js';

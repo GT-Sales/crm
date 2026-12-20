@@ -203,6 +203,24 @@ Every file in it is encrypted to the recovery recipient and stored as
   holds as available whose object storage no longer has (staff deleted it
   while the run was copying, or it was lost) leaves the run green **with a
   warning** (below).
+- `buckets/<bucket>/<id>`: every other object of every Storage bucket the
+  project lists (GCS-138, added 2026-12-20): CanadaWide's ID photos in
+  `mobility-ids`, the blog images in `blog-images`, and the old Get Canada
+  Sim order uploads and partner licences under `orders/` and `partners/` in
+  `documents`, plus any bucket added later. `<id>` is a hash of the bucket
+  and key, so no archive name, log line or error carries a key; only the
+  encrypted manifest (`bucketObjects`) maps each one back. A document
+  already copied under `objects/` is recorded there, not copied twice.
+  The run **fails** (`BackupCoverageError`, `coverageProblems` in the log)
+  when a required bucket (`documents`, `mobility-ids`, `blog-images` for
+  gt-sales) is gone, when an object arrives different from its listing, or
+  when a file a dumped legacy row points at is not in Storage
+  (`public.mobility_id_uploads` and `public.mobility_leads_status`
+  `id_file_path`, `public.orders` passport/permit/contract/SIM photo paths,
+  `public.partners.license_path`, `public.posts.cover_path`). Unlike a CRM
+  document, nothing else records those files, so a gap there is not a
+  warning. An object listed and then deleted before it was read is only
+  counted (`counts.vanishedBucketObjects`).
 - `manifest.json`: written last. It lists every file with its size and
   SHA-256, the row count of every table, the tool versions and what the run
   left out (`exclusions`).
@@ -486,6 +504,14 @@ redo every deletion made since that restore point.
 
 ## 10. What stops the schedule
 
+- **The second freshness check.** The backend's scheduler on Railway reads
+  the same heartbeat every hour with a read-only Backblaze key of its own
+  and emails the owner (`backup_stale`, detail `gt-sales:railway:…`, every 6
+  hours while it lasts, then one `backup_current_again`), so a stopped
+  GitHub schedule is still heard about. It is on once the three
+  `BACKUP_MONITOR_B2_*` variables are set on the Railway service
+  (docs/ENV.md, "Backup freshness"); its log line is
+  `backup_freshness_checked`, or `backup_freshness_unconfigured` at boot.
 - **A paused Supabase project.** Free projects pause after a week without
   activity. A paused project refuses the dump, the backup fails and the
   monitor alerts within 26 hours. The backend's scheduler queries the
@@ -510,10 +536,9 @@ redo every deletion made since that restore point.
 
 ## Known gaps
 
-- **Legacy buckets.** `mobility-ids` (CanadaWide's ID photos, not yet
-  imported into `app.files`) and `blog-images` (public) are outside this
-  backup until CanadaWide's ID step moves to the CRM (docs/HANDOFF.md §5). Only the
-  `documents` bucket is copied.
+- **Legacy buckets** were outside this backup until 2026-12-20 (GCS-138);
+  every bucket is now copied (§2). Earlier restore points hold only the
+  referenced documents.
 - **`public.posts_backup_pickup_fix`** is a leftover one-off table. It is
   dumped like any other `public` table, which does no harm.
 - **An interrupted restore** (Ctrl-C) can leave the decrypted dump under

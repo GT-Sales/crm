@@ -15,6 +15,7 @@ import { z } from 'zod';
 export const ownerAlertKinds = [
   'synthetic_check_failed',
   'backup_stale',
+  'backup_current_again',
   'backup_objects_missing',
   'document_cleanup_stuck',
   'job_queue_stuck',
@@ -66,6 +67,8 @@ function alertSubject(kind: OwnerAlertKind): string {
       return 'GT Sales CRM: intake check passing again';
     case 'backup_stale':
       return 'GT Sales CRM: backup snapshot is stale';
+    case 'backup_current_again':
+      return 'GT Sales CRM: backup is current again';
     case 'backup_objects_missing':
       return 'GT Sales CRM: backup completed without some documents';
     case 'document_cleanup_stuck':

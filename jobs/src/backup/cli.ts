@@ -12,7 +12,9 @@ import { nodeRunCommand, type RunCommand } from '../archive/command.js';
 import { AgeCliEncryptor } from '../archive/encryptor.js';
 import { optionalEnv, optionalPositiveInteger, requiredEnv } from '../archive/env.js';
 import { AUTH_TABLES, PgDumpDatabaseExporter } from './pg-dump.js';
+import { S3StorageBucketSource } from './buckets.js';
 import {
+  BackupCoverageError,
   BackupIncompleteError,
   BackupSourceUnreadableError,
   BackupUploadVerificationError,
@@ -40,6 +42,31 @@ export interface BackupCliIo {
 /** A full database dump is one PUT; bounded well inside the workflow's time limit. */
 const ARCHIVE_WRITE_TIMEOUT_MS = 15 * 60_000;
 const STORAGE_READ_TIMEOUT_MS = 10 * 60_000;
+
+/**
+ * The Storage buckets each deployment must have (GCS-138, checked on
+ * 2026-12-20): a run where one is gone fails. Every other bucket the
+ * project lists is copied too; this list only makes absence an error.
+ * `BACKUP_REQUIRED_BUCKETS` (comma-separated) replaces it.
+ */
+const REQUIRED_BUCKETS: Record<string, readonly string[]> = {
+  'gt-sales': ['documents', 'mobility-ids', 'blog-images'],
+};
+
+function requiredBuckets(
+  deployment: string,
+  documentsBucket: string,
+  env: NodeJS.ProcessEnv,
+): string[] {
+  const configured = optionalEnv('BACKUP_REQUIRED_BUCKETS', env);
+  const names = configured
+    ? configured
+        .split(',')
+        .map((name) => name.trim())
+        .filter(Boolean)
+    : [...(REQUIRED_BUCKETS[deployment] ?? [])];
+  return [...new Set([documentsBucket, ...names])];
+}
 
 function includeOrSkip(name: string, env: NodeJS.ProcessEnv): 'include' | 'skip' {
   const value = optionalEnv(name, env) ?? 'include';
@@ -77,11 +104,13 @@ export function buildBackupDependencies(
   };
 
   const authData = includeOrSkip('BACKUP_AUTH_DATA', env);
+  const bucketSweep = includeOrSkip('BACKUP_BUCKET_SWEEP', env);
   const history = includeOrSkip('BACKUP_HISTORY', env);
   const maxSnapshotBytes = optionalPositiveInteger('BACKUP_MAX_SNAPSHOT_BYTES', env);
   const exclusions = [
     ...(authData === 'skip' ? ['auth_data_skipped_by_operator'] : []),
     ...(history === 'skip' ? ['supabase_migrations_skipped_by_operator'] : []),
+    ...(bucketSweep === 'skip' ? ['storage_bucket_sweep_skipped_by_operator'] : []),
   ];
 
   return {
@@ -91,6 +120,17 @@ export function buildBackupDependencies(
     archiveWriter: new S3ArchiveWriter(archiveConfig, fetchImpl, ARCHIVE_WRITE_TIMEOUT_MS),
     database: new PgDumpDatabaseExporter(sourceDatabaseUrl, run, { authData, history }, env),
     storageSource: new S3StorageSourceReader(storageConfig, fetchImpl, STORAGE_READ_TIMEOUT_MS),
+    // Every object of every bucket (GCS-138), with the same read-only use of
+    // the same Storage key.
+    ...(bucketSweep === 'include'
+      ? {
+          bucketSweep: {
+            source: new S3StorageBucketSource(storageConfig, fetchImpl, STORAGE_READ_TIMEOUT_MS),
+            documentsBucket: storageConfig.bucket,
+            requiredBuckets: requiredBuckets(deployment, storageConfig.bucket, env),
+          },
+        }
+      : {}),
     // An auth table that would dump silently empty under row security fails
     // the run like an app table, whenever auth data is part of the dump. Only
     // the two dumped auth tables are checked; the rest of auth is never read.
@@ -133,6 +173,8 @@ export function backupFailedLogLine(
       ? { missingOrMismatchedObjects: error.missingOrMismatchedObjects }
       : {}),
     ...(error instanceof BackupUploadVerificationError ? { missingKeys: error.missingKeys } : {}),
+    // `<bucket>/<opaque id>:<reason>` or `<bucket>:bucket_missing`; never a key.
+    ...(error instanceof BackupCoverageError ? { coverageProblems: error.problems } : {}),
   };
 }
 
@@ -153,6 +195,9 @@ export function backupCompletedLogLine(
     purgedObjectCount: summary.purgedObjectCount,
     missingObjectCount: summary.missingObjectCount,
     ...(summary.missingObjectCount > 0 ? { missingObjects: summary.missingObjects } : {}),
+    bucketCount: summary.bucketCount,
+    bucketObjectCount: summary.bucketObjectCount,
+    requiredObjectCount: summary.requiredObjectCount,
     rowCountTables: summary.rowCountTables,
     durationMs: summary.durationMs,
   };
