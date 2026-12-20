@@ -142,9 +142,14 @@ databaseTest('DatabaseLeadWorkStore', () => {
         phone: '403 555 0198',
       };
       const leadId = await createInternetLead(contact);
-      expect(await work.updateLead({ ...writeScope, leadId, stage: 'existing_shaw' })).toEqual({
-        status: 'lead_stage_locked',
-      });
+      expect(
+        await work.updateLead({
+          ...writeScope,
+          workspaceId: WORKSPACE.toUpperCase(),
+          leadId,
+          stage: 'existing_shaw',
+        }),
+      ).toEqual({ status: 'lead_stage_locked' });
       expect(
         await work.updateLead({ ...writeScope, leadId, stage: 'new', assignedActorId: COLLEAGUE }),
       ).toMatchObject({ status: 'updated', lead: { stage: 'new', assignedActorId: COLLEAGUE } });

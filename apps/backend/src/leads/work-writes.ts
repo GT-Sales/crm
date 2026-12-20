@@ -544,7 +544,8 @@ export async function applyLeadUpdate(
   let base: LockedLead = lead;
   if (input.stage !== undefined && input.stage !== lead.stage) {
     if (
-      input.workspaceId === process.env['CRM_LEAD_STAGE_LOCK_WORKSPACE_ID']?.trim().toLowerCase()
+      input.workspaceId.toLowerCase() ===
+      process.env['CRM_LEAD_STAGE_LOCK_WORKSPACE_ID']?.trim().toLowerCase()
     ) {
       return { status: 'lead_stage_locked' };
     }
