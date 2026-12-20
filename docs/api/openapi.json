@@ -27530,7 +27530,10 @@
             "name": "stage",
             "in": "query",
             "required": false,
-            "schema": { "type": "string", "enum": ["new", "shortlisted", "hired", "rejected"] }
+            "schema": {
+              "type": "string",
+              "enum": ["new", "shortlisted", "interview", "no_show", "hired", "rejected"]
+            }
           },
           {
             "name": "flagged",
@@ -27579,7 +27582,14 @@
                           "phone": { "type": "string" },
                           "stage": {
                             "type": "string",
-                            "enum": ["new", "shortlisted", "hired", "rejected"]
+                            "enum": [
+                              "new",
+                              "shortlisted",
+                              "interview",
+                              "no_show",
+                              "hired",
+                              "rejected"
+                            ]
                           },
                           "flagged": { "type": "boolean" },
                           "hasVoiceNote": { "type": "boolean" },
@@ -27854,7 +27864,14 @@
                         "phone": { "type": "string" },
                         "stage": {
                           "type": "string",
-                          "enum": ["new", "shortlisted", "hired", "rejected"]
+                          "enum": [
+                            "new",
+                            "shortlisted",
+                            "interview",
+                            "no_show",
+                            "hired",
+                            "rejected"
+                          ]
                         },
                         "flagged": { "type": "boolean" },
                         "hasVoiceNote": { "type": "boolean" },
@@ -27994,7 +28011,14 @@
                               "jobTitle": { "type": "string" },
                               "stage": {
                                 "type": "string",
-                                "enum": ["new", "shortlisted", "hired", "rejected"]
+                                "enum": [
+                                  "new",
+                                  "shortlisted",
+                                  "interview",
+                                  "no_show",
+                                  "hired",
+                                  "rejected"
+                                ]
                               },
                               "submittedAt": {
                                 "type": "string",
@@ -28269,7 +28293,14 @@
                         "phone": { "type": "string" },
                         "stage": {
                           "type": "string",
-                          "enum": ["new", "shortlisted", "hired", "rejected"]
+                          "enum": [
+                            "new",
+                            "shortlisted",
+                            "interview",
+                            "no_show",
+                            "hired",
+                            "rejected"
+                          ]
                         },
                         "flagged": { "type": "boolean" },
                         "hasVoiceNote": { "type": "boolean" },
@@ -28409,7 +28440,14 @@
                               "jobTitle": { "type": "string" },
                               "stage": {
                                 "type": "string",
-                                "enum": ["new", "shortlisted", "hired", "rejected"]
+                                "enum": [
+                                  "new",
+                                  "shortlisted",
+                                  "interview",
+                                  "no_show",
+                                  "hired",
+                                  "rejected"
+                                ]
                               },
                               "submittedAt": {
                                 "type": "string",
@@ -28646,7 +28684,7 @@
                 "properties": {
                   "stage": {
                     "type": "string",
-                    "enum": ["new", "shortlisted", "hired", "rejected"]
+                    "enum": ["new", "shortlisted", "interview", "no_show", "hired", "rejected"]
                   },
                   "version": {
                     "type": "integer",
@@ -28930,7 +28968,14 @@
                         "phone": { "type": "string" },
                         "stage": {
                           "type": "string",
-                          "enum": ["new", "shortlisted", "hired", "rejected"]
+                          "enum": [
+                            "new",
+                            "shortlisted",
+                            "interview",
+                            "no_show",
+                            "hired",
+                            "rejected"
+                          ]
                         },
                         "flagged": { "type": "boolean" },
                         "hasVoiceNote": { "type": "boolean" },
@@ -29070,7 +29115,14 @@
                               "jobTitle": { "type": "string" },
                               "stage": {
                                 "type": "string",
-                                "enum": ["new", "shortlisted", "hired", "rejected"]
+                                "enum": [
+                                  "new",
+                                  "shortlisted",
+                                  "interview",
+                                  "no_show",
+                                  "hired",
+                                  "rejected"
+                                ]
                               },
                               "submittedAt": {
                                 "type": "string",

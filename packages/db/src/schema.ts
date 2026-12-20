@@ -1857,7 +1857,7 @@ export const jobApplications = appSchema
       check('job_applications_status_check', sql`${table.status} in ('draft', 'submitted')`),
       check(
         'job_applications_stage_check',
-        sql`${table.stage} in ('new', 'shortlisted', 'hired', 'rejected')`,
+        sql`${table.stage} in ('new', 'shortlisted', 'interview', 'no_show', 'hired', 'rejected')`,
       ),
       check(
         'job_applications_voice_note_check',

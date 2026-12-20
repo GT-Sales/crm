@@ -1,0 +1,2 @@
+ALTER TABLE "app"."job_applications" DROP CONSTRAINT "job_applications_stage_check";--> statement-breakpoint
+ALTER TABLE "app"."job_applications" ADD CONSTRAINT "job_applications_stage_check" CHECK ("app"."job_applications"."stage" in ('new', 'shortlisted', 'interview', 'no_show', 'hired', 'rejected'));
