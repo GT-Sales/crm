@@ -23,6 +23,8 @@
 
 ## 2026-12-20 · GCS-168
 
+- **CI follow-up** · The two new backup policies raised the app total from 55 to 57. Updated the count in packages/db/tests/{automation-flows,customer-tracking,order-numbers,order-tools}.integration.test.ts. All 52 tests across those four suites and backup-reader.integration.test.ts passed locally.
+
 - **Branch and starting point** · [claude/gcs-168-central-authorization](https://github.com/GT-Sales/crm/tree/claude/gcs-168-central-authorization) follows [audit commit 09da778d492972e370657e7790c4abcc583adc06](https://github.com/GT-Sales/crm/commit/09da778d492972e370657e7790c4abcc583adc06). See [Linear](https://linear.app/gt-sales/issue/GCS-168) for the review diff and final commit.
 - **Contract** · GET `/api/v1/staff/central/session` uses the existing verified staff bearer and returns a request ID and centralAccess true on success. An absent or revoked grant returns 403. A failed lookup or decision write cannot produce success. Site operations still require their own workspace and staff action. No new role in memberships.
 - **Schema and recovery** · Migrations 0060 and 0061 introduce central_admin_grants and central_admin_audit_events. Runtime can check its actor and record decisions. Only the privileged operator procedure provisions or revokes. No automatic grants. Hosted migrations and provisioning remain pending. Revoke access and revert the new handlers first, retaining the tables and audit history.
