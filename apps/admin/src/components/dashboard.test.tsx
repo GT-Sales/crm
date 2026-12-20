@@ -315,7 +315,7 @@ describe('Dashboard analytics', () => {
     expect(screen.queryByRole('list', { name: 'Top partners' })).toBeNull();
     // The donut's legend (the Delivery filter offers it too).
     expect(screen.getAllByText('Physical SIM', { selector: 'span' })).toHaveLength(1);
-    expect(screen.getByRole('table', { name: 'Payment and commission status' })).toBeTruthy();
+    expect(screen.queryByRole('table', { name: 'Payment and commission status' })).toBeNull();
     const team = screen.getByRole('table', { name: 'Team' });
     const priya = within(team).getByRole('link', { name: 'Priya' });
     expect(priya.getAttribute('href')).toBe(

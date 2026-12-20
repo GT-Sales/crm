@@ -61,7 +61,6 @@ import {
   Donut,
   Funnel,
   MoneyBars,
-  StatusBars,
   TrendChart,
   bucketLabel,
   moneyFormat,
@@ -78,20 +77,6 @@ import { useStaffSession } from './staff-session-provider';
 
 /** As many follow-ups as the card lists before "Open the follow-ups in Leads". */
 const SHOWN = 6;
-
-const STATUS_LABELS: Record<string, string> = {
-  not_needed: 'Not needed',
-  pending: 'Pending',
-  paid: 'Paid',
-  not_yet: 'Not yet',
-  invoiced: 'Invoiced',
-  received: 'Received',
-  clawback: 'Clawback',
-  '(not set)': 'Not set',
-};
-
-const statusLabel = (key: string) =>
-  STATUS_LABELS[key] ?? key.charAt(0).toUpperCase() + key.slice(1).replaceAll('_', ' ');
 
 /** Closing stages that are not a sale, per type: the lost stages plus internet's other outcomes. */
 const NOT_SOLD_STAGES: Readonly<Record<string, readonly string[]>> = {
@@ -643,12 +628,11 @@ function Charts({
   // A card whose only content is "No plan matched" or "Not set" is left out until
   // the site records the thing it charts.
   const showMix = data.mix.plans.some((entry) => entry.planId !== null) || mix.length > 1;
-  const showStatus = hasRecorded(data.statuses.payment) || hasRecorded(data.statuses.commission);
   const showCommissionTrend = Boolean(
     data.commissionTrend && data.commission?.anyPlanHasCommission,
   );
   // Team fills the row when it would sit alone on it.
-  const teamAlone = (Number(showMix) + Number(showStatus) + Number(showCommissionTrend)) % 2 === 0;
+  const teamAlone = (Number(showMix) + Number(showCommissionTrend)) % 2 === 0;
 
   return (
     <div className="grid gap-6">
@@ -929,53 +913,6 @@ function Charts({
               ) : null}
               {mix.length > 0 ? <Donut data={mix} /> : null}
             </div>
-          </ChartCard>
-        ) : null}
-
-        {showStatus ? (
-          <ChartCard
-            id="chart-status"
-            title="Payment and commission status"
-            description="Orders created in the period, by payment status and by carrier commission status."
-            empty={
-              data.statuses.payment.length === 0 && data.statuses.commission.length === 0
-                ? 'No orders in this period.'
-                : undefined
-            }
-            summary={{
-              columns: ['Status', 'Orders'],
-              rows: [
-                ...data.statuses.payment.map((entry) => [
-                  `Payment: ${statusLabel(entry.key)}`,
-                  entry.total,
-                ]),
-                ...data.statuses.commission.map((entry) => [
-                  `Commission: ${statusLabel(entry.key)}`,
-                  entry.total,
-                ]),
-              ],
-            }}
-          >
-            <StatusBars
-              rows={[
-                {
-                  label: 'Payment',
-                  parts: data.statuses.payment.map((entry) => ({
-                    key: `payment:${entry.key}`,
-                    label: statusLabel(entry.key),
-                    total: entry.total,
-                  })),
-                },
-                {
-                  label: 'Commission',
-                  parts: data.statuses.commission.map((entry) => ({
-                    key: `commission:${entry.key}`,
-                    label: statusLabel(entry.key),
-                    total: entry.total,
-                  })),
-                },
-              ]}
-            />
           </ChartCard>
         ) : null}
 
