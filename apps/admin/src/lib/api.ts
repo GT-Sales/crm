@@ -1192,3 +1192,10 @@ export function centralStaff(token: string, body: Parameters<StaffClient['centra
 export function centralSales(token: string, body: Parameters<StaffClient['centralSales']>[0]) {
   return client(token).staff.centralSales(body);
 }
+
+export function centralSettings(
+  token: string,
+  body: Parameters<StaffClient['centralSettings']>[0],
+) {
+  return client(token).staff.centralSettings(body);
+}

@@ -78,3 +78,7 @@ The /central/staff screen submits an exact email in the body of POST /api/v1/sta
 ## GCS-172 · UTC sales overview
 
 POST /api/v1/staff/central/sales accepts 1–32 unique assigned site UUIDs, a 1–366 day inclusive UTC range and all, incomplete or submitted form status. Each workspace.read check precedes a read-only tenant aggregate. Batches run at most three sites concurrently. Any refused site or failed query fails the entire response. New leads follow dashboard creation and exclusion rules. Won leads use current won stage and first won transition with creation fallback. Orders and sales are the orderLeadTypes subsets of new and won leads, respectively. Archived and restricted leads are excluded. No revenue, currency, contacts or schema changes.
+
+## GCS-173 · Sales report exports and shared preferences
+
+POST /api/v1/staff/central/sales with exportCsv true rechecks workspace.read and export.bulk per site before producing CSV from the same count rows. The file uses UUIDs and validated date, status and numeric fields. POST /api/v1/staff/central/report-settings accepts read or save. Every live central grant can manage only central report defaults. Migrations 0062 and 0063 store days (7, 30 or 90) and form status in append-only revisions. Actor and request IDs identify each change. A transaction lock and expected revision prevent stale saves. The default is 30 days and all statuses. Site secrets and settings are untouched.

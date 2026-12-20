@@ -7,7 +7,7 @@ import {
   type StaffAction,
 } from '../staff/authorization.js';
 
-type CentralAction = 'central.session' | 'central.sites';
+type CentralAction = 'central.session' | 'central.sites' | 'settings.read' | 'settings.save';
 
 type GrantDenial = 'grant_missing' | 'grant_revoked';
 export type CentralGrantStatus = 'active' | GrantDenial;
@@ -47,7 +47,12 @@ export function createCentralAuthorize(grants: CentralAdminStore, accessStore: S
       const grant = await grants.loadGrant(actorId);
       if (grant !== 'active') {
         outcome = grant;
-      } else if (target.action === 'central.session' || target.action === 'central.sites') {
+      } else if (
+        target.action === 'central.session' ||
+        target.action === 'central.sites' ||
+        target.action === 'settings.read' ||
+        target.action === 'settings.save'
+      ) {
         outcome = 'workspaceId' in target ? 'site_denied' : 'allowed';
       } else if (
         'workspaceId' in target &&

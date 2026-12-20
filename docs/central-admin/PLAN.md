@@ -49,3 +49,7 @@ Use independent per-site commands so retries do not repeat successful invites. E
 ### GCS-172 · UTC sales overview
 
 Use counts only and apply status to the current form lifecycle. Each query has its own transaction, so a live multi-site total may span slightly different read times. Roll back the dashboard before removing the additive sales endpoint.
+
+### GCS-173 · Sales report exports and shared preferences
+
+Apply migrations 0062/0063 together before release. Operators reset defaults by saving a new revision. Restore the previous UI and API in that order to roll back, leaving revision history protected. Verify permissions and retention on staging before release.

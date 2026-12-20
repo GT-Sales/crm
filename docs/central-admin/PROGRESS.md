@@ -7,9 +7,9 @@
 | GCS-169 | Implemented      | Protected navigation                                      |
 | GCS-170 | Implemented      | Website directory                                         |
 | GCS-171 | Implemented      | Staff permissions                                         |
-| GCS-172 | Ready for review | Sales overview                                            |
-| GCS-173 | Next             | Reports and settings                                      |
-| GCS-174 | Queued           | Security verification                                     |
+| GCS-172 | Implemented      | Sales overview                                            |
+| GCS-173 | Ready for review | Reports and settings                                      |
+| GCS-174 | Next             | Security verification                                     |
 
 ## 2026-12-20 · GCS-167
 
@@ -63,3 +63,11 @@
 - **Files** · apps/admin/src/app/central/layout.tsx, apps/admin/src/app/central/sales/page.test.tsx, apps/admin/src/app/central/sales/page.tsx, apps/admin/src/lib/api.ts, apps/backend/src/analytics/store.ts, apps/backend/src/routes/central-admin.ts, apps/backend/tests/central-admin.integration.test.ts, docs/api/openapi.json, docs/central-admin/ARCHITECTURE.md, docs/central-admin/PLAN.md, docs/central-admin/PROGRESS.md, packages/contracts/src/central-sales.ts, packages/contracts/src/client.ts, packages/contracts/src/endpoints.ts, packages/contracts/src/index.ts.
 - **Verification** · pnpm --filter @gt-sales/contracts build generated 121 paths. pnpm exec vitest run passed 62 contract tests, 9 central UI tests and 9 central integration tests. Compared aggregate results to DatabaseAnalyticsStore per site, validated UTC boundaries and denied sites, and counted 5,000 synthetic orders in a sub-512-byte response under the 10-second SQL timeout. Production latency remains unmeasured.
 - **Next** · GCS-173 starts in apps/backend/src/routes/central-admin.ts, apps/backend/src/analytics/store.ts, packages/contracts/src/central-sales.ts and apps/admin/src/app/central/sales/page.tsx.
+
+## 2026-12-20 · GCS-173 · Sales report exports and shared preferences
+
+- **Branch** · [claude/gcs-173-reports-settings](https://github.com/GT-Sales/crm/tree/claude/gcs-173-reports-settings) based on [515bf291bd43db1ce7ff80cd033adae91d09d2f3](https://github.com/GT-Sales/crm/commit/515bf291bd43db1ce7ff80cd033adae91d09d2f3). See [Linear](https://linear.app/gt-sales/issue/GCS-173) for the final commit and PR.
+- **Changes** · POST /api/v1/staff/central/sales with exportCsv true rechecks workspace.read and export.bulk per site before producing CSV from the same count rows. The file uses UUIDs and validated date, status and numeric fields. POST /api/v1/staff/central/report-settings accepts read or save. Every live central grant can manage only central report defaults. Migrations 0062 and 0063 store days (7, 30 or 90) and form status in append-only revisions. Actor and request IDs identify each change. A transaction lock and expected revision prevent stale saves. The default is 30 days and all statuses. Site secrets and settings are untouched.
+- **Files** · apps/admin/src/app/central/layout.tsx, apps/admin/src/app/central/sales/page.test.tsx, apps/admin/src/app/central/sales/page.tsx, apps/admin/src/app/central/settings/page.test.tsx, apps/admin/src/app/central/settings/page.tsx, apps/admin/src/components/report-settings.tsx, apps/admin/src/lib/api.ts, apps/backend/src/central-admin/authorization.ts, apps/backend/src/central-admin/settings.ts, apps/backend/src/routes/central-admin.ts, apps/backend/tests/central-admin.integration.test.ts, docs/HANDOFF.md, docs/RUNBOOKS/database.md, docs/api/openapi.json, docs/central-admin/ARCHITECTURE.md, docs/central-admin/PLAN.md, docs/central-admin/PROGRESS.md, packages/contracts/src/central-sales.ts, packages/contracts/src/client.ts, packages/contracts/src/endpoints.ts, packages/contracts/src/index.ts, packages/db/drizzle/0062_central_report_settings.sql, packages/db/drizzle/0063_central_report_settings_runtime.sql, packages/db/drizzle/meta/0062_snapshot.json, packages/db/drizzle/meta/0063_snapshot.json, packages/db/drizzle/meta/_journal.json, packages/db/src/schema.ts, packages/db/tests/automation-flows.integration.test.ts, packages/db/tests/customer-tracking.integration.test.ts, packages/db/tests/order-numbers.integration.test.ts, packages/db/tests/order-tools.integration.test.ts.
+- **Verification** · pnpm --filter @gt-sales/contracts build generated 122 paths. pnpm exec vitest run passed 72 backend and contract tests, 67 database tests and 10 UI tests, including denied export scope, report reconciliation, independent operator reads, stale saves and direct runtime denial. Hosted migrations remain pending.
+- **Next** · GCS-174 starts from docs/RUNBOOKS/database.md, apps/backend/tests/{central-admin.integration.test.ts,isolation.spec.ts}, apps/admin/e2e and .github/workflows/ci.yml.

@@ -9,7 +9,10 @@ const fixtures = vi.hoisted(() => ({
     { id: '00000000-0000-4000-8000-000000000002', name: 'East' },
   ],
 }));
-vi.mock('../../../lib/api', () => ({ centralSales: fixtures.sales }));
+vi.mock('../../../lib/api', () => ({
+  centralSales: fixtures.sales,
+  centralSettings: async () => ({ days: 7, status: 'all', revision: 1 }),
+}));
 vi.mock('../../../components/central-sites', () => ({
   useCentralSites: () => ({ data: { workspaces: fixtures.sites } }),
 }));
@@ -24,6 +27,11 @@ it('changes scope, hides stale totals and refuses an empty selection', async () 
   });
   render(<SalesPage />);
   await screen.findByRole('table');
+  fireEvent.click(screen.getByText('Export CSV'));
+  expect(fixtures.sales).toHaveBeenLastCalledWith(
+    'staff',
+    expect.objectContaining({ exportCsv: true }),
+  );
   fireEvent.click(screen.getByLabelText('East'));
   fireEvent.change(screen.getByLabelText('Form status'), { target: { value: 'submitted' } });
   await waitFor(() =>

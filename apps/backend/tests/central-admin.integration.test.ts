@@ -434,6 +434,23 @@ databaseTest('central admin authorization with the runtime database role', () =>
       const response = await run();
       expect(response.status).toBe(200);
       const report = centralSalesResponseSchema.parse(await response.json());
+      expect(report.csv).toBeUndefined();
+      expect((await run({ exportCsv: true })).status).toBe(403);
+      const exported = centralSalesResponseSchema.parse(
+        await (await run({ workspaceIds: [ownerSite], exportCsv: true })).json(),
+      );
+      expect(exported.csv).toContain(ownerSite + ',2026-05-01,2026-05-01,all,1,1,1,1');
+      expect(exported.csv).toContain('TOTAL,2026-05-01,2026-05-01,all,1,1,1,1');
+      expect(exported.csv).not.toContain(viewerSite);
+      expect(await audit(exported.requestId)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            action: 'export.bulk',
+            workspace_id: ownerSite,
+            outcome: 'allowed',
+          }),
+        ]),
+      );
       expect(report.totals).toEqual({ leads: 2, orders: 2, won: 1, sales: 1 });
       for (const site of report.sites) {
         const figures = await new DatabaseAnalyticsStore(db).analytics({
@@ -484,6 +501,46 @@ databaseTest('central admin authorization with the runtime database role', () =>
       await admin`delete from app.leads where workspace_id=${ownerSite}`;
     }
   }, 30000);
+
+  test('shares only validated report defaults and retains an audited revision', async () => {
+    const call = (body: unknown, token = 'operator') =>
+      fetch(baseUrl + '/api/v1/staff/central/report-settings', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const read = { operation: 'read' };
+    expect((await call(read)).status).toBe(403);
+    await setGrant(true);
+    try {
+      const { revision } = await (await call(read)).json();
+      const update = { operation: 'save', days: 7, status: 'submitted', revision };
+      expect((await call({ ...update, days: 120 })).status).toBe(400);
+      expect((await call({ ...update, workspaceId: ownerSite })).status).toBe(400);
+      expect((await call(update, 'viewer')).status).toBe(403);
+      const response = await call(update);
+      expect(response.status).toBe(200);
+      const saved = await response.json();
+      expect(saved.revision).toBe(revision + 1);
+      expect(
+        await admin`select actor_id from app.central_report_settings where request_id=${saved.requestId}`,
+      ).toMatchObject([{ actor_id: operator }]);
+      expect((await call(update)).status).toBe(409);
+      await admin`select app.set_central_admin_grant(${staffViewer},${provisioner},${randomUUID()},true)`;
+      expect(await (await call(read, 'viewer')).json()).toMatchObject({
+        days: 7,
+        status: 'submitted',
+        revision: revision + 1,
+      });
+      await expect(runtime`select * from app.central_report_settings`).rejects.toMatchObject({
+        code: '42501',
+      });
+    } finally {
+      await setGrant(false);
+      await admin`delete from app.central_admin_grants where actor_id=${staffViewer}`;
+      await admin`delete from app.central_report_settings where actor_id=${operator}`;
+    }
+  });
 
   test('runtime cannot read or change grants and audit rows directly', async () => {
     await expect(runtime`select * from app.central_admin_grants`).rejects.toMatchObject({

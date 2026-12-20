@@ -1,5 +1,8 @@
 'use client';
 
+import { useReportSettings } from '../../../components/report-settings';
+import { toast } from '../../../lib/toast';
+import type { CentralSettingsResponse } from '@gt-sales/contracts';
 import { useMemo, useState } from 'react';
 import {
   centralSalesRequestSchema,
@@ -24,18 +27,34 @@ const day = (daysAgo: number) =>
 export default function SalesPage() {
   const { data, error } = useCentralSites();
   const { accessToken } = useStaffSession();
+  const defaults = useReportSettings(accessToken);
   if (error) return <p role="alert">Unable to load sites.</p>;
   if (!data || !accessToken) return <p role="status">Loading sites…</p>;
   if (!data.workspaces.length) return <p>No sites assigned.</p>;
-  return <Sales sites={data.workspaces} token={accessToken} />;
+  if (defaults.error)
+    return (
+      <p role="alert">
+        Couldn’t load report defaults. <Button onClick={() => void defaults.reload()}>Retry</Button>
+      </p>
+    );
+  if (!defaults.data) return <p role="status">Loading report…</p>;
+  return <Sales sites={data.workspaces} token={accessToken} defaults={defaults.data} />;
 }
 
-function Sales({ sites, token }: { sites: StaffWorkspace[]; token: string }) {
+function Sales({
+  sites,
+  token,
+  defaults,
+}: {
+  sites: StaffWorkspace[];
+  token: string;
+  defaults: CentralSettingsResponse;
+}) {
   const [filter, setFilter] = useState<CentralSalesRequest>(() => ({
     workspaceIds: sites.length <= 32 ? sites.map((s) => s.id) : [],
-    from: day(29),
+    from: day(defaults.days - 1),
     to: day(0),
-    status: 'all',
+    status: defaults.status,
   }));
   const valid = centralSalesRequestSchema.safeParse(filter).success;
   return (
@@ -112,6 +131,36 @@ function Sales({ sites, token }: { sites: StaffWorkspace[]; token: string }) {
   );
 }
 
+function ExportReport({ token, filter }: { token: string; filter: CentralSalesRequest }) {
+  const [busy, setBusy] = useState(false);
+  const download = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await centralSales(token, { ...filter, exportCsv: true });
+      if (!result.csv) throw new Error('CSV unavailable');
+      const url = URL.createObjectURL(new Blob([result.csv], { type: 'text/csv;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `sales-${filter.from}-${filter.to}.csv`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      toast(
+        'Couldn’t export this report. Check your export access on every selected site and retry.',
+        { tone: 'error' },
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Button disabled={busy} variant="outline" onClick={() => void download()}>
+      {busy ? 'Preparing CSV…' : 'Export CSV'}
+    </Button>
+  );
+}
+
 function Results({
   filter,
   sites,
@@ -145,6 +194,10 @@ function Results({
           </div>
         ))}
       </dl>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">Site report</h2>
+        <ExportReport token={token} filter={filter} />
+      </div>
       <div className="overflow-x-auto rounded-xl border bg-background">
         <table
           aria-label="Sales by site"

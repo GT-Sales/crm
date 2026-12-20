@@ -2,6 +2,8 @@ import { centralStaffRequestSchema } from '@gt-sales/contracts';
 import { manageCentralStaff } from '../central-admin/staff.js';
 import { centralSalesRequestSchema, centralSalesResponseSchema } from '@gt-sales/contracts';
 import { readSiteCounts } from '../analytics/store.js';
+import { centralSettingsRequestSchema } from '@gt-sales/contracts';
+import { reportDefaults } from '../central-admin/settings.js';
 import { Router, type Request } from 'express';
 import type { CentralAdminSessionResponse } from '@gt-sales/contracts';
 
@@ -18,6 +20,41 @@ export function createCentralAdminRouter(options: {
 }): Router {
   const router = Router();
   const authorize = createCentralAuthorize(options.grants, options.access);
+
+  router.post('/report-settings', async (req, res) => {
+    const parsed = centralSettingsRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendStaffAuthError(res, req.id, 'invalid_request', 400);
+      return;
+    }
+    const { actorId } = session(req);
+    try {
+      const action = parsed.data.operation === 'save' ? 'settings.save' : 'settings.read';
+      if (!(await authorize(actorId, req.id, { action }))) {
+        sendStaffAuthError(res, req.id, 'permission_denied', 403);
+        return;
+      }
+      const result = await reportDefaults(actorId, req.id, parsed.data);
+      if (result === 'denied') {
+        sendStaffAuthError(res, req.id, 'permission_denied', 403);
+        return;
+      }
+      if (result === 'conflict') {
+        res.status(409).json({
+          error: {
+            code: 'revision_conflict',
+            message: 'Reload the current settings.',
+            requestId: req.id,
+          },
+        });
+        return;
+      }
+      res.json(result);
+    } catch (error) {
+      options.reportFailure(req, error);
+      sendStaffAuthError(res, req.id, 'internal_error', 500);
+    }
+  });
 
   router.post('/sales', async (req, res) => {
     const body = centralSalesRequestSchema.safeParse(req.body);
@@ -42,6 +79,17 @@ export function createCentralAdminRouter(options: {
           sendStaffAuthError(res, req.id, 'permission_denied', 403);
           return;
         }
+        if (body.data.exportCsv) {
+          const canExport = await Promise.all(
+            batch.map((workspaceId) =>
+              authorize(actorId, req.id, { workspaceId, action: 'export.bulk' }),
+            ),
+          );
+          if (canExport.includes(false)) {
+            sendStaffAuthError(res, req.id, 'permission_denied', 403);
+            return;
+          }
+        }
         const rows = await Promise.all(
           batch.map((workspaceId) => readSiteCounts(actorId, workspaceId, body.data)),
         );
@@ -54,7 +102,32 @@ export function createCentralAdminRouter(options: {
         }
       }
       res.json(
-        centralSalesResponseSchema.parse({ sites, totals, timeZone: 'UTC', requestId: req.id }),
+        centralSalesResponseSchema.parse({
+          sites,
+          totals,
+          timeZone: 'UTC',
+          requestId: req.id,
+          ...(body.data.exportCsv
+            ? {
+                csv:
+                  [
+                    'site_id,from_utc,through_utc,status,new_leads,new_orders,won_leads,sales',
+                    ...[...sites, { workspaceId: 'TOTAL', ...totals }].map((row) =>
+                      [
+                        row.workspaceId,
+                        body.data.from,
+                        body.data.to,
+                        body.data.status,
+                        row.leads,
+                        row.orders,
+                        row.won,
+                        row.sales,
+                      ].join(','),
+                    ),
+                  ].join('\r\n') + '\r\n',
+              }
+            : {}),
+        }),
       );
     } catch (error) {
       options.reportFailure(req, error);
