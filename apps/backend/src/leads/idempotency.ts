@@ -60,6 +60,11 @@ export function requestFingerprint(value: unknown): string {
   return `sha256:${createHash('sha256').update(canonical).digest('hex')}`;
 }
 
+/** The CanadaWide receipt RPC binds the exact JSON emitted by the storefront. */
+export function receiptRequestFingerprint(value: unknown): string {
+  return `sha256:${createHash('sha256').update(JSON.stringify(value)).digest('hex')}`;
+}
+
 /** The only form an idempotency key is stored or compared in; the raw key is never kept. */
 export function idempotencyKeyHash(key: string): string {
   return createHash('sha256').update(key, 'utf8').digest('hex');
@@ -68,6 +73,8 @@ export function idempotencyKeyHash(key: string): string {
 export interface IdempotencyInput {
   keyHash: string;
   fingerprint: string;
+  /** A fallback receipt stays bound until operational retention prunes it. */
+  preserveClaim?: boolean;
 }
 
 /**
@@ -130,7 +137,10 @@ export async function claimIdempotencyKey(
     .for('update');
   if (!row) throw new Error('idempotency_claim_missing');
 
-  if (input.now.getTime() - row.createdAt.getTime() > IDEMPOTENCY_REPLAY_WINDOW_MS) {
+  if (
+    !input.preserveClaim &&
+    input.now.getTime() - row.createdAt.getTime() > IDEMPOTENCY_REPLAY_WINDOW_MS
+  ) {
     // Past the window the key starts over, in place, for this request.
     await tx
       .update(idempotencyKeys)

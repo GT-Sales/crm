@@ -175,6 +175,15 @@ begin
     left join app.contacts as c on c.email = lower(r.email)
     on conflict (id) do nothing
     returning id, lead_type, stage, contact_id
+  ), receipts as (
+    update app.idempotency_keys as k
+    set status = 'completed', lead_id = n.id, completed_at = now()
+    from inserted as n
+    where k.workspace_id = v_workspace
+      and k.scope = 'lead_submission'
+      and k.status = 'pending'
+      and k.key_hash = encode(sha256(convert_to('cw-receipt:' || n.id::text, 'UTF8')), 'hex')
+    returning k.id
   ), audited as (
     insert into app.audit_events (
       workspace_id, actor_id, actor_label, action, entity, entity_id, request_id, after

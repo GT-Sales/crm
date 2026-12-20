@@ -43,6 +43,8 @@ const ALL = [
 /** What the website sends (lib/crm.ts crmLeadIdempotencyKey) and the CRM stores. */
 const keyHash = (leadId: string) =>
   createHash('sha256').update(`cw-lead:${leadId}`, 'utf8').digest('hex');
+const receiptKeyHash = createHash('sha256').update(`cw-receipt:${FALLBACK_INTERNET}`).digest('hex');
+const receiptFingerprint = `sha256:${'1'.repeat(64)}`;
 
 databaseTest('CanadaWide intake fallback sync', () => {
   let admin: ReturnType<typeof postgres>;
@@ -102,6 +104,7 @@ databaseTest('CanadaWide intake fallback sync', () => {
     `;
     // Earlier runs: the cascade clears their idempotency keys too.
     await admin`delete from app.leads where id in ${admin(ALL)}`;
+    await admin`delete from app.idempotency_keys where workspace_id = ${CANADAWIDE} and key_hash = ${receiptKeyHash}`;
     await admin.unsafe(SYNC_SQL);
 
     // Two leads the website kept while the CRM was down, ten minutes ago.
@@ -183,6 +186,10 @@ databaseTest('CanadaWide intake fallback sync', () => {
         ${SAVED_BY_CRM}, 'completed', now()
       )
     `;
+    await admin`
+      insert into app.idempotency_keys (workspace_id, scope, key_hash, request_fingerprint)
+      values (${CANADAWIDE}, 'lead_submission', ${receiptKeyHash}, ${receiptFingerprint})
+    `;
   }, 120_000); // long enough to wait for another suite to release the legacy tables
 
   afterAll(async () => {
@@ -202,6 +209,16 @@ databaseTest('CanadaWide intake fallback sync', () => {
     const savedBefore = await lead(SAVED_BY_CRM);
 
     expect(await sync()).toBe(2);
+
+    const [receipt] = await admin`
+      select status, lead_id, request_fingerprint from app.idempotency_keys
+      where workspace_id = ${CANADAWIDE} and key_hash = ${receiptKeyHash}
+    `;
+    expect(receipt).toEqual({
+      status: 'completed',
+      lead_id: FALLBACK_INTERNET,
+      request_fingerprint: receiptFingerprint,
+    });
 
     const internet = await lead(FALLBACK_INTERNET);
     expect(internet).toMatchObject({

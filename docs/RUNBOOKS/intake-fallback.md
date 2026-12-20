@@ -97,6 +97,16 @@ and step 1 returns that id, so the customer goes on to the ID step:
 
 ## Switching it on
 
+### Receipt-enabled storefronts
+
+Keep the CanadaWide receipt flags off while preparing both sides. First apply the current [fallback importer](manual/canadawide-intake-fallback.sql), then apply the [receipt fallback RPC](manual/canadawide-receipt-fallback.sql) to the same database. Deploy the CRM and storefront changes with the flags still off. Run the pending-first and lost-response rehearsals against disposable PostgreSQL before activating a route.
+
+Receipt-enabled routes send `cw-receipt:<id>` and the same serialized JSON on each retry. The CRM and fallback compete for the same workspace-scoped idempotency record. The fallback writes that record with the legacy row in one transaction. Its importer completes the record with the CRM lead in one transaction. A matching retry receives pending while import is outstanding and the same CRM receipt after import. Different JSON under the same key is refused. The older `cw-lead:<id>` path still uses the original fallback.
+
+Rollback is to turn off the storefront receipt flags. Keep the updated importer and RPC installed until any outstanding receipt claims have finished importing. Receipt recovery and confirmation delivery are separate release checks. Verify the one-confirmation outbox path before activation.
+
+### Legacy storefronts
+
 In order; nothing here is applied yet.
 
 1. **Key.** `KEY=$(openssl rand -hex 32); printf %s "$KEY" | sha256sum`.
