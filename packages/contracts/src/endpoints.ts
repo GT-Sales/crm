@@ -157,6 +157,7 @@ import {
   setMemberRolesRequestSchema,
   setMemberRolesResponseSchema,
   staffWorkspaceAccessResponseSchema,
+  centralAdminSessionResponseSchema,
   staffWorkspacesResponseSchema,
 } from './staff-auth';
 import {
@@ -349,6 +350,16 @@ export const endpoints: readonly EndpointDef[] = [
     successStatus: 200,
     request: joinCheckRequestSchema,
     response: joinCheckResponseSchema,
+  },
+
+  {
+    operationId: 'centralAdminSession',
+    method: 'GET',
+    path: '/api/v1/staff/central/session',
+    summary: 'Verify the active central admin grant. Site permissions are checked separately.',
+    auth: 'staff',
+    successStatus: 200,
+    response: centralAdminSessionResponseSchema,
   },
 
   // Staff — bootstrap and workspace access

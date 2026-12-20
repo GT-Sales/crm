@@ -52,3 +52,13 @@ All site paths below follow `/api/v1/staff/workspaces/:workspaceId`.
 ## Questions for review
 
 May a global operator discover an unassigned site or change its team? Who grants and revokes that authority? Should revenue remain owner-only per site? Which sales metric, currency and date rules should span sites? These decisions cannot be inferred from the existing dashboard.
+
+## Authorization implementation · GCS-168
+
+`apps/backend/src/routes/staff.ts` mounts the central router after the staff session middleware. `apps/backend/src/routes/central-admin.ts` exposes GET `/api/v1/staff/central/session`. It returns a capability and a request ID. The session check has no site scope and never calls staff bootstrap, so it cannot claim an invitation. The client method is `staff.centralSession()`.
+
+`apps/backend/src/central-admin/authorization.ts` uses the verified Supabase actor UUID to read the grant. For each site action it requires a valid workspace UUID and invokes the existing staff authorizer after the grant check. This retains active membership, role and individual permission rules. Site owners receive central access only through the explicit grant. A central grant confers no additional site permissions. Unauthorized and unknown site targets yield the same decision and leave the audited workspace ID empty.
+
+`apps/backend/src/central-admin/store.ts` calls the grant and audit functions in actor transactions. The grant is read on every request, independently of the existing identity cache. The audit writer locks and rechecks the grant before recording an allowed decision, so it records a denial if a revocation committed during the site check. A request already authorized can remain in flight. Future central writes must recheck the grant and site action in their write transaction, keeping existing owner locks. The current endpoint reads only the capability.
+
+Migrations 0060 and 0061 create `app.central_admin_grants` and `app.central_admin_audit_events`. Both force row-level security. The runtime has no direct table privileges and cannot run grant provisioning. The database returns only the current actor's grant status to the backend, which emits the same 403 for missing and revoked grants. The audit and scope are committed before capability success. Requests rejected by staff session verification lack a verified actor and do not enter the central audit. When storage cannot accept an event, the endpoint fails closed and emits a scrubbed failure log with the request ID. See the [database runbook](../RUNBOOKS/database.md#0060-and-0061-central-admin-authorization).

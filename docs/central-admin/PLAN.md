@@ -2,15 +2,15 @@
 
 [Evidence](ARCHITECTURE.md) · [Status and handoff](PROGRESS.md)
 
-The owner approved the authorization direction and sequential work on 2026-12-20. The names and interfaces below are proposals until verified in each implementation. Finish and review each issue before starting its successor.
+The owner approved the authorization direction and sequential work on 2026-12-20. The authorization implemented for GCS-168 is described below. Later phases remain proposals. Finish and review each issue before starting its successor.
 
 ## Authorization decision
 
 Use an explicit, independently provisioned global grant tied to a verified Supabase UUID. No implicit grants to existing owners. A central request must pass the live grant check and each targeted site must pass its normal live membership and action checks. Unassigned sites remain inaccessible. A central operator with viewer access cannot invite people or view revenue there. Keep ordinary per-site routes unchanged.
 
-- Propose an empty grant table with unique actor, grant and revocation timestamps and provisioner identity. Provision through a restricted operator procedure with an audit record. Never trust a posted ID, token metadata, email domain or frontend state as proof of privilege.
-- Require a global guard on central handlers. Return minimal capabilities from a protected session endpoint. Fail closed on missing or revoked access and lookup errors. Recheck sensitive writes within their transaction and preserve the existing owner locks.
-- Record actor, request, action, outcome and authorized scope without secrets, email or customer content. Existing `packages/db/src/schema.ts:807-825` requires a workspace for audit events. Provide separate restricted global events for decisions without a site. Never invent a workspace to log a denial.
+- Migrations 0060 and 0061 create an empty grant table keyed by Supabase actor UUID. The [database runbook](../RUNBOOKS/database.md#0060-and-0061-central-admin-authorization) documents owner-only provisioning and revocation. The verifier supplies the actor UUID from the existing Supabase session.
+- GET `/api/v1/staff/central/session` returns `{ capabilities: { centralAccess: true }, requestId }` after authorization and successful audit. Missing or revoked grants return HTTP 403 with `permission_denied`. Lookup or audit failures return HTTP 500 with `internal_error`. Site operations must use the same guard with a validated site ID and existing staff action. Recheck sensitive writes within their transaction and preserve the existing owner locks.
+- The restricted `app.central_admin_audit_events` table records actor UUID, server request UUID, action, outcome and authorized scope. Denials omit the workspace ID. Grant changes record the operator and subject UUIDs. Records carry no emails, credentials or customer content.
 
 ## Delivery sequence and acceptance
 
@@ -19,7 +19,7 @@ Each row depends on the previous one. Paths and behavior in [the audit](ARCHITEC
 | Issue   | Proposed change                                                                                                        | Release test                                                                                                                    |
 | ------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | GCS-167 | Record both workspaces and trace invites and sales.                                                                    | Reviewer can reproduce the traces from the pinned source. Only documentation changes.                                           |
-| GCS-168 | Add grant, guard, decision audit and protected GET under `/api/v1/staff/central`.                                      | Ordinary staff, site owners without grant, revoked users and unassigned targets fail. Existing site access remains intact.      |
+| GCS-168 | Add the grant, guard, decision audit and protected GET `/api/v1/staff/central/session`.                                | Ordinary staff, site owners without grant, revoked users and unassigned targets fail. Existing site access remains intact.      |
 | GCS-169 | Add protected central navigation and site switcher using the existing session.                                         | Direct links and stale sessions fail safely. Existing site dashboards still work.                                               |
 | GCS-170 | Search and read assigned sites through guarded directory and detail operations. Allow only explicitly supported edits. | Unknown or unassigned IDs disclose nothing. Validate and audit edits. Never return keys.                                        |
 | GCS-171 | Add a multi-site staff view and guarded commands per site using existing memberships, roles and invitation outbox.     | One identity, independent site roles. Test partial success, retries, expiry, concurrent removal and last-owner protection.      |

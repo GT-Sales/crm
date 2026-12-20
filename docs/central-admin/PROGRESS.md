@@ -1,10 +1,11 @@
 # Central admin handoff
 
-| Issue                   | Status                                           | Review evidence                                     |
-| ----------------------- | ------------------------------------------------ | --------------------------------------------------- |
-| GCS-167                 | Audit complete, authorization direction approved | [Architecture](ARCHITECTURE.md) and [plan](PLAN.md) |
-| GCS-168                 | Next                                             | Separate grant and live site checks                 |
-| GCS-169 through GCS-174 | Queued in numeric order                          | Each depends on its predecessor                     |
+| Issue                   | Status                  | Review evidence                                           |
+| ----------------------- | ----------------------- | --------------------------------------------------------- |
+| GCS-167                 | Complete                | [Audit PR #190](https://github.com/GT-Sales/crm/pull/190) |
+| GCS-168                 | Ready for review        | [Architecture](ARCHITECTURE.md) and [plan](PLAN.md)       |
+| GCS-169                 | Next                    | Protected central navigation                              |
+| GCS-170 through GCS-174 | Queued in numeric order | Each depends on its predecessor                           |
 
 ## 2026-12-20 · GCS-167
 
@@ -15,3 +16,12 @@
 - **Decision** · Owner approved sequential work and the proposed separate grant, live checks, audit logging and existing site action checks. No implicit site access. Review each diff before continuing.
 - **Risks and open questions** · Bootstrap can claim several invitations. Role updates require an active site owner inside the transaction. RLS alone cannot enforce membership. Confirm grant operators, supported site edits and reporting semantics before enabling those features.
 - **Next** · [GCS-168](https://linear.app/gt-sales/issue/GCS-168). Recheck HEAD and the latest migration. Start with apps/backend/src/auth/session.ts, routes/staff.ts, staff/authorization.ts and staff/store.ts under that source root, packages/db/src/{schema,index}.ts, packages/contracts/src/endpoints.ts and apps/backend/tests/{authorization.test.ts,staff-routes.test.ts,isolation.spec.ts}. Prove denial for unassigned sites and immediate revocation on a disposable database.
+
+## 2026-12-20 · GCS-168
+
+- **Branch and starting point** · [claude/gcs-168-central-authorization](https://github.com/GT-Sales/crm/tree/claude/gcs-168-central-authorization) follows [audit commit 09da778d492972e370657e7790c4abcc583adc06](https://github.com/GT-Sales/crm/commit/09da778d492972e370657e7790c4abcc583adc06). See [Linear](https://linear.app/gt-sales/issue/GCS-168) for the review diff and final commit.
+- **Contract** · GET `/api/v1/staff/central/session` uses the existing verified staff bearer and returns a request ID and centralAccess true on success. An absent or revoked grant returns 403. A failed lookup or decision write cannot produce success. Site operations still require their own workspace and staff action. No new role in memberships.
+- **Schema and recovery** · Migrations 0060 and 0061 introduce central_admin_grants and central_admin_audit_events. Runtime can check its actor and record decisions. Only the privileged operator procedure provisions or revokes. No automatic grants. Hosted migrations and provisioning remain pending. Revoke access and revert the new handlers first, retaining the tables and audit history.
+- **Changed files** · apps/backend/src/central-admin/{authorization,store}.ts, apps/backend/src/routes/{central-admin,staff}.ts, apps/backend/tests/central-admin.integration.test.ts, packages/contracts/src/{client,client.test,endpoints,index,staff-auth}.ts, packages/db/src/schema.ts, packages/db/drizzle/{0060_central_admin,0061_central_admin_runtime}.sql and its meta/{0060_snapshot,0061_snapshot,_journal}.json, docs/api/openapi.json, docs/HANDOFF.md, docs/RUNBOOKS/database.md and docs/central-admin/{ARCHITECTURE,PLAN,PROGRESS}.md.
+- **Checks** · pnpm --filter @gt-sales/contracts build generated 118 paths. pnpm exec vitest run passed all 62 client and OpenAPI tests and all 31 tests in backup-reader.integration, rls.integration and isolation.spec on local PostgreSQL 17.6 central_test. All 5 central-admin.integration.test.ts cases passed, including unassigned site denial, mid-request revocation, lookup failure and audit failure. Workspace typechecks passed with --incremental. Targeted ESLint and Prettier passed.
+- **Next** · [GCS-169](https://linear.app/gt-sales/issue/GCS-169). Start with apps/admin/src/app/layout.tsx, apps/admin/src/components/{staff-session-provider,protected-workspace-shell}.tsx, apps/admin/src/components/nav-items.ts, apps/admin/src/lib/api.ts and packages/contracts/src/client.ts. Use staff.centralSession() for central navigation, then independently authorize site data. Test direct links, denied and stale sessions and narrow screens.

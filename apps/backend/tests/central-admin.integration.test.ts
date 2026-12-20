@@ -1,0 +1,342 @@
+import { randomUUID } from 'node:crypto';
+import type { Server } from 'node:http';
+
+import { createDatabaseClient, type DatabaseClient } from '@gt-sales/db';
+import {
+  getDisposableTestDatabaseUrl,
+  setTestRuntimePassword,
+  TEST_RUNTIME_PASSWORD,
+} from '@gt-sales/db/test-helpers';
+import postgres from 'postgres';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+
+import { createApp } from '../src/app.js';
+import { createCentralAuthorize } from '../src/central-admin/authorization.js';
+import { DatabaseCentralAdminStore } from '../src/central-admin/store.js';
+import { DatabaseLeadStore } from '../src/leads/store.js';
+import { DatabaseStaffStore } from '../src/staff/store.js';
+import { DatabaseWebsiteCredentialStore } from '../src/website/store.js';
+
+const migrationUrl = getDisposableTestDatabaseUrl();
+const databaseTest = migrationUrl ? describe : describe.skip;
+
+databaseTest('central admin authorization with the runtime database role', () => {
+  const ownerSite = randomUUID();
+  const viewerSite = randomUUID();
+  const foreignSite = randomUUID();
+  const operator = randomUUID();
+  const staffViewer = randomUUID();
+  const provisioner = randomUUID();
+  const actorIds = [operator, staffViewer, provisioner];
+  const siteIds = [ownerSite, viewerSite, foreignSite];
+
+  let admin: ReturnType<typeof postgres>;
+  let runtime: ReturnType<typeof postgres>;
+  let db: DatabaseClient;
+  let grants: DatabaseCentralAdminStore;
+  let staff: DatabaseStaffStore;
+  let server: Server;
+  let baseUrl: string;
+  let failAt: 'lookup' | 'audit' | undefined;
+
+  function request(path: string, token?: string) {
+    return fetch(`${baseUrl}/api/v1/staff${path}`, {
+      headers: {
+        ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+        'x-actor-id': operator,
+        'x-request-id': 'client-supplied-id',
+      },
+    });
+  }
+
+  function setGrant(grant: boolean, requestId = randomUUID()) {
+    return admin<{ changed: boolean }[]>`
+      select app.set_central_admin_grant(${operator}, ${provisioner}, ${requestId}, ${grant}) as changed
+    `;
+  }
+
+  function audit(requestId: string) {
+    return admin`
+      select actor_id, action, outcome, workspace_id, subject_actor_id
+      from app.central_admin_audit_events where request_id = ${requestId}
+    `;
+  }
+
+  beforeAll(async () => {
+    if (!migrationUrl) throw new Error('TEST_MIGRATION_DATABASE_URL is required');
+    admin = postgres(migrationUrl, { max: 1, prepare: false, ssl: false });
+    await setTestRuntimePassword(admin);
+    const runtimeUrl = new URL(migrationUrl);
+    runtimeUrl.username = 'app_runtime';
+    runtimeUrl.password = TEST_RUNTIME_PASSWORD;
+    runtime = postgres(runtimeUrl.toString(), { max: 1, prepare: false, ssl: false });
+    db = createDatabaseClient({ connectionString: runtimeUrl.toString(), ssl: false });
+    staff = new DatabaseStaffStore(db);
+    grants = new DatabaseCentralAdminStore(db.withActorTx);
+
+    for (const workspaceId of siteIds) {
+      await admin`
+        insert into app.workspaces (id, slug, name)
+        values (${workspaceId}, ${`central-${workspaceId}`}, 'Central integration fixture')
+      `;
+    }
+    await admin`
+      insert into app.roles (workspace_id, name)
+      values (${ownerSite}, 'owner'), (${viewerSite}, 'viewer'), (${foreignSite}, 'viewer')
+    `;
+    await admin`
+      insert into app.memberships (workspace_id, user_id, membership_type, status, accepted_at)
+      values
+        (${ownerSite}, ${operator}, 'staff', 'active', now()),
+        (${viewerSite}, ${operator}, 'staff', 'active', now()),
+        (${foreignSite}, ${staffViewer}, 'staff', 'active', now())
+    `;
+    await admin`
+      insert into app.membership_roles (workspace_id, membership_id, role_id)
+      select m.workspace_id, m.id, r.id
+      from app.memberships m join app.roles r on r.workspace_id = m.workspace_id
+      where m.user_id in ${admin(actorIds)} and m.workspace_id in ${admin(siteIds)}
+    `;
+
+    // Replace only the external session verifier. The request headers and
+    // query string play no part in grant lookup or the audit actor.
+    server = createApp({
+      staff: {
+        sessionVerifier: {
+          verify: async (token) => {
+            const actorId =
+              token === 'operator' ? operator : token === 'viewer' ? staffViewer : null;
+            return actorId ? { actorId, verifiedEmail: 'shared-fixture@example.test' } : undefined;
+          },
+        },
+        store: staff,
+        centralAdminStore: {
+          loadGrant: async (actorId) => {
+            if (failAt === 'lookup') throw new Error('fixture grant lookup failure');
+            return grants.loadGrant(actorId);
+          },
+          recordDecision: async (event) => {
+            if (failAt === 'audit') throw new Error('fixture audit writer failure');
+            return grants.recordDecision(event);
+          },
+        },
+        credentialStore: new DatabaseWebsiteCredentialStore(db),
+        leadStore: new DatabaseLeadStore(db),
+      },
+    }).listen(0, '127.0.0.1');
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('expected TCP test server');
+    baseUrl = `http://127.0.0.1:${address.port}`;
+  });
+
+  afterAll(async () => {
+    if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (db) await db.close();
+    if (runtime) await runtime.end();
+    if (admin) {
+      try {
+        await admin`delete from app.central_admin_audit_events where actor_id in ${admin(actorIds)}`;
+        await admin`delete from app.central_admin_grants where actor_id = ${operator}`;
+        await admin`delete from app.workspaces where id in ${admin(siteIds)}`;
+      } finally {
+        await admin.end();
+      }
+    }
+  });
+
+  test('requires a verified session and an explicit live grant, independently of site access', async () => {
+    const path = '/central/session';
+    expect((await request(path)).status).toBe(401);
+    expect((await request(path, 'invalid')).status).toBe(401);
+    for (const [token, actorId] of [
+      ['operator', operator],
+      ['viewer', staffViewer],
+    ] as const) {
+      const denied = await request(`${path}?actorId=${operator}&centralAccess=true`, token);
+      expect(denied.status).toBe(403);
+      const { error } = await denied.json();
+      expect(error.code).toBe('permission_denied');
+      expect(error.requestId).toBe(denied.headers.get('x-request-id'));
+      expect(await audit(error.requestId)).toEqual([
+        {
+          actor_id: actorId,
+          action: 'central.session',
+          outcome: 'grant_missing',
+          workspace_id: null,
+          subject_actor_id: null,
+        },
+      ]);
+    }
+
+    const provisionRequest = randomUUID();
+    expect(await setGrant(true, provisionRequest)).toEqual([{ changed: true }]);
+    expect(await setGrant(true, provisionRequest)).toEqual([{ changed: false }]);
+    expect(await audit(provisionRequest)).toEqual([
+      {
+        actor_id: provisioner,
+        action: 'grant.provision',
+        outcome: 'applied',
+        workspace_id: null,
+        subject_actor_id: operator,
+      },
+    ]);
+    const allowed = await request(path, 'operator');
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get('cache-control')).toContain('no-store');
+    const body = await allowed.json();
+    expect(body).toEqual({
+      capabilities: { centralAccess: true },
+      requestId: allowed.headers.get('x-request-id'),
+    });
+    expect(await audit(body.requestId)).toMatchObject([
+      { actor_id: operator, outcome: 'allowed', workspace_id: null },
+    ]);
+    expect((await request(`${path}?actorId=${operator}`, 'viewer')).status).toBe(403);
+
+    const revokeRequest = randomUUID();
+    expect(await setGrant(false, revokeRequest)).toEqual([{ changed: true }]);
+    expect(await setGrant(false, revokeRequest)).toEqual([{ changed: false }]);
+    expect(await audit(revokeRequest)).toMatchObject([
+      {
+        actor_id: provisioner,
+        action: 'grant.revoke',
+        outcome: 'applied',
+        subject_actor_id: operator,
+      },
+    ]);
+    const revoked = await request(path, 'operator');
+    expect(revoked.status).toBe(403);
+    expect(await audit((await revoked.json()).error.requestId)).toMatchObject([
+      { actor_id: operator, outcome: 'grant_revoked', workspace_id: null },
+    ]);
+    expect((await request(`/workspaces/${ownerSite}/access`, 'operator')).status).toBe(200);
+  });
+
+  test('checks the actual site action and records only authorized scope', async () => {
+    await setGrant(true);
+    try {
+      const authorize = createCentralAuthorize(grants, staff);
+      for (const [workspaceId, action, allowed] of [
+        [ownerSite, 'staff.invite', true],
+        [viewerSite, 'workspace.read', true],
+        [viewerSite, 'staff.invite', false],
+        [viewerSite, 'revenue.view', false],
+        [foreignSite, 'workspace.read', false],
+        [randomUUID(), 'workspace.read', false],
+        ['invalid-site', 'workspace.read', false],
+      ] as const) {
+        const requestId = randomUUID();
+        expect(await authorize(operator, requestId, { workspaceId, action })).toBe(allowed);
+        expect(await audit(requestId)).toEqual([
+          {
+            actor_id: operator,
+            action,
+            outcome: allowed ? 'allowed' : 'site_denied',
+            workspace_id: allowed ? workspaceId : null,
+            subject_actor_id: null,
+          },
+        ]);
+      }
+      // @ts-expect-error Exercise a caller that omits the required workspace ID at runtime.
+      expect(await authorize(operator, randomUUID(), { action: 'staff.invite' })).toBe(false);
+    } finally {
+      await setGrant(false);
+    }
+  });
+
+  test('the session endpoint fails closed when grant lookup or decision auditing fails', async () => {
+    await setGrant(true);
+    try {
+      for (const failure of ['lookup', 'audit'] as const) {
+        failAt = failure;
+        const response = await request('/central/session', 'operator');
+        expect(response.status).toBe(500);
+        const { error } = await response.json();
+        expect(error.code).toBe('internal_error');
+        const events = await audit(error.requestId);
+        expect(events).toEqual(
+          failure === 'lookup'
+            ? [
+                {
+                  actor_id: operator,
+                  action: 'central.session',
+                  outcome: 'unavailable',
+                  workspace_id: null,
+                  subject_actor_id: null,
+                },
+              ]
+            : [],
+        );
+      }
+    } finally {
+      failAt = undefined;
+      await setGrant(false);
+    }
+  });
+
+  test('rechecks revocation before recording an allow and audits lookup failures', async () => {
+    await setGrant(true);
+    try {
+      const unavailableId = randomUUID();
+      const unavailable = createCentralAuthorize(grants, {
+        loadStaffAccess: async () => {
+          throw new Error('fixture lookup failure');
+        },
+      });
+      await expect(
+        unavailable(operator, unavailableId, {
+          workspaceId: ownerSite,
+          action: 'workspace.read',
+        }),
+      ).rejects.toThrow('fixture lookup failure');
+      expect(await audit(unavailableId)).toMatchObject([
+        { actor_id: operator, outcome: 'unavailable', workspace_id: null },
+      ]);
+
+      const authorize = createCentralAuthorize(grants, {
+        loadStaffAccess: async (actorId, workspaceId) => {
+          const access = await staff.loadStaffAccess(actorId, workspaceId);
+          await setGrant(false);
+          return access;
+        },
+      });
+      const requestId = randomUUID();
+      expect(
+        await authorize(operator, requestId, {
+          workspaceId: ownerSite,
+          action: 'workspace.read',
+        }),
+      ).toBe(false);
+      expect(await audit(requestId)).toMatchObject([
+        { actor_id: operator, outcome: 'grant_revoked', workspace_id: null },
+      ]);
+    } finally {
+      await setGrant(false);
+    }
+  });
+
+  test('runtime cannot read or change grants and audit rows directly', async () => {
+    await expect(runtime`select * from app.central_admin_grants`).rejects.toMatchObject({
+      code: '42501',
+    });
+    await expect(runtime`select * from app.central_admin_audit_events`).rejects.toMatchObject({
+      code: '42501',
+    });
+    await expect(runtime`delete from app.central_admin_audit_events`).rejects.toMatchObject({
+      code: '42501',
+    });
+    await expect(runtime`
+      select app.set_central_admin_grant(${operator}, ${provisioner}, ${randomUUID()}, true)
+    `).rejects.toMatchObject({ code: '42501' });
+    expect(await runtime`select app.central_admin_grant_status() as status`).toEqual([
+      { status: 'grant_missing' },
+    ]);
+    expect(
+      await admin`
+      select relforceRowSecurity as forced
+      from pg_class where oid in ('app.central_admin_grants'::regclass, 'app.central_admin_audit_events'::regclass)
+    `,
+    ).toEqual([{ forced: true }, { forced: true }]);
+  });
+});

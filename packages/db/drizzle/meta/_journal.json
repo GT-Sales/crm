@@ -421,6 +421,20 @@
       "when": 1797764598081,
       "tag": "0059_hiring_interview_stages",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797788296276,
+      "tag": "0060_central_admin",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797788299567,
+      "tag": "0061_central_admin_runtime",
+      "breakpoints": true
     }
   ]
 }

@@ -83,6 +83,14 @@ export const staffWorkspaceSchema = z.object({
 
 export type StaffWorkspace = z.infer<typeof staffWorkspaceSchema>;
 
+// Central access is an independent grant. It carries no site permissions.
+export const centralAdminSessionResponseSchema = z.strictObject({
+  capabilities: z.strictObject({ centralAccess: z.literal(true) }),
+  requestId: z.uuid(),
+});
+
+export type CentralAdminSessionResponse = z.infer<typeof centralAdminSessionResponseSchema>;
+
 export const staffWorkspacesResponseSchema = z.object({
   workspaces: z.array(staffWorkspaceSchema),
   requestId: z.uuid(),
