@@ -43,10 +43,7 @@ export function HiringPage({
   }
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <PageHeader
-        title="Hiring"
-        description="Job posts on the careers page and the applications they bring in."
-      />
+      <PageHeader title="Hiring" />
       {!workspace || !canHire ? (
         <EmptyState
           icon={<BriefcaseBusinessIcon />}
