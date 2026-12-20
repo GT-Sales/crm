@@ -1,3 +1,9 @@
+export {
+  centralSalesRequestSchema,
+  centralSalesResponseSchema,
+  type CentralSalesRequest,
+  type CentralSalesResponse,
+} from './central-sales';
 /**
  * @gt-sales/contracts — Zod request/response schemas, the canonical error
  * envelope, the OpenAPI generator, and the one typed API client consumed by

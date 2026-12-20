@@ -45,3 +45,7 @@ Directory and detail views are read-only. No new site lifecycle operations. Rest
 ### GCS-171 · Independent staff assignments
 
 Use independent per-site commands so retries do not repeat successful invites. Existing sign-in claims invitations. Existing members without an up-to-date verified email may need to sign in again. Revert UI then remove the additive route to roll back. Existing membership changes persist and must be reversed explicitly through site settings.
+
+### GCS-172 · UTC sales overview
+
+Use counts only and apply status to the current form lifecycle. Each query has its own transaction, so a live multi-site total may span slightly different read times. Roll back the dashboard before removing the additive sales endpoint.

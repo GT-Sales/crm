@@ -1,3 +1,4 @@
+import { centralSalesRequestSchema, centralSalesResponseSchema } from './central-sales';
 import {
   aiAutomationTokenRequestSchema,
   aiAutomationReviseRequestSchema,
@@ -372,6 +373,16 @@ export const endpoints: readonly EndpointDef[] = [
     successStatus: 200,
     request: centralStaffRequestSchema,
     response: centralStaffResponseSchema,
+  },
+  {
+    operationId: 'centralSales',
+    method: 'POST',
+    path: '/api/v1/staff/central/sales',
+    summary: 'Count new leads, orders, won leads and sales by UTC day and assigned site.',
+    auth: 'staff',
+    successStatus: 200,
+    request: centralSalesRequestSchema,
+    response: centralSalesResponseSchema,
   },
   {
     operationId: 'centralAdminSession',

@@ -6,9 +6,9 @@
 | GCS-168 | Implemented      | [PR #191](https://github.com/GT-Sales/crm/pull/191)       |
 | GCS-169 | Implemented      | Protected navigation                                      |
 | GCS-170 | Implemented      | Website directory                                         |
-| GCS-171 | Ready for review | Staff permissions                                         |
-| GCS-172 | Next             | Sales overview                                            |
-| GCS-173 | Queued           | Reports and settings                                      |
+| GCS-171 | Implemented      | Staff permissions                                         |
+| GCS-172 | Ready for review | Sales overview                                            |
+| GCS-173 | Next             | Reports and settings                                      |
 | GCS-174 | Queued           | Security verification                                     |
 
 ## 2026-12-20 · GCS-167
@@ -55,3 +55,11 @@
 - **Files** · apps/admin/src/app/central/layout.tsx, apps/admin/src/app/central/staff/page.test.tsx, apps/admin/src/app/central/staff/page.tsx, apps/admin/src/lib/api.ts, apps/backend/src/central-admin/staff.ts, apps/backend/src/routes/central-admin.ts, apps/backend/tests/central-admin.integration.test.ts, docs/api/openapi.json, docs/central-admin/ARCHITECTURE.md, docs/central-admin/PLAN.md, docs/central-admin/PROGRESS.md, packages/contracts/src/client.ts, packages/contracts/src/endpoints.ts, packages/contracts/src/index.ts, packages/contracts/src/staff-auth.ts.
 - **Verification** · pnpm --filter @gt-sales/contracts build emitted 120 paths. pnpm exec vitest run passed 69 tests across central-admin.integration.test.ts, client.test.ts and openapi.test.ts plus 8 central admin UI tests. Synthetic PostgreSQL checks include concurrent invites, one queued email and independent site revocation.
 - **Next** · GCS-172 starts in apps/backend/src/analytics/store.ts, apps/backend/src/routes/central-admin.ts, apps/admin/src/app/central/layout.tsx and packages/contracts/src/analytics.ts.
+
+## 2026-12-20 · GCS-172 · UTC sales overview
+
+- **Branch** · [claude/gcs-172-sales-overview](https://github.com/GT-Sales/crm/tree/claude/gcs-172-sales-overview) based on [001c4a8839b970728ef9db6b5b66aca6d68731cf](https://github.com/GT-Sales/crm/commit/001c4a8839b970728ef9db6b5b66aca6d68731cf). See [Linear](https://linear.app/gt-sales/issue/GCS-172) for the final commit and PR.
+- **Changes** · POST /api/v1/staff/central/sales accepts 1–32 unique assigned site UUIDs, a 1–366 day inclusive UTC range and all, incomplete or submitted form status. Each workspace.read check precedes a read-only tenant aggregate. Batches run at most three sites concurrently. Any refused site or failed query fails the entire response. New leads follow dashboard creation and exclusion rules. Won leads use current won stage and first won transition with creation fallback. Orders and sales are the orderLeadTypes subsets of new and won leads, respectively. Archived and restricted leads are excluded. No revenue, currency, contacts or schema changes.
+- **Files** · apps/admin/src/app/central/layout.tsx, apps/admin/src/app/central/sales/page.test.tsx, apps/admin/src/app/central/sales/page.tsx, apps/admin/src/lib/api.ts, apps/backend/src/analytics/store.ts, apps/backend/src/routes/central-admin.ts, apps/backend/tests/central-admin.integration.test.ts, docs/api/openapi.json, docs/central-admin/ARCHITECTURE.md, docs/central-admin/PLAN.md, docs/central-admin/PROGRESS.md, packages/contracts/src/central-sales.ts, packages/contracts/src/client.ts, packages/contracts/src/endpoints.ts, packages/contracts/src/index.ts.
+- **Verification** · pnpm --filter @gt-sales/contracts build generated 121 paths. pnpm exec vitest run passed 62 contract tests, 9 central UI tests and 9 central integration tests. Compared aggregate results to DatabaseAnalyticsStore per site, validated UTC boundaries and denied sites, and counted 5,000 synthetic orders in a sub-512-byte response under the 10-second SQL timeout. Production latency remains unmeasured.
+- **Next** · GCS-173 starts in apps/backend/src/routes/central-admin.ts, apps/backend/src/analytics/store.ts, packages/contracts/src/central-sales.ts and apps/admin/src/app/central/sales/page.tsx.

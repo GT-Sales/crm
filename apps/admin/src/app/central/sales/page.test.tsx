@@ -1,0 +1,38 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import SalesPage from './page';
+
+const fixtures = vi.hoisted(() => ({
+  sales: vi.fn(),
+  sites: [
+    { id: '00000000-0000-4000-8000-000000000001', name: 'North' },
+    { id: '00000000-0000-4000-8000-000000000002', name: 'East' },
+  ],
+}));
+vi.mock('../../../lib/api', () => ({ centralSales: fixtures.sales }));
+vi.mock('../../../components/central-sites', () => ({
+  useCentralSites: () => ({ data: { workspaces: fixtures.sites } }),
+}));
+vi.mock('../../../components/staff-session-provider', () => ({
+  useStaffSession: () => ({ accessToken: 'staff' }),
+}));
+it('changes scope, hides stale totals and refuses an empty selection', async () => {
+  const totals = { leads: 10, orders: 6, won: 4, sales: 3 };
+  fixtures.sales.mockResolvedValue({
+    totals,
+    sites: [{ ...totals, workspaceId: fixtures.sites[0]?.id }],
+  });
+  render(<SalesPage />);
+  await screen.findByRole('table');
+  fireEvent.click(screen.getByLabelText('East'));
+  fireEvent.change(screen.getByLabelText('Form status'), { target: { value: 'submitted' } });
+  await waitFor(() =>
+    expect(fixtures.sales).toHaveBeenLastCalledWith(
+      'staff',
+      expect.objectContaining({ status: 'submitted', workspaceIds: [fixtures.sites[0]?.id] }),
+    ),
+  );
+  fireEvent.click(screen.getByLabelText('North'));
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(screen.getByRole('alert')).toBeTruthy();
+});

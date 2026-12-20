@@ -10,6 +10,8 @@ import {
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
+import { centralSalesResponseSchema } from '@gt-sales/contracts';
+import { DatabaseAnalyticsStore } from '../src/analytics/store.js';
 import { createApp } from '../src/app.js';
 import { createCentralAuthorize } from '../src/central-admin/authorization.js';
 import { DatabaseCentralAdminStore } from '../src/central-admin/store.js';
@@ -402,6 +404,87 @@ databaseTest('central admin authorization with the runtime database role', () =>
       await admin`delete from app.workspaces where id=${second}`;
     }
   });
+  test('reconciles sales with site analytics and applies status, UTC and site limits', async () => {
+    const input = {
+      workspaceIds: [ownerSite, viewerSite],
+      from: '2026-05-01',
+      to: '2026-05-01',
+      status: 'all',
+    };
+    const run = (overrides: Record<string, unknown> = {}) =>
+      fetch(baseUrl + '/api/v1/staff/central/sales', {
+        method: 'POST',
+        headers: { authorization: 'Bearer operator', 'content-type': 'application/json' },
+        body: JSON.stringify({ ...input, ...overrides }),
+      });
+    expect((await run()).status).toBe(403);
+    await setGrant(true);
+    try {
+      await admin`insert into app.leads(workspace_id,lead_type,status,stage,consent_version,created_at) values
+       (${ownerSite},'sim_order','submitted','activated','ci','2026-05-01 00:00Z'),
+       (${ownerSite},'sim_order','submitted','pending','ci','2026-05-02 00:00Z'),
+       (${viewerSite},'internet','incomplete','pending','ci','2026-05-01 23:59Z'),
+       (${foreignSite},'sim_order','submitted','completed','ci','2026-05-01 12:00Z')`;
+      expect((await run({ workspaceIds: [ownerSite, foreignSite] })).status).toBe(403);
+      expect((await run({ workspaceIds: [ownerSite, ownerSite] })).status).toBe(400);
+      expect(
+        (await run({ workspaceIds: Array.from({ length: 33 }, () => randomUUID()) })).status,
+      ).toBe(400);
+      expect((await run({ from: '2024-01-01' })).status).toBe(400);
+      const response = await run();
+      expect(response.status).toBe(200);
+      const report = centralSalesResponseSchema.parse(await response.json());
+      expect(report.totals).toEqual({ leads: 2, orders: 2, won: 1, sales: 1 });
+      for (const site of report.sites) {
+        const figures = await new DatabaseAnalyticsStore(db).analytics({
+          workspaceId: site.workspaceId,
+          actorId: operator,
+          from: input.from,
+          to: input.to,
+          compare: 'none',
+          group: 'day',
+        });
+        expect(site.leads).toBe(figures.kpis.newLeads.current);
+        expect(site.won).toBe(figures.kpis.won.current);
+      }
+      expect((await (await run({ status: 'incomplete' })).json()).totals).toEqual({
+        leads: 1,
+        orders: 1,
+        won: 0,
+        sales: 0,
+      });
+      expect((await (await run({ workspaceIds: [ownerSite] })).json()).totals.sales).toBe(1);
+    } finally {
+      await setGrant(false);
+      await admin`delete from app.leads where workspace_id in ${admin(siteIds)}`;
+    }
+  });
+
+  test('keeps the response bounded for 5,000 orders under the analytics query timeout', async () => {
+    await setGrant(true);
+    try {
+      await admin`insert into app.leads(workspace_id,lead_type,status,stage,consent_version,created_at)
+       select ${ownerSite}::uuid,'sim_order','submitted','pending','ci','2026-06-01 12:00Z'
+       from generate_series(1,5000)`;
+      const response = await fetch(baseUrl + '/api/v1/staff/central/sales', {
+        method: 'POST',
+        headers: { authorization: 'Bearer operator', 'content-type': 'application/json' },
+        body: JSON.stringify({
+          workspaceIds: [ownerSite],
+          from: '2026-06-01',
+          to: '2026-06-01',
+          status: 'submitted',
+        }),
+      });
+      const data = centralSalesResponseSchema.parse(await response.json());
+      expect(data.totals.orders).toBe(5000);
+      expect(JSON.stringify(data).length).toBeLessThan(512);
+    } finally {
+      await setGrant(false);
+      await admin`delete from app.leads where workspace_id=${ownerSite}`;
+    }
+  }, 30000);
+
   test('runtime cannot read or change grants and audit rows directly', async () => {
     await expect(runtime`select * from app.central_admin_grants`).rejects.toMatchObject({
       code: '42501',

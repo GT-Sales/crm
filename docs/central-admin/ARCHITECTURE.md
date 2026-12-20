@@ -74,3 +74,7 @@ GET /api/v1/staff/central/sites checks the live central grant and audits central
 ## GCS-171 · Independent staff assignments
 
 The /central/staff screen submits an exact email in the body of POST /api/v1/staff/central/staff for one owned site at a time. The server requires a live global grant and staff.invite, staff.roles.manage or staff.remove as applicable. It rechecks the grant and locks active owners inside the tenant transaction, validates the target membership and delegates to the existing role, invitation, outbox and revocation commands. Matching live invitations reuse their membership without another email. Mismatched roles, ambiguous matches and self changes return conflict. Active lookup relies on the verified notification email recorded at sign-in. Addresses are never returned. No migration.
+
+## GCS-172 · UTC sales overview
+
+POST /api/v1/staff/central/sales accepts 1–32 unique assigned site UUIDs, a 1–366 day inclusive UTC range and all, incomplete or submitted form status. Each workspace.read check precedes a read-only tenant aggregate. Batches run at most three sites concurrently. Any refused site or failed query fails the entire response. New leads follow dashboard creation and exclusion rules. Won leads use current won stage and first won transition with creation fallback. Orders and sales are the orderLeadTypes subsets of new and won leads, respectively. Archived and restricted leads are excluded. No revenue, currency, contacts or schema changes.

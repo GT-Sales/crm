@@ -1,5 +1,7 @@
 import { centralStaffRequestSchema } from '@gt-sales/contracts';
 import { manageCentralStaff } from '../central-admin/staff.js';
+import { centralSalesRequestSchema, centralSalesResponseSchema } from '@gt-sales/contracts';
+import { readSiteCounts } from '../analytics/store.js';
 import { Router, type Request } from 'express';
 import type { CentralAdminSessionResponse } from '@gt-sales/contracts';
 
@@ -16,6 +18,49 @@ export function createCentralAdminRouter(options: {
 }): Router {
   const router = Router();
   const authorize = createCentralAuthorize(options.grants, options.access);
+
+  router.post('/sales', async (req, res) => {
+    const body = centralSalesRequestSchema.safeParse(req.body);
+    if (!body.success) {
+      sendStaffAuthError(res, req.id, 'invalid_request', 400);
+      return;
+    }
+    try {
+      const { actorId } = session(req);
+      const sites = [];
+      const totals = { leads: 0, orders: 0, won: 0, sales: 0 };
+      // At most three sites in flight. Fail the entire request on any denied scope.
+      const ids = body.data.workspaceIds;
+      for (let i = 0; i < ids.length; i += 3) {
+        const batch = ids.slice(i, i + 3);
+        const allowed = await Promise.all(
+          batch.map((workspaceId) =>
+            authorize(actorId, req.id, { workspaceId, action: 'workspace.read' }),
+          ),
+        );
+        if (allowed.includes(false)) {
+          sendStaffAuthError(res, req.id, 'permission_denied', 403);
+          return;
+        }
+        const rows = await Promise.all(
+          batch.map((workspaceId) => readSiteCounts(actorId, workspaceId, body.data)),
+        );
+        for (const row of rows) {
+          sites.push(row);
+          totals.leads += row.leads;
+          totals.orders += row.orders;
+          totals.won += row.won;
+          totals.sales += row.sales;
+        }
+      }
+      res.json(
+        centralSalesResponseSchema.parse({ sites, totals, timeZone: 'UTC', requestId: req.id }),
+      );
+    } catch (error) {
+      options.reportFailure(req, error);
+      sendStaffAuthError(res, req.id, 'internal_error', 500);
+    }
+  });
 
   router.post('/staff', async (req, res) => {
     const body = centralStaffRequestSchema.safeParse(req.body);
