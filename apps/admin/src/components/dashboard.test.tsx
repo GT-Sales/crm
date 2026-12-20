@@ -223,8 +223,7 @@ describe('Dashboard analytics', () => {
     expect(created?.textContent).toContain('12');
     expect(kpi('Conversion rate')?.textContent).toContain('25%');
     expect(kpi('Open follow-ups')?.textContent).toContain('2 overdue');
-    expect(kpi('Carrier commission')?.textContent).toContain('2 received');
-    expect(kpi('Carrier commission')?.textContent).toContain('10 outstanding');
+    expect(screen.queryByRole('heading', { name: 'Carrier commission' })).toBeNull();
     expect(screen.queryByText('Documents to review')).toBeNull();
     // The KPI links to the Leads list filtered to the type.
     expect(screen.getByRole('link', { name: /New orders/ }).getAttribute('href')).toBe(
@@ -232,17 +231,18 @@ describe('Dashboard analytics', () => {
     );
   });
 
-  it('shows the owner the commission cards and chart', async () => {
+  it('keeps the commission cards and chart off the dashboard, even for the owner', async () => {
     render(<Dashboard workspaceSlug="getcanadasim" />);
-    const earned = (await screen.findByRole('heading', { name: 'Commission earned' })).closest(
-      '.crm-stat',
-    );
-    expect(earned?.textContent).toContain('$1,500.00');
-    expect(earned?.textContent).toContain('+$500.00 vs previous');
-    expect(earned?.textContent).toContain('$500.00 more than the previous period');
-    expect(kpi('Expected commission')?.textContent).toContain('$420.50');
-    expect(kpi('Won without a commission')?.textContent).toContain('1');
-    expect(screen.getByRole('heading', { name: 'Commission earned over time' })).toBeTruthy();
+    await screen.findByRole('heading', { name: 'New orders' });
+    for (const name of [
+      'Commission earned',
+      'Expected commission',
+      'Won without a commission',
+      'Carrier commission',
+      'Commission earned over time',
+    ]) {
+      expect(screen.queryByRole('heading', { name })).toBeNull();
+    }
   });
 
   it('hides every money card from a non-owner, whose response carries no money', async () => {
@@ -253,21 +253,6 @@ describe('Dashboard analytics', () => {
     expect(screen.queryByRole('heading', { name: 'Expected commission' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Commission earned over time' })).toBeNull();
     expect(view.container.textContent).not.toMatch(/\$\d/);
-    // Counts stay for everyone.
-    expect(kpi('Carrier commission')?.textContent).toContain('2 received');
-  });
-
-  it('points the owner to Settings → Plans when no plan has a commission', async () => {
-    resetMocks({
-      ...owner,
-      commission: { ...owner.commission!, anyPlanHasCommission: false },
-    });
-    render(<Dashboard workspaceSlug="getcanadasim" />);
-    const link = await screen.findByRole('link', {
-      name: 'Set commission on plans in Settings → Plans',
-    });
-    expect(link.getAttribute('href')).toBe('/w/getcanadasim/settings/plans');
-    expect(screen.queryByRole('heading', { name: 'Commission earned' })).toBeNull();
   });
 
   it('leaves out the money and mix blocks a site has nothing recorded for', async () => {
