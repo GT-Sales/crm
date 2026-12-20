@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { createDatabaseClient, type DatabaseClient } from '@gt-sales/db';
 import {
   codePropertyCatalog,
@@ -131,6 +131,39 @@ databaseTest('DatabaseLeadWorkStore', () => {
     expect(result?.activities).toEqual([]);
     expect(result?.tasks).toEqual([]);
     expect(leadDetailSchema.safeParse(result?.lead).success).toBe(true);
+  });
+
+  test('a stage lock keeps intake and assignment available and leaves other sites writable', async () => {
+    vi.stubEnv('CRM_LEAD_STAGE_LOCK_WORKSPACE_ID', WORKSPACE);
+    try {
+      const contact = {
+        fullName: 'Stage Lock Test',
+        email: 'stage-lock@example.test',
+        phone: '403 555 0198',
+      };
+      const leadId = await createInternetLead(contact);
+      expect(await work.updateLead({ ...writeScope, leadId, stage: 'existing_shaw' })).toEqual({
+        status: 'lead_stage_locked',
+      });
+      expect(
+        await work.updateLead({ ...writeScope, leadId, stage: 'new', assignedActorId: COLLEAGUE }),
+      ).toMatchObject({ status: 'updated', lead: { stage: 'new', assignedActorId: COLLEAGUE } });
+
+      const otherScope = { ...writeScope, workspaceId: OTHER_WORKSPACE };
+      const other = await leadStore.createLead({
+        ...otherScope,
+        leadType: 'internet',
+        contact,
+        form: { schemaVersion: 1, payload: internetPayload },
+        consentVersion: 'cw-internet-contact-2026-10',
+        submit: true,
+      });
+      expect(
+        await work.updateLead({ ...otherScope, leadId: other.lead.id, stage: 'existing_shaw' }),
+      ).toMatchObject({ status: 'updated', lead: { stage: 'existing_shaw' } });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   test('the lead page lists the same person’s other requests on this site only', async () => {

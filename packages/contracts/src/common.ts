@@ -130,6 +130,7 @@ export const domainErrorCodeSchema = z.enum([
   'plan_name_taken',
   'plan_limit',
   'illegal_stage_move',
+  'lead_stage_locked',
   'activation_details_required',
   'documents_override_not_allowed',
   'idempotency_in_progress',

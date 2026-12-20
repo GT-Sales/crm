@@ -543,6 +543,11 @@ export async function applyLeadUpdate(
   let rescue = false;
   let base: LockedLead = lead;
   if (input.stage !== undefined && input.stage !== lead.stage) {
+    if (
+      input.workspaceId === process.env['CRM_LEAD_STAGE_LOCK_WORKSPACE_ID']?.trim().toLowerCase()
+    ) {
+      return { status: 'lead_stage_locked' };
+    }
     if (!isLeadStage(lead.leadType, input.stage)) return { status: 'invalid_stage' };
     const current = toLeadOrder(lead.orderDetails);
     const move = planStageMove({
