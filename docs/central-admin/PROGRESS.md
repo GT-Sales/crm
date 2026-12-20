@@ -1,0 +1,17 @@
+# Central admin handoff
+
+| Issue                   | Status                                           | Review evidence                                     |
+| ----------------------- | ------------------------------------------------ | --------------------------------------------------- |
+| GCS-167                 | Audit complete, authorization direction approved | [Architecture](ARCHITECTURE.md) and [plan](PLAN.md) |
+| GCS-168                 | Next                                             | Separate grant and live site checks                 |
+| GCS-169 through GCS-174 | Queued in numeric order                          | Each depends on its predecessor                     |
+
+## 2026-12-20 · GCS-167
+
+- **Source** · [GT-Sales/crm main at 391c6b6969d01cfc8041eb967c425442962b0fdd](https://github.com/GT-Sales/crm/commit/391c6b6969d01cfc8041eb967c425442962b0fdd) for both apps. [Audit branch comparison](https://github.com/GT-Sales/crm/compare/main...claude/gcs-167-central-admin-audit) · [Linear handoff and review link](https://linear.app/gt-sales/issue/GCS-167).
+- **Verified** · The admin and backend share one monorepo. Follow the line references in [ARCHITECTURE.md](ARCHITECTURE.md) for the Settings → Team invitation, bootstrap acceptance and dashboard commission read. Reviewed root README, AGENTS, root and workspace manifests, docs/HANDOFF.md, docs/ARCHITECTURE.md, docs/PLAN.md, docs/ENV.md, docs/TESTING-PLAN.md, vitest.config.ts and .github/workflows/ci.yml. No tracked .env template found. Use docs/ENV.md and CI for setup.
+- **Changed** · Only docs/central-admin/ARCHITECTURE.md, PLAN.md and PROGRESS.md. No application, contract, migration or deployment changes.
+- **Verification** · git status -sb, git rev-parse HEAD, git ls-files and rg established the snapshot and paths. Used Node 22 and pnpm 9.15.0 with frozen lockfile and install scripts disabled after the default pnpm rejected overrides. Local HTTP-enabled Vitest run passed 64 tests across apps/backend/tests/{authorization,staff-routes,analytics-routes}.test.ts and apps/admin/src/components/staff-invite-form.test.tsx. Applied existing migrations to local PostgreSQL 17.6 central_test with pnpm --filter @gt-sales/db db:migrate. All 9 tests in apps/backend/tests/isolation.spec.ts passed. Verified the paths and line bounds of all 37 architecture references. pnpm run typecheck and pnpm run format passed. pnpm run lint passed with one existing no-console warning at scripts/staff-performance.mjs:90. No production access or live schema verification.
+- **Decision** · Owner approved sequential work and the proposed separate grant, live checks, audit logging and existing site action checks. No implicit site access. Review each diff before continuing.
+- **Risks and open questions** · Bootstrap can claim several invitations. Role updates require an active site owner inside the transaction. RLS alone cannot enforce membership. Confirm grant operators, supported site edits and reporting semantics before enabling those features.
+- **Next** · [GCS-168](https://linear.app/gt-sales/issue/GCS-168). Recheck HEAD and the latest migration. Start with apps/backend/src/auth/session.ts, routes/staff.ts, staff/authorization.ts and staff/store.ts under that source root, packages/db/src/{schema,index}.ts, packages/contracts/src/endpoints.ts and apps/backend/tests/{authorization.test.ts,staff-routes.test.ts,isolation.spec.ts}. Prove denial for unassigned sites and immediate revocation on a disposable database.
