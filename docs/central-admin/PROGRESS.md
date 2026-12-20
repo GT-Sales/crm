@@ -5,9 +5,9 @@
 | GCS-167 | Complete         | [Audit PR #190](https://github.com/GT-Sales/crm/pull/190) |
 | GCS-168 | Implemented      | [PR #191](https://github.com/GT-Sales/crm/pull/191)       |
 | GCS-169 | Implemented      | Protected navigation                                      |
-| GCS-170 | Ready for review | Website directory                                         |
-| GCS-171 | Next             | Staff permissions                                         |
-| GCS-172 | Queued           | Sales overview                                            |
+| GCS-170 | Implemented      | Website directory                                         |
+| GCS-171 | Ready for review | Staff permissions                                         |
+| GCS-172 | Next             | Sales overview                                            |
 | GCS-173 | Queued           | Reports and settings                                      |
 | GCS-174 | Queued           | Security verification                                     |
 
@@ -47,3 +47,11 @@
 - **Changed** · apps/admin/src/app/central/layout.test.tsx, apps/admin/src/app/central/layout.tsx, apps/admin/src/app/central/page.tsx, apps/admin/src/app/central/sites/[slug]/page.tsx, apps/admin/src/components/central-sites.tsx, apps/admin/src/lib/api.ts, apps/backend/src/central-admin/authorization.ts, apps/backend/src/central-admin/store.ts, apps/backend/src/routes/central-admin.ts, apps/backend/tests/central-admin.integration.test.ts, docs/api/openapi.json, docs/central-admin/ARCHITECTURE.md, docs/central-admin/PLAN.md, docs/central-admin/PROGRESS.md, packages/contracts/src/client.ts, packages/contracts/src/endpoints.ts.
 - **Checks** · pnpm --filter @gt-sales/contracts build generated 119 paths. pnpm exec vitest run passed 68 central backend and contract tests and 7 admin tests. No hosted writes.
 - **Next** · GCS-171 starts in apps/backend/src/routes/staff-site.ts, apps/backend/src/staff/store.ts, apps/backend/src/central-admin/authorization.ts and apps/admin/src/components/central-sites.tsx.
+
+## 2026-12-20 · GCS-171 · Independent staff assignments
+
+- **Branch** · [claude/gcs-171-staff-assignments](https://github.com/GT-Sales/crm/tree/claude/gcs-171-staff-assignments) based on [fbad52365a3f68fd4aae89d7c01f3e411b68bd67](https://github.com/GT-Sales/crm/commit/fbad52365a3f68fd4aae89d7c01f3e411b68bd67). See [Linear](https://linear.app/gt-sales/issue/GCS-171) for the final commit and PR.
+- **Changes** · The /central/staff screen submits an exact email in the body of POST /api/v1/staff/central/staff for one owned site at a time. The server requires a live global grant and staff.invite, staff.roles.manage or staff.remove as applicable. It rechecks the grant and locks active owners inside the tenant transaction, validates the target membership and delegates to the existing role, invitation, outbox and revocation commands. Matching live invitations reuse their membership without another email. Mismatched roles, ambiguous matches and self changes return conflict. Active lookup relies on the verified notification email recorded at sign-in. Addresses are never returned. No migration.
+- **Files** · apps/admin/src/app/central/layout.tsx, apps/admin/src/app/central/staff/page.test.tsx, apps/admin/src/app/central/staff/page.tsx, apps/admin/src/lib/api.ts, apps/backend/src/central-admin/staff.ts, apps/backend/src/routes/central-admin.ts, apps/backend/tests/central-admin.integration.test.ts, docs/api/openapi.json, docs/central-admin/ARCHITECTURE.md, docs/central-admin/PLAN.md, docs/central-admin/PROGRESS.md, packages/contracts/src/client.ts, packages/contracts/src/endpoints.ts, packages/contracts/src/index.ts, packages/contracts/src/staff-auth.ts.
+- **Verification** · pnpm --filter @gt-sales/contracts build emitted 120 paths. pnpm exec vitest run passed 69 tests across central-admin.integration.test.ts, client.test.ts and openapi.test.ts plus 8 central admin UI tests. Synthetic PostgreSQL checks include concurrent invites, one queued email and independent site revocation.
+- **Next** · GCS-172 starts in apps/backend/src/analytics/store.ts, apps/backend/src/routes/central-admin.ts, apps/admin/src/app/central/layout.tsx and packages/contracts/src/analytics.ts.

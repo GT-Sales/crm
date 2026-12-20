@@ -113,6 +113,13 @@ export default function CentralLayout({ children }: { children: ReactNode }) {
           >
             Sites
           </Link>
+          <Link
+            href="/central/staff"
+            aria-current={path === '/central/staff' ? 'page' : undefined}
+            className="border-b-2 border-transparent py-3 text-sm font-medium aria-[current=page]:border-primary"
+          >
+            Staff
+          </Link>
         </nav>
       </header>
       <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-8 sm:px-8">

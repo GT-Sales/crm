@@ -157,6 +157,8 @@ import {
   setMemberRolesRequestSchema,
   setMemberRolesResponseSchema,
   staffWorkspaceAccessResponseSchema,
+  centralStaffRequestSchema,
+  centralStaffResponseSchema,
   centralAdminSessionResponseSchema,
   staffWorkspacesResponseSchema,
 } from './staff-auth';
@@ -360,6 +362,16 @@ export const endpoints: readonly EndpointDef[] = [
     auth: 'staff',
     successStatus: 200,
     response: staffWorkspacesResponseSchema,
+  },
+  {
+    operationId: 'centralStaff',
+    method: 'POST',
+    path: '/api/v1/staff/central/staff',
+    summary: 'Find, invite, update or revoke one staff membership on an assigned site.',
+    auth: 'staff',
+    successStatus: 200,
+    request: centralStaffRequestSchema,
+    response: centralStaffResponseSchema,
   },
   {
     operationId: 'centralAdminSession',

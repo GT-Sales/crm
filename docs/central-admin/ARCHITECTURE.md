@@ -70,3 +70,7 @@ The Next.js /central layout gates its children on staff.centralSession(). The ch
 ## Assigned site directory · GCS-170
 
 GET /api/v1/staff/central/sites checks the live central grant and audits central.sites. The store reads app.list_staff_workspaces() without bootstrap and filters to active memberships with roles. All current roles grant workspace.read. The query rechecks the grant. No registry grants or schema changes. /central searches name and slug locally. /central/sites/[slug] resolves only a returned site. Management links use existing site settings and team authorization.
+
+## GCS-171 · Independent staff assignments
+
+The /central/staff screen submits an exact email in the body of POST /api/v1/staff/central/staff for one owned site at a time. The server requires a live global grant and staff.invite, staff.roles.manage or staff.remove as applicable. It rechecks the grant and locks active owners inside the tenant transaction, validates the target membership and delegates to the existing role, invitation, outbox and revocation commands. Matching live invitations reuse their membership without another email. Mismatched roles, ambiguous matches and self changes return conflict. Active lookup relies on the verified notification email recorded at sign-in. Addresses are never returned. No migration.

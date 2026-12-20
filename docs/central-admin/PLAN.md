@@ -41,3 +41,7 @@ Keep login destinations unchanged and expose /central through the existing switc
 ### GCS-170 · Assigned site directory
 
 Directory and detail views are read-only. No new site lifecycle operations. Restore the prior admin before removing the additive API. Review the nonempty-role predicate if workspace.read ever becomes individually deniable.
+
+### GCS-171 · Independent staff assignments
+
+Use independent per-site commands so retries do not repeat successful invites. Existing sign-in claims invitations. Existing members without an up-to-date verified email may need to sign in again. Revert UI then remove the additive route to roll back. Existing membership changes persist and must be reversed explicitly through site settings.

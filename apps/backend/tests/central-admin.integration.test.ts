@@ -344,6 +344,64 @@ databaseTest('central admin authorization with the runtime database role', () =>
     }
   });
 
+  test('invites once per assigned site, updates and revokes independently', async () => {
+    const second = randomUUID();
+    const subject = randomUUID();
+    const email = subject + '@example.test';
+    const call = (workspaceId: string, changes: Record<string, unknown>) =>
+      fetch(baseUrl + '/api/v1/staff/central/staff', {
+        method: 'POST',
+        headers: { authorization: 'Bearer operator', 'content-type': 'application/json' },
+        body: JSON.stringify({ workspaceId, email, ...changes }),
+      });
+    const invite = { operation: 'invite', roles: ['viewer'] };
+    expect((await call(ownerSite, invite)).status).toBe(403);
+    await setGrant(true);
+    try {
+      await admin`insert into app.workspaces(id,slug,name) values(${second},${'test-' + second},'Second')`;
+      await admin`insert into app.roles(workspace_id,name) values(${second},'owner')`;
+      await admin`insert into app.memberships(workspace_id,user_id,membership_type,status,accepted_at) values(${second},${operator},'staff','active',now())`;
+      await admin`insert into app.membership_roles(workspace_id,membership_id,role_id)
+        select m.workspace_id,m.id,r.id from app.memberships m join app.roles r on r.workspace_id=m.workspace_id where m.workspace_id=${second}`;
+      expect((await call(viewerSite, invite)).status).toBe(403);
+      expect((await call(foreignSite, invite)).status).toBe(403);
+      expect((await call(ownerSite, { ...invite, roles: ['admin'] })).status).toBe(400);
+      const [first, retry] = await Promise.all([call(ownerSite, invite), call(ownerSite, invite)]);
+      expect(first.status).toBe(200);
+      const { membership } = await first.json();
+      expect(membership.status).toBe('pending');
+      expect((await retry.json()).membership).toEqual(membership);
+      expect(
+        await admin`select id from app.outbox_jobs where workspace_id=${ownerSite} and payload->>'membershipId'=${membership.membershipId}`,
+      ).toHaveLength(1);
+      expect((await call(ownerSite, { ...invite, roles: ['owner'] })).status).toBe(409);
+      expect((await call(second, { ...invite, roles: ['leads'] })).status).toBe(200);
+      await staff.bootstrapStaff({
+        actorId: subject,
+        verifiedEmail: email,
+        requestId: randomUUID(),
+      });
+      const update = {
+        operation: 'update',
+        membershipId: membership.membershipId,
+        roles: ['orders'],
+      };
+      expect((await call(second, update)).status).toBe(409);
+      expect((await (await call(ownerSite, update)).json()).membership.roles).toEqual(['orders']);
+      expect(
+        (await call(ownerSite, { operation: 'revoke', membershipId: membership.membershipId }))
+          .status,
+      ).toBe(200);
+      expect((await (await call(ownerSite, { operation: 'lookup' })).json()).membership).toBeNull();
+      expect((await (await call(second, { operation: 'lookup' })).json()).membership.roles).toEqual(
+        ['leads'],
+      );
+      expect(await staff.loadStaffAccess(subject, viewerSite)).toBeUndefined();
+    } finally {
+      await setGrant(false);
+      await admin`delete from app.workspaces where id=${second}`;
+    }
+  });
   test('runtime cannot read or change grants and audit rows directly', async () => {
     await expect(runtime`select * from app.central_admin_grants`).rejects.toMatchObject({
       code: '42501',

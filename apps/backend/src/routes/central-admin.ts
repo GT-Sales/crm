@@ -1,3 +1,5 @@
+import { centralStaffRequestSchema } from '@gt-sales/contracts';
+import { manageCentralStaff } from '../central-admin/staff.js';
 import { Router, type Request } from 'express';
 import type { CentralAdminSessionResponse } from '@gt-sales/contracts';
 
@@ -14,6 +16,41 @@ export function createCentralAdminRouter(options: {
 }): Router {
   const router = Router();
   const authorize = createCentralAuthorize(options.grants, options.access);
+
+  router.post('/staff', async (req, res) => {
+    const body = centralStaffRequestSchema.safeParse(req.body);
+    if (!body.success) {
+      sendStaffAuthError(res, req.id, 'invalid_request', 400);
+      return;
+    }
+    const input = body.data;
+    const { actorId } = session(req);
+    const action =
+      input.operation === 'revoke'
+        ? 'staff.remove'
+        : input.operation === 'update'
+          ? 'staff.roles.manage'
+          : 'staff.invite';
+    try {
+      if (!(await authorize(actorId, req.id, { workspaceId: input.workspaceId, action }))) {
+        sendStaffAuthError(res, req.id, 'permission_denied', 403);
+        return;
+      }
+      const result = await manageCentralStaff(actorId, req.id, input);
+      if (result === 'forbidden') {
+        sendStaffAuthError(res, req.id, 'permission_denied', 403);
+        return;
+      }
+      if (result === 'conflict') {
+        sendStaffAuthError(res, req.id, 'membership_conflict', 409);
+        return;
+      }
+      res.json({ requestId: req.id, membership: result });
+    } catch (error) {
+      options.reportFailure(req, error);
+      sendStaffAuthError(res, req.id, 'internal_error', 500);
+    }
+  });
 
   router.get('/sites', async (req, res) => {
     try {

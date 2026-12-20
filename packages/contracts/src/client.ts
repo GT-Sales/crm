@@ -248,6 +248,8 @@ import {
   setMemberRolesRequestSchema,
   setMemberRolesResponseSchema,
   staffWorkspaceAccessResponseSchema,
+  centralStaffRequestSchema,
+  centralStaffResponseSchema,
   centralAdminSessionResponseSchema,
   staffWorkspacesResponseSchema,
   type ApiErrorCode,
@@ -257,6 +259,8 @@ import {
   type SetMemberRolesRequest,
   type SetMemberRolesResponse,
   type StaffWorkspaceAccessResponse,
+  type CentralStaffRequest,
+  type CentralStaffResponse,
   type CentralAdminSessionResponse,
   type StaffWorkspacesResponse,
 } from './staff-auth';
@@ -661,6 +665,7 @@ export interface BackendClient {
   };
   staff: {
     centralSites(): Promise<StaffWorkspacesResponse>;
+    centralStaff(body: CentralStaffRequest): Promise<CentralStaffResponse>;
     centralSession(): Promise<CentralAdminSessionResponse>;
     listWorkspaces(): Promise<StaffWorkspacesResponse>;
     updateProfile(body: UpdateStaffProfileRequest): Promise<UpdateStaffProfileResponse>;
@@ -1441,6 +1446,13 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           method: 'GET',
           path: '/api/v1/staff/central/sites',
           responseSchema: staffWorkspacesResponseSchema,
+        }),
+      centralStaff: (body) =>
+        call({
+          method: 'POST',
+          path: '/api/v1/staff/central/staff',
+          body: centralStaffRequestSchema.parse(body),
+          responseSchema: centralStaffResponseSchema,
         }),
       centralSession: () =>
         call({

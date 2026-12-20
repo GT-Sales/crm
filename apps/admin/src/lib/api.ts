@@ -1184,3 +1184,7 @@ export function getCentralSession(token: string) {
 export function getCentralSites(token: string) {
   return client(token).staff.centralSites();
 }
+
+export function centralStaff(token: string, body: Parameters<StaffClient['centralStaff']>[0]) {
+  return client(token).staff.centralStaff(body);
+}
