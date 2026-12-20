@@ -116,7 +116,10 @@ What it does, in order: checks the target (`target_preflight`), loads
 `roles.sql`, `schema.sql` and `data.sql` in one transaction with triggers
 off, then the migration history in a second one (`database_apply`), uploads
 every document to `workspaces/<workspace>/<key>` in the target bucket
-(`objects_apply`), and compares every table's row count with the manifest
+(`objects_apply`), puts every other swept Storage object back at its own
+bucket and key (`objects_apply`, runs from 2026-12-20 on; create the
+`mobility-ids` (private) and `blog-images` (public) buckets on the target
+first, or the upload fails there), and compares every table's row count with the manifest
 (`row_count_check`). The decrypted dump is written to a private temporary
 folder that is removed afterwards. **If you interrupt it (Ctrl-C), that
 folder can stay behind with every lead's details in it: delete it with

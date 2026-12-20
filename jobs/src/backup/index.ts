@@ -19,6 +19,23 @@ export {
 } from './pg-dump.js';
 
 export {
+  FakeStorageBucketSource,
+  LEGACY_FILE_REFERENCES,
+  S3StorageBucketSource,
+  bucketArtifactName,
+  bucketObjectId,
+  bucketObjectLabel,
+  parseBucketList,
+  parseObjectList,
+  requiredObjectsFromDump,
+  type BucketObjectMeta,
+  type RequiredObject,
+  type RequiredReference,
+  type StorageBucketSource,
+} from './buckets.js';
+
+export {
+  BackupCoverageError,
   BackupIncompleteError,
   BackupSourceUnreadableError,
   BackupTooLargeError,
@@ -28,6 +45,8 @@ export {
   createBackupRunId,
   runBackup,
   type BackupRunDependencies,
+  type BucketObjectRecord,
+  type BucketSweepOptions,
   type BackupRunSummary,
 } from './run.js';
 

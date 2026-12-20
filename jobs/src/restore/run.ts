@@ -31,6 +31,14 @@ export interface RestoreTarget {
   applyDatabase(artifacts: DatabaseDumpArtifacts): Promise<void>;
   /** Keys are archive names, `objects/<ws>/<key>`; stored at `workspaces/<ws>/<key>`. */
   applyObjects(objects: ReadonlyMap<string, Uint8Array>): Promise<void>;
+  /**
+   * The swept Storage objects (GCS-138), each back at its own bucket and key.
+   * Every bucket must already exist on the target (restore.md). Optional so
+   * a target that predates the sweep fails a run that holds them, loudly.
+   */
+  applyBucketObjects?(
+    objects: readonly { bucket: string; key: string; bytes: Uint8Array }[],
+  ): Promise<void>;
   /** The row count of each `schema.table`; a table the target lacks counts as -1. */
   countRows(tables: readonly string[]): Promise<Record<string, number>>;
 }
@@ -78,6 +86,7 @@ export interface RestoreReport {
 }
 
 const OBJECT_PREFIX = 'objects/';
+const BUCKET_PREFIX = 'buckets/';
 
 class StageFailedError extends Error {
   constructor(
@@ -207,6 +216,24 @@ export async function runRestore(deps: RestoreDependencies): Promise<RestoreRepo
         new Map([...decrypted].filter(([name]) => name.startsWith(OBJECT_PREFIX))),
       ),
     );
+
+    // 5b. Every other Storage object the run swept, back in its own bucket.
+    // A referenced document (`objects/…`) is already back from step 5.
+    const bucketObjects = (manifest.bucketObjects ?? []).filter((object) =>
+      object.artifact.startsWith(BUCKET_PREFIX),
+    );
+    if (bucketObjects.length > 0) {
+      await inStage('objects_apply', async () => {
+        if (!target.applyBucketObjects) throw new Error('restore_bucket_objects_unsupported');
+        await target.applyBucketObjects(
+          bucketObjects.map((object) => {
+            const bytes = decrypted.get(object.artifact);
+            if (!bytes) throw new Error('restore_bucket_object_artifact_missing');
+            return { bucket: object.bucket, key: object.key, bytes };
+          }),
+        );
+      });
+    }
 
     // 6. The restored row count of every dumped table, exactly.
     const counts = await inStage('row_count_check', () =>
