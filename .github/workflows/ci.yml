@@ -2,7 +2,11 @@ name: CI
 on:
   push:
     branches: [main]
+    # Docs-only changes skip CI: the private repo runs on GitHub Free's 2,000
+    # Actions minutes a month (GCS-152).
+    paths-ignore: ['docs/**', '**/*.md']
   pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
 permissions:
   contents: read
 concurrency:

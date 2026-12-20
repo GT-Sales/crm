@@ -28,7 +28,9 @@ jobs:
       fail-fast: false
       matrix:
         deployment: [gt-sales]
-    environment: backup-${{ matrix.deployment }}
+    # Secrets are repository secrets: GitHub Free has no environment secrets
+    # in private repositories (GCS-152, 2026-12-20). Set them in the repository
+    # settings, never in this file.
     concurrency:
       group: backup-retention-${{ matrix.deployment }}
       cancel-in-progress: false

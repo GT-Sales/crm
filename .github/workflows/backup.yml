@@ -38,9 +38,9 @@ jobs:
           # 2026-10-29). Staff are re-invited after a restore.
           - deployment: gt-sales
             auth_data: skip
-    # One GitHub Environment per deployment scopes its secrets to this job.
-    # Its secrets are set in the repository settings, never in this file.
-    environment: backup-${{ matrix.deployment }}
+    # Secrets are repository secrets: GitHub Free has no environment secrets
+    # in private repositories (GCS-152, 2026-12-20). Set them in the repository
+    # settings, never in this file.
     concurrency:
       group: backup-${{ matrix.deployment }}
       cancel-in-progress: false
