@@ -29,6 +29,7 @@ import {
 import { runIntakeCheck, type IntakeCheckRunInput } from './intake-check/check.js';
 import { DatabaseIntakeCheckStore } from './intake-check/store.js';
 import { DatabaseLeadStore } from './leads/store.js';
+import { queueReceiptConfirmations } from './leads/receipt-confirmation.js';
 import { DatabaseAbandonedLeadPruner } from './retention/abandoned-leads.js';
 import { DatabaseHiringStore } from './hiring/store.js';
 import { isHiringSchemaMissing } from './routes/hiring-website.js';
@@ -357,6 +358,10 @@ export function createDefaultSchedulerDependencies(): BackendSchedulerDependenci
   let documentCleanupAlert = { alerted: false };
   let intakeAlerts: IntakeAlertState = INITIAL_INTAKE_ALERT_STATE;
   const intakeCheck = { leads: new DatabaseLeadStore(), store: new DatabaseIntakeCheckStore() };
+  const receiptConfirmations = {
+    environment: customerEmailEnvironmentFromEnv(),
+    skippedLeads: new Set<string>(),
+  };
   const automations = {
     environment: customerEmailEnvironmentFromEnv(),
     alerts,
@@ -364,14 +369,27 @@ export function createDefaultSchedulerDependencies(): BackendSchedulerDependenci
   };
   return {
     registry: jobs.registry,
-    runOutbox: (input) =>
-      runOutboxWithQueueMonitor(
+    runOutbox: async (input) => {
+      // GCS-135: queue receipt submissions' one confirmation first, so this
+      // pass already sends it. A failure here never holds the outbox back.
+      try {
+        await queueReceiptConfirmations(receiptConfirmations, input);
+      } catch (error) {
+        logRequestError({
+          requestId: 'scheduler:receipt_confirmation',
+          route: SCHEDULER_ROUTE,
+          code: 'receipt_confirmation_failed',
+          flag: isConnectionLevelError(error) ? 'retryable' : 'not_retryable',
+        });
+      }
+      return runOutboxWithQueueMonitor(
         jobs,
         alerts,
         input,
         (state) => (queueHealth = state),
         () => queueHealth,
-      ),
+      );
+    },
     runDocumentCleanup: async (input) => {
       const result = await runDocumentCleanup(documents, input, aiSweep, aiChats);
       documentCleanupAlert = await alertStuckDeletions(alerts, result, documentCleanupAlert);

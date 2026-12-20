@@ -37,10 +37,13 @@
 -- from the intake. Only inserts, `on conflict do nothing`: a second run, or a
 -- run racing another, writes nothing twice and never changes a CRM lead.
 --
--- Emails and automations: none. The website already sent the customer's
--- confirmation and the staff alert on the fallback path, exactly as it does
--- after a CRM save. CRM automation flows (lead_submitted, stage_entered and
--- their timers) are not fired for an imported lead, as for every import.
+-- Emails and automations: none here. On the legacy path the website already
+-- sent the customer's confirmation, exactly as it does after a CRM save. For
+-- a receipt-enabled submission (`cw-receipt:<id>`, completed below) the CRM's
+-- outbox pass sends the one confirmation after import
+-- (apps/backend/src/leads/receipt-confirmation.ts). CRM automation flows
+-- (lead_submitted, stage_entered and their timers) are not fired for an
+-- imported lead, as for every import.
 --
 -- Returns the number of leads it imported. This file only defines the
 -- function; the schedule is the commented block at the end.
