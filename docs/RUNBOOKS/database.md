@@ -97,6 +97,7 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0056         | The `hiring` role (`app.role_name` value)                                                                                                                       | 2026-12-13              |
 | 0057         | `workspace_branding` (a site's CRM accent colour and logo)                                                                                                      | 2026-12-17              |
 | 0058         | Branding runtime privileges, FORCE RLS and `app.list_staff_workspace_branding()`                                                                                | **Not applied**         |
+| 0059         | `job_applications_stage_check` allows `interview` and `no_show`                                                                                                 | 2026-12-20              |
 
 "By 2026-11-19" means the migration was found applied when the whole
 database was checked that day. What each migration contains is its SQL file
