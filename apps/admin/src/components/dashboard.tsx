@@ -127,7 +127,7 @@ function hoursText(hours: number | null): string {
   return `${Math.round((hours / 24) * 10) / 10} days`;
 }
 
-/** Sources and partners the dashboard card lists; the full table has the rest. */
+/** Sources the dashboard card lists; the full table has the rest. */
 const DASHBOARD_TOP_SOURCES = 4;
 
 /**
@@ -698,58 +698,25 @@ function Charts({
         <ChartCard
           id="chart-sources"
           drawingIsAccessible
-          title="Sources and partners"
-          description="Top sources and partners in the period."
+          title="Sources"
+          description="Top sources in the period."
           action={<SourcesFullTable workspaceSlug={workspaceSlug} />}
-          empty={
-            data.sources.length === 0 && data.partners.length === 0
-              ? 'No leads in this period.'
-              : undefined
-          }
+          empty={data.sources.length === 0 ? 'No leads in this period.' : undefined}
           summary={{
-            columns: ['Source or partner', 'Leads'],
-            rows: [
-              ...data.sources
-                .slice(0, DASHBOARD_TOP_SOURCES)
-                .map((entry) => [
-                  entry.key === '(none)' ? 'No UTM source' : entry.key,
-                  entry.total,
-                ]),
-              ...data.partners
-                .slice(0, DASHBOARD_TOP_SOURCES)
-                .map((entry) => [`Partner ${entry.name ?? entry.code}`, entry.total]),
-            ],
+            columns: ['Source', 'Leads'],
+            rows: data.sources
+              .slice(0, DASHBOARD_TOP_SOURCES)
+              .map((entry) => [entry.key === '(none)' ? 'No UTM source' : entry.key, entry.total]),
           }}
         >
-          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-1">
-            <div>
-              <h3 className="mb-2 text-sm font-medium">Sources</h3>
-              <BarList
-                label="Top sources"
-                items={data.sources.slice(0, DASHBOARD_TOP_SOURCES).map((entry) => ({
-                  key: entry.key,
-                  label: entry.key === '(none)' ? 'No UTM source' : entry.key,
-                  total: entry.total,
-                }))}
-              />
-            </div>
-            <div>
-              <h3 className="mb-2 text-sm font-medium">Partners</h3>
-              {data.partners.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No partner leads in this period.</p>
-              ) : (
-                <BarList
-                  label="Top partners"
-                  items={data.partners.slice(0, DASHBOARD_TOP_SOURCES).map((entry) => ({
-                    key: entry.code,
-                    label: entry.name ?? entry.code,
-                    ...(entry.name ? { detail: entry.code } : {}),
-                    total: entry.total,
-                  }))}
-                />
-              )}
-            </div>
-          </div>
+          <BarList
+            label="Top sources"
+            items={data.sources.slice(0, DASHBOARD_TOP_SOURCES).map((entry) => ({
+              key: entry.key,
+              label: entry.key === '(none)' ? 'No UTM source' : entry.key,
+              total: entry.total,
+            }))}
+          />
         </ChartCard>
       </div>
       <div className="grid gap-6 xl:grid-cols-2">

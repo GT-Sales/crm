@@ -312,9 +312,7 @@ describe('Dashboard analytics', () => {
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual(['google7', 'No UTM source5']);
-    expect(screen.getByRole('list', { name: 'Top partners' }).textContent).toContain(
-      'Maple Study Abroad',
-    );
+    expect(screen.queryByRole('list', { name: 'Top partners' })).toBeNull();
     // The donut's legend (the Delivery filter offers it too).
     expect(screen.getAllByText('Physical SIM', { selector: 'span' })).toHaveLength(1);
     expect(screen.getByRole('table', { name: 'Payment and commission status' })).toBeTruthy();
