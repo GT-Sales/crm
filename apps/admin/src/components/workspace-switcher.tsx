@@ -11,14 +11,17 @@ import {
   DropdownMenuTrigger,
 } from '@gt-sales/ui';
 
+import { useCentralAccess } from './central-access';
 import { SiteMark } from './site-mark';
 
 export function WorkspaceSwitcher({
+  accessToken,
   currentWorkspace,
   currentSection,
   workspaces,
   onSelect,
 }: {
+  accessToken?: string | undefined;
   currentWorkspace: StaffWorkspace;
   currentSection: string;
   workspaces: readonly StaffWorkspace[];
@@ -47,6 +50,15 @@ export function WorkspaceSwitcher({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-56">
+        {accessToken && (
+          <CentralEntry
+            token={accessToken}
+            select={() => {
+              router.push('/central');
+              onSelect?.();
+            }}
+          />
+        )}
         {workspaces.map((workspace) => (
           <DropdownMenuItem
             key={workspace.slug}
@@ -63,4 +75,12 @@ export function WorkspaceSwitcher({
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+// The menu content mounts only when opened. A normal site visit makes no central request.
+function CentralEntry({ token, select }: { token: string; select: () => void }) {
+  const { result } = useCentralAccess(token, 'switcher');
+  return result === 'allowed' ? (
+    <DropdownMenuItem onSelect={select}>Central admin</DropdownMenuItem>
+  ) : null;
 }

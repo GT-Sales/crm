@@ -33,3 +33,7 @@ Each row depends on the previous one. Paths and behavior in [the audit](ARCHITEC
 2. Apply first on a disposable local database ending in `_test`. Verify default denial, least privilege, positive access, revocation and rollback with the runtime role. Regenerate contracts and OpenAPI for API changes. Follow [the database runbook](../RUNBOOKS/database.md) for manual application and account for mixed versions.
 3. Ship disabled, apply additive changes before enabling, provision one approved test operator and verify audit records. If checks fail, disable entry points, revoke grants, roll back app versions and retain history. Remove unused privileges or objects only via a reviewed follow-up migration after dependency checks. Never widen tenant policies for reporting.
 4. Before later phases, confirm the operator roster, mutable site fields, report definitions, timezone and currency treatment, export policy and shared-setting list. Keep unresolved actions unavailable.
+
+### GCS-169 · Protected navigation
+
+Keep login destinations unchanged and expose /central through the existing switcher. Revert the admin changes to remove central navigation. Backend authorization is independently deployable.

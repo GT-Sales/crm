@@ -1176,3 +1176,7 @@ export function simulateAiAutomation(
 ): Promise<AiAutomationSimulation> {
   return client(accessToken).staff.simulateAiAutomation(workspaceId, body);
 }
+
+export function getCentralSession(token: string) {
+  return client(token, { quiet: true }).staff.centralSession();
+}

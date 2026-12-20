@@ -1,11 +1,15 @@
 # Central admin handoff
 
-| Issue                   | Status                  | Review evidence                                           |
-| ----------------------- | ----------------------- | --------------------------------------------------------- |
-| GCS-167                 | Complete                | [Audit PR #190](https://github.com/GT-Sales/crm/pull/190) |
-| GCS-168                 | Ready for review        | [Architecture](ARCHITECTURE.md) and [plan](PLAN.md)       |
-| GCS-169                 | Next                    | Protected central navigation                              |
-| GCS-170 through GCS-174 | Queued in numeric order | Each depends on its predecessor                           |
+| Issue   | Status           | Review evidence                                           |
+| ------- | ---------------- | --------------------------------------------------------- |
+| GCS-167 | Complete         | [Audit PR #190](https://github.com/GT-Sales/crm/pull/190) |
+| GCS-168 | Implemented      | [PR #191](https://github.com/GT-Sales/crm/pull/191)       |
+| GCS-169 | Ready for review | Protected navigation                                      |
+| GCS-170 | Next             | Website directory                                         |
+| GCS-171 | Queued           | Staff permissions                                         |
+| GCS-172 | Queued           | Sales overview                                            |
+| GCS-173 | Queued           | Reports and settings                                      |
+| GCS-174 | Queued           | Security verification                                     |
 
 ## 2026-12-20 · GCS-167
 
@@ -25,3 +29,11 @@
 - **Changed files** · apps/backend/src/central-admin/{authorization,store}.ts, apps/backend/src/routes/{central-admin,staff}.ts, apps/backend/tests/central-admin.integration.test.ts, packages/contracts/src/{client,client.test,endpoints,index,staff-auth}.ts, packages/db/src/schema.ts, packages/db/drizzle/{0060_central_admin,0061_central_admin_runtime}.sql and its meta/{0060_snapshot,0061_snapshot,_journal}.json, docs/api/openapi.json, docs/HANDOFF.md, docs/RUNBOOKS/database.md and docs/central-admin/{ARCHITECTURE,PLAN,PROGRESS}.md.
 - **Checks** · pnpm --filter @gt-sales/contracts build generated 118 paths. pnpm exec vitest run passed all 62 client and OpenAPI tests and all 31 tests in backup-reader.integration, rls.integration and isolation.spec on local PostgreSQL 17.6 central_test. All 5 central-admin.integration.test.ts cases passed, including unassigned site denial, mid-request revocation, lookup failure and audit failure. Workspace typechecks passed with --incremental. Targeted ESLint and Prettier passed.
 - **Next** · [GCS-169](https://linear.app/gt-sales/issue/GCS-169). Start with apps/admin/src/app/layout.tsx, apps/admin/src/components/{staff-session-provider,protected-workspace-shell}.tsx, apps/admin/src/components/nav-items.ts, apps/admin/src/lib/api.ts and packages/contracts/src/client.ts. Use staff.centralSession() for central navigation, then independently authorize site data. Test direct links, denied and stale sessions and narrow screens.
+
+## 2026-12-20 · GCS-169 · Protected navigation
+
+- **Source** · [claude/gcs-169-central-navigation](https://github.com/GT-Sales/crm/tree/claude/gcs-169-central-navigation) from [3d8f6558015583aecb1fd87762687d079d652cae](https://github.com/GT-Sales/crm/commit/3d8f6558015583aecb1fd87762687d079d652cae). [Linear review and final commit](https://linear.app/gt-sales/issue/GCS-169).
+- **Decision** · The Next.js /central layout gates its children on staff.centralSession(). The check runs on route or token changes, focus and page restoration. Failed checks hide content. The site menu checks on opening. The central switcher uses only session memberships and firstWorkspacePath for role-aware destinations. No database or API changes.
+- **Changed** · apps/admin/src/app/central/layout.test.tsx, apps/admin/src/app/central/layout.tsx, apps/admin/src/app/central/page.tsx, apps/admin/src/components/app-sidebar.test.tsx, apps/admin/src/components/app-sidebar.tsx, apps/admin/src/components/central-access.ts, apps/admin/src/components/workspace-switcher.test.tsx, apps/admin/src/components/workspace-switcher.tsx, apps/admin/src/lib/api.ts, docs/central-admin/ARCHITECTURE.md, docs/central-admin/PLAN.md, docs/central-admin/PROGRESS.md.
+- **Checks** · All 30 tests in five suites passed with pnpm exec vitest run after correcting a sidebar API mock. Coverage included the central layout, sidebar, switcher, session provider and protected workspace shell. Responsive behavior uses wrapping controls and horizontally scrollable navigation. Physical-device checks remain for staging.
+- **Next** · GCS-170 starts in apps/admin/src/app/central/page.tsx, apps/backend/src/routes/central-admin.ts, apps/backend/src/central-admin/authorization.ts and packages/contracts/src/endpoints.ts.
