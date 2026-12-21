@@ -7,7 +7,7 @@ import {
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { S3ArchiveWriter } from '../archive/archive-store.js';
+import { S3ArchiveReader, S3ArchiveWriter } from '../archive/archive-store.js';
 import { nodeRunCommand, type RunCommand } from '../archive/command.js';
 import { AgeCliEncryptor } from '../archive/encryptor.js';
 import { optionalEnv, optionalPositiveInteger, requiredEnv } from '../archive/env.js';
@@ -105,12 +105,17 @@ export function buildBackupDependencies(
 
   const authData = includeOrSkip('BACKUP_AUTH_DATA', env);
   const bucketSweep = includeOrSkip('BACKUP_BUCKET_SWEEP', env);
+  // The shared file store needs the sweep's listing to see what is unchanged.
+  const fileStore = bucketSweep === 'include' ? includeOrSkip('BACKUP_FILE_STORE', env) : 'skip';
   const history = includeOrSkip('BACKUP_HISTORY', env);
   const maxSnapshotBytes = optionalPositiveInteger('BACKUP_MAX_SNAPSHOT_BYTES', env);
   const exclusions = [
     ...(authData === 'skip' ? ['auth_data_skipped_by_operator'] : []),
     ...(history === 'skip' ? ['supabase_migrations_skipped_by_operator'] : []),
     ...(bucketSweep === 'skip' ? ['storage_bucket_sweep_skipped_by_operator'] : []),
+    ...(bucketSweep === 'include' && fileStore === 'skip'
+      ? ['file_store_skipped_by_operator']
+      : []),
   ];
 
   return {
@@ -128,6 +133,17 @@ export function buildBackupDependencies(
             source: new S3StorageBucketSource(storageConfig, fetchImpl, STORAGE_READ_TIMEOUT_MS),
             documentsBucket: storageConfig.bucket,
             requiredBuckets: requiredBuckets(deployment, storageConfig.bucket, env),
+          },
+        }
+      : {}),
+    // Only new or changed files are downloaded; each file is kept once in the
+    // archive's file store (file-store.ts). The environment's one B2 key
+    // reads too (owner decision 2026-11-06), which the refresh of a blob
+    // before its Object Lock lapses needs.
+    ...(fileStore === 'include'
+      ? {
+          fileStore: {
+            archiveReader: new S3ArchiveReader(archiveConfig, fetchImpl, ARCHIVE_WRITE_TIMEOUT_MS),
           },
         }
       : {}),
@@ -198,6 +214,13 @@ export function backupCompletedLogLine(
     bucketCount: summary.bucketCount,
     bucketObjectCount: summary.bucketObjectCount,
     requiredObjectCount: summary.requiredObjectCount,
+    ...(summary.downloadedBytes === undefined
+      ? {}
+      : {
+          downloadedObjectCount: summary.downloadedObjectCount,
+          downloadedBytes: summary.downloadedBytes,
+          refreshedFileCount: summary.refreshedFileCount,
+        }),
     rowCountTables: summary.rowCountTables,
     durationMs: summary.durationMs,
   };
