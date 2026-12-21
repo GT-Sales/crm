@@ -1,15 +1,15 @@
 # Central admin handoff
 
-| Issue   | Status           | Review evidence                                           |
-| ------- | ---------------- | --------------------------------------------------------- |
-| GCS-167 | Complete         | [Audit PR #190](https://github.com/GT-Sales/crm/pull/190) |
-| GCS-168 | Implemented      | [PR #191](https://github.com/GT-Sales/crm/pull/191)       |
-| GCS-169 | Implemented      | Protected navigation                                      |
-| GCS-170 | Implemented      | Website directory                                         |
-| GCS-171 | Implemented      | Staff permissions                                         |
-| GCS-172 | Implemented      | Sales overview                                            |
-| GCS-173 | Implemented      | Reports and settings                                      |
-| GCS-174 | Ready for review | Security verification                                     |
+| Issue   | Status           | Review evidence                                                        |
+| ------- | ---------------- | ---------------------------------------------------------------------- |
+| GCS-167 | Complete         | [Audit PR #190](https://github.com/GT-Sales/crm/pull/190)              |
+| GCS-168 | Implemented      | [PR #191](https://github.com/GT-Sales/crm/pull/191)                    |
+| GCS-169 | Implemented      | [Protected navigation #192](https://github.com/GT-Sales/crm/pull/192)  |
+| GCS-170 | Implemented      | [Website directory #193](https://github.com/GT-Sales/crm/pull/193)     |
+| GCS-171 | Implemented      | [Staff permissions #194](https://github.com/GT-Sales/crm/pull/194)     |
+| GCS-172 | Implemented      | [Sales overview #195](https://github.com/GT-Sales/crm/pull/195)        |
+| GCS-173 | Implemented      | [Reports and settings #196](https://github.com/GT-Sales/crm/pull/196)  |
+| GCS-174 | Ready for review | [Security verification #197](https://github.com/GT-Sales/crm/pull/197) |
 
 ## 2026-12-20 · GCS-167
 
@@ -79,3 +79,12 @@
 - **Files** · apps/admin/e2e/central-admin.spec.ts, apps/admin/playwright.config.ts, apps/admin/playwright.leads.config.ts, apps/backend/tests/e2e/harness.ts, docs/central-admin/ARCHITECTURE.md, docs/central-admin/PLAN.md, docs/central-admin/PROGRESS.md, docs/central-admin/ROLLOUT.md.
 - **Verification** · See [ROLLOUT.md](ROLLOUT.md) for commands and outcomes. The isolated Next.js build, 194 focused Vitest tests and two Chromium journeys passed. A forced failure rolled back 0060–0063 together and clean reapplication succeeded.
 - **Next** · Release review starts at docs/central-admin/ROLLOUT.md, docs/RUNBOOKS/database.md and .github/workflows/ci.yml. Hosted staging and real Supabase verification are blocked because Railway lists only production. No production release authorized.
+
+## Central admin review fixes
+
+2026-12-21 · GCS-167–174 · [claude/central-admin-review-fixes](https://github.com/GT-Sales/crm/tree/claude/central-admin-review-fixes) based on [#197 at 069150b](https://github.com/GT-Sales/crm/commit/069150b5bafea412fb6f59110e7f50e73493fe3e).
+
+- Reproduced an export returning 200 after grant revocation and a browser downloading after the report closed. Recheck all selected permissions before releasing results, discard late downloads, recheck staff actions after owner locks and read current assignments when opening the switcher. Bound settings revisions to PostgreSQL integer range. No new migration or grant required.
+- Reviewed the eight Linear issues, PRs #190–197, central routes, site role checks, migrations 0060–0063, contracts, switchers, staff and reporting flows. See [decision timing](ARCHITECTURE.md#revocation-during-central-requests).
+- Verification on synthetic local data included the [focused Vitest command](ROLLOUT.md) with 198 passing tests in 19 files and both desktop and mobile journeys via `pnpm --filter admin test:e2e:leads central-admin.spec.ts`. Regenerated 122 OpenAPI paths with `pnpm --filter @gt-sales/contracts build`.
+- Release review must include this follow-up after #197. Follow [ROLLOUT.md](ROLLOUT.md) for hosted staging, real Supabase authentication and production approval. No hosted database changes.
