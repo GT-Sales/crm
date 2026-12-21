@@ -80,12 +80,16 @@ import { canSeeContacts, session, type StaffRouteContext } from './staff-context
 import { createStaffFileRoutes } from './staff-files.js';
 import { createStaffLeadRoutes } from './staff-leads.js';
 import { createStaffSiteRoutes } from './staff-site.js';
+import type { CentralAdminStore } from '../central-admin/authorization.js';
+import { DatabaseCentralAdminStore } from '../central-admin/store.js';
+import { createCentralAdminRouter } from './central-admin.js';
 
 export interface StaffRouteDependencies {
   sessionVerifier: StaffSessionVerifier;
   /** Per-IP limit applied before any session check; omitted in route tests. */
   rateLimit?: StaffRateLimit;
   store: StaffStore;
+  centralAdminStore?: CentralAdminStore;
   /** Pending invitations for owners; omitted in route tests that do not reach them. */
   invitationStore?: StaffInvitationStore;
   credentialStore: WebsiteCredentialStore;
@@ -356,6 +360,15 @@ export function createStaffRouter(dependencies: StaffRouteDependencies): Router 
     const decision = await authorize({ actorId: actor.actorId, workspaceId, action });
     return { actor, decision };
   }
+
+  router.use(
+    '/central',
+    createCentralAdminRouter({
+      grants: dependencies.centralAdminStore ?? new DatabaseCentralAdminStore(),
+      access: dependencies.store,
+      reportFailure,
+    }),
+  );
 
   router.get('/workspaces', async (req, res) => {
     try {

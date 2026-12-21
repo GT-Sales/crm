@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import {
   auditEvents,
   type DatabaseClient,
+  type StaffAccessRow,
   membershipRoles,
   memberships,
   roles,
@@ -26,6 +27,18 @@ import type { StaffAccessSnapshot, StaffAccessStore } from './authorization.js';
 import { queueStaffInvitationEmail } from './invitation-email.js';
 
 const permissionEffectSchema = z.enum(permissionEffects);
+
+export function parseStaffAccess(row: StaffAccessRow): StaffAccessSnapshot {
+  return {
+    membershipId: row.membershipId,
+    status: membershipStatusSchema.parse(row.status),
+    roles: row.roleNames.map((name) => staffRoleNameSchema.parse(name)),
+    permissions: row.permissionRows.map((permission) => ({
+      name: staffPermissionNameSchema.parse(permission.name),
+      effect: permissionEffectSchema.parse(permission.effect),
+    })),
+  };
+}
 
 interface StaffWorkspaceRow {
   [key: string]: unknown;
@@ -213,15 +226,7 @@ export class DatabaseStaffStore implements StaffStore, StaffInvitationStore {
     const row = await this.database.staffAccessSnapshot({ actorId, workspaceId });
     if (!row) return undefined;
 
-    return {
-      membershipId: row.membershipId,
-      status: membershipStatusSchema.parse(row.status),
-      roles: row.roleNames.map((name) => staffRoleNameSchema.parse(name)),
-      permissions: row.permissionRows.map((permission) => ({
-        name: staffPermissionNameSchema.parse(permission.name),
-        effect: permissionEffectSchema.parse(permission.effect),
-      })),
-    };
+    return parseStaffAccess(row);
   }
 
   async inviteStaff(input: InviteStaffInput): Promise<string> {

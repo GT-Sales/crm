@@ -44,3 +44,26 @@ describe('WorkspaceSwitcher', () => {
     expect(items[0]?.querySelector('img')?.getAttribute('src')).toBe(PNG);
   });
 });
+
+const central = vi.hoisted(() => vi.fn());
+vi.mock('../lib/api', () => ({ getCentralSession: central }));
+
+it('checks for the central entry only on opening the switcher', async () => {
+  central.mockResolvedValue({ capabilities: { centralAccess: true } });
+  render(
+    <WorkspaceSwitcher
+      accessToken="session"
+      currentWorkspace={getCanadaSim}
+      currentSection="leads"
+      workspaces={[getCanadaSim]}
+    />,
+  );
+  expect(central).not.toHaveBeenCalled();
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Switch site' }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  fireEvent.click(await screen.findByText('Central admin'));
+  expect(central).toHaveBeenCalledWith('session');
+  expect(push).toHaveBeenCalledWith('/central');
+});

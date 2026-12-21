@@ -1176,3 +1176,26 @@ export function simulateAiAutomation(
 ): Promise<AiAutomationSimulation> {
   return client(accessToken).staff.simulateAiAutomation(workspaceId, body);
 }
+
+export function getCentralSession(token: string) {
+  return client(token, { quiet: true }).staff.centralSession();
+}
+
+export function getCentralSites(token: string) {
+  return client(token).staff.centralSites();
+}
+
+export function centralStaff(token: string, body: Parameters<StaffClient['centralStaff']>[0]) {
+  return client(token).staff.centralStaff(body);
+}
+
+export function centralSales(token: string, body: Parameters<StaffClient['centralSales']>[0]) {
+  return client(token).staff.centralSales(body);
+}
+
+export function centralSettings(
+  token: string,
+  body: Parameters<StaffClient['centralSettings']>[0],
+) {
+  return client(token).staff.centralSettings(body);
+}

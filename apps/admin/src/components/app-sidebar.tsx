@@ -55,7 +55,7 @@ function useUnopenedLeads(workspace: string, pathname: string): number | undefin
 
 export function AppSidebar({ workspace }: { workspace: string }) {
   const pathname = usePathname();
-  const { workspaces, email, signOut } = useStaffSession();
+  const { workspaces, email, signOut, accessToken } = useStaffSession();
   const currentWorkspace = workspaces.find((site) => site.slug === workspace);
   const { members, reloadMembers } = useLeadWorkspace(workspace);
   const displayName = members.find((member) => member.isSelf)?.displayName;
@@ -85,6 +85,7 @@ export function AppSidebar({ workspace }: { workspace: string }) {
       <SidebarHeader>
         {currentWorkspace ? (
           <WorkspaceSwitcher
+            accessToken={accessToken}
             currentWorkspace={currentWorkspace}
             currentSection={pathname.split('/')[3] ?? 'leads'}
             workspaces={workspaces}

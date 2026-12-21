@@ -58,6 +58,21 @@ function harness(status: number, body: unknown) {
   return { client, calls };
 }
 
+it('requests central access without submitting a role or workspace', async () => {
+  const session = { capabilities: { centralAccess: true }, requestId: UUID };
+  const { client, calls } = harness(200, session);
+  await expect(client.staff.centralSession()).resolves.toEqual(session);
+  expect(calls[0]?.method).toBe('GET');
+  expect(calls[0]?.url).toBe('https://api.example.test/api/v1/staff/central/session');
+  expect(calls[0]?.headers.get('authorization')).toBe('Bearer gtsk_test');
+  expect(calls[0]?.body).toBeUndefined();
+});
+
+it('rejects a success response without an affirmative central grant', async () => {
+  const { client } = harness(200, { capabilities: { centralAccess: false }, requestId: UUID });
+  await expect(client.staff.centralSession()).rejects.toThrow();
+});
+
 const leadCreateBody = {
   leadType: 'sim_order',
   contact: { email: 'a@b.co' },

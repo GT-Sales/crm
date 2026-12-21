@@ -98,6 +98,8 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0057         | `workspace_branding` (a site's CRM accent colour and logo)                                                                                                      | 2026-12-17              |
 | 0058         | Branding runtime privileges, FORCE RLS and `app.list_staff_workspace_branding()`                                                                                | **Not applied**         |
 | 0059         | `job_applications_stage_check` allows `interview` and `no_show`                                                                                                 | 2026-12-20              |
+| 0060, 0061   | Explicit central admin grants, authorization audits and restricted database routines                                                                            | **Not applied**         |
+| 0062, 0063   | Shared central report settings history and restricted defaults function                                                                                         | **Not applied**         |
 
 "By 2026-11-19" means the migration was found applied when the whole
 database was checked that day. What each migration contains is its SQL file
@@ -453,3 +455,28 @@ DB_SEED_ALLOW_SYNTHETIC=1 MIGRATION_DATABASE_URL=postgres://postgres@localhost:5
 Integration suites need `TEST_MIGRATION_DATABASE_URL` (same URL) and
 `DB_TEST_ALLOW_DESTRUCTIVE=1`; they set `app_runtime`'s password to a fixed
 CI value on that database, which is why the name must end in `_test`.
+
+## 0060 and 0061 central admin authorization
+
+Apply both files in order using the same migration owner. Confirm the usual migration prerequisites and tracker entries first. Both changes are additive. An older backend can run with both migrations installed. A newer backend with the migrations absent fails closed on the central session endpoint and continues to serve existing site routes. An empty grant table denies all central access.
+
+After migration, verify that both tables force RLS and that `app_runtime` has no table access. It should have execute only on `app.central_admin_grant_status()` and `app.record_central_admin_decision(uuid,text,text,uuid)` within this feature. `backup_reader` should have read access to both tables and no grant-management access. In a disposable deployment, verify the session endpoint returns 403 before provisioning, 200 after provisioning and 403 again immediately after revocation with the same bearer token. Confirm the corresponding audit events through the migration-owner connection.
+
+Only the migration owner runs the following procedure after release and operator approval. Verify the subject's Supabase UUID in the intended deployment through the Auth dashboard. Verify the provisioner's own UUID and use a dedicated change request UUID for each operation. Use `true` to provision or `false` to revoke. The function atomically records a grant change and returns `true`. It returns `false` for a repeat operation with no state change.
+
+```sql
+select app.set_central_admin_grant(
+  '<subject Supabase UUID>'::uuid,
+  '<provisioner Supabase UUID>'::uuid,
+  '<change request UUID>'::uuid,
+  true
+);
+```
+
+To disable access, revoke each active grant using the same procedure with `false`. Verify denial using the same session and correlate its `x-request-id` with the audit event. Roll back the backend version if needed and leave both tables and their history in place. Reapply the approved authorization configuration explicitly on any subsequent rollout.
+
+## 0062 and 0063 shared report defaults
+
+Apply the generated table migration and its runtime companion together, in order, after 0060 and 0061. Confirm the tracker entries and table owner. Verify FORCE RLS, backup reader SELECT and no direct app_runtime table privileges. The sole runtime interface is app.central_report_defaults(uuid, integer, integer, text). A missing function causes the settings endpoint to fail closed. Keep the previous admin deployed until the API and both migrations are ready.
+
+With an explicitly authorized staging operator, verify the initial 30-day window and all statuses on an empty table. Save 7 days and Submitted, confirm another central operator sees the new revision, and verify that a write using the old revision returns 409. Restore the previous values by saving a fresh revision. Check the actor and request UUID in app.central_report_settings against the central audit. For rollback, restore the previous admin and backend in order and keep the table, its revisions and the access controls intact. No site-level setting needs restoration.
