@@ -937,6 +937,18 @@ harness.post('/__e2e/colleague-role', express.json(), async (req, res) => {
   `;
   res.json({ role: role.data.role });
 });
+// Fixed test identities only. This endpoint lives outside the production app.
+harness.post('/__e2e/central-grant', express.json(), async (req, res) => {
+  const grant = z.object({ enabled: z.boolean() }).strict().safeParse(req.body);
+  if (!grant.success) return res.sendStatus(400);
+  await roles`
+    select app.set_central_admin_grant(
+      ${OWNER_ID}, '20000000-0000-4000-8000-0000000e2eff', gen_random_uuid(), ${grant.data.enabled}
+    )
+  `;
+  return res.sendStatus(204);
+});
+
 harness.use(app);
 harness.listen(PORT, '127.0.0.1', () => {
   process.stdout.write(`e2e harness listening on http://127.0.0.1:${PORT}\n`);

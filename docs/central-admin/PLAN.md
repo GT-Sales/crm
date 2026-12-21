@@ -2,7 +2,7 @@
 
 [Evidence](ARCHITECTURE.md) · [Status and handoff](PROGRESS.md)
 
-The owner approved the authorization direction and sequential work on 2026-12-20. The authorization implemented for GCS-168 is described below. Later phases remain proposals. Finish and review each issue before starting its successor.
+The owner approved the authorization direction and sequential work on 2026-12-20. The table records the original scope. Issue notes below describe the implementation submitted for review. See [release checks](ROLLOUT.md) for remaining gates.
 
 ## Authorization decision
 
@@ -53,3 +53,7 @@ Use counts only and apply status to the current form lifecycle. Each query has i
 ### GCS-173 · Sales report exports and shared preferences
 
 Apply migrations 0062/0063 together before release. Operators reset defaults by saving a new revision. Restore the previous UI and API in that order to roll back, leaving revision history protected. Verify permissions and retention on staging before release.
+
+### GCS-174 · Security verification and release review
+
+Follow [the release checklist](ROLLOUT.md). Hosted verification and release approval remain open.

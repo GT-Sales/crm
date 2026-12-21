@@ -22,6 +22,12 @@ interface CentralDecisionEvent {
 }
 
 export interface CentralAdminStore {
+  confirmReport(
+    actorId: string,
+    requestId: string,
+    ids: string[],
+    exportCsv: boolean,
+  ): Promise<boolean>;
   listSites(actorId: string): Promise<StaffWorkspace[]>;
   loadGrant(actorId: string): Promise<CentralGrantStatus>;
   recordDecision(event: CentralDecisionEvent): Promise<CentralOutcome>;

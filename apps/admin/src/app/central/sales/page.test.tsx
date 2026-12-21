@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
 import SalesPage from './page';
 
 const fixtures = vi.hoisted(() => ({
@@ -19,6 +19,10 @@ vi.mock('../../../components/central-sites', () => ({
 vi.mock('../../../components/staff-session-provider', () => ({
   useStaffSession: () => ({ accessToken: 'staff' }),
 }));
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 it('changes scope, hides stale totals and refuses an empty selection', async () => {
   const totals = { leads: 10, orders: 6, won: 4, sales: 3 };
   fixtures.sales.mockResolvedValue({
@@ -43,4 +47,25 @@ it('changes scope, hides stale totals and refuses an empty selection', async () 
   fireEvent.click(screen.getByLabelText('North'));
   expect(screen.queryByRole('table')).toBeNull();
   expect(screen.getByRole('alert')).toBeTruthy();
+});
+
+it('does not download a late CSV after leaving the report', async () => {
+  const createObjectURL = vi.fn(() => 'blob:test');
+  vi.stubGlobal(
+    'URL',
+    Object.assign(class extends URL {}, { createObjectURL, revokeObjectURL: vi.fn() }),
+  );
+  const totals = { leads: 1, orders: 1, won: 0, sales: 0 };
+  let finish!: () => void;
+  fixtures.sales.mockResolvedValueOnce({ totals, sites: [] }).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ csv: 'old scope' });
+      }),
+  );
+  const ui = render(<SalesPage />);
+  fireEvent.click(await screen.findByText('Export CSV'));
+  ui.unmount();
+  await act(async () => finish());
+  expect(createObjectURL).not.toHaveBeenCalled();
 });

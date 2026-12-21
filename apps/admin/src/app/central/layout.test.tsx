@@ -30,7 +30,7 @@ vi.mock('../../components/staff-session-provider', () => ({
   useStaffSession: () => ({
     status: mocks.status,
     accessToken: mocks.token,
-    workspaces: [{ name: 'North', id: '1', slug: 'north', roles: ['owner'] }],
+    workspaces: [{ name: 'Former site', id: '2', slug: 'former', roles: ['owner'] }],
   }),
 }));
 const allowed = { capabilities: { centralAccess: true } };
@@ -67,6 +67,17 @@ it('allows retry and links to the site details', async () => {
     '/central/sites/north',
   );
   expect(screen.getByRole('button', { name: 'Switch site' })).toBeTruthy();
+});
+it('switches only to live memberships even when the session lists an old site', async () => {
+  mocks.check.mockResolvedValue(allowed);
+  render(view());
+  fireEvent.pointerDown(await screen.findByRole('button', { name: 'Switch site' }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  const site = await screen.findByRole('menuitem', { name: /North/ });
+  expect(site.getAttribute('href')).toBe('/w/north/dashboard');
+  expect(screen.queryByText('Former site')).toBeNull();
 });
 it('hides content immediately on token change and ignores an old grant', async () => {
   let release: () => void = () => {};

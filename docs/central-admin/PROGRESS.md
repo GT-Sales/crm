@@ -1,15 +1,15 @@
 # Central admin handoff
 
-| Issue   | Status           | Review evidence                                           |
-| ------- | ---------------- | --------------------------------------------------------- |
-| GCS-167 | Complete         | [Audit PR #190](https://github.com/GT-Sales/crm/pull/190) |
-| GCS-168 | Implemented      | [PR #191](https://github.com/GT-Sales/crm/pull/191)       |
-| GCS-169 | Implemented      | Protected navigation                                      |
-| GCS-170 | Implemented      | Website directory                                         |
-| GCS-171 | Implemented      | Staff permissions                                         |
-| GCS-172 | Implemented      | Sales overview                                            |
-| GCS-173 | Ready for review | Reports and settings                                      |
-| GCS-174 | Next             | Security verification                                     |
+| Issue   | Status           | Review evidence                                                        |
+| ------- | ---------------- | ---------------------------------------------------------------------- |
+| GCS-167 | Complete         | [Audit PR #190](https://github.com/GT-Sales/crm/pull/190)              |
+| GCS-168 | Implemented      | [PR #191](https://github.com/GT-Sales/crm/pull/191)                    |
+| GCS-169 | Implemented      | [Protected navigation #192](https://github.com/GT-Sales/crm/pull/192)  |
+| GCS-170 | Implemented      | [Website directory #193](https://github.com/GT-Sales/crm/pull/193)     |
+| GCS-171 | Implemented      | [Staff permissions #194](https://github.com/GT-Sales/crm/pull/194)     |
+| GCS-172 | Implemented      | [Sales overview #195](https://github.com/GT-Sales/crm/pull/195)        |
+| GCS-173 | Implemented      | [Reports and settings #196](https://github.com/GT-Sales/crm/pull/196)  |
+| GCS-174 | Ready for review | [Security verification #197](https://github.com/GT-Sales/crm/pull/197) |
 
 ## 2026-12-20 · GCS-167
 
@@ -71,3 +71,20 @@
 - **Files** · apps/admin/src/app/central/layout.tsx, apps/admin/src/app/central/sales/page.test.tsx, apps/admin/src/app/central/sales/page.tsx, apps/admin/src/app/central/settings/page.test.tsx, apps/admin/src/app/central/settings/page.tsx, apps/admin/src/components/report-settings.tsx, apps/admin/src/lib/api.ts, apps/backend/src/central-admin/authorization.ts, apps/backend/src/central-admin/settings.ts, apps/backend/src/routes/central-admin.ts, apps/backend/tests/central-admin.integration.test.ts, docs/HANDOFF.md, docs/RUNBOOKS/database.md, docs/api/openapi.json, docs/central-admin/ARCHITECTURE.md, docs/central-admin/PLAN.md, docs/central-admin/PROGRESS.md, packages/contracts/src/central-sales.ts, packages/contracts/src/client.ts, packages/contracts/src/endpoints.ts, packages/contracts/src/index.ts, packages/db/drizzle/0062_central_report_settings.sql, packages/db/drizzle/0063_central_report_settings_runtime.sql, packages/db/drizzle/meta/0062_snapshot.json, packages/db/drizzle/meta/0063_snapshot.json, packages/db/drizzle/meta/_journal.json, packages/db/src/schema.ts, packages/db/tests/automation-flows.integration.test.ts, packages/db/tests/customer-tracking.integration.test.ts, packages/db/tests/order-numbers.integration.test.ts, packages/db/tests/order-tools.integration.test.ts.
 - **Verification** · pnpm --filter @gt-sales/contracts build generated 122 paths. pnpm exec vitest run passed 72 backend and contract tests, 67 database tests and 10 UI tests, including denied export scope, report reconciliation, independent operator reads, stale saves and direct runtime denial. Hosted migrations remain pending.
 - **Next** · GCS-174 starts from docs/RUNBOOKS/database.md, apps/backend/tests/{central-admin.integration.test.ts,isolation.spec.ts}, apps/admin/e2e and .github/workflows/ci.yml.
+
+## 2026-12-20 · GCS-174 · Security verification and release review
+
+- **Branch** · [claude/gcs-174-security-rollout](https://github.com/GT-Sales/crm/tree/claude/gcs-174-security-rollout) based on [daead4bff24eb40808d9750cd0e394bd60fea602](https://github.com/GT-Sales/crm/commit/daead4bff24eb40808d9750cd0e394bd60fea602). See [Linear](https://linear.app/gt-sales/issue/GCS-174) for the final commit and PR.
+- **Changes** · The browser harness can toggle only its seeded owner’s grant. No production API or schema changes. The audited per-user grant controls enablement. Preserve additive migrations and history on application rollback.
+- **Files** · apps/admin/e2e/central-admin.spec.ts, apps/admin/playwright.config.ts, apps/admin/playwright.leads.config.ts, apps/backend/tests/e2e/harness.ts, docs/central-admin/ARCHITECTURE.md, docs/central-admin/PLAN.md, docs/central-admin/PROGRESS.md, docs/central-admin/ROLLOUT.md.
+- **Verification** · See [ROLLOUT.md](ROLLOUT.md) for commands and outcomes. The isolated Next.js build, 194 focused Vitest tests and two Chromium journeys passed. A forced failure rolled back 0060–0063 together and clean reapplication succeeded.
+- **Next** · Release review starts at docs/central-admin/ROLLOUT.md, docs/RUNBOOKS/database.md and .github/workflows/ci.yml. Hosted staging and real Supabase verification are blocked because Railway lists only production. No production release authorized.
+
+## Central admin review fixes
+
+2026-12-21 · GCS-167–174 · [claude/central-admin-review-fixes](https://github.com/GT-Sales/crm/tree/claude/central-admin-review-fixes) based on [#197 at 069150b](https://github.com/GT-Sales/crm/commit/069150b5bafea412fb6f59110e7f50e73493fe3e).
+
+- Reproduced an export returning 200 after grant revocation and a browser downloading after the report closed. Recheck all selected permissions before releasing results, discard late downloads, recheck staff actions after owner locks and read current assignments when opening the switcher. Bound settings revisions to PostgreSQL integer range. No new migration or grant required.
+- Reviewed the eight Linear issues, PRs #190–197, central routes, site role checks, migrations 0060–0063, contracts, switchers, staff and reporting flows. See [decision timing](ARCHITECTURE.md#revocation-during-central-requests).
+- Verification on synthetic local data included the [focused Vitest command](ROLLOUT.md) with 198 passing tests in 19 files and both desktop and mobile journeys via `pnpm --filter admin test:e2e:leads central-admin.spec.ts`. Regenerated 122 OpenAPI paths with `pnpm --filter @gt-sales/contracts build`.
+- Release review must include this follow-up after #197. Follow [ROLLOUT.md](ROLLOUT.md) for hosted staging, real Supabase authentication and production approval. No hosted database changes.

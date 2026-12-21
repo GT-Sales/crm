@@ -10,6 +10,7 @@ import {
   type CentralStaffRequest,
   type CentralStaffResponse,
 } from '@gt-sales/contracts';
+import { stillAuthorized } from './store.js';
 import { DatabaseStaffStore, INVITATION_TTL_DAYS } from '../staff/store.js';
 
 type Membership = CentralStaffResponse['membership'];
@@ -36,6 +37,17 @@ async function findMembership(
   return centralStaffResponseSchema.shape.membership.parse(rows[0] ?? null);
 }
 
+export function centralStaffAction(input: CentralStaffRequest) {
+  switch (input.operation) {
+    case 'revoke':
+      return 'staff.remove';
+    case 'update':
+      return 'staff.roles.manage';
+    default:
+      return 'staff.invite';
+  }
+}
+
 export async function manageCentralStaff(
   actorId: string,
   requestId: string,
@@ -45,11 +57,7 @@ export async function manageCentralStaff(
   const scope = { actorId, workspaceId, requestId };
   const email = input.email.trim().toLowerCase();
   return withTenantTx(scope, async (tx) => {
-    // Hold the grant through commit. Serializing owners in ID order matches the site store.
-    const [grant] = await tx.execute(
-      sql`select app.record_central_admin_decision(${requestId},'central.staff.check','allowed',${workspaceId}) as outcome`,
-    );
-    if (grant?.['outcome'] !== 'allowed') return 'forbidden';
+    // Serialize owners in the same order as the site store.
     const owners = await tx.execute(sql`
      select m.user_id from app.memberships m where m.workspace_id=${workspaceId}
        and m.status='active' and m.membership_type='staff'
@@ -58,7 +66,18 @@ export async function manageCentralStaff(
          where mr.workspace_id=m.workspace_id and mr.membership_id=m.id and r.name='owner')
      order by m.id for update of m
    `);
-    if (!owners.some((row) => row['user_id'] === actorId)) return 'forbidden';
+    // A concurrent demotion edits membership_roles, not the locked membership
+    // itself. A fresh statement sees changes committed while we waited.
+    const allowed =
+      owners.some((row) => row['user_id'] === actorId) &&
+      (await stillAuthorized(tx, actorId, [workspaceId], [centralStaffAction(input)]));
+    // The audit function rechecks the global grant and holds it through commit.
+    const [grant] = await tx.execute(sql`
+      select app.record_central_admin_decision(
+        ${requestId},'central.staff.check',${allowed ? 'allowed' : 'site_denied'},${allowed ? workspaceId : null}
+      ) as outcome
+    `);
+    if (!allowed || grant?.['outcome'] !== 'allowed') return 'forbidden';
     const current = await findMembership(tx, workspaceId, email, actorId);
     if (input.operation === 'lookup' || current === 'conflict') return current;
     if (current?.isSelf) return 'conflict';
