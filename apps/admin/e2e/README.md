@@ -72,3 +72,18 @@ last (`zz-`) so the lead counts the other suites assert are unchanged when it
 runs. Besides the session verifier the harness has a second token for the
 seeded colleague (Leads role) and one test-only route in front of the app,
 `POST /__e2e/colleague-role`, that changes that colleague's role on CanadaWide.
+
+## Google redirect rehearsal
+
+The optional Google tests use only reserved test domains, intercept the Auth and CRM calls in Playwright and run the installed browser SDK. Use a clean local checkout with no deployment or test bearer variables. Run from the repository root with Playwright Chromium installed.
+
+```sh
+export NEXT_PUBLIC_GOOGLE_SIGN_IN=true
+export NEXT_PUBLIC_SUPABASE_URL=https://staff-auth.example.test
+export NEXT_PUBLIC_SUPABASE_ANON_KEY=synthetic-only
+export NEXT_PUBLIC_API_BASE_URL=https://staff-api.example.test
+pnpm --filter admin build
+pnpm --filter admin exec playwright test google-sign-in.spec.ts
+```
+
+Unset these variables and rebuild before using real services.
