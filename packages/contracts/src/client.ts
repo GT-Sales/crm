@@ -1,3 +1,15 @@
+import {
+  centralSettingsRequestSchema,
+  centralSettingsResponseSchema,
+  type CentralSettingsRequest,
+  type CentralSettingsResponse,
+} from './central-sales';
+import {
+  centralSalesRequestSchema,
+  centralSalesResponseSchema,
+  type CentralSalesRequest,
+  type CentralSalesResponse,
+} from './central-sales';
 import { mailboxResponseSchema, type MailboxQuery, type MailboxResponse } from './mailbox';
 import {
   webAnalyticsResponseSchema,
@@ -248,6 +260,9 @@ import {
   setMemberRolesRequestSchema,
   setMemberRolesResponseSchema,
   staffWorkspaceAccessResponseSchema,
+  centralStaffRequestSchema,
+  centralStaffResponseSchema,
+  centralAdminSessionResponseSchema,
   staffWorkspacesResponseSchema,
   type ApiErrorCode,
   type InviteStaffRequest,
@@ -256,6 +271,9 @@ import {
   type SetMemberRolesRequest,
   type SetMemberRolesResponse,
   type StaffWorkspaceAccessResponse,
+  type CentralStaffRequest,
+  type CentralStaffResponse,
+  type CentralAdminSessionResponse,
   type StaffWorkspacesResponse,
 } from './staff-auth';
 import {
@@ -658,6 +676,11 @@ export interface BackendClient {
     ): Promise<TrackedChangeResponse>;
   };
   staff: {
+    centralSites(): Promise<StaffWorkspacesResponse>;
+    centralStaff(body: CentralStaffRequest): Promise<CentralStaffResponse>;
+    centralSales(body: CentralSalesRequest): Promise<CentralSalesResponse>;
+    centralSettings(body: CentralSettingsRequest): Promise<CentralSettingsResponse>;
+    centralSession(): Promise<CentralAdminSessionResponse>;
     listWorkspaces(): Promise<StaffWorkspacesResponse>;
     updateProfile(body: UpdateStaffProfileRequest): Promise<UpdateStaffProfileResponse>;
     workspaceAccess(workspaceId: string): Promise<StaffWorkspaceAccessResponse>;
@@ -1432,6 +1455,39 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
     },
 
     staff: {
+      centralSites: () =>
+        call({
+          method: 'GET',
+          path: '/api/v1/staff/central/sites',
+          responseSchema: staffWorkspacesResponseSchema,
+        }),
+      centralStaff: (body) =>
+        call({
+          method: 'POST',
+          path: '/api/v1/staff/central/staff',
+          body: centralStaffRequestSchema.parse(body),
+          responseSchema: centralStaffResponseSchema,
+        }),
+      centralSales: (body) =>
+        call({
+          method: 'POST',
+          path: '/api/v1/staff/central/sales',
+          body: centralSalesRequestSchema.parse(body),
+          responseSchema: centralSalesResponseSchema,
+        }),
+      centralSettings: (body) =>
+        call({
+          method: 'POST',
+          path: '/api/v1/staff/central/report-settings',
+          body: centralSettingsRequestSchema.parse(body),
+          responseSchema: centralSettingsResponseSchema,
+        }),
+      centralSession: () =>
+        call({
+          method: 'GET',
+          path: '/api/v1/staff/central/session',
+          responseSchema: centralAdminSessionResponseSchema,
+        }),
       listWorkspaces: () =>
         call({
           method: 'GET',

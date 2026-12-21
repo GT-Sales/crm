@@ -130,6 +130,81 @@ const leadStatusList = sql.raw(leadStatuses.map((status) => `'${status}'`).join(
 // Sites and staff access
 // ---------------------------------------------------------------------------
 
+// Append-only report defaults shared by central operators. Site configuration remains tenant-local.
+export const centralReportSettings = appSchema
+  .table(
+    'central_report_settings',
+    {
+      revision: integer('revision').primaryKey(),
+      actorId: uuid('actor_id').notNull(),
+      requestId: uuid('request_id').notNull().unique(),
+      days: integer('days').notNull(),
+      status: text('status').notNull(),
+      createdAt: createdAt(),
+    },
+    (table) => [
+      check('central_report_days_check', sql`${table.days} in (7,30,90)`),
+      check(
+        'central_report_status_check',
+        sql`${table.status} in ('all','incomplete','submitted')`,
+      ),
+      backupReadPolicy('central_report_settings'),
+    ],
+  )
+  .enableRLS();
+
+/** Global authority is explicitly provisioned by Supabase user UUID. */
+export const centralAdminGrants = appSchema
+  .table(
+    'central_admin_grants',
+    {
+      actorId: uuid('actor_id').primaryKey(),
+      grantedBy: uuid('granted_by').notNull(),
+      grantedAt: timestamp('granted_at', { withTimezone: true, mode: 'date' }).notNull(),
+      revokedAt: timestamp('revoked_at', { withTimezone: true, mode: 'date' }),
+    },
+    (table) => [
+      check('central_admin_grants_revocation_check', sql`${table.revokedAt} >= ${table.grantedAt}`),
+      backupReadPolicy('central_admin_grants'),
+    ],
+  )
+  .enableRLS();
+
+/** Global decision and grant history, writable through restricted routines. */
+export const centralAdminAuditEvents = appSchema
+  .table(
+    'central_admin_audit_events',
+    {
+      id: uuid('id').defaultRandom().primaryKey(),
+      actorId: uuid('actor_id').notNull(),
+      requestId: uuid('request_id').notNull(),
+      action: text('action').notNull(),
+      outcome: text('outcome').notNull(),
+      workspaceId: uuid('workspace_id'),
+      subjectActorId: uuid('subject_actor_id'),
+      createdAt: createdAt(),
+    },
+    (table) => [
+      check(
+        'central_admin_audit_action_check',
+        sql`${table.action} ~ '^[a-z]+([.][a-z]+){1,3}$' and length(${table.action}) <= 64`,
+      ),
+      check(
+        'central_admin_audit_outcome_check',
+        sql`${table.outcome} in ('allowed', 'grant_missing', 'grant_revoked', 'site_denied', 'unavailable', 'applied')`,
+      ),
+      check(
+        'central_admin_audit_scope_check',
+        sql`(${table.workspaceId} is null or ${table.outcome} = 'allowed')
+          and ((${table.subjectActorId} is not null) = (${table.outcome} = 'applied'))`,
+      ),
+      index('central_admin_audit_request_idx').on(table.requestId),
+      index('central_admin_audit_actor_created_idx').on(table.actorId, table.createdAt),
+      backupReadPolicy('central_admin_audit_events'),
+    ],
+  )
+  .enableRLS();
+
 /**
  * Global site registry ("Site" in the admin, `workspace` in code). The runtime
  * role has no grant on it: staff discover their sites through
@@ -3234,6 +3309,9 @@ export const schema = {
   serviceCredentials,
   rateLimitBuckets,
   auditEvents,
+  centralReportSettings,
+  centralAdminGrants,
+  centralAdminAuditEvents,
   files,
   leadIdentities,
   fileRevisions,

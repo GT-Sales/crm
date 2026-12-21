@@ -1,3 +1,5 @@
+import { orderLeadTypes } from '@gt-sales/types';
+import type { CentralSalesRequest } from '@gt-sales/contracts';
 import { sql, type SQL } from 'drizzle-orm';
 import {
   ANALYTICS_LOST_STAGES,
@@ -606,4 +608,45 @@ export class DatabaseAnalyticsStore implements AnalyticsStore {
 export function withoutMoney(figures: AnalyticsFigures): AnalyticsFigures {
   const { commission: _commission, commissionTrend: _trend, ...rest } = figures;
   return rest;
+}
+
+// Same UTC window, excluded stages and first-win fallback as buildQuery above.
+// Aggregate counts only. No contacts, commissions or order values leave Postgres.
+export function readSiteCounts(actorId: string, workspaceId: string, filter: CentralSalesRequest) {
+  const won = stagePairs(ANALYTICS_WON_STAGES, sql`l.lead_type`, sql`l.stage`);
+  const entry = stagePairs(ANALYTICS_WON_STAGES, sql`l.lead_type`, sql`a.data ->> 'to'`);
+  const excluded = stagePairs(EXCLUDED_FROM_NEW, sql`l.lead_type`, sql`l.stage`);
+  const from = utc(filter.from);
+  const end = utc(filter.to, 1);
+  const orders = sql.join(
+    orderLeadTypes.map((t) => sql`${t}`),
+    sql`, `,
+  );
+  return withTenantTx({ actorId, workspaceId, [statementTimeoutMs]: 10000 }, async (tx) => {
+    await tx.execute(sql`set transaction read only`);
+    const [row] = await tx.execute(sql`
+     with metrics as materialized (
+       select l.lead_type in (${orders}) as is_order,
+         (l.created_at>=${from} and l.created_at<${end} and not (${excluded})) as is_new,
+         case when ${won} then coalesce((
+           select min(a.created_at) from app.lead_activities a
+           where a.workspace_id=l.workspace_id and a.lead_id=l.id
+             and a.kind='status_change' and ${entry}
+         ),l.created_at) end as won_at
+       from app.leads l
+       where l.workspace_id=${contextWorkspaceId} and l.deleted_at is null and l.customer_data_restricted_at is null
+         and ${filter.status === 'all' ? sql`true` : sql`l.status=${filter.status}`}
+         and (l.created_at>=${from} and l.created_at<${end} or ${won})
+     )
+     select count(*) filter(where is_new) as leads,
+       count(*) filter(where is_new and is_order) as orders,
+       count(*) filter(where won_at>=${from} and won_at<${end}) as won,
+       count(*) filter(where is_order and won_at>=${from} and won_at<${end}) as sales
+     from metrics
+   `);
+    return {
+      workspaceId,
+      ...z.object({ leads: count, orders: count, won: count, sales: count }).parse(row),
+    };
+  });
 }
