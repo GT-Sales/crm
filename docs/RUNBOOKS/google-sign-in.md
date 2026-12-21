@@ -3,7 +3,7 @@
 ## Plan and scope
 
 1. Keep email and password, invitations and password recovery available. Add Google as an optional sign-in method on the admin login page.
-2. Use Supabase Auth with PKCE. A temporary browser client keeps the verifier in the originating tab. The callback exchanges the code and gives the existing staff client the session. Only the CRM workspace response determines the landing page.
+2. Use Supabase Auth with PKCE. A temporary browser client keeps the verifier in the originating tab. The callback and password login check the verified staff workspace response before saving a session. A matching invitation can be accepted from /join or /login using Google. Returning staff visiting / or /login go to their first permitted site page. Recovery and callback routes remain separate.
 3. Test the redirect and failure paths locally. Configure the provider and test approved identities before enabling the UI in production. No database migrations or changes to grants are needed.
 
 The Supabase project is shared. Enabling Google there allows Google authentication at the project level, even if the admin button is hidden. With signups enabled, a Google account can create an Auth user. It receives no site permissions merely by authenticating. The existing verified email invitation flow can claim pending invitations. Central access still requires a grant for the verified Supabase UUID. Check that existing staff keep the same UUID when linking accounts. Never transfer grants automatically by email.

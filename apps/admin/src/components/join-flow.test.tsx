@@ -20,6 +20,7 @@ vi.mock('../lib/api', () => ({
   updateStaffProfile: mocks.updateStaffProfile,
 }));
 vi.mock('../lib/supabase-auth', () => ({
+  isStaffGoogleSignInEnabled: () => true,
   isStaffAuthConfigured: () => true,
   getStaffAuth: () => ({
     signInWithOtp: mocks.signInWithOtp,

@@ -10,8 +10,8 @@ test.skip(
   'Requires the synthetic Google sign-in build described in e2e/README.md',
 );
 
-for (const scenario of ['cancel', 'no membership', 'staff']) {
-  test(`Google sign-in handles ${scenario}`, async ({ page, baseURL }) => {
+for (const scenario of ['cancel', 'no membership', 'staff', 'password']) {
+  test(`Staff sign-in handles ${scenario}`, async ({ page, baseURL }) => {
     const user = { id: '30000000-0000-4000-8000-000000000001', email: 'member@example.test' };
     const exp = Math.floor(Date.now() / 1000) + 3600;
     const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -20,6 +20,8 @@ for (const scenario of ['cancel', 'no membership', 'staff']) {
       encode({ sub: user.id, exp }),
       'c3ludGhldGlj',
     ].join('.');
+    const password = scenario === 'password';
+    const allowed = scenario === 'staff' || password;
     let exchanged = 0;
     let checked = false;
     await page.route(auth + '/**', async (route) => {
@@ -38,11 +40,12 @@ for (const scenario of ['cancel', 'no membership', 'staff']) {
       }
       if (url.pathname === '/auth/v1/token') {
         exchanged++;
-        expect(url.searchParams.get('grant_type')).toBe('pkce');
-        expect(route.request().postDataJSON()).toMatchObject({
-          auth_code: 'synthetic',
-          code_verifier: expect.any(String),
-        });
+        expect(url.searchParams.get('grant_type')).toBe(password ? 'password' : 'pkce');
+        if (!password)
+          expect(route.request().postDataJSON()).toMatchObject({
+            auth_code: 'synthetic',
+            code_verifier: expect.any(String),
+          });
         return route.fulfill({
           json: {
             access_token: token,
@@ -70,23 +73,78 @@ for (const scenario of ['cancel', 'no membership', 'staff']) {
       };
       return route.fulfill({
         json: {
-          workspaces: scenario === 'staff' ? [site] : [],
+          workspaces: allowed ? [site] : [],
           requestId: '40000000-0000-4000-8000-000000000001',
         },
       });
     });
-    await page.goto('/login');
-    await page.getByRole('button', { name: 'Continue with Google' }).click();
+    await page.goto(scenario === 'staff' ? '/join' : '/login');
+    if (password) {
+      await page.getByLabel('Email').fill(user.email);
+      await page.getByLabel('Password').fill('synthetic-password');
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    } else {
+      await page.getByRole('button', { name: 'Continue with Google' }).click();
+    }
     if (scenario === 'cancel') {
       await expect(page.getByText(/Google sign-in was cancelled/)).toBeVisible();
       await expect(page.locator('input[type=password]')).toBeEnabled();
       expect(page.url()).not.toContain('untrusted');
     } else {
       await expect(page).toHaveURL(
-        scenario === 'staff' ? '/w/test/dashboard' : '/denied?reason=membership_missing',
+        allowed ? '/w/test/dashboard' : '/denied?reason=membership_missing',
       );
+    }
+    expect(
+      await page.evaluate(() =>
+        Object.values(localStorage).some((value) => value.includes('local-only')),
+      ),
+    ).toBe(allowed);
+    if (scenario === 'staff') {
+      for (const path of ['/login?next=https://other.example.test', '/']) {
+        await page.goto(path);
+        await expect(page).toHaveURL('/w/test/dashboard');
+      }
+      await page.goto('/recovery?mode=update');
+      await expect(page.getByLabel('New password')).toBeVisible();
     }
     expect(exchanged).toBe(scenario === 'cancel' ? 0 : 1);
     expect(checked).toBe(scenario !== 'cancel');
   });
 }
+
+test('only the recovery URL accepts recovery session fragments', async ({ page }) => {
+  const user = { id: '30000000-0000-4000-8000-000000000001', email: 'member@example.test' };
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const token = [
+    encode({ alg: 'HS256', typ: 'JWT' }),
+    encode({ sub: user.id, exp }),
+    'c3ludGhldGlj',
+  ].join('.');
+  const fragment =
+    '#' +
+    new URLSearchParams({
+      access_token: token,
+      refresh_token: 'synthetic-recovery',
+      expires_in: '3600',
+      token_type: 'bearer',
+      type: 'recovery',
+    }).toString();
+  await page.route(auth + '/**', (route) => route.fulfill({ json: user }));
+  await page.route(api + '/**', (route) =>
+    route.fulfill({ json: { workspaces: [], requestId: '40000000-0000-4000-8000-000000000001' } }),
+  );
+  const stored = () =>
+    page.evaluate(() =>
+      Object.values(localStorage).some((value) => value.includes('synthetic-recovery')),
+    );
+  await page.goto('/login' + fragment);
+  await expect(page.getByLabel('Password')).toBeVisible();
+  expect(await stored()).toBe(false);
+  await page.goto('/recovery?mode=update' + fragment);
+  await expect(page.getByLabel('New password')).toBeVisible();
+  await expect.poll(stored).toBe(true);
+  // Supabase clears window.location.hash, which may leave an empty trailing #.
+  await expect(page).toHaveURL(/\/recovery\?mode=update#?$/);
+});

@@ -7,6 +7,8 @@ import LoginPage from './page';
 
 const mocks = vi.hoisted(() => ({
   router: { replace: vi.fn() },
+  staff: vi.fn(),
+  signInWithPassword: vi.fn(),
   configured: vi.fn(),
   enabled: vi.fn(),
   signInWithOAuth: vi.fn(),
@@ -15,13 +17,15 @@ const mocks = vi.hoisted(() => ({
   getStaffWorkspaces: vi.fn(),
 }));
 
+vi.mock('../../components/staff-session-provider', () => ({ useStaffSession: mocks.staff }));
 vi.mock('next/navigation', () => ({ useRouter: () => mocks.router }));
 vi.mock('../../lib/api', () => ({ getStaffWorkspaces: mocks.getStaffWorkspaces }));
 vi.mock('../../lib/supabase-auth', () => ({
   staffGoogleCallbackPath: '/login/google/callback',
   isStaffAuthConfigured: mocks.configured,
   isStaffGoogleSignInEnabled: mocks.enabled,
-  getStaffGoogleAuth: () => ({
+  getPendingSignInAuth: () => ({
+    signInWithPassword: mocks.signInWithPassword,
     signInWithOAuth: mocks.signInWithOAuth,
     exchangeCodeForSession: mocks.exchangeCodeForSession,
   }),
@@ -30,9 +34,51 @@ vi.mock('../../lib/supabase-auth', () => ({
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.staff.mockReturnValue({ status: 'signed_out', workspaces: [] });
   mocks.configured.mockReturnValue(true);
   mocks.enabled.mockReturnValue(true);
   window.history.replaceState(null, '', '/login');
+});
+
+describe('Returning staff', () => {
+  it.each([
+    ['viewer', 'dashboard'],
+    ['hiring', 'hiring'],
+  ])('routes %s to their permitted home', (role, home) => {
+    window.history.replaceState(null, '', '/login?next=https://other.example');
+    mocks.staff.mockReturnValue({
+      status: 'signed_in',
+      workspaces: [{ slug: 'gt-sales', roles: [role] }],
+    });
+    render(<LoginPage />);
+    expect(mocks.router.replace).toHaveBeenCalledWith('/w/gt-sales/' + home);
+    expect(screen.queryByLabelText('Password')).toBeNull();
+  });
+  it('waits for verification and allows switching accounts after loss of access', () => {
+    mocks.staff.mockReturnValue({ status: 'loading', workspaces: [] });
+    const view = render(<LoginPage />);
+    expect(screen.queryByLabelText('Password')).toBeNull();
+    mocks.staff.mockReturnValue({ status: 'signed_in', workspaces: [] });
+    view.rerender(<LoginPage />);
+    expect(screen.getByLabelText('Password')).toBeTruthy();
+    expect(mocks.router.replace).not.toHaveBeenCalled();
+  });
+  it('does not persist a password login without membership', async () => {
+    mocks.signInWithPassword.mockResolvedValue({
+      data: { session: { access_token: 'test', refresh_token: 'refresh' } },
+    });
+    mocks.getStaffWorkspaces.mockResolvedValue({ workspaces: [] });
+    render(<LoginPage />);
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'staff@example.test' } });
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'synthetic-password' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await waitFor(() =>
+      expect(mocks.router.replace).toHaveBeenCalledWith('/denied?reason=membership_missing'),
+    );
+    expect(mocks.setSession).not.toHaveBeenCalled();
+  });
 });
 
 describe('Google sign-in', () => {
@@ -94,7 +140,7 @@ describe('Google sign-in', () => {
     expect(`${window.location.search}${window.location.hash}`).toBe('');
   });
 
-  it('checks staff membership with the adopted session after one exchange in Strict Mode', async () => {
+  it('rejects nonmembers before adopting the session after one exchange in Strict Mode', async () => {
     window.history.replaceState(null, '', '/login/google/callback?code=one-time-code');
     mocks.exchangeCodeForSession.mockResolvedValue({
       data: { session: { access_token: 'oauth-access', refresh_token: 'oauth-refresh' } },
@@ -118,11 +164,27 @@ describe('Google sign-in', () => {
       ),
     );
     expect(mocks.exchangeCodeForSession).toHaveBeenCalledExactlyOnceWith('one-time-code');
+    expect(mocks.setSession).not.toHaveBeenCalled();
+    expect(mocks.getStaffWorkspaces).toHaveBeenCalledExactlyOnceWith('oauth-access');
+    expect(window.location.search).toBe('');
+  });
+
+  it('adopts the session once the backend accepts an invitation', async () => {
+    window.history.replaceState(null, '', '/login/google/callback?code=one-time-code');
+    mocks.exchangeCodeForSession.mockResolvedValue({
+      data: { session: { access_token: 'oauth-access', refresh_token: 'oauth-refresh' } },
+    });
+    mocks.setSession.mockResolvedValue({ data: { session: {} } });
+    mocks.getStaffWorkspaces.mockResolvedValue({
+      workspaces: [{ slug: 'test', roles: ['viewer'] }],
+    });
+    render(<GoogleSignInCallback />);
+    await waitFor(() => expect(mocks.router.replace).toHaveBeenCalledWith('/w/test/dashboard'));
     expect(mocks.setSession).toHaveBeenCalledExactlyOnceWith({
       access_token: 'oauth-access',
       refresh_token: 'oauth-refresh',
     });
-    expect(mocks.getStaffWorkspaces).toHaveBeenCalledExactlyOnceWith('staff-access');
+    expect(mocks.getStaffWorkspaces).toHaveBeenCalledExactlyOnceWith('oauth-access');
     expect(window.location.search).toBe('');
   });
 
