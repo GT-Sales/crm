@@ -66,6 +66,8 @@ export async function queueComposedEmail(
     aiActionId?: string;
     /** The AI card that confirmed it, a version of `aiActionId`'s draft. */
     aiCardId?: string;
+    /** A mail the CRM sends by itself, not a flow and not staff (leads/receipt-confirmation.ts). */
+    system?: 'receipt_confirmation';
   },
 ): Promise<{ queued: boolean; jobId: string | null; activity: LeadActivity | null }> {
   if ((input.payload.leadId ?? null) !== input.leadId) {
@@ -93,7 +95,11 @@ export async function queueComposedEmail(
     .returning({ id: outboxJobs.id });
   if (!job) return { queued: false, jobId: null, activity: null };
 
-  const actorLabel = input.automation ? 'automation' : 'staff actor';
+  const actorLabel = input.automation
+    ? 'automation'
+    : input.system === 'receipt_confirmation'
+      ? 'receipt confirmation'
+      : 'staff actor';
   if (input.leadId === null) {
     await tx.insert(auditEvents).values({
       workspaceId: input.workspaceId,
@@ -147,7 +153,7 @@ export async function queueComposedEmail(
       createdAt: leadActivities.createdAt,
     });
   if (!entry) throw new Error('activity insert did not return a row');
-  if (input.automation === null) {
+  if (input.automation === null && input.system === undefined) {
     // Writing to the customer by hand is work on the lead: it moves up the inbox.
     await tx
       .update(leads)

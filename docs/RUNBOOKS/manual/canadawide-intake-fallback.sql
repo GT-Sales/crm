@@ -37,10 +37,13 @@
 -- from the intake. Only inserts, `on conflict do nothing`: a second run, or a
 -- run racing another, writes nothing twice and never changes a CRM lead.
 --
--- Emails and automations: none. The website already sent the customer's
--- confirmation and the staff alert on the fallback path, exactly as it does
--- after a CRM save. CRM automation flows (lead_submitted, stage_entered and
--- their timers) are not fired for an imported lead, as for every import.
+-- Emails and automations: none here. On the legacy path the website already
+-- sent the customer's confirmation, exactly as it does after a CRM save. For
+-- a receipt-enabled submission (`cw-receipt:<id>`, completed below) the CRM's
+-- outbox pass sends the one confirmation after import
+-- (apps/backend/src/leads/receipt-confirmation.ts). CRM automation flows
+-- (lead_submitted, stage_entered and their timers) are not fired for an
+-- imported lead, as for every import.
 --
 -- Returns the number of leads it imported. This file only defines the
 -- function; the schedule is the commented block at the end.
@@ -175,6 +178,15 @@ begin
     left join app.contacts as c on c.email = lower(r.email)
     on conflict (id) do nothing
     returning id, lead_type, stage, contact_id
+  ), receipts as (
+    update app.idempotency_keys as k
+    set status = 'completed', lead_id = n.id, completed_at = now()
+    from inserted as n
+    where k.workspace_id = v_workspace
+      and k.scope = 'lead_submission'
+      and k.status = 'pending'
+      and k.key_hash = encode(sha256(convert_to('cw-receipt:' || n.id::text, 'UTF8')), 'hex')
+    returning k.id
   ), audited as (
     insert into app.audit_events (
       workspace_id, actor_id, actor_label, action, entity, entity_id, request_id, after

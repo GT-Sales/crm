@@ -33,6 +33,7 @@ import {
   IdempotencyError,
   leadKeyPolicy,
   requestFingerprint,
+  receiptRequestFingerprint,
   type IdempotencyInput,
 } from '../leads/idempotency.js';
 import {
@@ -275,10 +276,30 @@ export function createWebsiteRouter(dependencies: WebsiteRouteDependencies): Rou
           }),
         );
       }
+      // CanadaWide's fallback receives the serialized request's digest while
+      // CRM intake is unavailable. Keep this contract on a separate key prefix
+      // to preserve fingerprints created by existing clients.
+      const receiptKey = req.get(IDEMPOTENCY_KEY_HEADER)?.startsWith('cw-receipt:') === true;
+      if (
+        receiptKey &&
+        (body.data.leadId === undefined ||
+          (body.data.leadType !== 'internet' && body.data.leadType !== 'mobility') ||
+          !body.data.submit ||
+          req.get(IDEMPOTENCY_KEY_HEADER) !== `cw-receipt:${body.data.leadId}`)
+      ) {
+        sendDomainError(res, req.id, 'validation_error', 400, { field: IDEMPOTENCY_KEY_HEADER });
+        return;
+      }
       const idempotency: IdempotencyInput | undefined =
         key.keyHash === undefined
           ? undefined
-          : { keyHash: key.keyHash, fingerprint: requestFingerprint(body.data) };
+          : receiptKey
+            ? {
+                keyHash: key.keyHash,
+                fingerprint: receiptRequestFingerprint(req.body),
+                preserveClaim: true,
+              }
+            : { keyHash: key.keyHash, fingerprint: requestFingerprint(body.data) };
 
       // The registry decides what a lead of this type must carry. The detail
       // names the refused part only, never a submitted value.

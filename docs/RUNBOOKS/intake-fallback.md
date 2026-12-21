@@ -97,6 +97,22 @@ and step 1 returns that id, so the customer goes on to the ID step:
 
 ## Switching it on
 
+### Receipt-enabled storefronts
+
+Keep the CanadaWide receipt flags off while preparing both sides. First apply the current [fallback importer](manual/canadawide-intake-fallback.sql), then apply the [receipt fallback RPC](manual/canadawide-receipt-fallback.sql) to the same database. Deploy the CRM and storefront changes with the flags still off. Run the pending-first and lost-response rehearsals against disposable PostgreSQL before activating a route.
+
+Receipt-enabled routes send `cw-receipt:<id>` and the same serialized JSON on each retry. The CRM and fallback compete for the same workspace-scoped idempotency record. The fallback writes that record with the legacy row in one transaction. Its importer completes the record with the CRM lead in one transaction. A matching retry receives pending while import is outstanding and the same CRM receipt after import. Different JSON under the same key is refused. The older `cw-lead:<id>` path still uses the original fallback.
+
+Rollback is to turn off the storefront receipt flags. Keep the updated importer and RPC installed until any outstanding receipt claims have finished importing.
+
+**One confirmation (GCS-135).** A receipt-enabled storefront route no longer emails the customer; the CRM does, through the outbox (`apps/backend/src/leads/receipt-confirmation.ts`). Each outbox pass (every 60 s) queues the site's `order_received` mail once for every lead of the last 3 days whose `cw-receipt:<id>` claim is completed: an internet lead at once, whether the intake saved it or the importer brought it in; a mobility lead once its identity step is recorded, or at once when the importer brought it in (a pending mobility submission never reaches the ID step). It uses the built-in `order_received` flow's dedupe key for the submission, so the two can never both send. Before turning a receipt flag on:
+
+1. Switch **off** the site's built-in "Order received" flow (Automations). Otherwise, once the template can be filled, it would also mail every legacy-path submission the website already confirms.
+2. Make the site's **Order received** template fillable for these leads (Settings → Email): CanadaWide leads carry no order number, so a `{order number}` in it skips every mail (`receipt_confirmation_skipped`, `missing: ["order number"]` in the logs).
+3. Then turn on the storefront flag. A legacy (`cw-lead:`) submission is never mailed by this path.
+
+### Legacy storefronts
+
 In order; nothing here is applied yet.
 
 1. **Key.** `KEY=$(openssl rand -hex 32); printf %s "$KEY" | sha256sum`.
