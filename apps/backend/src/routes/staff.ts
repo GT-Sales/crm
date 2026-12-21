@@ -361,9 +361,14 @@ export function createStaffRouter(dependencies: StaffRouteDependencies): Router 
     return { actor, decision };
   }
 
+  const ai = dependencies.ai ?? {
+    config: loadAiAssistantConfig(),
+    siteContext: new DatabaseAiSiteContextStore(),
+  };
   router.use(
     '/central',
     createCentralAdminRouter({
+      ai: { config: ai.config, ...(ai.models ? { models: ai.models } : {}) },
       grants: dependencies.centralAdminStore ?? new DatabaseCentralAdminStore(),
       access: dependencies.store,
       reportFailure,
@@ -548,10 +553,6 @@ export function createStaffRouter(dependencies: StaffRouteDependencies): Router 
     }),
   );
 
-  const ai = dependencies.ai ?? {
-    config: loadAiAssistantConfig(),
-    siteContext: new DatabaseAiSiteContextStore(),
-  };
   router.use(
     createAiAssistantRoutes({
       flows: dependencies.flowStore ?? unconfiguredFlowStore,

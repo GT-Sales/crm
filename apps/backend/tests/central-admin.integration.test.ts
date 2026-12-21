@@ -11,6 +11,7 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import { centralSalesResponseSchema } from '@gt-sales/contracts';
+import { DatabaseAiModelSettingsStore } from '../src/ai/model-settings-store.js';
 import { DatabaseAnalyticsStore } from '../src/analytics/store.js';
 import { createApp } from '../src/app.js';
 import { createCentralAuthorize } from '../src/central-admin/authorization.js';
@@ -218,6 +219,54 @@ databaseTest('central admin authorization with the runtime database role', () =>
       { actor_id: operator, outcome: 'grant_revoked', workspace_id: null },
     ]);
     expect((await request(`/workspaces/${ownerSite}/access`, 'operator')).status).toBe(200);
+  });
+
+  test('limits the directory and model settings to centrally granted site owners', async () => {
+    for (const suffix of ['members', 'ai/model-settings']) {
+      const path = (id: string) => '/central/workspaces/' + id + '/' + suffix;
+      expect((await request(path(ownerSite), 'operator')).status).toBe(403);
+      await setGrant(true);
+      try {
+        for (const id of [foreignSite, viewerSite])
+          expect((await request(path(id), 'operator')).status).toBe(403);
+        const result = await request(path(ownerSite), 'operator');
+        expect(result.status).toBe(200);
+        if (suffix === 'members') {
+          const body = await result.json();
+          expect(body.members).toContainEqual(
+            expect.objectContaining({ actorId: operator, isSelf: true }),
+          );
+          expect(JSON.stringify(body)).not.toContain('@');
+        }
+      } finally {
+        await setGrant(false);
+      }
+    }
+  });
+  test('rechecks central model writes inside the site transaction and audits only successful updates', async () => {
+    const store = new DatabaseAiModelSettingsStore(db);
+    const save = (workspaceId: string, id: string) =>
+      store.save(
+        { workspaceId, actorId: operator, requestId: randomUUID(), central: true },
+        { allowedModels: [{ id, label: 'Synthetic' }], defaultModel: id },
+      );
+    await setGrant(true);
+    try {
+      expect(await save(viewerSite, 'test/denied')).toEqual({ status: 'forbidden' });
+      expect(await save(ownerSite, 'test/initial')).toMatchObject({ status: 'saved' });
+      await setGrant(false);
+      expect(await save(ownerSite, 'test/revoked')).toEqual({ status: 'forbidden' });
+      expect(await store.get({ workspaceId: ownerSite, actorId: operator })).toMatchObject({
+        defaultModel: 'test/initial',
+      });
+      expect(
+        await admin`select id from app.audit_events where workspace_id=${ownerSite} and action='ai.models_updated'`,
+      ).toHaveLength(1);
+    } finally {
+      await setGrant(false);
+      await admin`delete from app.ai_model_settings where workspace_id in ${admin(siteIds)}`;
+      await admin`delete from app.audit_events where workspace_id=${ownerSite} and action='ai.models_updated'`;
+    }
   });
 
   test('returns only active assigned sites without changing tenant data', async () => {

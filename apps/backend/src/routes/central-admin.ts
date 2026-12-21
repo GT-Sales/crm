@@ -9,18 +9,50 @@ import type { CentralAdminSessionResponse } from '@gt-sales/contracts';
 
 import { createCentralAuthorize, type CentralAdminStore } from '../central-admin/authorization.js';
 import { sendStaffAuthError } from '../http/staff-errors.js';
-import type { StaffAccessStore } from '../staff/authorization.js';
+import type { StaffStore } from '../staff/store.js';
+import { z } from 'zod';
+import { createAiModelRoutes } from './ai-models.js';
 import { session } from './staff-context.js';
 
 /** Mount only after the shared staff session middleware. */
 export function createCentralAdminRouter(options: {
   grants: CentralAdminStore;
-  access: StaffAccessStore;
+  access: StaffStore;
+  ai: Pick<Parameters<typeof createAiModelRoutes>[0], 'config' | 'models'>;
   reportFailure: (req: Request, error: unknown) => void;
 }): Router {
   const router = Router();
   const authorize = createCentralAuthorize(options.grants, options.access);
 
+  router.use(
+    createAiModelRoutes(
+      {
+        ...options.ai,
+        loadAccess: (actorId, id) => options.access.loadStaffAccess(actorId, id),
+        reportFailure: options.reportFailure,
+      },
+      authorize,
+    ),
+  );
+  router.get('/workspaces/:workspaceId/members', async (req, res) => {
+    const id = z.uuid().safeParse(req.params['workspaceId']);
+    if (!id.success) {
+      sendStaffAuthError(res, req.id, 'invalid_request', 400);
+      return;
+    }
+    try {
+      const { actorId } = session(req);
+      if (!(await authorize(actorId, req.id, { workspaceId: id.data, action: 'staff.invite' }))) {
+        sendStaffAuthError(res, req.id, 'permission_denied', 403);
+        return;
+      }
+      const members = await options.access.listAssignableMembers(id.data, actorId);
+      res.json({ members, requestId: req.id });
+    } catch (error) {
+      options.reportFailure(req, error);
+      sendStaffAuthError(res, req.id, 'internal_error', 500);
+    }
+  });
   router.post('/report-settings', async (req, res) => {
     const parsed = centralSettingsRequestSchema.safeParse(req.body);
     if (!parsed.success) {

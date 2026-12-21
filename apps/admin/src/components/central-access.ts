@@ -5,7 +5,7 @@ import { BackendError, getCentralSession } from '../lib/api';
 
 type Result = 'allowed' | 'denied' | 'error';
 
-/** Bound to one token and route. Ignore responses after navigation or sign-out. */
+/** Only keep a confirmed grant visible during same-token revalidation. */
 export function useCentralAccess(token: string | undefined, route: string) {
   const [revision, setRevision] = useState(0);
   const [decision, setDecision] = useState<{
@@ -15,7 +15,10 @@ export function useCentralAccess(token: string | undefined, route: string) {
     result: Result;
   }>();
   useEffect(() => {
-    if (!token) return;
+    if (!token) {
+      setDecision(undefined);
+      return;
+    }
     let current = true;
     const complete = (result: Result) => {
       if (current) setDecision({ token, route, revision, result });
@@ -40,8 +43,8 @@ export function useCentralAccess(token: string | undefined, route: string) {
     result:
       token &&
       decision?.token === token &&
-      decision.route === route &&
-      decision.revision === revision
+      (decision.result === 'allowed' ||
+        (decision.route === route && decision.revision === revision))
         ? decision.result
         : 'loading',
     retry: () => setRevision((value) => value + 1),

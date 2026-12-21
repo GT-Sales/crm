@@ -676,6 +676,7 @@ export interface BackendClient {
     ): Promise<TrackedChangeResponse>;
   };
   staff: {
+    centralDirectory(workspaceId: string): Promise<ListAssignableMembersResponse>;
     centralSites(): Promise<StaffWorkspacesResponse>;
     centralStaff(body: CentralStaffRequest): Promise<CentralStaffResponse>;
     centralSales(body: CentralSalesRequest): Promise<CentralSalesResponse>;
@@ -1051,6 +1052,12 @@ export interface BackendClient {
     /** The site's Ask AI usage per member: counts only (owner only). */
     getAiUsage(workspaceId: string, query?: AiUsageQueryInput): Promise<AiUsageResponse>;
     /** The site's allowed Ask AI models and the Gateway catalogue to pick from (owner only). */
+    centralModels(workspaceId: string): Promise<AiModelSettingsResponse>;
+    /** Saves the site's allowed Ask AI models and default (owner only). */
+    saveCentralModels(
+      workspaceId: string,
+      body: UpdateAiModelSettingsRequest,
+    ): Promise<UpdateAiModelSettingsResponse>;
     getAiModelSettings(workspaceId: string): Promise<AiModelSettingsResponse>;
     /** Saves the site's allowed Ask AI models and default (owner only). */
     updateAiModelSettings(
@@ -1455,6 +1462,12 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
     },
 
     staff: {
+      centralDirectory: (workspaceId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/central/workspaces/${encode(workspaceId)}/members`,
+          responseSchema: listAssignableMembersResponseSchema,
+        }),
       centralSites: () =>
         call({
           method: 'GET',
@@ -2307,6 +2320,19 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           path: `/api/v1/staff/workspaces/${encode(workspaceId)}/ai/usage`,
           query: { period: aiUsageQuerySchema.parse(query ?? {}).period },
           responseSchema: aiUsageResponseSchema,
+        }),
+      centralModels: async (workspaceId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/central/workspaces/${encode(workspaceId)}/ai/model-settings`,
+          responseSchema: aiModelSettingsResponseSchema,
+        }),
+      saveCentralModels: async (workspaceId, body) =>
+        call({
+          method: 'PUT',
+          path: `/api/v1/staff/central/workspaces/${encode(workspaceId)}/ai/model-settings`,
+          body: updateAiModelSettingsRequestSchema.parse(body),
+          responseSchema: updateAiModelSettingsResponseSchema,
         }),
       getAiModelSettings: async (workspaceId) =>
         call({

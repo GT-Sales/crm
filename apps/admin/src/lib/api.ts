@@ -1199,3 +1199,13 @@ export function centralSettings(
 ) {
   return client(token).staff.centralSettings(body);
 }
+
+export function centralDirectory(token: string, id: string) {
+  return client(token).staff.centralDirectory(id);
+}
+export function centralModels(token: string, id: string) {
+  return client(token).staff.centralModels(id);
+}
+export function saveCentralModels(token: string, id: string, body: UpdateAiModelSettingsRequest) {
+  return client(token).staff.saveCentralModels(id, body);
+}

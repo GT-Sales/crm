@@ -1,3 +1,4 @@
+import { lockCentralOwner } from '../central-admin/staff.js';
 import { eq } from 'drizzle-orm';
 import { aiModelChoiceSchema, AI_MODEL_LIMITS, type AiModelChoice } from '@gt-sales/contracts';
 import { aiModelSettings, auditEvents, withTenantTx, type DatabaseClient } from '@gt-sales/db';
@@ -26,9 +27,13 @@ export interface AiModelSettingsStore {
   get(scope: Scope): Promise<StoredAiModelSettings | undefined>;
   /** Saves the list (already checked against the catalogue) and its audit event. */
   save(
-    scope: WriteScope,
+    scope: WriteScope & { central?: boolean },
     input: { allowedModels: readonly AiModelChoice[]; defaultModel: string },
-  ): Promise<{ status: 'saved'; settings: StoredAiModelSettings } | { status: 'unavailable' }>;
+  ): Promise<
+    | { status: 'saved'; settings: StoredAiModelSettings }
+    | { status: 'unavailable' }
+    | { status: 'forbidden' }
+  >;
 }
 
 const AUDIT_ACTOR_LABEL = 'staff actor';
@@ -82,15 +87,24 @@ export class DatabaseAiModelSettingsStore implements AiModelSettingsStore {
   }
 
   async save(
-    scope: WriteScope,
+    scope: WriteScope & { central?: boolean },
     input: { allowedModels: readonly AiModelChoice[]; defaultModel: string },
-  ): Promise<{ status: 'saved'; settings: StoredAiModelSettings } | { status: 'unavailable' }> {
+  ): Promise<
+    | { status: 'saved'; settings: StoredAiModelSettings }
+    | { status: 'unavailable' }
+    | { status: 'forbidden' }
+  > {
     if (!(await this.available(scope))) return { status: 'unavailable' };
     const allowedModels = input.allowedModels.map((model) => ({
       id: model.id,
       label: model.label,
     }));
     return this.database.withTenantTx(scope, async (tx) => {
+      if (
+        scope.central &&
+        !(await lockCentralOwner(tx, scope, 'staff.remove', 'central.models.save'))
+      )
+        return { status: 'forbidden' };
       const [existing] = await tx
         .select({
           allowedModels: aiModelSettings.allowedModels,

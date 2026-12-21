@@ -94,7 +94,7 @@ export default function CentralLayout({ children }: { children: ReactNode }) {
         </div>
         <nav
           aria-label="Central navigation"
-          className="mx-auto flex max-w-6xl gap-6 overflow-x-auto px-4 sm:px-8"
+          className="mx-auto flex max-w-6xl flex-wrap gap-x-4 sm:gap-x-6 px-4 sm:px-8"
         >
           <Link
             href="/central"
@@ -118,6 +118,13 @@ export default function CentralLayout({ children }: { children: ReactNode }) {
             className="border-b-2 border-transparent py-3 text-sm font-medium aria-[current=page]:border-primary"
           >
             Sales
+          </Link>
+          <Link
+            href="/central/ai-models"
+            aria-current={path === '/central/ai-models' ? 'page' : undefined}
+            className="border-b-2 border-transparent py-3 text-sm font-medium aria-[current=page]:border-primary"
+          >
+            AI models
           </Link>
           <Link
             href="/central/settings"

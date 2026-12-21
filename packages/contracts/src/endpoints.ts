@@ -1443,6 +1443,37 @@ export const endpoints: readonly EndpointDef[] = [
     response: aiUsageResponseSchema,
   },
   {
+    operationId: 'centralDirectory',
+    method: 'GET',
+    path: '/api/v1/staff/central/workspaces/{workspaceId}/members',
+    summary: 'List active staff on an owned site with a live central grant.',
+    auth: 'staff',
+    successStatus: 200,
+    response: listAssignableMembersResponseSchema,
+  },
+  {
+    operationId: 'centralModels',
+    method: 'GET',
+    path: '/api/v1/staff/central/workspaces/{workspaceId}/ai/model-settings',
+    summary:
+      "Central owners only. The site's Ask AI models: the allowed list and default it saved, the Gateway catalogue's language models to choose from (name, vendor, short description, price per million tokens), the deployment's own models and hosts, and whether migration 0040 is applied; ids and names only (owner only, the AI usage page's action).",
+    auth: 'staff',
+    successStatus: 200,
+    response: aiModelSettingsResponseSchema,
+  },
+  {
+    operationId: 'saveCentralModels',
+    method: 'PUT',
+    path: '/api/v1/staff/central/workspaces/{workspaceId}/ai/model-settings',
+    summary:
+      "Central owners only. Save the site's Ask AI models: 1 to 8 Gateway ids, each checked against the catalogue read for the save, and the default among them (owner only). 400 `invalid_request` (`details.reason: 'model_unavailable'`) for an id the catalogue does not hold; 503 `ai_models_unavailable` (`details.reason` `storage` or `catalogue`).",
+    auth: 'staff',
+    successStatus: 200,
+    request: updateAiModelSettingsRequestSchema,
+    response: updateAiModelSettingsResponseSchema,
+  },
+
+  {
     operationId: 'getAiModelSettings',
     method: 'GET',
     path: '/api/v1/staff/workspaces/{workspaceId}/ai/model-settings',

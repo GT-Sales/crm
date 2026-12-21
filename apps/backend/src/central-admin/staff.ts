@@ -48,6 +48,34 @@ export function centralStaffAction(input: CentralStaffRequest) {
   }
 }
 
+export async function lockCentralOwner(
+  tx: TenantTransaction,
+  { actorId, workspaceId, requestId }: { actorId: string; workspaceId: string; requestId: string },
+  action: ReturnType<typeof centralStaffAction>,
+  audit: 'central.staff.check' | 'central.models.save',
+) {
+  // Serialize owners in the same order as the site store.
+  const owners = await tx.execute(sql`
+     select m.user_id from app.memberships m where m.workspace_id=${workspaceId}
+       and m.status='active' and m.membership_type='staff'
+       and exists(select 1 from app.membership_roles mr join app.roles r
+         on r.workspace_id=mr.workspace_id and r.id=mr.role_id
+         where mr.workspace_id=m.workspace_id and mr.membership_id=m.id and r.name='owner')
+     order by m.id for update of m
+   `);
+  // A concurrent demotion edits membership_roles, not the locked membership
+  // itself. A fresh statement sees changes committed while we waited.
+  const allowed =
+    owners.some((row) => row['user_id'] === actorId) &&
+    (await stillAuthorized(tx, actorId, [workspaceId], [action]));
+  // The audit function rechecks the global grant and holds it through commit.
+  const [grant] = await tx.execute(sql`
+      select app.record_central_admin_decision(
+        ${requestId},${audit},${allowed ? 'allowed' : 'site_denied'},${allowed ? workspaceId : null}
+      ) as outcome
+    `);
+  return allowed && grant?.['outcome'] === 'allowed';
+}
 export async function manageCentralStaff(
   actorId: string,
   requestId: string,
@@ -57,27 +85,8 @@ export async function manageCentralStaff(
   const scope = { actorId, workspaceId, requestId };
   const email = input.email.trim().toLowerCase();
   return withTenantTx(scope, async (tx) => {
-    // Serialize owners in the same order as the site store.
-    const owners = await tx.execute(sql`
-     select m.user_id from app.memberships m where m.workspace_id=${workspaceId}
-       and m.status='active' and m.membership_type='staff'
-       and exists(select 1 from app.membership_roles mr join app.roles r
-         on r.workspace_id=mr.workspace_id and r.id=mr.role_id
-         where mr.workspace_id=m.workspace_id and mr.membership_id=m.id and r.name='owner')
-     order by m.id for update of m
-   `);
-    // A concurrent demotion edits membership_roles, not the locked membership
-    // itself. A fresh statement sees changes committed while we waited.
-    const allowed =
-      owners.some((row) => row['user_id'] === actorId) &&
-      (await stillAuthorized(tx, actorId, [workspaceId], [centralStaffAction(input)]));
-    // The audit function rechecks the global grant and holds it through commit.
-    const [grant] = await tx.execute(sql`
-      select app.record_central_admin_decision(
-        ${requestId},'central.staff.check',${allowed ? 'allowed' : 'site_denied'},${allowed ? workspaceId : null}
-      ) as outcome
-    `);
-    if (!allowed || grant?.['outcome'] !== 'allowed') return 'forbidden';
+    if (!(await lockCentralOwner(tx, scope, centralStaffAction(input), 'central.staff.check')))
+      return 'forbidden';
     const current = await findMembership(tx, workspaceId, email, actorId);
     if (input.operation === 'lookup' || current === 'conflict') return current;
     if (current?.isSelf) return 'conflict';
