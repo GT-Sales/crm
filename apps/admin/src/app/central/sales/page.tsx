@@ -3,7 +3,7 @@
 import { useReportSettings } from '../../../components/report-settings';
 import { toast } from '../../../lib/toast';
 import type { CentralSettingsResponse } from '@gt-sales/contracts';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   centralSalesRequestSchema,
   type CentralSalesRequest,
@@ -133,11 +133,19 @@ function Sales({
 
 function ExportReport({ token, filter }: { token: string; filter: CentralSalesRequest }) {
   const [busy, setBusy] = useState(false);
+  const active = useRef(false);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   const download = async () => {
     if (busy) return;
     setBusy(true);
     try {
       const result = await centralSales(token, { ...filter, exportCsv: true });
+      if (!active.current) return;
       if (!result.csv) throw new Error('CSV unavailable');
       const url = URL.createObjectURL(new Blob([result.csv], { type: 'text/csv;charset=utf-8' }));
       const link = document.createElement('a');
@@ -146,12 +154,13 @@ function ExportReport({ token, filter }: { token: string; filter: CentralSalesRe
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
+      if (!active.current) return;
       toast(
         'Couldn’t export this report. Check your export access on every selected site and retry.',
         { tone: 'error' },
       );
     } finally {
-      setBusy(false);
+      if (active.current) setBusy(false);
     }
   };
   return (

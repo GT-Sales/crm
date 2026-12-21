@@ -25,6 +25,13 @@ for (const width of [1440, 390]) {
       await expect(page.getByRole('main')).toContainText('CanadaWide');
       await expect(page.getByRole('main')).not.toContainText('Get Canada Sim');
       await fits();
+      await page.getByRole('button', { name: 'Switch site' }).click();
+      await expect(page.getByRole('menuitem', { name: /CanadaWide/ })).toHaveAttribute(
+        'href',
+        '/w/canadawide/dashboard',
+      );
+      await expect(page.getByRole('menuitem', { name: /Get Canada Sim/ })).toBeVisible();
+      await page.keyboard.press('Escape');
       await page.getByRole('link', { name: 'Staff' }).click();
       await page.getByRole('textbox', { name: 'Staff email' }).fill('owner@example.test');
       await page.getByRole('button', { name: 'Find staff' }).click();
