@@ -1,5 +1,5 @@
 import { centralStaffRequestSchema } from '@gt-sales/contracts';
-import { manageCentralStaff } from '../central-admin/staff.js';
+import { centralStaffAction, manageCentralStaff } from '../central-admin/staff.js';
 import { centralSalesRequestSchema, centralSalesResponseSchema } from '@gt-sales/contracts';
 import { readSiteCounts } from '../analytics/store.js';
 import { centralSettingsRequestSchema } from '@gt-sales/contracts';
@@ -101,6 +101,12 @@ export function createCentralAdminRouter(options: {
           totals.sales += row.sales;
         }
       }
+      if (
+        !(await options.grants.confirmReport(actorId, req.id, ids, body.data.exportCsv === true))
+      ) {
+        sendStaffAuthError(res, req.id, 'permission_denied', 403);
+        return;
+      }
       res.json(
         centralSalesResponseSchema.parse({
           sites,
@@ -143,12 +149,7 @@ export function createCentralAdminRouter(options: {
     }
     const input = body.data;
     const { actorId } = session(req);
-    const action =
-      input.operation === 'revoke'
-        ? 'staff.remove'
-        : input.operation === 'update'
-          ? 'staff.roles.manage'
-          : 'staff.invite';
+    const action = centralStaffAction(input);
     try {
       if (!(await authorize(actorId, req.id, { workspaceId: input.workspaceId, action }))) {
         sendStaffAuthError(res, req.id, 'permission_denied', 403);
