@@ -1,3 +1,9 @@
+import { centralStaffRequestSchema } from '@gt-sales/contracts';
+import { centralStaffAction, manageCentralStaff } from '../central-admin/staff.js';
+import { centralSalesRequestSchema, centralSalesResponseSchema } from '@gt-sales/contracts';
+import { readSiteCounts } from '../analytics/store.js';
+import { centralSettingsRequestSchema } from '@gt-sales/contracts';
+import { reportDefaults } from '../central-admin/settings.js';
 import { Router, type Request } from 'express';
 import type { CentralAdminSessionResponse } from '@gt-sales/contracts';
 
@@ -14,6 +20,156 @@ export function createCentralAdminRouter(options: {
 }): Router {
   const router = Router();
   const authorize = createCentralAuthorize(options.grants, options.access);
+
+  router.post('/report-settings', async (req, res) => {
+    const parsed = centralSettingsRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendStaffAuthError(res, req.id, 'invalid_request', 400);
+      return;
+    }
+    const { actorId } = session(req);
+    try {
+      const action = parsed.data.operation === 'save' ? 'settings.save' : 'settings.read';
+      if (!(await authorize(actorId, req.id, { action }))) {
+        sendStaffAuthError(res, req.id, 'permission_denied', 403);
+        return;
+      }
+      const result = await reportDefaults(actorId, req.id, parsed.data);
+      if (result === 'denied') {
+        sendStaffAuthError(res, req.id, 'permission_denied', 403);
+        return;
+      }
+      if (result === 'conflict') {
+        res.status(409).json({
+          error: {
+            code: 'revision_conflict',
+            message: 'Reload the current settings.',
+            requestId: req.id,
+          },
+        });
+        return;
+      }
+      res.json(result);
+    } catch (error) {
+      options.reportFailure(req, error);
+      sendStaffAuthError(res, req.id, 'internal_error', 500);
+    }
+  });
+
+  router.post('/sales', async (req, res) => {
+    const body = centralSalesRequestSchema.safeParse(req.body);
+    if (!body.success) {
+      sendStaffAuthError(res, req.id, 'invalid_request', 400);
+      return;
+    }
+    try {
+      const { actorId } = session(req);
+      const sites = [];
+      const totals = { leads: 0, orders: 0, won: 0, sales: 0 };
+      // At most three sites in flight. Fail the entire request on any denied scope.
+      const ids = body.data.workspaceIds;
+      for (let i = 0; i < ids.length; i += 3) {
+        const batch = ids.slice(i, i + 3);
+        const allowed = await Promise.all(
+          batch.map((workspaceId) =>
+            authorize(actorId, req.id, { workspaceId, action: 'workspace.read' }),
+          ),
+        );
+        if (allowed.includes(false)) {
+          sendStaffAuthError(res, req.id, 'permission_denied', 403);
+          return;
+        }
+        if (body.data.exportCsv) {
+          const canExport = await Promise.all(
+            batch.map((workspaceId) =>
+              authorize(actorId, req.id, { workspaceId, action: 'export.bulk' }),
+            ),
+          );
+          if (canExport.includes(false)) {
+            sendStaffAuthError(res, req.id, 'permission_denied', 403);
+            return;
+          }
+        }
+        const rows = await Promise.all(
+          batch.map((workspaceId) => readSiteCounts(actorId, workspaceId, body.data)),
+        );
+        for (const row of rows) {
+          sites.push(row);
+          totals.leads += row.leads;
+          totals.orders += row.orders;
+          totals.won += row.won;
+          totals.sales += row.sales;
+        }
+      }
+      if (
+        !(await options.grants.confirmReport(actorId, req.id, ids, body.data.exportCsv === true))
+      ) {
+        sendStaffAuthError(res, req.id, 'permission_denied', 403);
+        return;
+      }
+      res.json(
+        centralSalesResponseSchema.parse({
+          sites,
+          totals,
+          timeZone: 'UTC',
+          requestId: req.id,
+          ...(body.data.exportCsv
+            ? {
+                csv:
+                  [
+                    'site_id,from_utc,through_utc,status,new_leads,new_orders,won_leads,sales',
+                    ...[...sites, { workspaceId: 'TOTAL', ...totals }].map((row) =>
+                      [
+                        row.workspaceId,
+                        body.data.from,
+                        body.data.to,
+                        body.data.status,
+                        row.leads,
+                        row.orders,
+                        row.won,
+                        row.sales,
+                      ].join(','),
+                    ),
+                  ].join('\r\n') + '\r\n',
+              }
+            : {}),
+        }),
+      );
+    } catch (error) {
+      options.reportFailure(req, error);
+      sendStaffAuthError(res, req.id, 'internal_error', 500);
+    }
+  });
+
+  router.post('/staff', async (req, res) => {
+    const body = centralStaffRequestSchema.safeParse(req.body);
+    if (!body.success) {
+      sendStaffAuthError(res, req.id, 'invalid_request', 400);
+      return;
+    }
+    const input = body.data;
+    const { actorId } = session(req);
+    const action = centralStaffAction(input);
+    try {
+      if (!(await authorize(actorId, req.id, { workspaceId: input.workspaceId, action }))) {
+        sendStaffAuthError(res, req.id, 'permission_denied', 403);
+        return;
+      }
+      const result = await manageCentralStaff(actorId, req.id, input);
+      if (result === 'forbidden') {
+        sendStaffAuthError(res, req.id, 'permission_denied', 403);
+        return;
+      }
+      if (result === 'conflict') {
+        sendStaffAuthError(res, req.id, 'membership_conflict', 409);
+        return;
+      }
+      res.json({ requestId: req.id, membership: result });
+    } catch (error) {
+      options.reportFailure(req, error);
+      sendStaffAuthError(res, req.id, 'internal_error', 500);
+    }
+  });
 
   router.get('/sites', async (req, res) => {
     try {

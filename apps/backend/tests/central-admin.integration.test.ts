@@ -10,6 +10,8 @@ import {
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
+import { centralSalesResponseSchema } from '@gt-sales/contracts';
+import { DatabaseAnalyticsStore } from '../src/analytics/store.js';
 import { createApp } from '../src/app.js';
 import { createCentralAuthorize } from '../src/central-admin/authorization.js';
 import { DatabaseCentralAdminStore } from '../src/central-admin/store.js';
@@ -37,6 +39,7 @@ databaseTest('central admin authorization with the runtime database role', () =>
   let staff: DatabaseStaffStore;
   let server: Server;
   let baseUrl: string;
+  let afterAllow: (() => Promise<void>) | undefined;
   let failAt: 'lookup' | 'audit' | undefined;
 
   function request(path: string, token?: string) {
@@ -111,6 +114,7 @@ databaseTest('central admin authorization with the runtime database role', () =>
         },
         store: staff,
         centralAdminStore: {
+          confirmReport: (...args) => grants.confirmReport(...args),
           listSites: (actorId) => grants.listSites(actorId),
           loadGrant: async (actorId) => {
             if (failAt === 'lookup') throw new Error('fixture grant lookup failure');
@@ -118,7 +122,9 @@ databaseTest('central admin authorization with the runtime database role', () =>
           },
           recordDecision: async (event) => {
             if (failAt === 'audit') throw new Error('fixture audit writer failure');
-            return grants.recordDecision(event);
+            const decision = await grants.recordDecision(event);
+            if (decision === 'allowed' && event.action === 'export.bulk') await afterAllow?.();
+            return decision;
           },
         },
         credentialStore: new DatabaseWebsiteCredentialStore(db),
@@ -341,6 +347,301 @@ databaseTest('central admin authorization with the runtime database role', () =>
       ]);
     } finally {
       await setGrant(false);
+    }
+  });
+
+  test('refuses a queued invitation if the requesting owner is demoted while waiting', async () => {
+    await setGrant(true);
+    const email = randomUUID() + '@example.test';
+    let response: Promise<Response> | undefined;
+    try {
+      await admin.begin(async (tx) => {
+        await tx`select id from app.memberships where workspace_id=${ownerSite} and user_id=${operator} for update`;
+        response = fetch(baseUrl + '/api/v1/staff/central/staff', {
+          method: 'POST',
+          headers: { authorization: 'Bearer operator', 'content-type': 'application/json' },
+          body: JSON.stringify({
+            workspaceId: ownerSite,
+            email,
+            operation: 'invite',
+            roles: ['viewer'],
+          }),
+        });
+        // Wait for this transaction to actually block the owner lock request.
+        await expect
+          .poll(
+            async () => {
+              const [row] = await tx`select exists(select from pg_locks
+            where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))) as blocked`;
+              return row?.['blocked'];
+            },
+            { timeout: 3000 },
+          )
+          .toBe(true);
+        await tx`delete from app.membership_roles where workspace_id=${ownerSite}
+          and membership_id=(select id from app.memberships where workspace_id=${ownerSite} and user_id=${operator})`;
+      });
+      const result = await response;
+      expect(result?.status).toBe(403);
+      expect(
+        await admin`select id from app.memberships where workspace_id=${ownerSite} and invited_email=${email}`,
+      ).toHaveLength(0);
+    } finally {
+      await response;
+      await admin`insert into app.membership_roles(workspace_id,membership_id,role_id)
+        select m.workspace_id,m.id,r.id from app.memberships m join app.roles r on r.workspace_id=m.workspace_id
+        where m.workspace_id=${ownerSite} and m.user_id=${operator} and r.name='owner' on conflict do nothing`;
+      await setGrant(false);
+    }
+  });
+
+  test('invites once per assigned site, updates and revokes independently', async () => {
+    const second = randomUUID();
+    const subject = randomUUID();
+    const email = subject + '@example.test';
+    const call = (workspaceId: string, changes: Record<string, unknown>) =>
+      fetch(baseUrl + '/api/v1/staff/central/staff', {
+        method: 'POST',
+        headers: { authorization: 'Bearer operator', 'content-type': 'application/json' },
+        body: JSON.stringify({ workspaceId, email, ...changes }),
+      });
+    const invite = { operation: 'invite', roles: ['viewer'] };
+    expect((await call(ownerSite, invite)).status).toBe(403);
+    await setGrant(true);
+    try {
+      await admin`insert into app.workspaces(id,slug,name) values(${second},${'test-' + second},'Second')`;
+      await admin`insert into app.roles(workspace_id,name) values(${second},'owner')`;
+      await admin`insert into app.memberships(workspace_id,user_id,membership_type,status,accepted_at) values(${second},${operator},'staff','active',now())`;
+      await admin`insert into app.membership_roles(workspace_id,membership_id,role_id)
+        select m.workspace_id,m.id,r.id from app.memberships m join app.roles r on r.workspace_id=m.workspace_id where m.workspace_id=${second}`;
+      expect((await call(viewerSite, invite)).status).toBe(403);
+      expect((await call(foreignSite, invite)).status).toBe(403);
+      expect((await call(ownerSite, { ...invite, roles: ['admin'] })).status).toBe(400);
+      const [first, retry] = await Promise.all([call(ownerSite, invite), call(ownerSite, invite)]);
+      expect(first.status).toBe(200);
+      const { membership } = await first.json();
+      expect(membership.status).toBe('pending');
+      expect((await retry.json()).membership).toEqual(membership);
+      expect(
+        await admin`select id from app.outbox_jobs where workspace_id=${ownerSite} and payload->>'membershipId'=${membership.membershipId}`,
+      ).toHaveLength(1);
+      expect((await call(ownerSite, { ...invite, roles: ['owner'] })).status).toBe(409);
+      expect((await call(second, { ...invite, roles: ['leads'] })).status).toBe(200);
+      await staff.bootstrapStaff({
+        actorId: subject,
+        verifiedEmail: email,
+        requestId: randomUUID(),
+      });
+      const update = {
+        operation: 'update',
+        membershipId: membership.membershipId,
+        roles: ['orders'],
+      };
+      expect((await call(second, update)).status).toBe(409);
+      expect((await (await call(ownerSite, update)).json()).membership.roles).toEqual(['orders']);
+      expect(
+        (await call(ownerSite, { operation: 'revoke', membershipId: membership.membershipId }))
+          .status,
+      ).toBe(200);
+      expect((await (await call(ownerSite, { operation: 'lookup' })).json()).membership).toBeNull();
+      expect((await (await call(second, { operation: 'lookup' })).json()).membership.roles).toEqual(
+        ['leads'],
+      );
+      expect(await staff.loadStaffAccess(subject, viewerSite)).toBeUndefined();
+    } finally {
+      await setGrant(false);
+      await admin`delete from app.workspaces where id=${second}`;
+    }
+  });
+  test('reconciles sales with site analytics and applies status, UTC and site limits', async () => {
+    const input = {
+      workspaceIds: [ownerSite, viewerSite],
+      from: '2026-05-01',
+      to: '2026-05-01',
+      status: 'all',
+    };
+    const run = (overrides: Record<string, unknown> = {}) =>
+      fetch(baseUrl + '/api/v1/staff/central/sales', {
+        method: 'POST',
+        headers: { authorization: 'Bearer operator', 'content-type': 'application/json' },
+        body: JSON.stringify({ ...input, ...overrides }),
+      });
+    expect((await run()).status).toBe(403);
+    await setGrant(true);
+    try {
+      await admin`insert into app.leads(workspace_id,lead_type,status,stage,consent_version,created_at) values
+       (${ownerSite},'sim_order','submitted','activated','ci','2026-05-01 00:00Z'),
+       (${ownerSite},'sim_order','submitted','pending','ci','2026-05-02 00:00Z'),
+       (${viewerSite},'internet','incomplete','pending','ci','2026-05-01 23:59Z'),
+       (${foreignSite},'sim_order','submitted','completed','ci','2026-05-01 12:00Z')`;
+      expect((await run({ workspaceIds: [ownerSite, foreignSite] })).status).toBe(403);
+      expect((await run({ workspaceIds: [ownerSite, ownerSite] })).status).toBe(400);
+      expect(
+        (await run({ workspaceIds: Array.from({ length: 33 }, () => randomUUID()) })).status,
+      ).toBe(400);
+      expect((await run({ from: '2024-01-01' })).status).toBe(400);
+      const response = await run();
+      expect(response.status).toBe(200);
+      const report = centralSalesResponseSchema.parse(await response.json());
+      expect(report.csv).toBeUndefined();
+      expect((await run({ exportCsv: true })).status).toBe(403);
+      const exported = centralSalesResponseSchema.parse(
+        await (await run({ workspaceIds: [ownerSite], exportCsv: true })).json(),
+      );
+      expect(exported.csv).toContain(ownerSite + ',2026-05-01,2026-05-01,all,1,1,1,1');
+      expect(exported.csv).toContain('TOTAL,2026-05-01,2026-05-01,all,1,1,1,1');
+      expect(exported.csv).not.toContain(viewerSite);
+      expect(await audit(exported.requestId)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            action: 'export.bulk',
+            workspace_id: ownerSite,
+            outcome: 'allowed',
+          }),
+        ]),
+      );
+      expect(report.totals).toEqual({ leads: 2, orders: 2, won: 1, sales: 1 });
+      for (const site of report.sites) {
+        const figures = await new DatabaseAnalyticsStore(db).analytics({
+          workspaceId: site.workspaceId,
+          actorId: operator,
+          from: input.from,
+          to: input.to,
+          compare: 'none',
+          group: 'day',
+        });
+        expect(site.leads).toBe(figures.kpis.newLeads.current);
+        expect(site.won).toBe(figures.kpis.won.current);
+      }
+      expect((await (await run({ status: 'incomplete' })).json()).totals).toEqual({
+        leads: 1,
+        orders: 1,
+        won: 0,
+        sales: 0,
+      });
+      expect((await (await run({ workspaceIds: [ownerSite] })).json()).totals.sales).toBe(1);
+    } finally {
+      await setGrant(false);
+      await admin`delete from app.leads where workspace_id in ${admin(siteIds)}`;
+    }
+  });
+
+  test('withholds the whole CSV when access changes after the initial checks', async () => {
+    const run = () =>
+      fetch(baseUrl + '/api/v1/staff/central/sales', {
+        method: 'POST',
+        headers: { authorization: 'Bearer operator', 'content-type': 'application/json' },
+        body: JSON.stringify({
+          workspaceIds: [ownerSite],
+          from: '2026-05-01',
+          to: '2026-05-01',
+          status: 'all',
+          exportCsv: true,
+        }),
+      });
+    await setGrant(true);
+    try {
+      afterAllow = async () => {
+        await setGrant(false);
+      };
+      const revoked = await run();
+      expect(revoked.status).toBe(403);
+      expect(await revoked.json()).not.toHaveProperty('csv');
+      await setGrant(true);
+      afterAllow = async () => {
+        await admin`insert into app.permissions(workspace_id,name) values(${ownerSite},'bulk_export')`;
+        await admin`insert into app.membership_permissions(workspace_id,membership_id,permission_id,effect)
+          select m.workspace_id,m.id,p.id,'deny' from app.memberships m join app.permissions p on p.workspace_id=m.workspace_id
+          where m.workspace_id=${ownerSite} and m.user_id=${operator} and p.name='bulk_export'`;
+      };
+      expect((await run()).status).toBe(403);
+      await admin`delete from app.permissions where workspace_id=${ownerSite} and name='bulk_export'`;
+      afterAllow = async () => {
+        await admin`update app.memberships set status='revoked',revoked_at=now()
+          where workspace_id=${ownerSite} and user_id=${operator}`;
+      };
+      const removed = await run();
+      expect(removed.status).toBe(403);
+      const body = await removed.json();
+      expect(body).not.toHaveProperty('sites');
+      expect(await audit(body.error.requestId)).toContainEqual(
+        expect.objectContaining({
+          outcome: 'site_denied',
+          workspace_id: null,
+        }),
+      );
+    } finally {
+      afterAllow = undefined;
+      await admin`delete from app.permissions where workspace_id=${ownerSite} and name='bulk_export'`;
+      await admin`update app.memberships set status='active',revoked_at=null
+          where workspace_id=${ownerSite} and user_id=${operator}`;
+      await setGrant(false);
+    }
+  });
+
+  test('keeps the response bounded for 5,000 orders under the analytics query timeout', async () => {
+    await setGrant(true);
+    try {
+      await admin`insert into app.leads(workspace_id,lead_type,status,stage,consent_version,created_at)
+       select ${ownerSite}::uuid,'sim_order','submitted','pending','ci','2026-06-01 12:00Z'
+       from generate_series(1,5000)`;
+      const response = await fetch(baseUrl + '/api/v1/staff/central/sales', {
+        method: 'POST',
+        headers: { authorization: 'Bearer operator', 'content-type': 'application/json' },
+        body: JSON.stringify({
+          workspaceIds: [ownerSite],
+          from: '2026-06-01',
+          to: '2026-06-01',
+          status: 'submitted',
+        }),
+      });
+      const data = centralSalesResponseSchema.parse(await response.json());
+      expect(data.totals.orders).toBe(5000);
+      expect(JSON.stringify(data).length).toBeLessThan(512);
+    } finally {
+      await setGrant(false);
+      await admin`delete from app.leads where workspace_id=${ownerSite}`;
+    }
+  }, 30000);
+
+  test('shares only validated report defaults and retains an audited revision', async () => {
+    const call = (body: unknown, token = 'operator') =>
+      fetch(baseUrl + '/api/v1/staff/central/report-settings', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const read = { operation: 'read' };
+    expect((await call(read)).status).toBe(403);
+    await setGrant(true);
+    try {
+      const { revision } = await (await call(read)).json();
+      const update = { operation: 'save', days: 7, status: 'submitted', revision };
+      expect((await call({ ...update, revision: 2147483648 })).status).toBe(400);
+      expect((await call({ ...update, days: 120 })).status).toBe(400);
+      expect((await call({ ...update, workspaceId: ownerSite })).status).toBe(400);
+      expect((await call(update, 'viewer')).status).toBe(403);
+      const response = await call(update);
+      expect(response.status).toBe(200);
+      const saved = await response.json();
+      expect(saved.revision).toBe(revision + 1);
+      expect(
+        await admin`select actor_id from app.central_report_settings where request_id=${saved.requestId}`,
+      ).toMatchObject([{ actor_id: operator }]);
+      expect((await call(update)).status).toBe(409);
+      await admin`select app.set_central_admin_grant(${staffViewer},${provisioner},${randomUUID()},true)`;
+      expect(await (await call(read, 'viewer')).json()).toMatchObject({
+        days: 7,
+        status: 'submitted',
+        revision: revision + 1,
+      });
+      await expect(runtime`select * from app.central_report_settings`).rejects.toMatchObject({
+        code: '42501',
+      });
+    } finally {
+      await setGrant(false);
+      await admin`delete from app.central_admin_grants where actor_id=${staffViewer}`;
+      await admin`delete from app.central_report_settings where actor_id=${operator}`;
     }
   });
 

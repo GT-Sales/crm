@@ -32,6 +32,7 @@ export default defineConfig({
   ...basePlaywrightConfig,
   testDir: './e2e',
   testMatch: [
+    'central-admin.spec.ts',
     'leads.spec.ts',
     'ai-assistant.spec.ts',
     'ai-chat.spec.ts',

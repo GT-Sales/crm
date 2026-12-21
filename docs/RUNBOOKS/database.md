@@ -99,6 +99,7 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0058         | Branding runtime privileges, FORCE RLS and `app.list_staff_workspace_branding()`                                                                                | **Not applied**         |
 | 0059         | `job_applications_stage_check` allows `interview` and `no_show`                                                                                                 | 2026-12-20              |
 | 0060, 0061   | Explicit central admin grants, authorization audits and restricted database routines                                                                            | **Not applied**         |
+| 0062, 0063   | Shared central report settings history and restricted defaults function                                                                                         | **Not applied**         |
 
 "By 2026-11-19" means the migration was found applied when the whole
 database was checked that day. What each migration contains is its SQL file
@@ -473,3 +474,9 @@ select app.set_central_admin_grant(
 ```
 
 To disable access, revoke each active grant using the same procedure with `false`. Verify denial using the same session and correlate its `x-request-id` with the audit event. Roll back the backend version if needed and leave both tables and their history in place. Reapply the approved authorization configuration explicitly on any subsequent rollout.
+
+## 0062 and 0063 shared report defaults
+
+Apply the generated table migration and its runtime companion together, in order, after 0060 and 0061. Confirm the tracker entries and table owner. Verify FORCE RLS, backup reader SELECT and no direct app_runtime table privileges. The sole runtime interface is app.central_report_defaults(uuid, integer, integer, text). A missing function causes the settings endpoint to fail closed. Keep the previous admin deployed until the API and both migrations are ready.
+
+With an explicitly authorized staging operator, verify the initial 30-day window and all statuses on an empty table. Save 7 days and Submitted, confirm another central operator sees the new revision, and verify that a write using the old revision returns 409. Restore the previous values by saving a fresh revision. Check the actor and request UUID in app.central_report_settings against the central audit. For rollback, restore the previous admin and backend in order and keep the table, its revisions and the access controls intact. No site-level setting needs restoration.

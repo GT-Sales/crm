@@ -70,3 +70,25 @@ The Next.js /central layout gates its children on staff.centralSession(). The ch
 ## Assigned site directory · GCS-170
 
 GET /api/v1/staff/central/sites checks the live central grant and audits central.sites. The store reads app.list_staff_workspaces() without bootstrap and filters to active memberships with roles. All current roles grant workspace.read. The query rechecks the grant. No registry grants or schema changes. /central searches name and slug locally. /central/sites/[slug] resolves only a returned site. Management links use existing site settings and team authorization.
+
+## GCS-171 · Independent staff assignments
+
+The /central/staff screen submits an exact email in the body of POST /api/v1/staff/central/staff for one owned site at a time. The server requires a live global grant and staff.invite, staff.roles.manage or staff.remove as applicable. It rechecks the grant and locks active owners inside the tenant transaction, validates the target membership and delegates to the existing role, invitation, outbox and revocation commands. Matching live invitations reuse their membership without another email. Mismatched roles, ambiguous matches and self changes return conflict. Active lookup relies on the verified notification email recorded at sign-in. Addresses are never returned. No migration.
+
+## GCS-172 · UTC sales overview
+
+POST /api/v1/staff/central/sales accepts 1–32 unique assigned site UUIDs, a 1–366 day inclusive UTC range and all, incomplete or submitted form status. Each workspace.read check precedes a read-only tenant aggregate. Batches run at most three sites concurrently. Any refused site or failed query fails the entire response. New leads follow dashboard creation and exclusion rules. Won leads use current won stage and first won transition with creation fallback. Orders and sales are the orderLeadTypes subsets of new and won leads, respectively. Archived and restricted leads are excluded. No revenue, currency, contacts or schema changes.
+
+## GCS-173 · Sales report exports and shared preferences
+
+POST /api/v1/staff/central/sales with exportCsv true rechecks workspace.read and export.bulk per site before producing CSV from the same count rows. The file uses UUIDs and validated date, status and numeric fields. POST /api/v1/staff/central/report-settings accepts read or save. Every live central grant can manage only central report defaults. Migrations 0062 and 0063 store days (7, 30 or 90) and form status in append-only revisions. Actor and request IDs identify each change. A transaction lock and expected revision prevent stale saves. The default is 30 days and all statuses. Site secrets and settings are untouched.
+
+## GCS-174 · Security verification and release review
+
+The browser harness can toggle only its seeded owner’s grant. No production API or schema changes. The audited per-user grant controls enablement. Preserve additive migrations and history on application rollback.
+
+## Revocation during central requests
+
+The central switcher loads the current directory each time it opens. The sign-in snapshot supplies branding only. After aggregating the selected sites, the server rechecks every membership and action in one statement using the existing staff snapshot function and decision rules. It rechecks the grant through the audit function before returning totals or CSV. The final decision uses `central.report` or `central.export` with no site ID. Earlier per-site decisions alone do not establish that the report was delivered.
+
+Staff commands lock current owners in membership order and read the requesting actor's permissions again after acquiring those locks. A concurrent role edit can change the role assignments without updating the locked membership row. The final `central.staff.check` records the decision and holds the grant through commit. These checks do not recall responses already delivered or files saved by the user.
