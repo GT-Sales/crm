@@ -1,3 +1,5 @@
+import { centralSettingsRequestSchema, centralSettingsResponseSchema } from './central-sales';
+import { centralSalesRequestSchema, centralSalesResponseSchema } from './central-sales';
 import {
   aiAutomationTokenRequestSchema,
   aiAutomationReviseRequestSchema,
@@ -157,6 +159,8 @@ import {
   setMemberRolesRequestSchema,
   setMemberRolesResponseSchema,
   staffWorkspaceAccessResponseSchema,
+  centralStaffRequestSchema,
+  centralStaffResponseSchema,
   centralAdminSessionResponseSchema,
   staffWorkspacesResponseSchema,
 } from './staff-auth';
@@ -352,6 +356,45 @@ export const endpoints: readonly EndpointDef[] = [
     response: joinCheckResponseSchema,
   },
 
+  {
+    operationId: 'centralSites',
+    method: 'GET',
+    path: '/api/v1/staff/central/sites',
+    summary: 'List the active sites assigned to the central operator without claiming invitations.',
+    auth: 'staff',
+    successStatus: 200,
+    response: staffWorkspacesResponseSchema,
+  },
+  {
+    operationId: 'centralStaff',
+    method: 'POST',
+    path: '/api/v1/staff/central/staff',
+    summary: 'Find, invite, update or revoke one staff membership on an assigned site.',
+    auth: 'staff',
+    successStatus: 200,
+    request: centralStaffRequestSchema,
+    response: centralStaffResponseSchema,
+  },
+  {
+    operationId: 'centralSales',
+    method: 'POST',
+    path: '/api/v1/staff/central/sales',
+    summary: 'Count new leads, orders, won leads and sales by UTC day and assigned site.',
+    auth: 'staff',
+    successStatus: 200,
+    request: centralSalesRequestSchema,
+    response: centralSalesResponseSchema,
+  },
+  {
+    operationId: 'centralSettings',
+    method: 'POST',
+    path: '/api/v1/staff/central/report-settings',
+    summary: 'Read or change shared report defaults with revision checking.',
+    auth: 'staff',
+    successStatus: 200,
+    request: centralSettingsRequestSchema,
+    response: centralSettingsResponseSchema,
+  },
   {
     operationId: 'centralAdminSession',
     method: 'GET',

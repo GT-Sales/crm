@@ -20,6 +20,10 @@ vi.mock('./ai/assistant-provider', () => ({
   useOptionalAssistant: () => ({ conversations: { enabled: askAi.enabled } }),
 }));
 vi.mock('../lib/api', () => ({
+  BackendError: class extends Error {},
+  getCentralSession: async () => {
+    throw new Error('unavailable');
+  },
   listWorkspaceMembers: (...args: unknown[]) => listWorkspaceMembers(...args),
   getLeadsSummary: (...args: unknown[]) => getLeadsSummary(...args),
 }));

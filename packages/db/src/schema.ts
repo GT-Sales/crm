@@ -130,6 +130,29 @@ const leadStatusList = sql.raw(leadStatuses.map((status) => `'${status}'`).join(
 // Sites and staff access
 // ---------------------------------------------------------------------------
 
+// Append-only report defaults shared by central operators. Site configuration remains tenant-local.
+export const centralReportSettings = appSchema
+  .table(
+    'central_report_settings',
+    {
+      revision: integer('revision').primaryKey(),
+      actorId: uuid('actor_id').notNull(),
+      requestId: uuid('request_id').notNull().unique(),
+      days: integer('days').notNull(),
+      status: text('status').notNull(),
+      createdAt: createdAt(),
+    },
+    (table) => [
+      check('central_report_days_check', sql`${table.days} in (7,30,90)`),
+      check(
+        'central_report_status_check',
+        sql`${table.status} in ('all','incomplete','submitted')`,
+      ),
+      backupReadPolicy('central_report_settings'),
+    ],
+  )
+  .enableRLS();
+
 /** Global authority is explicitly provisioned by Supabase user UUID. */
 export const centralAdminGrants = appSchema
   .table(
@@ -3286,6 +3309,7 @@ export const schema = {
   serviceCredentials,
   rateLimitBuckets,
   auditEvents,
+  centralReportSettings,
   centralAdminGrants,
   centralAdminAuditEvents,
   files,
