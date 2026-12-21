@@ -131,6 +131,8 @@ ENV.md and set on Railway, Coolify or GitHub.
 
 ## 3. Waiting for the owner
 
+- **Shared report defaults (GCS-173)**. Migrations 0062 and 0063 are pending on hosted databases. Apply together after the central grant migrations. See [report defaults](RUNBOOKS/database.md#0062-and-0063-shared-report-defaults).
+
 - **Central admin authorization (GCS-168)**. Migrations 0060 and 0061 are
   pending on hosted databases. Verify migration history before applying both.
   Keep grants empty until the owner identifies approved operators. A site

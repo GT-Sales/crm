@@ -184,3 +184,31 @@ export const setMemberRolesResponseSchema = z.object({
   requestId: z.uuid(),
 });
 export type SetMemberRolesResponse = z.infer<typeof setMemberRolesResponseSchema>;
+
+const staffTarget = z.strictObject({ workspaceId: z.uuid(), email: z.email().max(254) });
+const uniqueRoles = inviteStaffRequestSchema.shape.roles.refine(
+  (items) => new Set(items).size === items.length,
+);
+export const centralStaffRequestSchema = z.discriminatedUnion('operation', [
+  staffTarget.extend({ operation: z.literal('lookup') }),
+  staffTarget.extend({ operation: z.literal('invite'), roles: uniqueRoles }),
+  staffTarget.extend({
+    operation: z.literal('update'),
+    membershipId: z.uuid(),
+    roles: uniqueRoles,
+  }),
+  staffTarget.extend({ operation: z.literal('revoke'), membershipId: z.uuid() }),
+]);
+export const centralStaffResponseSchema = z.strictObject({
+  requestId: z.uuid(),
+  membership: z
+    .strictObject({
+      membershipId: z.uuid(),
+      status: z.enum(['active', 'pending']),
+      roles: z.array(staffRoleNameSchema),
+      isSelf: z.boolean(),
+    })
+    .nullable(),
+});
+export type CentralStaffRequest = z.infer<typeof centralStaffRequestSchema>;
+export type CentralStaffResponse = z.infer<typeof centralStaffResponseSchema>;
