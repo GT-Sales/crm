@@ -98,8 +98,8 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0057         | `workspace_branding` (a site's CRM accent colour and logo)                                                                                                      | 2026-12-17              |
 | 0058         | Branding runtime privileges, FORCE RLS and `app.list_staff_workspace_branding()`                                                                                | **Not applied**         |
 | 0059         | `job_applications_stage_check` allows `interview` and `no_show`                                                                                                 | 2026-12-20              |
-| 0060, 0061   | Explicit central admin grants, authorization audits and restricted database routines                                                                            | **Not applied**         |
-| 0062, 0063   | Shared central report settings history and restricted defaults function                                                                                         | **Not applied**         |
+| 0060, 0061   | Explicit central admin grants, authorization audits and restricted database routines                                                                            | 2026-12-21              |
+| 0062, 0063   | Shared central report settings history and restricted defaults function                                                                                         | 2026-12-21              |
 
 "By 2026-11-19" means the migration was found applied when the whole
 database was checked that day. What each migration contains is its SQL file
@@ -457,6 +457,8 @@ Integration suites need `TEST_MIGRATION_DATABASE_URL` (same URL) and
 CI value on that database, which is why the name must end in `_test`.
 
 ## 0060 and 0061 central admin authorization
+
+Applied 0060–0063 to GT Sales on 2026-12-21 in Supabase migration `central_admin_0060_through_0063`. Verified all four Drizzle hashes and journal timestamps, forced RLS, routine privileges and backup reader access.
 
 Apply both files in order using the same migration owner. Confirm the usual migration prerequisites and tracker entries first. Both changes are additive. An older backend can run with both migrations installed. A newer backend with the migrations absent fails closed on the central session endpoint and continues to serve existing site routes. An empty grant table denies all central access.
 

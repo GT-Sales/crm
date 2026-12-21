@@ -129,15 +129,9 @@ ENV.md and set on Railway, Coolify or GitHub.
   but storage no longer has leaves the run green with a warning and one owner
   alert (`backup_objects_missing`).
 
+- **Central admin (GCS-168 and GCS-173)**. Applied migrations 0060–0063 on GT Sales on 2026-12-21. One approved operator was provisioned and audited. Verified grant lookup, assigned sites and shared defaults in SQL. Signed-in browser verification remains outstanding. See the [database runbook](RUNBOOKS/database.md#0060-and-0061-central-admin-authorization).
+
 ## 3. Waiting for the owner
-
-- **Shared report defaults (GCS-173)**. Migrations 0062 and 0063 are pending on hosted databases. Apply together after the central grant migrations. See [report defaults](RUNBOOKS/database.md#0062-and-0063-shared-report-defaults).
-
-- **Central admin authorization (GCS-168)**. Migrations 0060 and 0061 are
-  pending on hosted databases. Verify migration history before applying both.
-  Keep grants empty until the owner identifies approved operators. A site
-  owner receives no automatic central access. See the
-  [central admin handoff](central-admin/PROGRESS.md).
 
 - **Migration 0048**. Not applied: the tool asked for the owner's confirmation
   and got no answer. Nothing breaks without it; a rescued Get Canada Sim order
