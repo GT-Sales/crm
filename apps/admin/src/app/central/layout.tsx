@@ -12,6 +12,7 @@ import {
   DropdownMenuItem,
 } from '@gt-sales/ui';
 import { useStaffSession } from '../../components/staff-session-provider';
+import { useCentralSites } from '../../components/central-sites';
 import { useCentralAccess } from '../../components/central-access';
 import { firstWorkspacePath } from '../../lib/auth-navigation';
 import { SiteMark } from '../../components/site-mark';
@@ -70,26 +71,17 @@ export default function CentralLayout({ children }: { children: ReactNode }) {
             <Building2Icon aria-hidden className="size-5 text-primary" />
             Central admin
           </Link>
-          {staff.workspaces.length > 0 && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline">
-                  Switch site
-                  <ChevronsUpDownIcon aria-hidden />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="max-w-[85vw] min-w-56">
-                {staff.workspaces.map((site) => (
-                  <DropdownMenuItem key={site.id} asChild>
-                    <Link href={firstWorkspacePath([site])}>
-                      <SiteMark name={site.name} branding={site.branding} size="sm" />
-                      <span className="truncate">{site.name}</span>
-                    </Link>
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline">
+                Switch site
+                <ChevronsUpDownIcon aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="max-w-[85vw] min-w-56">
+              <AssignedSites />
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button
             variant="ghost"
             aria-label="Sign out"
@@ -127,6 +119,13 @@ export default function CentralLayout({ children }: { children: ReactNode }) {
           >
             Sales
           </Link>
+          <Link
+            href="/central/settings"
+            aria-current={path === '/central/settings' ? 'page' : undefined}
+            className="border-b-2 border-transparent py-3 text-sm font-medium aria-[current=page]:border-primary"
+          >
+            Settings
+          </Link>
         </nav>
       </header>
       <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-8 sm:px-8">
@@ -134,4 +133,27 @@ export default function CentralLayout({ children }: { children: ReactNode }) {
       </main>
     </div>
   );
+}
+
+// The session's workspace list can predate an assignment change. Read the
+// current scope when the menu opens, using cached branding only for live IDs.
+function AssignedSites() {
+  const { workspaces } = useStaffSession();
+  const { data, error, loading } = useCentralSites();
+  if (error) return <DropdownMenuItem disabled>Unable to load sites</DropdownMenuItem>;
+  if (!data || loading) return <DropdownMenuItem disabled>Loading sites…</DropdownMenuItem>;
+  if (!data.workspaces.length)
+    return <DropdownMenuItem disabled>No sites assigned</DropdownMenuItem>;
+  return data.workspaces.map((site) => (
+    <DropdownMenuItem key={site.id} asChild>
+      <Link href={firstWorkspacePath([site])}>
+        <SiteMark
+          name={site.name}
+          branding={workspaces.find((entry) => entry.id === site.id)?.branding ?? null}
+          size="sm"
+        />
+        <span className="truncate">{site.name}</span>
+      </Link>
+    </DropdownMenuItem>
+  ));
 }
