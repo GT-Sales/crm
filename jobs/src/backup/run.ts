@@ -1,21 +1,39 @@
 import { documentObjectKey, sha256Hex } from '@gt-sales/adapters';
 import { createHash, randomUUID } from 'node:crypto';
 
-import type { ArchiveWriter } from '../archive/archive-store.js';
+import type { ArchiveReader, ArchiveWriter } from '../archive/archive-store.js';
 import type { Encryptor } from '../archive/encryptor.js';
 import { publishHeartbeat, type Heartbeat } from '../archive/heartbeat.js';
-import { buildManifest, manifestArtifact, type BackupManifest } from '../archive/manifest.js';
+import {
+  buildManifest,
+  manifestArtifact,
+  type BackupManifest,
+  type ManifestArtifact,
+} from '../archive/manifest.js';
 import { countCopyRows } from './copy-rows.js';
 import {
   bucketArtifactName,
   bucketObjectLabel,
   requiredObjectsFromDump,
   type RequiredReference,
+  type BucketObjectMeta,
   type StorageBucketSource,
 } from './buckets.js';
+import {
+  FILE_STORE_PREFIX,
+  FILES_LIST_NAME,
+  blobKey,
+  formatFilesList,
+  markerKey,
+  md5SizeId,
+  parseFileStoreListing,
+  storedName,
+  type FileStoreIndex,
+} from './file-store.js';
 import type { DatabaseExporter } from './pg-dump.js';
 import {
   referencedObjectsFromDump,
+  type ReferencedObject,
   type SourceCompletenessGuard,
   type StorageSourceReader,
 } from './sources.js';
@@ -123,6 +141,26 @@ export interface BackupRunDependencies {
    * documents (GCS-138). Absent: only the referenced documents, as before.
    */
   bucketSweep?: BucketSweepOptions;
+  /**
+   * Keep each file once in the archive's shared file store and download only
+   * what is new or changed (file-store.ts). Needs `bucketSweep`, whose
+   * listing says what is unchanged. Absent: every file is downloaded and
+   * written under the run, as before.
+   */
+  fileStore?: FileStoreOptions;
+}
+
+/** Twenty days: well inside the archive's 30-day Object Lock. */
+export const DEFAULT_FILE_REFRESH_AFTER_MS = 20 * 24 * 60 * 60_000;
+
+export interface FileStoreOptions {
+  /**
+   * Reads a blob back so it can be written again before its Object Lock
+   * lapses: every file a run needs then has a locked copy under 30 days
+   * old, as when each run wrote its own. Absent: blobs are never refreshed.
+   */
+  archiveReader?: ArchiveReader;
+  refreshAfterMs?: number;
 }
 
 export interface BucketSweepOptions {
@@ -169,6 +207,11 @@ export interface BackupRunSummary {
   bucketObjectCount: number;
   /** Files dumped legacy rows point at, every one found and archived. */
   requiredObjectCount: number;
+  /** With the file store: files actually downloaded from Storage, and their bytes. */
+  downloadedObjectCount?: number;
+  downloadedBytes?: number;
+  /** With the file store: blobs written again before their lock lapsed. */
+  refreshedFileCount?: number;
   rowCountTables: number;
   durationMs: number;
   heartbeatPublished: true;
@@ -234,52 +277,23 @@ export async function runBackup(deps: BackupRunDependencies): Promise<BackupRunS
   // manifest, the log line, the heartbeat's count and the owner alert, so the
   // gap is known. The running total uses the bytes actually fetched, so a
   // stale recorded size cannot carry the runner past its memory limit.
-  const objectArtifacts = new Map<string, Uint8Array>();
-  const problems: string[] = [];
-  const missing: string[] = [];
-  let purgedObjects = 0;
-  let heldBytes = databaseBytes;
-  for (const object of referenced) {
-    const bytes = await deps.storageSource.getObject(
-      object.bucket,
-      documentObjectKey(object.workspaceId, object.objectKey),
-    );
-    const label = `${object.bucket}/${object.objectKey}`;
-    if (!bytes) {
-      if (object.fileDeleted === true) purgedObjects += 1;
-      else missing.push(`${object.bucket}/${object.workspaceId}/${object.objectKey}`);
-      continue;
-    }
-    heldBytes += bytes.byteLength;
-    if (heldBytes > maxSnapshotBytes) throw new BackupTooLargeError(heldBytes, maxSnapshotBytes);
-    if (bytes.byteLength !== object.sizeBytes || sha256Hex(bytes) !== object.checksumSha256) {
-      problems.push(label);
-      continue;
-    }
-    objectArtifacts.set(`objects/${object.workspaceId}/${object.objectKey}`, bytes);
-  }
-  if (problems.length > 0) throw new BackupIncompleteError(problems);
+  // With the file store, step 7 and 7b only download what is new or changed
+  // (copyIntoFileStore).
+  const copied = deps.fileStore
+    ? await copyIntoFileStore(deps, deps.fileStore, dataSql, referenced, now)
+    : await copyIntoRun(deps, dataSql, referenced, databaseBytes, maxSnapshotBytes);
+  const { missing, purgedObjects, sweep } = copied;
 
-  // 7b. Every object of every bucket (GCS-138), with the coverage check.
-  const sweep = deps.bucketSweep
-    ? await sweepBuckets(deps.bucketSweep, dataSql, objectArtifacts, (bytes) => {
-        heldBytes += bytes;
-        if (heldBytes > maxSnapshotBytes) {
-          throw new BackupTooLargeError(heldBytes, maxSnapshotBytes);
-        }
-      })
-    : undefined;
-
-  // 8. The artifact set.
+  // 8. The artifact set: what this run writes under its own prefix.
   const artifacts = new Map<string, Uint8Array>([
     ['roles.sql', db.roles],
     ['schema.sql', db.schema],
     ['data.sql', db.data],
     ...(db.historySchema ? ([['history_schema.sql', db.historySchema]] as const) : []),
     ...(db.historyData ? ([['history_data.sql', db.historyData]] as const) : []),
-    ...objectArtifacts,
-    ...(sweep?.artifacts ?? []),
+    ...copied.runArtifacts,
   ]);
+  const artifactCount = artifacts.size + copied.storedArtifacts.length;
 
   // 9. The manifest.
   const manifest: BackupManifest = buildManifest({
@@ -288,7 +302,10 @@ export async function runBackup(deps: BackupRunDependencies): Promise<BackupRunS
     capturedAt: startedAt,
     sourceIds: deps.sourceIds,
     toolVersions: deps.toolVersions,
-    artifacts: [...artifacts.entries()].map(([name, bytes]) => manifestArtifact(name, bytes)),
+    artifacts: [
+      ...[...artifacts.entries()].map(([name, bytes]) => manifestArtifact(name, bytes)),
+      ...copied.storedArtifacts,
+    ],
     rowCounts,
     counts: {
       referencedObjects: referenced.length,
@@ -302,22 +319,42 @@ export async function runBackup(deps: BackupRunDependencies): Promise<BackupRunS
             vanishedBucketObjects: sweep.vanished,
           }
         : {}),
+      ...(copied.stats
+        ? {
+            downloadedObjects: copied.stats.downloadedObjects,
+            downloadedBytes: copied.stats.downloadedBytes,
+            storedFilesWritten: copied.stats.blobsWritten,
+            storedFilesReused: copied.stats.reused,
+            storedFilesRefreshed: copied.stats.refreshed,
+          }
+        : {}),
     },
     ...(missing.length > 0 ? { missingObjects: missing } : {}),
     ...(sweep ? { buckets: sweep.buckets, bucketObjects: sweep.records } : {}),
     exclusions: [
       ...BASE_EXCLUSIONS,
       ...(sweep?.bucketListing === false ? ['storage_bucket_listing_unavailable'] : []),
+      ...(copied.stats && !deps.fileStore?.archiveReader ? ['stored_files_not_refreshed'] : []),
       ...(deps.exclusions ?? []),
     ],
   });
 
-  // 10. Encrypt and upload every artifact, then the manifest last: a listing
-  // that shows the manifest shows a run whose payloads were all written.
+  // 10. Encrypt and upload every artifact, then the list of stored files the
+  // run needs (plaintext hashes, for the retention job), then the manifest
+  // last: a listing that shows the manifest shows a run whose payloads were
+  // all written.
   const expectedKeys: string[] = [];
   for (const [name, bytes] of artifacts) {
     const key = `${prefix}${name}.enc`;
     await deps.archiveWriter.putObject(key, await deps.encryptor.encrypt(bytes));
+    expectedKeys.push(key);
+  }
+  if (copied.stats) {
+    const key = `${prefix}${FILES_LIST_NAME}`;
+    await deps.archiveWriter.putObject(
+      key,
+      formatFilesList(copied.storedArtifacts.map((artifact) => artifact.sha256)),
+    );
     expectedKeys.push(key);
   }
   const manifestKey = `${prefix}manifest.json.enc`;
@@ -327,9 +364,17 @@ export async function runBackup(deps: BackupRunDependencies): Promise<BackupRunS
   );
   expectedKeys.push(manifestKey);
 
-  // 11. Verify the upload (the writer can list, never read or delete).
+  // 11. Verify the upload: the run's own objects, and every stored file it names.
   const uploaded = new Set((await deps.archiveWriter.listObjects(prefix)).map((o) => o.key));
   const missingKeys = expectedKeys.filter((key) => !uploaded.has(key));
+  if (copied.storedArtifacts.length > 0) {
+    const stored = new Set(
+      (await deps.archiveWriter.listObjects(FILE_STORE_PREFIX)).map((o) => o.key),
+    );
+    for (const sha of new Set(copied.storedArtifacts.map((artifact) => artifact.sha256))) {
+      if (!stored.has(blobKey(sha))) missingKeys.push(blobKey(sha));
+    }
+  }
   if (missingKeys.length > 0) throw new BackupUploadVerificationError(missingKeys);
 
   // 12. The heartbeat, only after everything above succeeded.
@@ -341,7 +386,7 @@ export async function runBackup(deps: BackupRunDependencies): Promise<BackupRunS
     completedAt: completedAt.toISOString(),
     verified: true,
     manifestKey,
-    artifactCount: artifacts.size,
+    artifactCount,
     missingObjectCount: missing.length,
   };
   await publishHeartbeat(deps.archiveWriter, heartbeat);
@@ -349,7 +394,7 @@ export async function runBackup(deps: BackupRunDependencies): Promise<BackupRunS
   return {
     runId: deps.runId,
     manifestKey,
-    artifactCount: artifacts.size,
+    artifactCount,
     referencedObjectCount: referenced.length,
     purgedObjectCount: purgedObjects,
     missingObjectCount: missing.length,
@@ -357,6 +402,13 @@ export async function runBackup(deps: BackupRunDependencies): Promise<BackupRunS
     bucketCount: sweep?.buckets.length ?? 0,
     bucketObjectCount: sweep?.records.length ?? 0,
     requiredObjectCount: sweep?.requiredCount ?? 0,
+    ...(copied.stats
+      ? {
+          downloadedObjectCount: copied.stats.downloadedObjects,
+          downloadedBytes: copied.stats.downloadedBytes,
+          refreshedFileCount: copied.stats.refreshed,
+        }
+      : {}),
     rowCountTables: Object.keys(rowCounts).length,
     durationMs: completedAt.getTime() - startedAt.getTime(),
     heartbeatPublished: true,
@@ -364,7 +416,6 @@ export async function runBackup(deps: BackupRunDependencies): Promise<BackupRunS
 }
 
 interface SweepResult {
-  artifacts: Map<string, Uint8Array>;
   records: BucketObjectRecord[];
   buckets: { name: string; objects: number; bytes: number }[];
   requiredCount: number;
@@ -374,22 +425,279 @@ interface SweepResult {
   bucketListing: boolean;
 }
 
+interface CopyResult {
+  /** Payloads written under the run's own prefix (no file store). */
+  runArtifacts: Map<string, Uint8Array>;
+  /** Manifest entries whose payload is a blob in the file store. */
+  storedArtifacts: ManifestArtifact[];
+  missing: string[];
+  purgedObjects: number;
+  sweep?: SweepResult;
+  stats?: {
+    downloadedObjects: number;
+    downloadedBytes: number;
+    blobsWritten: number;
+    reused: number;
+    refreshed: number;
+  };
+}
+
+/** What became of one listed object: archived (as `artifact`), gone, or changed mid-copy. */
+type Captured =
+  | { kind: 'archived'; artifact: string; bytes: number; sha256: string }
+  | { kind: 'vanished' }
+  | { kind: 'changed' };
+
 const PLAIN_MD5 = /^[0-9a-f]{32}$/;
 
+function md5Hex(bytes: Uint8Array): string {
+  return createHash('md5').update(bytes).digest('hex');
+}
+
+/** Steps 7 and 7b as before the file store: every file downloaded and held for this run. */
+async function copyIntoRun(
+  deps: BackupRunDependencies,
+  dataSql: string,
+  referenced: readonly ReferencedObject[],
+  databaseBytes: number,
+  maxSnapshotBytes: number,
+): Promise<CopyResult> {
+  const objectArtifacts = new Map<string, Uint8Array>();
+  const problems: string[] = [];
+  const missing: string[] = [];
+  let purgedObjects = 0;
+  let heldBytes = databaseBytes;
+  const hold = (bytes: number) => {
+    heldBytes += bytes;
+    if (heldBytes > maxSnapshotBytes) throw new BackupTooLargeError(heldBytes, maxSnapshotBytes);
+  };
+  for (const object of referenced) {
+    const bytes = await deps.storageSource.getObject(
+      object.bucket,
+      documentObjectKey(object.workspaceId, object.objectKey),
+    );
+    const label = `${object.bucket}/${object.objectKey}`;
+    if (!bytes) {
+      if (object.fileDeleted === true) purgedObjects += 1;
+      else missing.push(`${object.bucket}/${object.workspaceId}/${object.objectKey}`);
+      continue;
+    }
+    hold(bytes.byteLength);
+    if (bytes.byteLength !== object.sizeBytes || sha256Hex(bytes) !== object.checksumSha256) {
+      problems.push(label);
+      continue;
+    }
+    objectArtifacts.set(`objects/${object.workspaceId}/${object.objectKey}`, bytes);
+  }
+  if (problems.length > 0) throw new BackupIncompleteError(problems);
+  if (!deps.bucketSweep) {
+    return { runArtifacts: objectArtifacts, storedArtifacts: [], missing, purgedObjects };
+  }
+
+  // 7b. Every object of every bucket (GCS-138), with the coverage check.
+  const covered = new Map<string, { artifact: string; bytes: number; sha256: string }>();
+  for (const [artifact, bytes] of objectArtifacts) {
+    const match = /^objects\/([^/]+)\/(.+)$/.exec(artifact);
+    if (match?.[1] && match[2]) {
+      covered.set(documentObjectKey(match[1], match[2]), {
+        artifact,
+        bytes: bytes.byteLength,
+        sha256: sha256Hex(bytes),
+      });
+    }
+  }
+  const bucketArtifacts = new Map<string, Uint8Array>();
+  const source = deps.bucketSweep.source;
+  const sweep = await sweepBuckets(deps.bucketSweep, dataSql, covered, async (bucket, object) => {
+    const bytes = await source.getObject(bucket, object.key);
+    if (!bytes) return { kind: 'vanished' };
+    hold(bytes.byteLength);
+    const md5 = object.etag && PLAIN_MD5.test(object.etag) ? object.etag : undefined;
+    if (bytes.byteLength !== object.sizeBytes || (md5 !== undefined && md5Hex(bytes) !== md5)) {
+      return { kind: 'changed' };
+    }
+    const artifact = bucketArtifactName(bucket, object.key);
+    bucketArtifacts.set(artifact, bytes);
+    return { kind: 'archived', artifact, bytes: bytes.byteLength, sha256: sha256Hex(bytes) };
+  });
+  return {
+    runArtifacts: new Map([...objectArtifacts, ...bucketArtifacts]),
+    storedArtifacts: [],
+    missing,
+    purgedObjects,
+    sweep,
+  };
+}
+
 /**
- * Lists every bucket and copies every object in it, then proves coverage. A
- * required bucket that is missing, an object whose bytes differ from its
- * listing (size, or MD5 when the ETag is one), or a file a dumped legacy row
- * points at that Storage does not hold, fails the run: unlike a CRM document
- * (#86), nothing else records these files, so a gap here is silent loss. An
- * object listed and then gone before its read was deleted meanwhile and is
- * only counted, unless a dumped row still needs it.
+ * Steps 7 and 7b with the file store: the same checks, but a file whose
+ * listing (MD5 and size) matches a blob already stored is not downloaded.
+ * A referenced document must also match its dumped checksum: the marker
+ * maps the listing to the blob's sha-256, which must be the row's. Anything
+ * new, changed or not provably stored is downloaded, checked exactly as
+ * before, and written once. Each file is encrypted and uploaded as soon as
+ * it is read, so the runner no longer holds every file in memory.
+ */
+async function copyIntoFileStore(
+  deps: BackupRunDependencies,
+  options: FileStoreOptions,
+  dataSql: string,
+  referenced: readonly ReferencedObject[],
+  now: () => Date,
+): Promise<CopyResult> {
+  const sweepOptions = deps.bucketSweep;
+  if (!sweepOptions) throw new Error('file_store_requires_bucket_sweep');
+  const source = sweepOptions.source;
+  const index: FileStoreIndex = parseFileStoreListing(
+    await deps.archiveWriter.listObjects(FILE_STORE_PREFIX),
+  );
+  const stats = {
+    downloadedObjects: 0,
+    downloadedBytes: 0,
+    blobsWritten: 0,
+    reused: 0,
+    refreshed: 0,
+  };
+  const needed = new Set<string>();
+
+  const knownSha = (object: BucketObjectMeta): string | undefined => {
+    const id = object.etag ? md5SizeId(object.etag, object.sizeBytes) : undefined;
+    const sha = id ? index.markers.get(id) : undefined;
+    return sha && index.blobs.has(sha) ? sha : undefined;
+  };
+  const store = async (bytes: Uint8Array): Promise<string> => {
+    const sha = sha256Hex(bytes);
+    if (!index.blobs.has(sha)) {
+      await deps.archiveWriter.putObject(blobKey(sha), await deps.encryptor.encrypt(bytes));
+      index.blobs.set(sha, now());
+      stats.blobsWritten += 1;
+    }
+    const md5 = md5Hex(bytes);
+    const id = md5SizeId(md5, bytes.byteLength);
+    if (id && index.markers.get(id) !== sha) {
+      await deps.archiveWriter.putObject(markerKey(md5, bytes.byteLength, sha), new Uint8Array());
+      index.markers.set(id, sha);
+    }
+    return sha;
+  };
+  const download = async (bucket: string, key: string): Promise<Uint8Array | undefined> => {
+    const bytes = await source.getObject(bucket, key);
+    if (bytes) {
+      stats.downloadedObjects += 1;
+      stats.downloadedBytes += bytes.byteLength;
+    }
+    return bytes;
+  };
+
+  // 7. Referenced documents, judged against the documents bucket's listing.
+  const documents = await source.listObjects(sweepOptions.documentsBucket);
+  if (!documents) throw new BackupCoverageError([`${sweepOptions.documentsBucket}:bucket_missing`]);
+  const listedDocuments = new Map(documents.map((object) => [object.key, object]));
+  const storedArtifacts: ManifestArtifact[] = [];
+  const covered = new Map<string, { artifact: string; bytes: number; sha256: string }>();
+  const problems: string[] = [];
+  const missing: string[] = [];
+  let purgedObjects = 0;
+  for (const object of referenced) {
+    const physical = documentObjectKey(object.workspaceId, object.objectKey);
+    const listed = listedDocuments.get(physical);
+    const gone = () => {
+      if (object.fileDeleted === true) purgedObjects += 1;
+      else missing.push(`${object.bucket}/${object.workspaceId}/${object.objectKey}`);
+    };
+    if (!listed) {
+      gone();
+      continue;
+    }
+    let sha = listed.sizeBytes === object.sizeBytes ? knownSha(listed) : undefined;
+    if (sha !== undefined && sha === object.checksumSha256) {
+      stats.reused += 1;
+    } else {
+      const bytes = await download(object.bucket, physical);
+      if (!bytes) {
+        gone();
+        continue;
+      }
+      if (bytes.byteLength !== object.sizeBytes || sha256Hex(bytes) !== object.checksumSha256) {
+        problems.push(`${object.bucket}/${object.objectKey}`);
+        continue;
+      }
+      sha = await store(bytes);
+    }
+    const artifact = `objects/${object.workspaceId}/${object.objectKey}`;
+    needed.add(sha);
+    storedArtifacts.push({
+      name: artifact,
+      sha256: sha,
+      bytes: object.sizeBytes,
+      stored: storedName(sha),
+    });
+    covered.set(physical, { artifact, bytes: object.sizeBytes, sha256: sha });
+  }
+  if (problems.length > 0) throw new BackupIncompleteError(problems);
+
+  // 7b. Every other object of every bucket.
+  const sweep = await sweepBuckets(sweepOptions, dataSql, covered, async (bucket, object) => {
+    let sha = knownSha(object);
+    if (sha !== undefined) {
+      stats.reused += 1;
+    } else {
+      const bytes = await download(bucket, object.key);
+      if (!bytes) return { kind: 'vanished' };
+      const md5 = object.etag && PLAIN_MD5.test(object.etag) ? object.etag : undefined;
+      if (bytes.byteLength !== object.sizeBytes || (md5 !== undefined && md5Hex(bytes) !== md5)) {
+        return { kind: 'changed' };
+      }
+      sha = await store(bytes);
+    }
+    const artifact = bucketArtifactName(bucket, object.key);
+    needed.add(sha);
+    storedArtifacts.push({
+      name: artifact,
+      sha256: sha,
+      bytes: object.sizeBytes,
+      stored: storedName(sha),
+    });
+    return { kind: 'archived', artifact, bytes: object.sizeBytes, sha256: sha };
+  });
+
+  // 7c. Keep a locked copy of every needed file younger than the lock: write
+  // again any blob whose newest copy is older than the refresh age. It is
+  // read back from the archive, never downloaded from Storage again.
+  const reader = options.archiveReader;
+  if (reader) {
+    const refreshBefore =
+      now().getTime() - (options.refreshAfterMs ?? DEFAULT_FILE_REFRESH_AFTER_MS);
+    for (const sha of needed) {
+      const uploadedAt = index.blobs.get(sha);
+      if (uploadedAt !== undefined && uploadedAt.getTime() >= refreshBefore) continue;
+      const ciphertext = await reader.getObject(blobKey(sha));
+      if (!ciphertext) throw new BackupUploadVerificationError([blobKey(sha)]);
+      await deps.archiveWriter.putObject(blobKey(sha), ciphertext);
+      index.blobs.set(sha, now());
+      stats.refreshed += 1;
+    }
+  }
+
+  return { runArtifacts: new Map(), storedArtifacts, missing, purgedObjects, sweep, stats };
+}
+
+/**
+ * Lists every bucket and archives every object in it through `capture`, then
+ * proves coverage. A required bucket that is missing, an object whose bytes
+ * differ from its listing (size, or MD5 when the ETag is one), or a file a
+ * dumped legacy row points at that Storage does not hold, fails the run:
+ * unlike a CRM document (#86), nothing else records these files, so a gap
+ * here is silent loss. An object listed and then gone before its read was
+ * deleted meanwhile and is only counted, unless a dumped row still needs it.
+ * An object in `covered` (a referenced document already archived) is only
+ * recorded.
  */
 async function sweepBuckets(
   options: BucketSweepOptions,
   dataSql: string,
-  referencedArtifacts: ReadonlyMap<string, Uint8Array>,
-  hold: (bytes: number) => void,
+  covered: ReadonlyMap<string, { artifact: string; bytes: number; sha256: string }>,
+  capture: (bucket: string, object: BucketObjectMeta) => Promise<Captured>,
 ): Promise<SweepResult> {
   const problems: string[] = [];
   const listed = await options.source.listBuckets();
@@ -400,15 +708,6 @@ async function sweepBuckets(
     }
   }
 
-  // Referenced documents already copied, by their physical key in the documents bucket.
-  const referencedByKey = new Map<string, string>();
-  for (const artifact of referencedArtifacts.keys()) {
-    const match = /^objects\/([^/]+)\/(.+)$/.exec(artifact);
-    if (match?.[1] && match[2])
-      referencedByKey.set(documentObjectKey(match[1], match[2]), artifact);
-  }
-
-  const artifacts = new Map<string, Uint8Array>();
   const records: BucketObjectRecord[] = [];
   const buckets: SweepResult['buckets'] = [];
   const present = new Set<string>();
@@ -421,45 +720,26 @@ async function sweepBuckets(
     }
     let bucketBytes = 0;
     for (const object of objects) {
-      const covered =
-        bucket === options.documentsBucket ? referencedByKey.get(object.key) : undefined;
-      const coveredBytes = covered ? referencedArtifacts.get(covered) : undefined;
-      if (covered && coveredBytes) {
-        present.add(`${bucket}\u0000${object.key}`);
-        bucketBytes += coveredBytes.byteLength;
-        records.push({
-          bucket,
-          key: object.key,
-          artifact: covered,
-          bytes: coveredBytes.byteLength,
-          sha256: sha256Hex(coveredBytes),
-        });
-        continue;
-      }
-      const bytes = await options.source.getObject(bucket, object.key);
-      if (!bytes) {
+      const already = bucket === options.documentsBucket ? covered.get(object.key) : undefined;
+      const result: Captured = already
+        ? { kind: 'archived', ...already }
+        : await capture(bucket, object);
+      if (result.kind === 'vanished') {
         vanished += 1;
         continue;
       }
-      hold(bytes.byteLength);
-      const md5 = object.etag && PLAIN_MD5.test(object.etag) ? object.etag : undefined;
-      if (
-        bytes.byteLength !== object.sizeBytes ||
-        (md5 !== undefined && createHash('md5').update(bytes).digest('hex') !== md5)
-      ) {
+      if (result.kind === 'changed') {
         problems.push(`${bucketObjectLabel(bucket, object.key)}:changed_while_copied`);
         continue;
       }
-      const artifact = bucketArtifactName(bucket, object.key);
-      artifacts.set(artifact, bytes);
       present.add(`${bucket}\u0000${object.key}`);
-      bucketBytes += bytes.byteLength;
+      bucketBytes += result.bytes;
       records.push({
         bucket,
         key: object.key,
-        artifact,
-        bytes: bytes.byteLength,
-        sha256: sha256Hex(bytes),
+        artifact: result.artifact,
+        bytes: result.bytes,
+        sha256: result.sha256,
       });
     }
     buckets.push({ name: bucket, objects: objects.length, bytes: bucketBytes });
@@ -475,7 +755,6 @@ async function sweepBuckets(
 
   if (problems.length > 0) throw new BackupCoverageError(problems);
   return {
-    artifacts,
     records,
     buckets,
     requiredCount: required.length,

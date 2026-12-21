@@ -47,6 +47,8 @@ export {
   type BackupRunDependencies,
   type BucketObjectRecord,
   type BucketSweepOptions,
+  type FileStoreOptions,
+  DEFAULT_FILE_REFRESH_AFTER_MS,
   type BackupRunSummary,
 } from './run.js';
 
@@ -63,3 +65,16 @@ export {
   type SourceCompletenessGuard,
   type StorageSourceReader,
 } from './sources.js';
+
+export {
+  FILE_STORE_PREFIX,
+  FILES_LIST_NAME,
+  blobKey,
+  fileStoreKeySha,
+  formatFilesList,
+  markerKey,
+  parseFileStoreListing,
+  parseFilesList,
+  storedName,
+  type FileStoreIndex,
+} from './file-store.js';

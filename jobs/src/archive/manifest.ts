@@ -18,8 +18,23 @@ export const manifestArtifactSchema = z
     name: z.string().min(1),
     sha256: z.string().regex(/^[0-9a-f]{64}$/),
     bytes: z.number().int().nonnegative(),
+    /**
+     * Where the payload is kept when it is not under the run's own prefix:
+     * the shared file store's blob `files/<sha256>` (`.enc` added), whose
+     * name is the sha-256 above. Absent: `<runId>/<name>.enc`.
+     */
+    stored: z
+      .string()
+      .regex(/^files\/[0-9a-f]{64}$/)
+      .optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (artifact) => artifact.stored === undefined || artifact.stored === `files/${artifact.sha256}`,
+    {
+      message: 'stored_blob_must_match_sha256',
+    },
+  );
 export type ManifestArtifact = z.infer<typeof manifestArtifactSchema>;
 
 const manifestBucketSchema = z

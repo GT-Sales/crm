@@ -221,6 +221,24 @@ Every file in it is encrypted to the recovery recipient and stored as
   document, nothing else records those files, so a gap there is not a
   warning. An object listed and then deleted before it was read is only
   counted (`counts.vanishedBucketObjects`).
+- **The shared file store (from 2026-12-21).** The files above are not kept
+  under the run any more: each is stored once, encrypted, at
+  `files/<sha-256>.enc`, and a run's manifest names the blob that holds each
+  artifact (`stored`). A run downloads from Supabase only what is new or
+  changed: a listed object whose MD5 and size match a zero-byte marker
+  `files/md5/<md5>-<size>/<sha-256>` written when its blob was stored is not
+  downloaded, and a referenced document must also match its row's checksum.
+  Supabase counts every download against the free plan's 5 GB a month, and
+  the full copy had reached about 460 MB a night. A blob whose newest copy is
+  more than 20 days old is read back from B2 and written again, so every
+  file a recent run needs keeps a locked copy younger than the 30-day Object
+  Lock (manifest exclusion `stored_files_not_refreshed` if that could not
+  run). Each run also writes `files.txt`, the plaintext list of blob hashes
+  it needs, which the retention job reads to delete only blobs (and markers)
+  no retained run lists; it leaves the store alone while an attempt may
+  still be uploading. `BACKUP_FILE_STORE=skip` returns to a full copy per
+  run. The log line's `downloadedObjectCount` and `downloadedBytes` show
+  what a night really pulled from Supabase.
 - `manifest.json`: written last. It lists every file with its size and
   SHA-256, the row count of every table, the tool versions and what the run
   left out (`exclusions`).
@@ -494,9 +512,11 @@ redo every deletion made since that restore point.
   is touched, a run counts as complete only once its manifest (uploaded last)
   exists, and `heartbeat/latest.json` is never deleted. A human read the dry
   run once, at step 7. Its log lists `candidateRunIds` every week.
-- **Size:** each run stores the full document set, not changes. Today that
-  is about 90 MiB a run, so 42 points are about 3.7 GiB, plus up to 30 days
-  of pruned versions kept by the lifecycle rule (step 3). B2 stores 10 GB
+- **Size:** since 2026-12-21 each file is stored once (the file store, §2),
+  so the archive is about one copy of Storage (about 450 MB on that date)
+  plus each run's database dump (about 25 MB) and blobs written again every
+  20 days, plus up to 30 days of pruned versions kept by the lifecycle rule
+  (step 3). B2 stores 10 GB
   free and bills per GB above that; downloads and the jobs' requests stay
   inside B2's free daily allowances. If documents grow, lower
   `RETENTION_DAILY_POINTS` in the retention environment.

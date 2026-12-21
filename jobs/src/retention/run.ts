@@ -1,6 +1,12 @@
 import type { ArchiveRetentionAdmin } from '../archive/archive-store.js';
 import { optionalPositiveInteger } from '../archive/env.js';
 import { HEARTBEAT_KEY } from '../archive/heartbeat.js';
+import {
+  FILE_STORE_PREFIX,
+  FILES_LIST_NAME,
+  fileStoreKeySha,
+  parseFilesList,
+} from '../backup/file-store.js';
 import { defaultRetentionPolicy, selectRetainedRunIds, type RetentionPolicy } from './select.js';
 
 /**
@@ -36,6 +42,12 @@ export interface RetentionRunReport {
   candidateDeletions: string[];
   deleted: string[];
   dryRun: boolean;
+  /**
+   * Why the shared file store was not cleaned this time, when it was not: a
+   * run still uploading may need any blob, and an unreadable list of a
+   * retained run's files cannot prove a blob unused.
+   */
+  fileStoreSkipped?: 'run_in_progress' | 'files_list_unreadable';
 }
 
 /** `RETENTION_DAILY_POINTS` and `RETENTION_MONTHLY_POINTS`, positive whole numbers. */
@@ -62,7 +74,9 @@ interface RunInfo {
 
 function extractRunId(key: string): string | undefined {
   const [first, ...rest] = key.split('/');
-  if (!first || first === 'heartbeat' || rest.length === 0) return undefined;
+  if (!first || first === 'heartbeat' || `${first}/` === FILE_STORE_PREFIX || rest.length === 0) {
+    return undefined;
+  }
   return first;
 }
 
@@ -159,6 +173,40 @@ export async function runRetention(options: RetentionRunOptions): Promise<Retent
       return capturedAt === undefined ? false : capturedAt < cutoff;
     });
 
+  // The shared file store (backup/file-store.ts): a blob, or a marker naming
+  // one, that no retained run lists in its files.txt and that is past the
+  // grace period is deleted with the pruned runs. Nothing there is touched
+  // while an attempt may still be uploading, or when a retained run's list
+  // cannot be read: either could hide a blob still in use.
+  let fileStoreSkipped: RetentionRunReport['fileStoreSkipped'];
+  const storeKeys = allObjects.filter((object) => object.key.startsWith(FILE_STORE_PREFIX));
+  if (storeKeys.length > 0) {
+    if (pendingRunIds.length > 0) fileStoreSkipped = 'run_in_progress';
+    else {
+      const neededShas = new Set<string>();
+      for (const runId of retainedRunIds) {
+        const listKey = `${runId}/${FILES_LIST_NAME}`;
+        if (!allObjects.some((object) => object.key === listKey)) continue;
+        try {
+          const bytes = await options.admin.getObject(listKey);
+          if (!bytes) throw new Error('files_list_missing');
+          for (const sha of parseFilesList(bytes)) neededShas.add(sha);
+        } catch {
+          fileStoreSkipped = 'files_list_unreadable';
+          break;
+        }
+      }
+      if (!fileStoreSkipped) {
+        for (const object of storeKeys) {
+          const parsed = fileStoreKeySha(object.key);
+          if (!parsed || neededShas.has(parsed.sha256)) continue;
+          const uploaded = object.lastModified?.getTime();
+          if (uploaded !== undefined && uploaded < cutoff) candidateDeletions.push(object.key);
+        }
+      }
+    }
+  }
+
   const deleted: string[] = [];
   if (!options.dryRun) {
     for (const key of candidateDeletions) {
@@ -176,5 +224,6 @@ export async function runRetention(options: RetentionRunOptions): Promise<Retent
     candidateDeletions,
     deleted,
     dryRun: options.dryRun,
+    ...(fileStoreSkipped ? { fileStoreSkipped } : {}),
   };
 }

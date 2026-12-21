@@ -179,14 +179,27 @@ export async function runRestore(deps: RestoreDependencies): Promise<RestoreRepo
     const decrypted = await inStage('artifact_fetch_and_decrypt', async () => {
       const plaintexts = new Map<string, Uint8Array>();
       const undecryptable = new Set<string>();
+      // A payload in the shared file store (`stored`) is read from there,
+      // once however many artifacts name it.
+      const blobs = new Map<string, Uint8Array | 'undecryptable' | 'missing'>();
       for (const artifact of manifest.artifacts) {
-        const ciphertext = await deps.reader.getObject(`${prefix}${artifact.name}.enc`);
-        if (!ciphertext) continue;
-        try {
-          plaintexts.set(artifact.name, await deps.decryptor.decrypt(ciphertext));
-        } catch {
-          undecryptable.add(artifact.name);
+        const key = artifact.stored ? `${artifact.stored}.enc` : `${prefix}${artifact.name}.enc`;
+        let plaintext = artifact.stored ? blobs.get(key) : undefined;
+        if (plaintext === undefined) {
+          const ciphertext = await deps.reader.getObject(key);
+          if (!ciphertext) plaintext = 'missing';
+          else {
+            try {
+              plaintext = await deps.decryptor.decrypt(ciphertext);
+            } catch {
+              plaintext = 'undecryptable';
+            }
+          }
+          if (artifact.stored) blobs.set(key, plaintext);
         }
+        if (plaintext === 'missing') continue;
+        if (plaintext === 'undecryptable') undecryptable.add(artifact.name);
+        else plaintexts.set(artifact.name, plaintext);
       }
       const verification = verifyManifestArtifacts(manifest, plaintexts);
       if (verification.ok === false) {
