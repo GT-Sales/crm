@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Button, Input, Textarea } from '@gt-sales/ui';
 import {
   leadTypeCatalog,
+  statusDestinations,
   flowStepRunSchema,
   type AiAutomationProposal,
   type AiAutomationSimulation,
@@ -82,6 +83,9 @@ export function AssistantAutomation({
     assignedActorId: '',
     properties: {},
   });
+  const trigger = proposal.draft.definition.trigger;
+  const changing = trigger?.kind === 'stage_entered' && trigger.fromStage !== undefined;
+  const [previousStage, setPreviousStage] = useState('');
   const names = namesFromCatalog(proposal.catalog);
   const dirty = JSON.stringify(draft) !== JSON.stringify(proposal.draft);
   // UI-5: the card turns expired at its expiry, not only when it next renders.
@@ -158,6 +162,7 @@ export function AssistantAutomation({
         scenario: {
           leadType: type,
           stage: scenario.stage,
+          ...(changing && previousStage ? { previousStage } : {}),
           planId: scenario.planId || null,
           assignedActorId: scenario.assignedActorId || null,
           properties: scenario.properties,
@@ -327,6 +332,7 @@ export function AssistantAutomation({
                 value={scenario.leadType}
                 onChange={(e) => {
                   const leadType = e.target.value;
+                  setPreviousStage('');
                   setScenario({
                     ...scenario,
                     leadType,
@@ -351,7 +357,10 @@ export function AssistantAutomation({
                 aria-label="Sample stage"
                 className="mt-1 block w-full rounded-lg border bg-background p-2"
                 value={scenario.stage}
-                onChange={(e) => setScenario({ ...scenario, stage: e.target.value })}
+                onChange={(e) => {
+                  setPreviousStage('');
+                  setScenario({ ...scenario, stage: e.target.value });
+                }}
               >
                 {proposal.catalog.leadTypes
                   .find((t) => t.key === scenario.leadType)
@@ -362,6 +371,28 @@ export function AssistantAutomation({
                   ))}
               </select>
             </label>
+            {changing && (
+              <label className="block">
+                Previous sample stage
+                <select
+                  className="mt-1 block w-full rounded-lg border bg-background p-2"
+                  value={previousStage}
+                  onChange={(e) => setPreviousStage(e.target.value)}
+                >
+                  <option value="">No previous stage (initial entry)</option>
+                  {proposal.catalog.leadTypes
+                    .find((t) => t.key === scenario.leadType)
+                    ?.stages.filter((s) =>
+                      statusDestinations(scenario.leadType, s.key).includes(scenario.stage),
+                    )
+                    .map((s) => (
+                      <option key={s.key} value={s.key}>
+                        {s.label}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
             <label className="block">
               Sample plan
               <select

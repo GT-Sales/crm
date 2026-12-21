@@ -287,6 +287,30 @@ describe('FlowPage', () => {
     expect(within(region).getByRole('list', { name: 'No' })).toBeTruthy();
   });
 
+  it('edits status changes, jumps between branches, undoes and redoes, and previews without sending', async () => {
+    render(<FlowPage workspaceSlug="canadawide" flowKey={FLOW} />);
+    const jump = await screen.findByLabelText('Jump to step');
+    fireEvent.change(jump, { target: { value: 'trigger' } });
+    fireEvent.change(screen.getByLabelText('When'), { target: { value: 'status_change' } });
+    fireEvent.change(screen.getByLabelText('From status'), { target: { value: 'pending' } });
+    expect(screen.getByLabelText('To status')).toHaveProperty('value', 'verified');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByLabelText('From status')).toHaveProperty('value', 'any');
+    fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
+    expect(screen.getByLabelText('From status')).toHaveProperty('value', 'pending');
+    fireEvent.click(screen.getByRole('button', { name: 'Next step' }));
+    expect(jump).toHaveProperty('value', 's_if');
+    fireEvent.change(jump, { target: { value: 's_wait' } });
+    expect(screen.getByRole('complementary', { name: 'Wait' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Test run' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('option', { name: 'Pending → Verified' })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Run test' }));
+    expect(mocks.testAutomation).toHaveBeenCalledWith('staff-token', WORKSPACE, FLOW, {
+      transition: { from: 'pending', to: 'verified' },
+      definition: { ...definition, trigger: { ...definition.trigger, fromStage: 'pending' } },
+    });
+  });
   it('opens the side panel on card click, inserts variables into task titles, saves draft and activates', async () => {
     mocks.saveAutomationDraft.mockImplementation(
       async (_token: string, _ws: string, _key: string, body: { definition: FlowDefinition }) =>
@@ -740,6 +764,9 @@ describe('FlowPage', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Test run Verified follow-up' });
     expect(within(dialog).queryByLabelText('Test email address')).toBeNull();
     expect(within(dialog).getByText('owner@example.com')).toBeTruthy();
+    const delivery = within(dialog).getByRole('checkbox', { name: /Send real test emails/ });
+    expect(delivery).toHaveProperty('checked', false);
+    fireEvent.click(delivery);
     const runBtn = within(dialog).getByRole('button', { name: 'Run test' });
     expect(runBtn.hasAttribute('disabled')).toBe(false);
     fireEvent.click(runBtn);

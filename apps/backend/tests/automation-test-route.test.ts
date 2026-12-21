@@ -234,6 +234,32 @@ function runTest(body: unknown) {
 }
 
 describe('POST /workspaces/:id/automations/:key/test', () => {
+  it('accepts only legal sample moves matching the status trigger', async () => {
+    const definition = {
+      ...emailOnly,
+      trigger: {
+        kind: 'stage_entered',
+        leadType: 'sim_order',
+        fromStage: 'pending',
+        stage: 'any',
+        when: null,
+      },
+    };
+    for (const from of ['on_hold', 'any', 'verified']) {
+      expect((await runTest({ definition, transition: { from, to: 'verified' } })).status).toBe(
+        400,
+      );
+    }
+    expect(
+      (await runTest({ definition, transition: { from: 'pending', to: 'delivered' } })).status,
+    ).toBe(400);
+    expect(runFlowTest).not.toHaveBeenCalled();
+    expect(
+      (await runTest({ definition, transition: { from: 'pending', to: 'verified' } })).status,
+    ).toBe(200);
+    expect(runFlowTest.mock.calls[0]?.[1]).toMatchObject({ sampleStage: 'verified' });
+    expect(runFlowTest.mock.calls[0]?.[1]).not.toHaveProperty('email');
+  });
   it('queues test mail only to the caller’s verified address and audits the run', async () => {
     const response = await runTest({ sendEmail: true });
     expect(response.status).toBe(200);

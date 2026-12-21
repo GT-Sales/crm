@@ -9,6 +9,7 @@ import {
 } from '@gt-sales/db';
 import {
   aiLeadEditChangesSchema,
+  triggerMatchesEvent,
   emailTemplateLabel,
   flowStepSchema,
   isLeadStage,
@@ -256,7 +257,7 @@ function templatesOf(steps: readonly FlowStep[]): string[] {
 export async function stageMoveEffects(
   tx: TenantTransaction,
   workspaceId: string,
-  lead: { leadType: string; status: string },
+  lead: { leadType: string; status: string; stage: string },
   to: string,
 ): Promise<string[]> {
   const effects: string[] = [];
@@ -279,9 +280,12 @@ export async function stageMoveEffects(
     const trigger = storedTrigger(flow.definition);
     if (!trigger) continue;
     const fires =
-      (trigger.kind === 'stage_entered' &&
-        trigger.leadType === lead.leadType &&
-        trigger.stage === to) ||
+      triggerMatchesEvent(trigger, {
+        kind: 'stage_entered',
+        leadType: lead.leadType,
+        stage: to,
+        previousStage: lead.stage,
+      }) ||
       (lead.status === 'incomplete' &&
         trigger.kind === 'lead_submitted' &&
         trigger.leadTypes.includes(lead.leadType));
@@ -530,8 +534,9 @@ export class DatabaseAiCardStore implements AiCardStore {
         [key: string]: unknown;
         leadType: string;
         status: string;
+        stage: string;
       }>(sql`
-        select l.lead_type as "leadType", l.status from app.leads l
+        select l.lead_type as "leadType", l.status,l.stage from app.leads l
         where l.workspace_id = ${input.workspaceId} and l.id = ${input.leadId}
           and l.deleted_at is null and l.customer_data_restricted_at is null
       `);

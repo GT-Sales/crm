@@ -3,6 +3,8 @@ import {
   AUTOMATION_MAX_FLOWS,
   AUTOMATION_TEST_RUNS_PER_MINUTE,
   activateFlowRequestSchema,
+  statusDestinations,
+  triggerMatchesEvent,
   automationKeySchema,
   createFlowRequestSchema,
   flowDefinitionSchemaFor,
@@ -527,12 +529,31 @@ export function createAutomationRoutes(dependencies: AutomationRouteDependencies
         });
         return;
       }
+      const { transition } = body.data;
+      const { trigger } = parsedDefinition.data;
+      if (
+        transition &&
+        (trigger.kind !== 'stage_entered' ||
+          trigger.fromStage === undefined ||
+          transition.from === 'any' ||
+          !statusDestinations(trigger.leadType, transition.from).includes(transition.to) ||
+          !triggerMatchesEvent(trigger, {
+            kind: 'stage_entered',
+            leadType: trigger.leadType,
+            previousStage: transition.from,
+            stage: transition.to,
+          }))
+      ) {
+        sendStaffAuthError(res, req.id, 'invalid_request', 400);
+        return;
+      }
       const runTenantTx = dependencies.withTenantTx ?? withTenantTx;
       const result = await runTenantTx(scope, async (tx) => {
         const outcome = await runFlowTest(tx, {
           scope,
           flowKey: key,
           definition: parsedDefinition.data,
+          ...(transition ? { sampleStage: transition.to } : {}),
           // Only ever the caller's own verified sign-in address, never a body value.
           ...(body.data.sendEmail === true ? { email: actor.verifiedEmail } : {}),
           customerEmailEnvironment: dependencies.customerEmail?.environment,

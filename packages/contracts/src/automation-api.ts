@@ -236,6 +236,7 @@ export type FlowRunResponse = z.infer<typeof flowRunResponseSchema>;
 export const testFlowRequestSchema = z
   .object({
     sendEmail: z.boolean().optional(),
+    transition: z.object({ from: leadStageSchema, to: leadStageSchema }).strict().optional(),
     definition: flowDefinitionSchemaFor('builtin').optional(),
   })
   .strict();
@@ -245,6 +246,7 @@ export const AUTOMATION_TEST_RUNS_PER_MINUTE = 5;
 export type TestFlowRequest = z.infer<typeof testFlowRequestSchema>;
 
 export const testFlowResponseSchema = z.object({
+  conditionsMatched: z.boolean().optional(),
   status: z.enum(AUTOMATION_RUN_STATUSES),
   reason: automationReasonSchema.nullable(),
   detail: z.string().max(200).nullable(),

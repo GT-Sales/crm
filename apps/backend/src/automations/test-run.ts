@@ -1,6 +1,7 @@
 import { auditEvents, type TenantTransaction } from '@gt-sales/db';
 import {
   initialLeadStage,
+  statusDestinations,
   isStageMoveAllowed,
   leadTypeSchema,
   stageGates,
@@ -118,7 +119,12 @@ function initialSampleLead(definition: FlowDefinition, site: FlowSite): SampleLe
   const leadType: LeadType = parsedLeadType.success ? parsedLeadType.data : 'sim_order';
   const stage =
     definition.trigger.kind === 'stage_entered' || definition.trigger.kind === 'time_in_stage'
-      ? definition.trigger.stage
+      ? definition.trigger.kind === 'stage_entered' &&
+        definition.trigger.stage === 'any' &&
+        definition.trigger.fromStage !== undefined
+        ? (statusDestinations(leadType, definition.trigger.fromStage)[0] ??
+          initialLeadStage(leadType))
+        : definition.trigger.stage
       : initialLeadStage(leadType);
 
   let defaultPlanId: string | null = null;
@@ -253,6 +259,7 @@ export async function recordFlowTest(
 }
 
 export interface FlowTestRunResult {
+  conditionsMatched?: boolean;
   status: AutomationRunStatus;
   reason: AutomationReason | null;
   detail: string | null;
@@ -274,6 +281,7 @@ export async function runFlowTest(
     definition: FlowDefinition;
     email?: string;
     customerEmailEnvironment: CustomerEmailEnvironment | undefined;
+    sampleStage?: string;
     simulation?: { sample: SampleLeadState };
   },
 ): Promise<FlowTestRunResult> {
@@ -282,6 +290,21 @@ export async function runFlowTest(
   const lead = input.simulation
     ? structuredClone(input.simulation.sample)
     : initialSampleLead(definition, site);
+  if (input.sampleStage) lead.stage = input.sampleStage;
+  if (
+    !input.simulation &&
+    definition.trigger.when &&
+    !evaluateSampleConditionGroup(definition.trigger.when, lead, site.catalog)
+  ) {
+    return {
+      conditionsMatched: false,
+      status: 'skipped',
+      reason: null,
+      detail: null,
+      emailsQueued: 0,
+      steps: [],
+    };
+  }
   const steps: FlowStepRun[] = [];
   let emailsQueued = 0;
 
@@ -436,7 +459,7 @@ export async function runFlowTest(
           break;
         }
         case 'send_email': {
-          if (input.simulation) {
+          if (input.simulation || !email) {
             steps.push({
               stepId: step.id,
               stepKind: step.kind,
@@ -444,18 +467,6 @@ export async function runFlowTest(
               branch: null,
               reason: null,
               detail: 'Simulated; no email queued',
-              at,
-            });
-            break;
-          }
-          if (!email) {
-            steps.push({
-              stepId: step.id,
-              stepKind: 'send_email',
-              outcome: 'skipped',
-              branch: null,
-              reason: 'no_customer_email',
-              detail: step.template,
               at,
             });
             break;

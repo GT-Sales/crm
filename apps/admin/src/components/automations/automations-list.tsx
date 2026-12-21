@@ -464,6 +464,26 @@ export function AutomationsList({
   onRestore(key: AutomationKey): Promise<string | undefined>;
 }): JSX.Element {
   const permissionNoteId = useId();
+  const [query, setQuery] = useState('');
+  const [status, filter] = useState('all');
+  const term = query.trim().toLowerCase();
+  const visible = data.automations.filter((flow) => {
+    if (status === 'on' && !flow.enabled) return false;
+    if (status === 'off' && flow.enabled) return false;
+    if (status === 'draft' && !flow.hasDraft) return false;
+    if (status === 'attention' && !flow.needsAttention) return false;
+    if (
+      status === 'changes' &&
+      !(flow.trigger?.kind === 'stage_entered' && flow.trigger.fromStage !== undefined)
+    )
+      return false;
+    return (
+      !term ||
+      [flow.name, flow.description, flow.trigger ? describeTrigger(flow.trigger, names) : ''].some(
+        (value) => value?.toLowerCase().includes(term),
+      )
+    );
+  });
   return (
     <div className="flex flex-col gap-4">
       {data.warnings.map((warning) => (
@@ -482,6 +502,27 @@ export function AutomationsList({
         </p>
       )}
       <div className="flex flex-wrap items-center gap-3">
+        <Input
+          aria-label="Search automations"
+          type="search"
+          placeholder="Search flows or triggers"
+          className="min-w-0 flex-1 basis-52 bg-background"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <select
+          aria-label="Filter automations"
+          className="h-9 max-w-full rounded-md border bg-background px-3 text-sm"
+          value={status}
+          onChange={(e) => filter(e.target.value)}
+        >
+          <option value="all">All flows ({data.automations.length})</option>
+          <option value="on">Switched on</option>
+          <option value="off">Switched off</option>
+          <option value="draft">With drafts</option>
+          <option value="attention">Needs attention</option>
+          <option value="changes">Status changes</option>
+        </select>
         {data.canManage ? (
           <NewFlow onCreate={onCreate} />
         ) : (
@@ -503,7 +544,29 @@ export function AutomationsList({
           </TableRow>
         </TableHeader>
         <TableBody className="max-md:block">
-          {data.automations.map((flow) => (
+          {!visible.length && (
+            <TableRow>
+              <TableCell colSpan={6} className="p-5 text-center">
+                {data.automations.length ? (
+                  <>
+                    <span>No flows match.</span>{' '}
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        setQuery('');
+                        filter('all');
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  </>
+                ) : (
+                  'No flows yet.'
+                )}
+              </TableCell>
+            </TableRow>
+          )}
+          {visible.map((flow) => (
             <TableRow
               key={flow.key}
               className="max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:gap-y-2 max-md:px-1 max-md:py-3"

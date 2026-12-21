@@ -6,6 +6,8 @@ import {
   isLeadStage,
   checkFlowAgainstSite,
   triggerLeadTypes,
+  triggerMatchesEvent,
+  statusDestinations,
   walkSteps,
   aiAutomationScenarioSchema,
   type AiAutomationSimulation,
@@ -62,8 +64,20 @@ export async function simulateAutomation(
     const trigger = definition.data.trigger;
     const triggerMatched =
       triggerLeadTypes(trigger).includes(scenario.leadType) &&
-      (!(trigger.kind === 'stage_entered' || trigger.kind === 'time_in_stage') ||
-        trigger.stage === scenario.stage) &&
+      (trigger.kind !== 'time_in_stage' || trigger.stage === scenario.stage) &&
+      (trigger.kind !== 'stage_entered' ||
+        ((trigger.fromStage === undefined ||
+          (scenario.previousStage !== undefined &&
+            scenario.previousStage !== 'any' &&
+            statusDestinations(scenario.leadType, scenario.previousStage).includes(
+              scenario.stage,
+            ))) &&
+          triggerMatchesEvent(trigger, {
+            kind: 'stage_entered',
+            leadType: scenario.leadType,
+            stage: scenario.stage,
+            ...(scenario.previousStage ? { previousStage: scenario.previousStage } : {}),
+          }))) &&
       (!trigger.when ||
         (await evaluateSyntheticConditionGroup(tx, trigger.when, sample, site.catalog)));
     const result = triggerMatched

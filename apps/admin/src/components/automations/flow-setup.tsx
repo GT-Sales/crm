@@ -27,6 +27,22 @@ export function FlowSetup({
   const nodes = layoutFlow(definition, { names, issues }).nodes;
   const trigger = nodes.find((node) => node.data.kind === 'trigger');
   const steps = nodes.filter((node) => node.data.kind === 'step' || node.data.kind === 'if_else');
+  const outline = nodes.flatMap(({ id, data }) => {
+    if (data.kind === 'add_step' || data.kind === 'end') return [];
+    const path = data.path
+      .split('.')
+      .filter((part) => part === 'then' || part === 'else')
+      .map((part) => (part === 'then' ? 'Yes' : 'No'));
+    const label = data.kind === 'trigger' ? 'Trigger' : data.kindLabel;
+    return [
+      {
+        id,
+        text: [...path, label].join(' › ') + ' · ' + data.summary,
+        problem: data.incomplete || data.issues.length > 0,
+      },
+    ];
+  });
+  const position = outline.findIndex((item) => item.id === selectedId);
   const needsSetup = (node: FlowCanvasNode) =>
     node.data.kind !== 'add_step' &&
     node.data.kind !== 'end' &&
@@ -101,6 +117,42 @@ export function FlowSetup({
           </li>
         ))}
       </ol>
+      <div className="flex flex-wrap items-center gap-2 border-t p-2.5">
+        <select
+          aria-label="Jump to step"
+          className="h-9 min-w-0 max-w-full flex-1 basis-52 truncate rounded-md border bg-background px-2 text-sm"
+          value={selectedId ?? ''}
+          onChange={(e) => onSelect(e.target.value)}
+        >
+          <option value="" disabled>
+            Jump to a step…
+          </option>
+          {outline.map((item, i) => (
+            <option key={item.id} value={item.id}>
+              {i + 1}. {item.problem ? 'Needs setup · ' : ''}
+              {item.text}
+            </option>
+          ))}
+        </select>
+        <div className="flex items-center gap-1 text-xs">
+          <button
+            type="button"
+            disabled={position <= 0}
+            onClick={() => onSelect(outline[position - 1]?.id ?? 'trigger')}
+            className="rounded-md border px-3 py-2 hover:bg-muted disabled:opacity-50"
+          >
+            Previous step
+          </button>
+          <button
+            type="button"
+            disabled={position >= outline.length - 1}
+            onClick={() => onSelect(outline[position + 1]?.id ?? 'trigger')}
+            className="rounded-md border px-3 py-2 hover:bg-muted disabled:opacity-50"
+          >
+            Next step
+          </button>
+        </div>
+      </div>
       {incomplete.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2 border-t px-3 py-2 text-xs">
           <span className="text-muted-foreground">Continue setup:</span>

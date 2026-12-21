@@ -215,6 +215,41 @@ suite('AI automation proposals and atomic draft saves', () => {
     const [row] = await admin`select result from app.ai_automation_proposals where id=${p.id}`;
     expect(row?.result).toBeNull();
   });
+  it('simulates status changes only for the matching previous stage', async () => {
+    const definition: FlowDraft = {
+      ...draft,
+      trigger: {
+        kind: 'stage_entered',
+        leadType: 'sim_order',
+        fromStage: 'pending',
+        stage: 'any',
+        when: null,
+      },
+    };
+    const p = await prepare({ draft: { ...input.draft, definition } });
+    for (const previousStage of ['pending', 'on_hold', undefined]) {
+      const result = await simulateAutomation(
+        {
+          scope,
+          token: p.token,
+          key,
+          now,
+          store,
+          scenario: {
+            leadType: 'sim_order',
+            stage: 'verified',
+            ...(previousStage ? { previousStage } : {}),
+            planId: null,
+            assignedActorId: null,
+            properties: {},
+          },
+        },
+        database,
+      );
+      expect(result.triggerMatched).toBe(previousStage === 'pending');
+    }
+  });
+
   it('simulates email, waits, tasks and both branches with zero business or outbox writes', async () => {
     const definition: FlowDraft = {
       ...draft,

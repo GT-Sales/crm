@@ -135,6 +135,17 @@ beforeEach(() => {
 });
 
 describe('SiteAutomations', () => {
+  it('combines search and flow filters and clears an empty result', async () => {
+    render(<SiteAutomations workspaceSlug="canadawide" />);
+    const flows = await table();
+    fireEvent.change(screen.getByLabelText('Search automations'), {
+      target: { value: 'verified follow-up' },
+    });
+    expect(within(flows).getAllByRole('link')).toHaveLength(1);
+    fireEvent.change(screen.getByLabelText('Filter automations'), { target: { value: 'on' } });
+    fireEvent.click(screen.getByText('Clear filters'));
+    expect(within(flows).getAllByRole('link')).toHaveLength(7);
+  });
   it('lists every flow in a table, the six built in, with When in words, chips and warnings', async () => {
     render(<SiteAutomations workspaceSlug="canadawide" />);
     const flows = await table();

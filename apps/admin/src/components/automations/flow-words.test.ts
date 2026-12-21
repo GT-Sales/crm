@@ -354,6 +354,9 @@ it('distinguishes simulated actions, branch decisions and queued test email', ()
     detail: null,
     at: '2026-11-04T12:00:00.000Z',
   };
+  expect(
+    testStepOutcomeText({ ...step, stepKind: 'send_email', detail: 'Simulated; no email queued' }),
+  ).toBe('Email simulated · no delivery');
   expect(testStepOutcomeText({ ...step, stepKind: 'wait' })).toBe('Wait simulated');
   expect(testStepOutcomeText({ ...step, stepKind: 'send_email' })).toBe('Test email queued');
   expect(testStepOutcomeText({ ...step, stepKind: 'create_task' })).toContain('Simulated');

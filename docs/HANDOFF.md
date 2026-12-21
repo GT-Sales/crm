@@ -116,7 +116,7 @@ ENV.md and set on Railway, Coolify or GitHub.
   Email; a site without them sends no customer mail (`no_sender`). CanadaWide
   has saved settings. A customer's reply to a CRM mail lands on the lead
   since 2026-11-14.
-- **Automations.** Every site's six built-in flows are seeded off. The
+- **Automations.** See the [builder and testing guide](RUNBOOKS/automation-builder.md). Every site's six built-in flows are seeded off. The
   repository records no flow switched on in production.
 - **Ask AI** is on for both sites since 2026-11-04
   (`AI_ASSISTANT_WORKSPACE_IDS` and `AI_AUTOMATION_WORKSPACE_IDS` list both):

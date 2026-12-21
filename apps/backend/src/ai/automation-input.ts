@@ -112,6 +112,7 @@ export const automationModelProposalSchema = z
                 leadTypes: z.array(z.string()).optional(),
                 leadType: z.string().nullable().optional(),
                 stage: z.string().nullable().optional(),
+                fromStage: z.string().optional(),
                 after: duration.nullable().optional(),
                 when: modelConditionGroup.nullable().optional(),
               })
@@ -232,7 +233,13 @@ export function normalizeAutomationProposal(
     : t.kind === 'lead_submitted'
       ? { kind: t.kind, leadTypes: t.leadTypes ?? [], when }
       : t.kind === 'stage_entered'
-        ? { kind: t.kind, leadType: t.leadType ?? null, stage: t.stage ?? null, when }
+        ? {
+            kind: t.kind,
+            leadType: t.leadType ?? null,
+            stage: t.stage ?? null,
+            ...(t.fromStage !== undefined ? { fromStage: t.fromStage } : {}),
+            when,
+          }
         : t.kind === 'time_in_stage'
           ? {
               kind: t.kind,

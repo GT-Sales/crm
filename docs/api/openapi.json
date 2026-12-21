@@ -34392,6 +34392,12 @@
                                     "type": "object",
                                     "properties": {
                                       "kind": { "type": "string", "const": "stage_entered" },
+                                      "fromStage": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 64,
+                                        "pattern": "^[a-z0-9_]+$"
+                                      },
                                       "leadType": {
                                         "type": "string",
                                         "minLength": 1,
@@ -36738,6 +36744,12 @@
                                   "type": "object",
                                   "properties": {
                                     "kind": { "type": "string", "const": "stage_entered" },
+                                    "fromStage": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64,
+                                      "pattern": "^[a-z0-9_]+$"
+                                    },
                                     "leadType": {
                                       "type": "string",
                                       "minLength": 1,
@@ -38769,6 +38781,12 @@
                                                 "kind": {
                                                   "type": "string",
                                                   "const": "stage_entered"
+                                                },
+                                                "fromStage": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 64,
+                                                  "pattern": "^[a-z0-9_]+$"
                                                 },
                                                 "leadType": {
                                                   "anyOf": [
@@ -40990,6 +41008,12 @@
                                           "type": "object",
                                           "properties": {
                                             "kind": { "type": "string", "const": "stage_entered" },
+                                            "fromStage": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64,
+                                              "pattern": "^[a-z0-9_]+$"
+                                            },
                                             "leadType": {
                                               "type": "string",
                                               "minLength": 1,
@@ -44396,6 +44420,12 @@
                                   "type": "object",
                                   "properties": {
                                     "kind": { "type": "string", "const": "stage_entered" },
+                                    "fromStage": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64,
+                                      "pattern": "^[a-z0-9_]+$"
+                                    },
                                     "leadType": {
                                       "type": "string",
                                       "minLength": 1,
@@ -46616,6 +46646,12 @@
                                   "type": "object",
                                   "properties": {
                                     "kind": { "type": "string", "const": "stage_entered" },
+                                    "fromStage": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64,
+                                      "pattern": "^[a-z0-9_]+$"
+                                    },
                                     "leadType": {
                                       "type": "string",
                                       "minLength": 1,
@@ -48647,6 +48683,12 @@
                                                 "kind": {
                                                   "type": "string",
                                                   "const": "stage_entered"
+                                                },
+                                                "fromStage": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 64,
+                                                  "pattern": "^[a-z0-9_]+$"
                                                 },
                                                 "leadType": {
                                                   "anyOf": [
@@ -50868,6 +50910,12 @@
                                           "type": "object",
                                           "properties": {
                                             "kind": { "type": "string", "const": "stage_entered" },
+                                            "fromStage": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64,
+                                              "pattern": "^[a-z0-9_]+$"
+                                            },
                                             "leadType": {
                                               "type": "string",
                                               "minLength": 1,
@@ -54256,6 +54304,12 @@
                                   "type": "object",
                                   "properties": {
                                     "kind": { "type": "string", "const": "stage_entered" },
+                                    "fromStage": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64,
+                                      "pattern": "^[a-z0-9_]+$"
+                                    },
                                     "leadType": {
                                       "type": "string",
                                       "minLength": 1,
@@ -56287,6 +56341,12 @@
                                                 "kind": {
                                                   "type": "string",
                                                   "const": "stage_entered"
+                                                },
+                                                "fromStage": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 64,
+                                                  "pattern": "^[a-z0-9_]+$"
                                                 },
                                                 "leadType": {
                                                   "anyOf": [
@@ -58508,6 +58568,12 @@
                                           "type": "object",
                                           "properties": {
                                             "kind": { "type": "string", "const": "stage_entered" },
+                                            "fromStage": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64,
+                                              "pattern": "^[a-z0-9_]+$"
+                                            },
                                             "leadType": {
                                               "type": "string",
                                               "minLength": 1,
@@ -62814,6 +62880,12 @@
                                   "type": "object",
                                   "properties": {
                                     "kind": { "type": "string", "const": "stage_entered" },
+                                    "fromStage": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64,
+                                      "pattern": "^[a-z0-9_]+$"
+                                    },
                                     "leadType": {
                                       "type": "string",
                                       "minLength": 1,
@@ -64845,6 +64917,12 @@
                                                 "kind": {
                                                   "type": "string",
                                                   "const": "stage_entered"
+                                                },
+                                                "fromStage": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 64,
+                                                  "pattern": "^[a-z0-9_]+$"
                                                 },
                                                 "leadType": {
                                                   "anyOf": [
@@ -67066,6 +67144,12 @@
                                           "type": "object",
                                           "properties": {
                                             "kind": { "type": "string", "const": "stage_entered" },
+                                            "fromStage": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64,
+                                              "pattern": "^[a-z0-9_]+$"
+                                            },
                                             "leadType": {
                                               "type": "string",
                                               "minLength": 1,
@@ -70426,6 +70510,12 @@
                                 "type": "object",
                                 "properties": {
                                   "kind": { "type": "string", "const": "stage_entered" },
+                                  "fromStage": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
                                   "leadType": {
                                     "anyOf": [
                                       {
@@ -72959,6 +73049,12 @@
                                   "type": "object",
                                   "properties": {
                                     "kind": { "type": "string", "const": "stage_entered" },
+                                    "fromStage": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64,
+                                      "pattern": "^[a-z0-9_]+$"
+                                    },
                                     "leadType": {
                                       "type": "string",
                                       "minLength": 1,
@@ -74990,6 +75086,12 @@
                                                 "kind": {
                                                   "type": "string",
                                                   "const": "stage_entered"
+                                                },
+                                                "fromStage": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 64,
+                                                  "pattern": "^[a-z0-9_]+$"
                                                 },
                                                 "leadType": {
                                                   "anyOf": [
@@ -77211,6 +77313,12 @@
                                           "type": "object",
                                           "properties": {
                                             "kind": { "type": "string", "const": "stage_entered" },
+                                            "fromStage": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64,
+                                              "pattern": "^[a-z0-9_]+$"
+                                            },
                                             "leadType": {
                                               "type": "string",
                                               "minLength": 1,
@@ -80601,6 +80709,12 @@
                                   "type": "object",
                                   "properties": {
                                     "kind": { "type": "string", "const": "stage_entered" },
+                                    "fromStage": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64,
+                                      "pattern": "^[a-z0-9_]+$"
+                                    },
                                     "leadType": {
                                       "type": "string",
                                       "minLength": 1,
@@ -82632,6 +82746,12 @@
                                                 "kind": {
                                                   "type": "string",
                                                   "const": "stage_entered"
+                                                },
+                                                "fromStage": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 64,
+                                                  "pattern": "^[a-z0-9_]+$"
                                                 },
                                                 "leadType": {
                                                   "anyOf": [
@@ -84853,6 +84973,12 @@
                                           "type": "object",
                                           "properties": {
                                             "kind": { "type": "string", "const": "stage_entered" },
+                                            "fromStage": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64,
+                                              "pattern": "^[a-z0-9_]+$"
+                                            },
                                             "leadType": {
                                               "type": "string",
                                               "minLength": 1,
@@ -88262,6 +88388,12 @@
                                   "type": "object",
                                   "properties": {
                                     "kind": { "type": "string", "const": "stage_entered" },
+                                    "fromStage": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64,
+                                      "pattern": "^[a-z0-9_]+$"
+                                    },
                                     "leadType": {
                                       "type": "string",
                                       "minLength": 1,
@@ -90293,6 +90425,12 @@
                                                 "kind": {
                                                   "type": "string",
                                                   "const": "stage_entered"
+                                                },
+                                                "fromStage": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 64,
+                                                  "pattern": "^[a-z0-9_]+$"
                                                 },
                                                 "leadType": {
                                                   "anyOf": [
@@ -92514,6 +92652,12 @@
                                           "type": "object",
                                           "properties": {
                                             "kind": { "type": "string", "const": "stage_entered" },
+                                            "fromStage": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64,
+                                              "pattern": "^[a-z0-9_]+$"
+                                            },
                                             "leadType": {
                                               "type": "string",
                                               "minLength": 1,
@@ -95904,6 +96048,12 @@
                                   "type": "object",
                                   "properties": {
                                     "kind": { "type": "string", "const": "stage_entered" },
+                                    "fromStage": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64,
+                                      "pattern": "^[a-z0-9_]+$"
+                                    },
                                     "leadType": {
                                       "type": "string",
                                       "minLength": 1,
@@ -97935,6 +98085,12 @@
                                                 "kind": {
                                                   "type": "string",
                                                   "const": "stage_entered"
+                                                },
+                                                "fromStage": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 64,
+                                                  "pattern": "^[a-z0-9_]+$"
                                                 },
                                                 "leadType": {
                                                   "anyOf": [
@@ -100156,6 +100312,12 @@
                                           "type": "object",
                                           "properties": {
                                             "kind": { "type": "string", "const": "stage_entered" },
+                                            "fromStage": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64,
+                                              "pattern": "^[a-z0-9_]+$"
+                                            },
                                             "leadType": {
                                               "type": "string",
                                               "minLength": 1,
@@ -103546,6 +103708,12 @@
                                   "type": "object",
                                   "properties": {
                                     "kind": { "type": "string", "const": "stage_entered" },
+                                    "fromStage": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64,
+                                      "pattern": "^[a-z0-9_]+$"
+                                    },
                                     "leadType": {
                                       "type": "string",
                                       "minLength": 1,
@@ -105577,6 +105745,12 @@
                                                 "kind": {
                                                   "type": "string",
                                                   "const": "stage_entered"
+                                                },
+                                                "fromStage": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 64,
+                                                  "pattern": "^[a-z0-9_]+$"
                                                 },
                                                 "leadType": {
                                                   "anyOf": [
@@ -107798,6 +107972,12 @@
                                           "type": "object",
                                           "properties": {
                                             "kind": { "type": "string", "const": "stage_entered" },
+                                            "fromStage": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64,
+                                              "pattern": "^[a-z0-9_]+$"
+                                            },
                                             "leadType": {
                                               "type": "string",
                                               "minLength": 1,
@@ -111479,6 +111659,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "conditionsMatched": { "type": "boolean" },
                     "status": {
                       "type": "string",
                       "enum": ["waiting", "completed", "skipped", "failed", "cancelled"]
@@ -111825,6 +112006,25 @@
                 "type": "object",
                 "properties": {
                   "sendEmail": { "type": "boolean" },
+                  "transition": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^[a-z0-9_]+$"
+                      },
+                      "to": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^[a-z0-9_]+$"
+                      }
+                    },
+                    "required": ["from", "to"],
+                    "additionalProperties": false
+                  },
                   "definition": {
                     "type": "object",
                     "properties": {
@@ -112193,6 +112393,12 @@
                             "type": "object",
                             "properties": {
                               "kind": { "type": "string", "const": "stage_entered" },
+                              "fromStage": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
                               "leadType": {
                                 "type": "string",
                                 "minLength": 1,
@@ -115045,6 +115251,12 @@
                                                         "type": "string",
                                                         "const": "stage_entered"
                                                       },
+                                                      "fromStage": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 64,
+                                                        "pattern": "^[a-z0-9_]+$"
+                                                      },
                                                       "leadType": {
                                                         "anyOf": [
                                                           {
@@ -117381,6 +117593,12 @@
                                                       "kind": {
                                                         "type": "string",
                                                         "const": "stage_entered"
+                                                      },
+                                                      "fromStage": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 64,
+                                                        "pattern": "^[a-z0-9_]+$"
                                                       },
                                                       "leadType": {
                                                         "anyOf": [
@@ -126529,6 +126747,12 @@
                                       "type": "object",
                                       "properties": {
                                         "kind": { "type": "string", "const": "stage_entered" },
+                                        "fromStage": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 64,
+                                          "pattern": "^[a-z0-9_]+$"
+                                        },
                                         "leadType": {
                                           "anyOf": [
                                             {
@@ -128535,6 +128759,12 @@
                                       "type": "object",
                                       "properties": {
                                         "kind": { "type": "string", "const": "stage_entered" },
+                                        "fromStage": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 64,
+                                          "pattern": "^[a-z0-9_]+$"
+                                        },
                                         "leadType": {
                                           "anyOf": [
                                             {
@@ -131588,6 +131818,12 @@
                                     "type": "object",
                                     "properties": {
                                       "kind": { "type": "string", "const": "stage_entered" },
+                                      "fromStage": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 64,
+                                        "pattern": "^[a-z0-9_]+$"
+                                      },
                                       "leadType": {
                                         "anyOf": [
                                           {
@@ -134017,6 +134253,7 @@
                         "pattern": "^[a-z0-9_]+$"
                       },
                       "stage": { "type": "string", "minLength": 1, "maxLength": 80 },
+                      "previousStage": { "type": "string", "minLength": 1, "maxLength": 64 },
                       "planId": {
                         "anyOf": [
                           {

@@ -12,6 +12,8 @@ import {
   type EmailTemplateKey,
 } from './customer-email';
 import {
+  allowedStageMoves,
+  leadTypeEntry,
   isLeadStage,
   leadStageLabel,
   leadTypeCatalog,
@@ -272,6 +274,9 @@ export const flowTriggerSchema = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('stage_entered'),
+      // Absent for original entry triggers, including the initial submission.
+      // A source (including 'any') requires a genuine transition.
+      fromStage: leadStageSchema.optional(),
       leadType: leadTypeSchema,
       stage: leadStageSchema,
       when: whenSchema,
@@ -317,6 +322,7 @@ const flowDraftTriggerSchema = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('stage_entered'),
+      fromStage: leadStageSchema.optional(),
       leadType: leadTypeSchema.nullable(),
       stage: leadStageSchema.nullable(),
       when: whenSchema,
@@ -694,19 +700,46 @@ function draftTriggerTypes(trigger: FlowDraftTrigger | null): readonly string[] 
   }
 }
 
+// Transitions offered by the editor and synthetic previews. Closing an
+// unfinished checkout leaves it unsubmitted, so the engine will not run.
+export function statusDestinations(type: string, from: string): string[] {
+  const entry = leadTypeEntry(type);
+  if (!entry) return [];
+  const starts = entry.stages.filter((s) => from === 'any' || s.key === from);
+  const targets = new Set(
+    starts.flatMap((s) =>
+      allowedStageMoves(type, s.key).filter(
+        (to) =>
+          to !== 'incomplete' &&
+          !(s.key === 'incomplete' && entry.outcomes?.lost.stages.includes(to)),
+      ),
+    ),
+  );
+  return entry.stages.map((s) => s.key).filter((k) => targets.has(k));
+}
+
 /** Whether an event set off in a write (a submission or a stage entry) is this trigger's. */
 export function triggerMatchesEvent(
   trigger: FlowTrigger,
-  event: { kind: 'lead_submitted' | 'stage_entered'; leadType: string; stage: string },
+  event: {
+    kind: 'lead_submitted' | 'stage_entered';
+    leadType: string;
+    stage: string;
+    previousStage?: string;
+  },
 ): boolean {
   if (trigger.kind === 'lead_submitted') {
     return event.kind === 'lead_submitted' && trigger.leadTypes.includes(event.leadType);
   }
   if (trigger.kind === 'stage_entered') {
+    if (event.kind !== 'stage_entered' || trigger.leadType !== event.leadType) return false;
+    if (trigger.fromStage === undefined) return trigger.stage === event.stage;
+    const from = event.previousStage;
     return (
-      event.kind === 'stage_entered' &&
-      trigger.leadType === event.leadType &&
-      trigger.stage === event.stage
+      from !== undefined &&
+      from !== event.stage &&
+      (trigger.fromStage === 'any' || trigger.fromStage === from) &&
+      (trigger.stage === 'any' || trigger.stage === event.stage)
     );
   }
   return false;
@@ -945,6 +978,21 @@ function checkStructure(
 
   if (trigger) {
     if (trigger.kind === 'stage_entered' || trigger.kind === 'time_in_stage') {
+      if (
+        trigger.kind === 'stage_entered' &&
+        trigger.fromStage !== undefined &&
+        trigger.leadType !== null &&
+        isKnownLeadType(trigger.leadType)
+      ) {
+        const destinations = statusDestinations(trigger.leadType, trigger.fromStage);
+        if (!destinations.length) issue('stage_unavailable', ['trigger', 'fromStage']);
+        else if (
+          trigger.stage !== null &&
+          trigger.stage !== 'any' &&
+          !destinations.includes(trigger.stage)
+        )
+          issue('stage_unavailable', ['trigger', 'stage']);
+      }
       if (trigger.stage !== null && trigger.leadType !== null) {
         if (
           trigger.stage === 'incomplete' ||
@@ -1094,6 +1142,16 @@ export function checkFlowAgainstSite(
       if (trigger.leadType !== null) {
         if (!isKnownLeadType(trigger.leadType)) {
           add('trigger.leadType', 'lead_type_unavailable', trigger.leadType);
+        } else if (trigger.kind === 'stage_entered' && trigger.fromStage !== undefined) {
+          const destinations = statusDestinations(trigger.leadType, trigger.fromStage);
+          if (!destinations.length)
+            add('trigger.fromStage', 'stage_unavailable', trigger.fromStage);
+          else if (
+            trigger.stage !== null &&
+            trigger.stage !== 'any' &&
+            !destinations.includes(trigger.stage)
+          )
+            add('trigger.stage', 'stage_unavailable', trigger.stage);
         } else if (trigger.stage !== null && !isLeadStage(trigger.leadType, trigger.stage)) {
           add('trigger.stage', 'stage_unavailable', trigger.stage);
         }
@@ -1304,8 +1362,18 @@ export function overlappingEmailFlows(flows: readonly FlowForOverlap[]): FlowOve
       }
     } else if (trigger.kind === 'stage_entered') {
       const { leadType, stage } = trigger;
-      put(`stage:${leadType}:${stage}`, { kind: 'stage_entered', leadType, stage }, flow, false);
-      if (submittedLeadStage(leadType) === stage) {
+      const targets =
+        trigger.fromStage !== undefined && stage === 'any'
+          ? statusDestinations(leadType, trigger.fromStage)
+          : [stage];
+      for (const target of targets)
+        put(
+          `stage:${leadType}:${target}`,
+          { kind: 'stage_entered', leadType, stage: target },
+          flow,
+          false,
+        );
+      if (trigger.fromStage === undefined && submittedLeadStage(leadType) === stage) {
         put(`submitted:${leadType}`, { kind: 'lead_submitted', leadType }, flow, false);
       }
     }
@@ -1315,6 +1383,17 @@ export function overlappingEmailFlows(flows: readonly FlowForOverlap[]): FlowOve
     if (bucket.flows.length < 2) continue;
     // Stage flows alone on a submission are warned about on their stage's own event.
     if (bucket.event.kind === 'lead_submitted' && bucket.submissions === 0) continue;
+    // Different exact origins cannot fire on the same move. Only warn about
+    // potential overlaps when a source is shared or one rule accepts any.
+    const origins = bucket.flows
+      .map((f) => flows.find((v) => v.key === f.key)?.definition?.trigger)
+      .map((t) => (t?.kind === 'stage_entered' ? t.fromStage : undefined));
+    const filtered = origins.some((o) => o === undefined || o === 'any');
+    if (!filtered)
+      bucket.flows = bucket.flows.filter((_, i) =>
+        origins.some((o, j) => i !== j && o === origins[i]),
+      );
+    if (bucket.flows.length < 2) continue;
     const words =
       bucket.event.kind === 'lead_submitted'
         ? `${typeInWords(bucket.event.leadType)} is submitted`
@@ -1322,7 +1401,7 @@ export function overlappingEmailFlows(flows: readonly FlowForOverlap[]): FlowOve
     warnings.push({
       event: bucket.event,
       flows: bucket.flows,
-      message: `Customers get ${bucket.flows.length} emails when ${words}: ${bucket.flows
+      message: `${origins.some((o) => o !== undefined) ? 'Multiple flows may email customers' : `Customers get ${bucket.flows.length} emails`} when ${words}: ${bucket.flows
         .map((entry) => entry.name)
         .join(', ')}.`,
     });
