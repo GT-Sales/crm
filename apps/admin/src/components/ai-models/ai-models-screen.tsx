@@ -272,11 +272,13 @@ function matches(model: AiCatalogueModel, query: string): boolean {
  * the default, save. A saved model the catalogue no longer lists is left out
  * and named, so a save never sends an id the server would refuse.
  */
-function ModelEditor({
+export function ModelEditor({
+  submitLabel = 'Save models',
   data,
   onCancel,
   onSave,
 }: {
+  submitLabel?: string;
   data: AiModelSettingsResponse;
   onCancel: () => void;
   onSave: (body: { allowedModels: string[]; defaultModel: string }) => Promise<void>;
@@ -460,7 +462,7 @@ function ModelEditor({
       ) : null}
       <div className="flex flex-wrap gap-2">
         <Button type="button" disabled={saving || chosen.length === 0} onClick={() => void save()}>
-          {saving ? 'Saving…' : 'Save models'}
+          {saving ? 'Saving…' : submitLabel}
         </Button>
         <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>
           Cancel

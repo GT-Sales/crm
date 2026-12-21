@@ -134,3 +134,23 @@ it('links only to the assigned workspace and its management screens', async () =
   expect(screen.getByText('This site is unavailable.')).toBeTruthy();
   expect(screen.queryByText('Manage team')).toBeNull();
 });
+
+it('keeps navigation mounted while checking the next route and removes it on denial', async () => {
+  let deny = () => {};
+  mocks.check.mockResolvedValueOnce(allowed).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        deny = () => resolve({ capabilities: { centralAccess: false } });
+      }),
+  );
+  const ui = render(view());
+  const nav = await screen.findByRole('navigation');
+  mocks.route = '/central/staff';
+  ui.rerender(view());
+  expect(mocks.check).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole('navigation')).toBe(nav);
+  expect(screen.queryByText('Checking access…')).toBeNull();
+  deny();
+  await screen.findByRole('alert');
+  expect(screen.queryByRole('navigation')).toBeNull();
+});

@@ -33,9 +33,14 @@ for (const width of [1440, 390]) {
       await expect(page.getByRole('menuitem', { name: /Get Canada Sim/ })).toBeVisible();
       await page.keyboard.press('Escape');
       await page.getByRole('link', { name: 'Staff' }).click();
+      await expect(page.getByRole('region', { name: 'Active staff' })).toContainText('(you)');
+      await fits();
       await page.getByRole('textbox', { name: 'Staff email' }).fill('owner@example.test');
       await page.getByRole('button', { name: 'Find staff' }).click();
       await expect(page.getByRole('heading', { name: 'CanadaWide' })).toBeVisible();
+      await fits();
+      await page.getByRole('link', { name: 'AI models' }).click();
+      await expect(page.getByRole('main')).toContainText('CanadaWide');
       await fits();
       await page.getByRole('link', { name: 'Sales' }).click();
       await expect(page.getByRole('table', { name: 'Sales by site' })).toContainText('CanadaWide');

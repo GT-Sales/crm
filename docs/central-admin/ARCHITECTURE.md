@@ -92,3 +92,11 @@ The browser harness can toggle only its seeded owner’s grant. No production AP
 The central switcher loads the current directory each time it opens. The sign-in snapshot supplies branding only. After aggregating the selected sites, the server rechecks every membership and action in one statement using the existing staff snapshot function and decision rules. It rechecks the grant through the audit function before returning totals or CSV. The final decision uses `central.report` or `central.export` with no site ID. Earlier per-site decisions alone do not establish that the report was delivered.
 
 Staff commands lock current owners in membership order and read the requesting actor's permissions again after acquiring those locks. A concurrent role edit can change the role assignments without updating the locked membership row. The final `central.staff.check` records the decision and holds the grant through commit. These checks do not recall responses already delivered or files saved by the user.
+
+## Directory and model administration
+
+See the [admin review](ADMIN-REVIEW.md) for the operator flows and design references. During navigation and focus checks a previously allowed layout stays visible only for the same staff token. Server checks still run on every central request. Denials and errors hide the layout. Changing or dropping the token immediately hides the old content.
+
+Under `/api/v1/staff/central/workspaces/{workspaceId}`, GET `/members` requires the central grant and staff.invite. It reuses the active assignee projection without email. GET and PUT `/ai/model-settings` use the existing AI owner action and Gateway catalogue validation. The model save locks owners and rechecks the site permission and central grant in its tenant transaction. The central decision is recorded as `central.models.save` and the site change as `ai.models_updated`.
+
+The browser submits one confirmed model list to each selected site sequentially. Each site commits independently. Partial failure leaves successful writes in place. No new migrations or provider credentials are required. Deploy the API before the admin. Rolling back the UI leaves saved models in place and site owners can still change them in site settings.

@@ -10,6 +10,7 @@ import type {
 } from '@gt-sales/contracts';
 import { useStaffSession } from '../../../components/staff-session-provider';
 import { useCentralSites } from '../../../components/central-sites';
+import { Directory } from './directory';
 import { centralStaff } from '../../../lib/api';
 import { useResource } from '../../../lib/use-resource';
 import { toastPromise } from '../../../lib/toast';
@@ -19,12 +20,13 @@ export default function CentralStaff() {
   const { data, error } = useCentralSites();
   const [email, setEmail] = useState('');
   const [subject, setSubject] = useState('');
-  const sites = data?.workspaces.filter((s) => s.roles.includes('owner'));
+  const [revision, refresh] = useState(0);
+  const sites = useMemo(() => data?.workspaces.filter((s) => s.roles.includes('owner')), [data]);
   return (
     <>
       <h1 className="text-2xl font-semibold">Staff access</h1>
       <p className="mb-5 mt-1 text-sm text-muted-foreground">
-        Find a teammate by sign-in email. Each change applies to one site.
+        Use a sign-in email to invite someone or change their roles on individual sites.
       </p>
       {error ? (
         <p role="alert">Unable to load your sites.</p>
@@ -61,6 +63,7 @@ export default function CentralStaff() {
               {sites.map((site) => (
                 <Assignment
                   key={site.id + subject}
+                  onSaved={() => refresh((n) => n + 1)}
                   site={site}
                   token={accessToken}
                   email={subject}
@@ -68,6 +71,7 @@ export default function CentralStaff() {
               ))}
             </div>
           )}
+          {accessToken && <Directory key={revision} sites={sites} token={accessToken} />}
         </>
       )}
     </>
@@ -75,10 +79,12 @@ export default function CentralStaff() {
 }
 
 function Assignment({
+  onSaved,
   site,
   token,
   email,
 }: {
+  onSaved: () => void;
   site: StaffWorkspace;
   token: string;
   email: string;
@@ -97,7 +103,7 @@ function Assignment({
           Retry lookup
         </Button>
       ) : !data || loading ? (
-        <p role="status">Checking access…</p>
+        <p role="status">Looking up membership…</p>
       ) : (
         <AccessForm
           key={data.requestId}
@@ -109,6 +115,7 @@ function Assignment({
               error: 'Could not save. Check the current membership and try again.',
             });
             mutate(() => result);
+            onSaved();
           }}
           email={email}
           workspaceId={workspaceId}

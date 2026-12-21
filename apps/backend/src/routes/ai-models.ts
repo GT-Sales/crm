@@ -43,7 +43,13 @@ function savedDocument(saved: StoredAiModelSettings) {
   };
 }
 
-export function createAiModelRoutes(dependencies: AiAssistantRouteDependencies): Router {
+export function createAiModelRoutes(
+  dependencies: Pick<
+    AiAssistantRouteDependencies,
+    'loadAccess' | 'config' | 'models' | 'reportFailure'
+  >,
+  central?: ReturnType<typeof import('../central-admin/authorization.js').createCentralAuthorize>,
+): Router {
   const router = Router();
   const path = '/workspaces/:workspaceId/ai/model-settings';
 
@@ -53,6 +59,16 @@ export function createAiModelRoutes(dependencies: AiAssistantRouteDependencies):
     const actor = session(req);
     if (!workspaceId.success || !actor) {
       sendStaffAuthError(res, req.id, 'invalid_request', 400);
+      return undefined;
+    }
+    if (
+      central &&
+      !(await central(actor.actorId, req.id, {
+        workspaceId: workspaceId.data,
+        action: AI_USAGE_ACTION,
+      }))
+    ) {
+      sendStaffAuthError(res, req.id, 'permission_denied', 403);
       return undefined;
     }
     const access = await dependencies.loadAccess(actor.actorId, workspaceId.data);
@@ -150,9 +166,13 @@ export function createAiModelRoutes(dependencies: AiAssistantRouteDependencies):
         allowedModels.push({ id, label: found.name });
       }
       const outcome = await settings.save(
-        { ...scope, requestId: req.id },
+        { ...scope, requestId: req.id, ...(central ? { central: true } : {}) },
         { allowedModels, defaultModel: body.data.defaultModel },
       );
+      if (outcome.status === 'forbidden') {
+        sendStaffAuthError(res, req.id, 'permission_denied', 403);
+        return;
+      }
       if (outcome.status === 'unavailable') {
         sendDomainError(res, req.id, 'ai_models_unavailable', 503, { reason: 'storage' });
         return;
