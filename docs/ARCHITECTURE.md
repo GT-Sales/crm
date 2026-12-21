@@ -279,7 +279,7 @@ the database on every request, so a revoked member is out on their next call.
 There is no multi-factor step (owner decision, 2026-10-25).
 
 **Staff sign-in.** The admin signs the user in with Supabase Auth in the
-browser (email and password). An owner's invitation queues a
+browser (email and password, or [Google](RUNBOOKS/google-sign-in.md) when enabled). An owner's invitation queues a
 `staff_invitation_email` job in the same transaction (`staff/invitation-email.ts`),
 linking to `/join`; there the person's email is checked first by the public,
 IP-limited `POST /api/v1/join/check` (`routes/join.ts`, SECURITY DEFINER

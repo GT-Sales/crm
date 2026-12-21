@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Button,
   Card,
@@ -15,21 +15,50 @@ import {
 } from '@gt-sales/ui';
 
 import { destinationAfterPrimarySignIn } from '../../lib/auth-navigation';
-import { getStaffAuth, isStaffAuthConfigured } from '../../lib/supabase-auth';
+import {
+  getStaffAuth,
+  getStaffGoogleAuth,
+  isStaffAuthConfigured,
+  isStaffGoogleSignInEnabled,
+  staffGoogleCallbackPath,
+} from '../../lib/supabase-auth';
 import { AuthFrame } from '../../components/auth-frame';
+
+const googleMessages = {
+  cancelled: 'Google sign-in was cancelled. Try again or sign in with your password.',
+  failed: 'Google sign-in could not be completed. Try again or sign in with your password.',
+  crm_unavailable:
+    'You signed in with Google, but the CRM could not check your access. Try again in a minute.',
+};
 
 export default function LoginPage() {
   const router = useRouter();
   const configured = isStaffAuthConfigured();
+  const googleEnabled = isStaffGoogleSignInEnabled();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'password' | 'google'>();
+
+  useEffect(() => {
+    if (!googleEnabled) return;
+    const outcome = new URLSearchParams(window.location.search).get('google');
+    if (outcome === 'cancelled' || outcome === 'failed' || outcome === 'crm_unavailable') {
+      setMessage(googleMessages[outcome]);
+    }
+
+    function restoreAfterBack(event: PageTransitionEvent) {
+      if (event.persisted) setBusy(undefined);
+    }
+
+    window.addEventListener('pageshow', restoreAfterBack);
+    return () => window.removeEventListener('pageshow', restoreAfterBack);
+  }, [googleEnabled]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!configured || busy) return;
-    setBusy(true);
+    setBusy('password');
     setMessage(undefined);
     const auth = getStaffAuth();
 
@@ -52,7 +81,24 @@ export default function LoginPage() {
     } catch {
       setMessage('Invalid email or password.');
     } finally {
-      setBusy(false);
+      setBusy(undefined);
+    }
+  }
+
+  async function signInWithGoogle() {
+    if (!configured || !googleEnabled || busy) return;
+    setBusy('google');
+    setMessage(undefined);
+
+    try {
+      const { data, error } = await getStaffGoogleAuth().signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: `${window.location.origin}${staffGoogleCallbackPath}` },
+      });
+      if (error || !data.url) throw error ?? new Error('Google sign-in URL is missing.');
+    } catch {
+      setMessage(googleMessages.failed);
+      setBusy(undefined);
     }
   }
 
@@ -75,7 +121,7 @@ export default function LoginPage() {
                 autoComplete="email"
                 required
                 maxLength={254}
-                disabled={!configured || busy}
+                disabled={!configured || Boolean(busy)}
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
               />
@@ -89,15 +135,25 @@ export default function LoginPage() {
                 minLength={8}
                 maxLength={128}
                 required
-                disabled={!configured || busy}
+                disabled={!configured || Boolean(busy)}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
               />
             </div>
-            <Button type="submit" disabled={!configured || busy} className="w-full">
-              {busy ? 'Please wait…' : 'Sign in'}
+            <Button type="submit" disabled={!configured || Boolean(busy)} className="w-full">
+              {busy === 'password' ? 'Please wait…' : 'Sign in'}
             </Button>
           </form>
+          {googleEnabled ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!configured || Boolean(busy)}
+              onClick={signInWithGoogle}
+            >
+              {busy === 'google' ? 'Opening Google…' : 'Continue with Google'}
+            </Button>
+          ) : null}
           {message ? (
             <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
               {message}
