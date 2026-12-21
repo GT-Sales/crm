@@ -375,7 +375,7 @@ export function LeadRecordContent({
       ? payload.simNumber
       : undefined;
   const attribution = Object.entries(lead.attribution).filter(
-    ([key, value]) => value !== undefined && key !== 'partnerCodeMatched',
+    ([key, value]) => value !== undefined && key !== 'partnerCodeMatched' && key !== 'partnerCode',
   );
   const self = members.find((member) => member.isSelf);
 

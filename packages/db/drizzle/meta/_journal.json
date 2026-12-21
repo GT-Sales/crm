@@ -414,6 +414,13 @@
       "when": 1797501594216,
       "tag": "0058_workspace_branding_runtime",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1797764598081,
+      "tag": "0059_hiring_interview_stages",
+      "breakpoints": true
     }
   ]
 }

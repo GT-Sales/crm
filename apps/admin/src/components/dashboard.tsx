@@ -29,7 +29,6 @@ import {
   BellRingIcon,
   ChartLineIcon,
   CircleCheckIcon,
-  CoinsIcon,
   InboxIcon,
   PercentIcon,
   WalletIcon,
@@ -60,11 +59,8 @@ import {
   ChartCard,
   Donut,
   Funnel,
-  MoneyBars,
-  StatusBars,
   TrendChart,
   bucketLabel,
-  moneyFormat,
   numberFormat,
   percentFormat,
 } from './analytics/charts';
@@ -78,20 +74,6 @@ import { useStaffSession } from './staff-session-provider';
 
 /** As many follow-ups as the card lists before "Open the follow-ups in Leads". */
 const SHOWN = 6;
-
-const STATUS_LABELS: Record<string, string> = {
-  not_needed: 'Not needed',
-  pending: 'Pending',
-  paid: 'Paid',
-  not_yet: 'Not yet',
-  invoiced: 'Invoiced',
-  received: 'Received',
-  clawback: 'Clawback',
-  '(not set)': 'Not set',
-};
-
-const statusLabel = (key: string) =>
-  STATUS_LABELS[key] ?? key.charAt(0).toUpperCase() + key.slice(1).replaceAll('_', ' ');
 
 /** Closing stages that are not a sale, per type: the lost stages plus internet's other outcomes. */
 const NOT_SOLD_STAGES: Readonly<Record<string, readonly string[]>> = {
@@ -127,7 +109,7 @@ function hoursText(hours: number | null): string {
   return `${Math.round((hours / 24) * 10) / 10} days`;
 }
 
-/** Sources and partners the dashboard card lists; the full table has the rest. */
+/** Sources the dashboard card lists; the full table has the rest. */
 const DASHBOARD_TOP_SOURCES = 4;
 
 /**
@@ -294,11 +276,7 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
           <Charts data={data} leadType={leadType} workspaceSlug={workspaceSlug} members={members}>
             <FollowUpsDue workspaceSlug={workspaceSlug} due={followUps} />
           </Charts>
-          <OperationalKpis
-            data={data}
-            workspaceSlug={workspaceSlug}
-            compare={compareWords(state.compare)}
-          />
+          <OperationalKpis data={data} compare={compareWords(state.compare)} />
         </div>
       ) : null}
     </div>
@@ -498,96 +476,25 @@ function Kpis({
   );
 }
 
-function OperationalKpis({
-  data,
-  workspaceSlug,
-  compare,
-}: {
-  data: AnalyticsResponse;
-  workspaceSlug: string;
-  compare: CompareWords;
-}) {
-  const { kpis, commission } = data;
-  const received = data.statuses.commission.find((entry) => entry.key === 'received')?.total ?? 0;
-  const outstanding = data.statuses.commission
-    .filter((entry) => !['received', 'clawback', '(not set)'].includes(entry.key))
-    .reduce((sum, entry) => sum + entry.total, 0);
+function OperationalKpis({ data, compare }: { data: AnalyticsResponse; compare: CompareWords }) {
+  const { kpis } = data;
   // Money figures appear once the site records them: a card of zeros says nothing.
   const showPaid = kpis.paid.current > 0 || hasRecorded(data.statuses.payment);
-  const showCarrier = hasRecorded(data.statuses.commission);
 
-  if (!showPaid && !showCarrier && !commission) return null;
+  if (!showPaid) return null;
 
   return (
     <section aria-label="Additional figures" className="flex flex-col gap-4">
-      {showPaid || showCarrier ? (
-        <div className="crm-kpi-strip crm-kpi-strip-secondary grid rounded-xl border bg-card sm:grid-cols-3">
-          {showPaid ? (
-            <Kpi
-              icon={WalletIcon}
-              label="Paid"
-              value={numberFormat.format(kpis.paid.current)}
-              hint="Created in the period and marked paid"
-            >
-              <Delta value={kpis.paid} compare={compare} />
-            </Kpi>
-          ) : null}
-          {showCarrier ? (
-            <Kpi
-              icon={CoinsIcon}
-              label="Carrier commission"
-              value={`${numberFormat.format(received)} received`}
-              hint={`${numberFormat.format(outstanding)} outstanding, orders created in the period`}
-            />
-          ) : null}
-        </div>
-      ) : null}
-
-      {commission ? (
-        commission.anyPlanHasCommission ? (
-          <div
-            aria-label="Commission (owner only)"
-            role="group"
-            className="crm-kpi-strip crm-kpi-strip-secondary grid rounded-xl border bg-card sm:grid-cols-3"
-          >
-            <Kpi
-              icon={CoinsIcon}
-              label="Commission earned"
-              value={moneyFormat.format(commission.earnedMinor.current / 100)}
-              hint="On leads won in the period (won date: first move to a won stage, else created)"
-            >
-              <Delta
-                value={commission.earnedMinor}
-                compare={compare}
-                format={(minor) => moneyFormat.format(minor / 100)}
-              />
-            </Kpi>
-            <Kpi
-              icon={CoinsIcon}
-              label="Expected commission"
-              value={moneyFormat.format(commission.expectedMinor / 100)}
-              hint="Open leads created in the period"
-            />
-            <Kpi
-              icon={CoinsIcon}
-              label="Won without a commission"
-              value={numberFormat.format(commission.wonWithoutCommission)}
-              hint="No plan matched, or its plan has none"
-            />
-          </div>
-        ) : (
-          <p className="px-1 text-xs text-muted-foreground">
-            Commission figures appear here once a plan has a commission.{' '}
-            <Link
-              href={`/w/${workspaceSlug}/settings/plans`}
-              className="text-primary underline underline-offset-2"
-            >
-              Set commission on plans in Settings → Plans
-            </Link>
-            .
-          </p>
-        )
-      ) : null}
+      <div className="crm-kpi-strip crm-kpi-strip-secondary grid rounded-xl border bg-card sm:grid-cols-3">
+        <Kpi
+          icon={WalletIcon}
+          label="Paid"
+          value={numberFormat.format(kpis.paid.current)}
+          hint="Created in the period and marked paid"
+        >
+          <Delta value={kpis.paid} compare={compare} />
+        </Kpi>
+      </div>
     </section>
   );
 }
@@ -643,12 +550,8 @@ function Charts({
   // A card whose only content is "No plan matched" or "Not set" is left out until
   // the site records the thing it charts.
   const showMix = data.mix.plans.some((entry) => entry.planId !== null) || mix.length > 1;
-  const showStatus = hasRecorded(data.statuses.payment) || hasRecorded(data.statuses.commission);
-  const showCommissionTrend = Boolean(
-    data.commissionTrend && data.commission?.anyPlanHasCommission,
-  );
   // Team fills the row when it would sit alone on it.
-  const teamAlone = (Number(showMix) + Number(showStatus) + Number(showCommissionTrend)) % 2 === 0;
+  const teamAlone = Number(showMix) % 2 === 0;
 
   return (
     <div className="grid gap-6">
@@ -698,58 +601,25 @@ function Charts({
         <ChartCard
           id="chart-sources"
           drawingIsAccessible
-          title="Sources and partners"
-          description="Top sources and partners in the period."
+          title="Sources"
+          description="Top sources in the period."
           action={<SourcesFullTable workspaceSlug={workspaceSlug} />}
-          empty={
-            data.sources.length === 0 && data.partners.length === 0
-              ? 'No leads in this period.'
-              : undefined
-          }
+          empty={data.sources.length === 0 ? 'No leads in this period.' : undefined}
           summary={{
-            columns: ['Source or partner', 'Leads'],
-            rows: [
-              ...data.sources
-                .slice(0, DASHBOARD_TOP_SOURCES)
-                .map((entry) => [
-                  entry.key === '(none)' ? 'No UTM source' : entry.key,
-                  entry.total,
-                ]),
-              ...data.partners
-                .slice(0, DASHBOARD_TOP_SOURCES)
-                .map((entry) => [`Partner ${entry.name ?? entry.code}`, entry.total]),
-            ],
+            columns: ['Source', 'Leads'],
+            rows: data.sources
+              .slice(0, DASHBOARD_TOP_SOURCES)
+              .map((entry) => [entry.key === '(none)' ? 'No UTM source' : entry.key, entry.total]),
           }}
         >
-          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-1">
-            <div>
-              <h3 className="mb-2 text-sm font-medium">Sources</h3>
-              <BarList
-                label="Top sources"
-                items={data.sources.slice(0, DASHBOARD_TOP_SOURCES).map((entry) => ({
-                  key: entry.key,
-                  label: entry.key === '(none)' ? 'No UTM source' : entry.key,
-                  total: entry.total,
-                }))}
-              />
-            </div>
-            <div>
-              <h3 className="mb-2 text-sm font-medium">Partners</h3>
-              {data.partners.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No partner leads in this period.</p>
-              ) : (
-                <BarList
-                  label="Top partners"
-                  items={data.partners.slice(0, DASHBOARD_TOP_SOURCES).map((entry) => ({
-                    key: entry.code,
-                    label: entry.name ?? entry.code,
-                    ...(entry.name ? { detail: entry.code } : {}),
-                    total: entry.total,
-                  }))}
-                />
-              )}
-            </div>
-          </div>
+          <BarList
+            label="Top sources"
+            items={data.sources.slice(0, DASHBOARD_TOP_SOURCES).map((entry) => ({
+              key: entry.key,
+              label: entry.key === '(none)' ? 'No UTM source' : entry.key,
+              total: entry.total,
+            }))}
+          />
         </ChartCard>
       </div>
       <div className="grid gap-6 xl:grid-cols-2">
@@ -962,75 +832,6 @@ function Charts({
               ) : null}
               {mix.length > 0 ? <Donut data={mix} /> : null}
             </div>
-          </ChartCard>
-        ) : null}
-
-        {showStatus ? (
-          <ChartCard
-            id="chart-status"
-            title="Payment and commission status"
-            description="Orders created in the period, by payment status and by carrier commission status."
-            empty={
-              data.statuses.payment.length === 0 && data.statuses.commission.length === 0
-                ? 'No orders in this period.'
-                : undefined
-            }
-            summary={{
-              columns: ['Status', 'Orders'],
-              rows: [
-                ...data.statuses.payment.map((entry) => [
-                  `Payment: ${statusLabel(entry.key)}`,
-                  entry.total,
-                ]),
-                ...data.statuses.commission.map((entry) => [
-                  `Commission: ${statusLabel(entry.key)}`,
-                  entry.total,
-                ]),
-              ],
-            }}
-          >
-            <StatusBars
-              rows={[
-                {
-                  label: 'Payment',
-                  parts: data.statuses.payment.map((entry) => ({
-                    key: `payment:${entry.key}`,
-                    label: statusLabel(entry.key),
-                    total: entry.total,
-                  })),
-                },
-                {
-                  label: 'Commission',
-                  parts: data.statuses.commission.map((entry) => ({
-                    key: `commission:${entry.key}`,
-                    label: statusLabel(entry.key),
-                    total: entry.total,
-                  })),
-                },
-              ]}
-            />
-          </ChartCard>
-        ) : null}
-
-        {data.commissionTrend && data.commission?.anyPlanHasCommission ? (
-          <ChartCard
-            id="chart-commission"
-            title="Commission earned over time"
-            description={`Per ${data.group}, by won date. Owner only.`}
-            empty={
-              data.commissionTrend.every((entry) => entry.earnedMinor === 0)
-                ? 'No commission earned in this period.'
-                : undefined
-            }
-            summary={{
-              columns: ['Bucket', 'Earned'],
-              rows: data.commissionTrend.map((entry) => [
-                bucketLabel(entry.bucket, data.group),
-                moneyFormat.format(entry.earnedMinor / 100),
-              ]),
-            }}
-          >
-            <MoneyBars data={data.commissionTrend} group={data.group} />
           </ChartCard>
         ) : null}
 

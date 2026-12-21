@@ -10,6 +10,13 @@ import type { MachineScopeName } from '@gt-sales/types';
 import { z } from 'zod';
 
 import {
+  BACKUP_FRESHNESS_INTERVAL_MS,
+  INITIAL_BACKUP_FRESHNESS_STATE,
+  backupFreshnessConfigFromEnv,
+  runBackupFreshnessCheck,
+  type BackupFreshnessState,
+} from './backup-freshness.js';
+import {
   AUTOMATION_TICK_INTERVAL_MS,
   initialAutomationAlertState,
   runAutomationTick,
@@ -70,6 +77,7 @@ const DOCUMENT_CLEANUP_PREFIX = 'scheduler:document_cleanup';
 const DATA_RETENTION_PREFIX = 'scheduler:data_retention';
 const INTAKE_CHECK_PREFIX = 'scheduler:intake_check';
 const AUTOMATIONS_PREFIX = 'scheduler:automations';
+const BACKUP_FRESHNESS_PREFIX = 'scheduler:backup_freshness';
 const SCHEDULER_ROUTE = 'scheduler';
 const SCHEDULER_ERROR_PREFIXES: Record<SchedulerTaskName, string> = {
   outbox: OUTBOX_PREFIX,
@@ -77,10 +85,16 @@ const SCHEDULER_ERROR_PREFIXES: Record<SchedulerTaskName, string> = {
   data_retention: DATA_RETENTION_PREFIX,
   intake_check: INTAKE_CHECK_PREFIX,
   automations: AUTOMATIONS_PREFIX,
+  backup_freshness: BACKUP_FRESHNESS_PREFIX,
 };
 
 export type SchedulerTaskName =
-  'outbox' | 'document_cleanup' | 'data_retention' | 'intake_check' | 'automations';
+  | 'outbox'
+  | 'document_cleanup'
+  | 'data_retention'
+  | 'intake_check'
+  | 'automations'
+  | 'backup_freshness';
 
 export { AUTOMATION_TICK_INTERVAL_MS };
 
@@ -221,6 +235,11 @@ export interface BackendSchedulerDependencies {
   runIntakeCheck(input: IntakeCheckRunInput): Promise<unknown>;
   /** One pass over the due automation waits and timers of every authorised site. */
   runAutomationTick(input: SchedulerRunInput): Promise<unknown>;
+  /**
+   * The backup freshness check outside GitHub (GCS-138); absent when its
+   * Backblaze key is not configured.
+   */
+  runBackupFreshness?(): Promise<unknown>;
 }
 
 export interface BackendSchedulerConfig {
@@ -323,6 +342,16 @@ export function createBackendScheduler(
     }
   }
 
+  // The backup freshness check is optional too: it needs a read-only
+  // Backblaze key, and without one the other tasks run as before.
+  if (dependencies.runBackupFreshness) {
+    tasks.push({
+      name: 'backup_freshness',
+      intervalMs: BACKUP_FRESHNESS_INTERVAL_MS,
+      run: () => dependencies.runBackupFreshness!(),
+    });
+  }
+
   return createScheduler({
     tasks,
     startupDelayMs: config.startupDelayMs,
@@ -362,6 +391,17 @@ export function createDefaultSchedulerDependencies(): BackendSchedulerDependenci
     environment: customerEmailEnvironmentFromEnv(),
     skippedLeads: new Set<string>(),
   };
+  let backupFreshness: BackupFreshnessState = INITIAL_BACKUP_FRESHNESS_STATE;
+  let freshnessConfig: ReturnType<typeof backupFreshnessConfigFromEnv>;
+  try {
+    freshnessConfig = backupFreshnessConfigFromEnv(process.env);
+    if (!freshnessConfig) {
+      console.info(JSON.stringify({ event: 'backup_freshness_unconfigured' }));
+    }
+  } catch (error) {
+    freshnessConfig = undefined;
+    logSchedulerError({ name: 'backup_freshness', error });
+  }
   const automations = {
     environment: customerEmailEnvironmentFromEnv(),
     alerts,
@@ -407,6 +447,19 @@ export function createDefaultSchedulerDependencies(): BackendSchedulerDependenci
         },
       ),
     runAutomationTick: (input) => runAutomationTick(automations, input),
+    ...(freshnessConfig
+      ? {
+          runBackupFreshness: () =>
+            runBackupFreshnessCheck(
+              freshnessConfig,
+              alerts,
+              () => backupFreshness,
+              (state) => {
+                backupFreshness = state;
+              },
+            ),
+        }
+      : {}),
   };
 }
 

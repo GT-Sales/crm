@@ -160,6 +160,8 @@ ENV.md and set on Railway, Coolify or GitHub.
 - **Site branding** (Settings → Branding): migrations 0057 and 0058 applied
   2026-12-17 (59 tracker rows). Left: each site's owner picks its colour and
   logo.
+- **Hiring stages** "Called for interview" and "No show": migration 0059 applied
+  2026-12-20 (60 tracker rows).
   A site's `hiring` row in `app.roles` is created by the first invitation
   that names the role.
 - **Does either site have a contact form?** `contact_message` is on all four

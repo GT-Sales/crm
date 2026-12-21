@@ -665,7 +665,7 @@ is a `draft` until the website submits it with its CV (and its voice note
 when the job requires one); staff see only submitted ones. It copies the job's
 title and question as they were, so a later edit never changes what someone
 answered. A "No" to the question sets `flagged`, never a refusal. Stages:
-New, Shortlisted, Hired, Rejected. Files are `app.files` rows with
+New, Shortlisted, Called for interview, No show, Hired, Rejected. Files are `app.files` rows with
 `record_type = 'job_application'` (`cv`, `voice_note`), sniffed like any
 document; lead routes cannot reach them, nor hiring routes a lead's.
 Submitting queues the `application_received` email. Moving a submitted

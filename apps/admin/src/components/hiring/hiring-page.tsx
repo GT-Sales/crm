@@ -6,7 +6,6 @@ import { BriefcaseBusinessIcon } from 'lucide-react';
 import { EmptyState, Tabs, TabsContent } from '@gt-sales/ui';
 
 import { holdsHiringRole } from '../nav-items';
-import { PageHeader } from '../page-header';
 import { useStaffSession } from '../staff-session-provider';
 import { ApplicationsView } from './applications-view';
 import { HiringToolbar, type ApplicationFilters, type ApplicationView } from './hiring-toolbar';
@@ -43,10 +42,6 @@ export function HiringPage({
   }
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <PageHeader
-        title="Hiring"
-        description="Job posts on the careers page and the applications they bring in."
-      />
       {!workspace || !canHire ? (
         <EmptyState
           icon={<BriefcaseBusinessIcon />}

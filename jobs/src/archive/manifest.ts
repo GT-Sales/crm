@@ -22,6 +22,25 @@ export const manifestArtifactSchema = z
   .strict();
 export type ManifestArtifact = z.infer<typeof manifestArtifactSchema>;
 
+const manifestBucketSchema = z
+  .object({
+    name: z.string().min(1),
+    objects: z.number().int().nonnegative(),
+    bytes: z.number().int().nonnegative(),
+  })
+  .strict();
+
+const manifestBucketObjectSchema = z
+  .object({
+    bucket: z.string().min(1),
+    key: z.string().min(1),
+    artifact: z.string().min(1),
+    bytes: z.number().int().nonnegative(),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  })
+  .strict();
+export type ManifestBucketObject = z.infer<typeof manifestBucketObjectSchema>;
+
 /** `schema.table`, as the dump names it. */
 const qualifiedTableName = z.string().regex(/^[^.\s]+\.[^.\s]+$/);
 
@@ -43,6 +62,18 @@ export const backupManifestSchema = z
      * when none (and on every manifest from before the field).
      */
     missingObjects: z.array(z.string().min(1)).optional(),
+    /**
+     * Every Storage bucket the run swept (GCS-138), with its object count and
+     * bytes. Absent on manifests from before the sweep.
+     */
+    buckets: z.array(manifestBucketSchema).optional(),
+    /**
+     * Every object of those buckets and the artifact that holds it:
+     * `buckets/<bucket>/<id>`, or `objects/<workspace>/<key>` for a document
+     * already archived as referenced. Only this encrypted manifest maps an
+     * artifact back to its bucket and key, so a restore can put it back.
+     */
+    bucketObjects: z.array(manifestBucketObjectSchema).optional(),
     exclusions: z.array(z.string()),
   })
   .strict();
@@ -62,6 +93,8 @@ export function buildManifest(input: {
   rowCounts: Record<string, number>;
   counts: Record<string, number>;
   missingObjects?: string[];
+  buckets?: { name: string; objects: number; bytes: number }[];
+  bucketObjects?: ManifestBucketObject[];
   exclusions: string[];
 }): BackupManifest {
   return backupManifestSchema.parse({
@@ -75,6 +108,8 @@ export function buildManifest(input: {
     rowCounts: input.rowCounts,
     counts: input.counts,
     ...(input.missingObjects ? { missingObjects: input.missingObjects } : {}),
+    ...(input.buckets ? { buckets: input.buckets } : {}),
+    ...(input.bucketObjects ? { bucketObjects: input.bucketObjects } : {}),
     exclusions: input.exclusions,
   });
 }

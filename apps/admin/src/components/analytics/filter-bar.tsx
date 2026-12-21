@@ -461,23 +461,6 @@ export function FilterBar({
                   )}
                 </Select>
               </FilterField>
-              <FilterField label="Partner">
-                <Select
-                  label="Partner"
-                  value={state.partner ?? ''}
-                  onChange={(value) => onChange(withFilter(state, 'partner', value))}
-                >
-                  <option value="">Any partner</option>
-                  {unique([
-                    ...(state.partner ? [state.partner] : []),
-                    ...options.partners.map((p) => p.code),
-                  ]).map((code) => (
-                    <option key={code} value={code}>
-                      {options.partners.find((partner) => partner.code === code)?.name ?? code}
-                    </option>
-                  ))}
-                </Select>
-              </FilterField>
               <FilterField label="Assigned to">
                 <Select
                   label="Assigned to"

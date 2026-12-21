@@ -43,7 +43,7 @@ export const CRM_GUIDE_TOPICS: readonly CrmGuideTopic[] = [
       '2. "Filters" narrows by Lead type, Source, Partner, Assigned to, Payment status, Plan and Delivery. Remove a filter from its chip, or "Clear filters".',
       '3. Day / Week / Month sets how the charts group time.',
       'Key figures include New leads (or New orders), Won, Conversion rate, Paid, Open follow-ups and Carrier commission. Commission earned and Expected commission are shown to the owner only.',
-      'Charts: New leads over time, Funnel by stage (choose a lead type to see it), Sources and partners, plans, and Payment and commission status.',
+      'Charts: New leads over time, Funnel by stage (choose a lead type to see it), Sources, plans, and Payment and commission status.',
       'The "Follow-ups due" card lists open tasks due today or earlier across the team; "Open the follow-ups in Leads" shows them all.',
     ),
   },
@@ -212,7 +212,7 @@ export const CRM_GUIDE_TOPICS: readonly CrmGuideTopic[] = [
     id: 'reports-sources',
     summary: 'The Sources report on the Dashboard: leads per source, received, submitted, made it',
     body: text(
-      'There is no Reports page. The source report opens from the Dashboard: on the "Sources and partners" card, press "View full table".',
+      'There is no Reports page. The source report opens from the Dashboard: on the "Sources" card, press "View full table".',
       'It shows leads per source: how many came in, were submitted and made it.',
       '1. Pick a period: All time, Last 3 months, Last 30 days or Last 7 days.',
       '2. Pick the lead type.',

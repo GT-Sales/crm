@@ -1,11 +1,18 @@
 import { documentObjectKey, sha256Hex } from '@gt-sales/adapters';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import type { ArchiveWriter } from '../archive/archive-store.js';
 import type { Encryptor } from '../archive/encryptor.js';
 import { publishHeartbeat, type Heartbeat } from '../archive/heartbeat.js';
 import { buildManifest, manifestArtifact, type BackupManifest } from '../archive/manifest.js';
 import { countCopyRows } from './copy-rows.js';
+import {
+  bucketArtifactName,
+  bucketObjectLabel,
+  requiredObjectsFromDump,
+  type RequiredReference,
+  type StorageBucketSource,
+} from './buckets.js';
 import type { DatabaseExporter } from './pg-dump.js';
 import {
   referencedObjectsFromDump,
@@ -35,6 +42,20 @@ export class BackupIncompleteError extends Error {
   constructor(readonly missingOrMismatchedObjects: readonly string[]) {
     super(`backup_incomplete:${missingOrMismatchedObjects.length}_objects`);
     this.name = 'BackupIncompleteError';
+  }
+}
+
+/**
+ * The bucket sweep (GCS-138) could not prove every file is in the archive: a
+ * required bucket is gone, a listed object arrived different from its
+ * listing, or a file a dumped legacy row points at is not in Storage. Labels
+ * are `<bucket>/<opaque id>` or a bucket name with a reason, never an object
+ * key.
+ */
+export class BackupCoverageError extends Error {
+  constructor(readonly problems: readonly string[]) {
+    super(`backup_coverage_failed:${problems.length}_problems`);
+    this.name = 'BackupCoverageError';
   }
 }
 
@@ -97,6 +118,34 @@ export interface BackupRunDependencies {
   exclusions?: string[];
   /** Largest snapshot this runner may hold in memory; default 2 GiB. */
   maxSnapshotBytes?: number;
+  /**
+   * Copy every object of every Storage bucket, not only the referenced
+   * documents (GCS-138). Absent: only the referenced documents, as before.
+   */
+  bucketSweep?: BucketSweepOptions;
+}
+
+export interface BucketSweepOptions {
+  source: StorageBucketSource;
+  /**
+   * The bucket the referenced documents are read from. Its objects already
+   * copied as `objects/<workspace>/<key>` are recorded, not copied twice.
+   */
+  documentsBucket: string;
+  /** Buckets that must exist; one missing fails the run. */
+  requiredBuckets: readonly string[];
+  /** Legacy columns that point at Storage keys (default `LEGACY_FILE_REFERENCES`). */
+  references?: readonly RequiredReference[];
+}
+
+/** One archived Storage object, as the encrypted manifest lists it. */
+export interface BucketObjectRecord {
+  bucket: string;
+  key: string;
+  /** The archive artifact holding it: `buckets/…`, or `objects/…` for a referenced document. */
+  artifact: string;
+  bytes: number;
+  sha256: string;
 }
 
 export interface BackupRunSummary {
@@ -114,6 +163,12 @@ export interface BackupRunSummary {
    */
   missingObjectCount: number;
   missingObjects: string[];
+  /** Buckets swept (GCS-138); 0 when the sweep is off. */
+  bucketCount: number;
+  /** Objects found in those buckets, each archived once. */
+  bucketObjectCount: number;
+  /** Files dumped legacy rows point at, every one found and archived. */
+  requiredObjectCount: number;
   rowCountTables: number;
   durationMs: number;
   heartbeatPublished: true;
@@ -205,6 +260,16 @@ export async function runBackup(deps: BackupRunDependencies): Promise<BackupRunS
   }
   if (problems.length > 0) throw new BackupIncompleteError(problems);
 
+  // 7b. Every object of every bucket (GCS-138), with the coverage check.
+  const sweep = deps.bucketSweep
+    ? await sweepBuckets(deps.bucketSweep, dataSql, objectArtifacts, (bytes) => {
+        heldBytes += bytes;
+        if (heldBytes > maxSnapshotBytes) {
+          throw new BackupTooLargeError(heldBytes, maxSnapshotBytes);
+        }
+      })
+    : undefined;
+
   // 8. The artifact set.
   const artifacts = new Map<string, Uint8Array>([
     ['roles.sql', db.roles],
@@ -213,6 +278,7 @@ export async function runBackup(deps: BackupRunDependencies): Promise<BackupRunS
     ...(db.historySchema ? ([['history_schema.sql', db.historySchema]] as const) : []),
     ...(db.historyData ? ([['history_data.sql', db.historyData]] as const) : []),
     ...objectArtifacts,
+    ...(sweep?.artifacts ?? []),
   ]);
 
   // 9. The manifest.
@@ -228,9 +294,22 @@ export async function runBackup(deps: BackupRunDependencies): Promise<BackupRunS
       referencedObjects: referenced.length,
       purgedObjects,
       missingObjects: missing.length,
+      ...(sweep
+        ? {
+            buckets: sweep.buckets.length,
+            bucketObjects: sweep.records.length,
+            requiredObjects: sweep.requiredCount,
+            vanishedBucketObjects: sweep.vanished,
+          }
+        : {}),
     },
     ...(missing.length > 0 ? { missingObjects: missing } : {}),
-    exclusions: [...BASE_EXCLUSIONS, ...(deps.exclusions ?? [])],
+    ...(sweep ? { buckets: sweep.buckets, bucketObjects: sweep.records } : {}),
+    exclusions: [
+      ...BASE_EXCLUSIONS,
+      ...(sweep?.bucketListing === false ? ['storage_bucket_listing_unavailable'] : []),
+      ...(deps.exclusions ?? []),
+    ],
   });
 
   // 10. Encrypt and upload every artifact, then the manifest last: a listing
@@ -275,8 +354,132 @@ export async function runBackup(deps: BackupRunDependencies): Promise<BackupRunS
     purgedObjectCount: purgedObjects,
     missingObjectCount: missing.length,
     missingObjects: missing.slice(0, MAX_LISTED_MISSING_OBJECTS),
+    bucketCount: sweep?.buckets.length ?? 0,
+    bucketObjectCount: sweep?.records.length ?? 0,
+    requiredObjectCount: sweep?.requiredCount ?? 0,
     rowCountTables: Object.keys(rowCounts).length,
     durationMs: completedAt.getTime() - startedAt.getTime(),
     heartbeatPublished: true,
+  };
+}
+
+interface SweepResult {
+  artifacts: Map<string, Uint8Array>;
+  records: BucketObjectRecord[];
+  buckets: { name: string; objects: number; bytes: number }[];
+  requiredCount: number;
+  /** Listed, then gone before it could be read (deleted while the run copied). */
+  vanished: number;
+  /** False when the provider would not list buckets; the required list was used. */
+  bucketListing: boolean;
+}
+
+const PLAIN_MD5 = /^[0-9a-f]{32}$/;
+
+/**
+ * Lists every bucket and copies every object in it, then proves coverage. A
+ * required bucket that is missing, an object whose bytes differ from its
+ * listing (size, or MD5 when the ETag is one), or a file a dumped legacy row
+ * points at that Storage does not hold, fails the run: unlike a CRM document
+ * (#86), nothing else records these files, so a gap here is silent loss. An
+ * object listed and then gone before its read was deleted meanwhile and is
+ * only counted, unless a dumped row still needs it.
+ */
+async function sweepBuckets(
+  options: BucketSweepOptions,
+  dataSql: string,
+  referencedArtifacts: ReadonlyMap<string, Uint8Array>,
+  hold: (bytes: number) => void,
+): Promise<SweepResult> {
+  const problems: string[] = [];
+  const listed = await options.source.listBuckets();
+  const names = [...new Set([...(listed ?? []), ...options.requiredBuckets])].sort();
+  if (listed) {
+    for (const name of options.requiredBuckets) {
+      if (!listed.includes(name)) problems.push(`${name}:bucket_missing`);
+    }
+  }
+
+  // Referenced documents already copied, by their physical key in the documents bucket.
+  const referencedByKey = new Map<string, string>();
+  for (const artifact of referencedArtifacts.keys()) {
+    const match = /^objects\/([^/]+)\/(.+)$/.exec(artifact);
+    if (match?.[1] && match[2])
+      referencedByKey.set(documentObjectKey(match[1], match[2]), artifact);
+  }
+
+  const artifacts = new Map<string, Uint8Array>();
+  const records: BucketObjectRecord[] = [];
+  const buckets: SweepResult['buckets'] = [];
+  const present = new Set<string>();
+  let vanished = 0;
+  for (const bucket of names) {
+    const objects = await options.source.listObjects(bucket);
+    if (!objects) {
+      if (!problems.includes(`${bucket}:bucket_missing`)) problems.push(`${bucket}:bucket_missing`);
+      continue;
+    }
+    let bucketBytes = 0;
+    for (const object of objects) {
+      const covered =
+        bucket === options.documentsBucket ? referencedByKey.get(object.key) : undefined;
+      const coveredBytes = covered ? referencedArtifacts.get(covered) : undefined;
+      if (covered && coveredBytes) {
+        present.add(`${bucket}\u0000${object.key}`);
+        bucketBytes += coveredBytes.byteLength;
+        records.push({
+          bucket,
+          key: object.key,
+          artifact: covered,
+          bytes: coveredBytes.byteLength,
+          sha256: sha256Hex(coveredBytes),
+        });
+        continue;
+      }
+      const bytes = await options.source.getObject(bucket, object.key);
+      if (!bytes) {
+        vanished += 1;
+        continue;
+      }
+      hold(bytes.byteLength);
+      const md5 = object.etag && PLAIN_MD5.test(object.etag) ? object.etag : undefined;
+      if (
+        bytes.byteLength !== object.sizeBytes ||
+        (md5 !== undefined && createHash('md5').update(bytes).digest('hex') !== md5)
+      ) {
+        problems.push(`${bucketObjectLabel(bucket, object.key)}:changed_while_copied`);
+        continue;
+      }
+      const artifact = bucketArtifactName(bucket, object.key);
+      artifacts.set(artifact, bytes);
+      present.add(`${bucket}\u0000${object.key}`);
+      bucketBytes += bytes.byteLength;
+      records.push({
+        bucket,
+        key: object.key,
+        artifact,
+        bytes: bytes.byteLength,
+        sha256: sha256Hex(bytes),
+      });
+    }
+    buckets.push({ name: bucket, objects: objects.length, bytes: bucketBytes });
+  }
+
+  // The coverage check: every file a dumped legacy row points at is archived.
+  const required = requiredObjectsFromDump(dataSql, options.references);
+  for (const object of required) {
+    if (!present.has(`${object.bucket}\u0000${object.key}`)) {
+      problems.push(`${bucketObjectLabel(object.bucket, object.key)}:required_by:${object.source}`);
+    }
+  }
+
+  if (problems.length > 0) throw new BackupCoverageError(problems);
+  return {
+    artifacts,
+    records,
+    buckets,
+    requiredCount: required.length,
+    vanished,
+    bucketListing: listed !== undefined,
   };
 }

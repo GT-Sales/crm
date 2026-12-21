@@ -74,12 +74,21 @@ export const jobSalaryUnitSchema = z.enum(JOB_SALARY_UNITS);
 export type JobSalaryUnit = z.infer<typeof jobSalaryUnitSchema>;
 
 /** Where an application stands with the hiring team. */
-export const JOB_APPLICATION_STAGES = ['new', 'shortlisted', 'hired', 'rejected'] as const;
+export const JOB_APPLICATION_STAGES = [
+  'new',
+  'shortlisted',
+  'interview',
+  'no_show',
+  'hired',
+  'rejected',
+] as const;
 export const jobApplicationStageSchema = z.enum(JOB_APPLICATION_STAGES);
 export type JobApplicationStage = z.infer<typeof jobApplicationStageSchema>;
 export const JOB_APPLICATION_STAGE_LABELS: Readonly<Record<JobApplicationStage, string>> = {
   new: 'New',
   shortlisted: 'Shortlisted',
+  interview: 'Called for interview',
+  no_show: 'No show',
   hired: 'Hired',
   rejected: 'Rejected',
 };

@@ -47,6 +47,7 @@ async function seedArchive(
     skipUpload?: readonly string[];
     manifestRunId?: string;
     writeManifest?: boolean;
+    bucketObjects?: { bucket: string; key: string; artifact: string }[];
   } = {},
 ): Promise<Archive> {
   const backend = new InMemoryArchiveBackend();
@@ -65,6 +66,17 @@ async function seedArchive(
     ),
     rowCounts: ROW_COUNTS,
     counts: { referencedObjects: 2 },
+    ...(options.bucketObjects
+      ? {
+          bucketObjects: options.bucketObjects.map((object) => {
+            const artifact = manifestArtifact(
+              object.artifact,
+              encode(artifacts[object.artifact] ?? ''),
+            );
+            return { ...object, bytes: artifact.bytes, sha256: artifact.sha256 };
+          }),
+        }
+      : {}),
     exclusions: [],
   });
   for (const [name, text] of Object.entries(artifacts)) {
@@ -319,6 +331,49 @@ describe('runRestore', () => {
       },
       { method: 'countRows', tables: ['app.leads', 'app.workspaces'] },
     ]);
+  });
+
+  it('puts every swept bucket object back in its own bucket and key (GCS-138)', async () => {
+    const archive = await seedArchive({
+      artifacts: { ...ARTIFACTS, 'buckets/mobility-ids/abc': 'id-photo' },
+      bucketObjects: [
+        { bucket: 'mobility-ids', key: 'lead-1/file-1.jpg', artifact: 'buckets/mobility-ids/abc' },
+        {
+          bucket: 'documents',
+          key: 'workspaces/ws-1/doc-1.pdf',
+          artifact: 'objects/ws-1/doc-1.pdf',
+        },
+      ],
+    });
+    const applied: { bucket: string; key: string; text: string }[] = [];
+    const target = new RecordingTarget();
+    const withBuckets: RestoreTarget = Object.assign(target, {
+      applyBucketObjects: async (
+        objects: readonly { bucket: string; key: string; bytes: Uint8Array }[],
+      ) => {
+        for (const o of objects)
+          applied.push({ bucket: o.bucket, key: o.key, text: decode(o.bytes) });
+      },
+    });
+    const report = await runRestore(deps(archive, { target: withBuckets }));
+    expect(report.restored).toBe(true);
+    // The referenced document went back through applyObjects; only the swept one comes here.
+    expect(applied).toEqual([
+      { bucket: 'mobility-ids', key: 'lead-1/file-1.jpg', text: 'id-photo' },
+    ]);
+  });
+
+  it('fails at objects_apply when the target cannot put bucket objects back', async () => {
+    const archive = await seedArchive({
+      artifacts: { ...ARTIFACTS, 'buckets/blog-images/abc': 'cover' },
+      bucketObjects: [
+        { bucket: 'blog-images', key: 'covers/1.jpg', artifact: 'buckets/blog-images/abc' },
+      ],
+    });
+    const report = await runRestore(deps(archive, { target: new RecordingTarget() }));
+    expect(report.restored).toBe(false);
+    expect(report.failedStage).toBe('objects_apply');
+    expect(report.failureReason).toBe('restore_bucket_objects_unsupported');
   });
 
   it('passes the history artifacts to the target when the run holds them', async () => {
