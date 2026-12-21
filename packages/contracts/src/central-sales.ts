@@ -38,7 +38,7 @@ export type CentralSalesResponse = z.infer<typeof centralSalesResponseSchema>;
 const reportPreferences = z.strictObject({
   days: z.union([z.literal(7), z.literal(30), z.literal(90)]),
   status: z.enum(['all', ...leadStatuses]),
-  revision: z.number().int().nonnegative(),
+  revision: z.number().int().nonnegative().max(2147483647),
 });
 export const centralSettingsRequestSchema = z.discriminatedUnion('operation', [
   z.strictObject({ operation: z.literal('read') }),

@@ -1,5 +1,7 @@
 import { staffWorkspaceSchema } from '@gt-sales/contracts';
-import { withActorTx, type TenantTransaction } from '@gt-sales/db';
+import { parseStaffAccess } from '../staff/store.js';
+import { decideAccess, type StaffAction } from '../staff/authorization.js';
+import { withActorTx, type StaffAccessRow, type TenantTransaction } from '@gt-sales/db';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 
@@ -13,6 +15,33 @@ const outcomeSchema = z.enum([
   'site_denied',
   'unavailable',
 ]);
+
+// Read every selected membership in one statement snapshot. Missing memberships
+// produce no row, so require the complete set of unique, validated site IDs.
+export async function stillAuthorized(
+  tx: TenantTransaction,
+  actorId: string,
+  ids: string[],
+  actions: StaffAction[],
+) {
+  const selected = sql.join(
+    ids.map((id) => sql`(${id}::uuid)`),
+    sql`,`,
+  );
+  const rows = await tx.execute<StaffAccessRow & Record<string, unknown>>(sql`
+    select membership_id as "membershipId", status, role_names as "roleNames",
+           permission_rows as "permissionRows"
+    from (values ${selected}) as sites(id)
+    cross join lateral app.staff_access_snapshot(sites.id, ${actorId}::uuid)
+  `);
+  return (
+    rows.length === ids.length &&
+    rows.every((row) => {
+      const access = parseStaffAccess(row);
+      return actions.every((action) => decideAccess(access, action).allowed);
+    })
+  );
+}
 
 export class DatabaseCentralAdminStore implements CentralAdminStore {
   constructor(private readonly runAsActor: typeof withActorTx = withActorTx) {}
@@ -47,6 +76,26 @@ export class DatabaseCentralAdminStore implements CentralAdminStore {
         select app.central_admin_grant_status() as status
       `);
       return statusSchema.parse(row?.status);
+    });
+  }
+
+  // Earlier batches may have lost access while later sites were calculated.
+  // Recheck the complete scope before returning any totals or CSV.
+  async confirmReport(actorId: string, requestId: string, ids: string[], exportCsv: boolean) {
+    return this.runAsActor(actorId, async (tx) => {
+      const allowed = await stillAuthorized(
+        tx,
+        actorId,
+        ids,
+        exportCsv ? ['workspace.read', 'export.bulk'] : ['workspace.read'],
+      );
+      const [row] = await tx.execute(sql`
+        select app.record_central_admin_decision(
+          ${requestId}::uuid, ${exportCsv ? 'central.export' : 'central.report'}::text,
+          ${allowed ? 'allowed' : 'site_denied'}::text, null
+        ) as outcome
+      `);
+      return allowed && row?.['outcome'] === 'allowed';
     });
   }
 
