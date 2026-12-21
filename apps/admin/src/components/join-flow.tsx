@@ -14,6 +14,7 @@ import {
   Label,
 } from '@gt-sales/ui';
 
+import { useGoogleSignIn } from './google-sign-in';
 import { checkJoin, getStaffWorkspaces, updateStaffProfile } from '../lib/api';
 import { firstWorkspacePath } from '../lib/auth-navigation';
 import { getStaffAuth, isStaffAuthConfigured } from '../lib/supabase-auth';
@@ -47,7 +48,9 @@ export function JoinFlow() {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [message, setMessage] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const [submitting, setBusy] = useState(false);
+  const google = useGoogleSignIn(submitting, setMessage);
+  const busy = submitting || google.opening;
   const [resendIn, setResendIn] = useState(0);
   const [accessToken, setAccessToken] = useState<string>();
 
@@ -147,24 +150,35 @@ export function JoinFlow() {
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {step === 'email' ? (
-          <form className="flex flex-col gap-4" onSubmit={submitEmail} aria-label="Your email">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="join-email">Email</Label>
-              <Input
-                id="join-email"
-                type="email"
-                autoComplete="email"
-                required
-                maxLength={254}
-                disabled={!configured || busy}
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-              />
-            </div>
-            <Button type="submit" disabled={!configured || busy} className="w-full">
-              {busy ? 'Please wait…' : 'Send code'}
-            </Button>
-          </form>
+          <>
+            {google.button && (
+              <>
+                <p className="text-sm">
+                  Choose the Google account that matches your invitation, or use an email code
+                  below.
+                </p>
+                {google.button}
+              </>
+            )}
+            <form className="flex flex-col gap-4" onSubmit={submitEmail} aria-label="Your email">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="join-email">Email</Label>
+                <Input
+                  id="join-email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  maxLength={254}
+                  disabled={!configured || busy}
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                />
+              </div>
+              <Button type="submit" disabled={!configured || busy} className="w-full">
+                {submitting ? 'Please wait…' : 'Send code'}
+              </Button>
+            </form>
+          </>
         ) : null}
 
         {step === 'code' ? (
@@ -184,7 +198,7 @@ export function JoinFlow() {
               />
             </div>
             <Button type="submit" disabled={busy || code.length !== 6} className="w-full">
-              {busy ? 'Please wait…' : 'Verify'}
+              {submitting ? 'Please wait…' : 'Verify'}
             </Button>
             <Button type="button" variant="ghost" disabled={busy || resendIn > 0} onClick={resend}>
               {resendIn > 0 ? `Resend code in ${resendIn}s` : 'Resend code'}
@@ -235,7 +249,7 @@ export function JoinFlow() {
               />
             </div>
             <Button type="submit" disabled={busy} className="w-full">
-              {busy ? 'Please wait…' : 'Finish'}
+              {submitting ? 'Please wait…' : 'Finish'}
             </Button>
           </form>
         ) : null}

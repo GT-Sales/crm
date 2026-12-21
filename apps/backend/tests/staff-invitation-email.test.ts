@@ -55,6 +55,7 @@ describe('the staff invitation email', () => {
     expect(mail.text).toContain(
       'Takib has invited you to join Get Canada Sim on GT Sales CRM as Leads, Orders.',
     );
+    expect(mail.text).toContain('Continue with Google if available, using this email address');
     expect(mail.text).toContain('Create your account: https://crm.gtsales.ca/join');
     expect(mail.text).toContain('This invitation expires on December 27, 2026.');
     expect(mail.html).toContain('href="https://crm.gtsales.ca/join"');

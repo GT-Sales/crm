@@ -5,9 +5,9 @@ import { createClient } from '@supabase/supabase-js';
 export const staffGoogleCallbackPath = '/login/google/callback';
 
 let cachedAuth: ReturnType<typeof createAuth> | undefined;
-let cachedGoogleAuth: ReturnType<typeof createAuth> | undefined;
+let cachedPendingAuth: ReturnType<typeof createAuth> | undefined;
 
-function createAuth(google = false) {
+function createAuth(pending = false) {
   const url = process.env['NEXT_PUBLIC_SUPABASE_URL'];
   const publishableKey = process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY'];
   if (!url || !publishableKey) throw new Error('Staff authentication is not configured.');
@@ -15,20 +15,24 @@ function createAuth(google = false) {
   const googleStorageKey = 'gt-sales-staff-google';
   const { auth } = createClient(url, publishableKey, {
     auth: {
-      autoRefreshToken: !google,
+      autoRefreshToken: !pending,
       detectSessionInUrl:
-        !google &&
+        !pending &&
         ((callbackUrl, params) =>
-          callbackUrl.pathname !== staffGoogleCallbackPath &&
+          callbackUrl.pathname === '/recovery' &&
+          callbackUrl.searchParams.get('mode') === 'update' &&
           Boolean(
-            params.access_token || params.error || params.error_description || params.error_code,
+            (params.type === 'recovery' && params.access_token && params.refresh_token) ||
+            params.error ||
+            params.error_description ||
+            params.error_code,
           )),
       persistSession: true,
-      ...(google && {
+      ...(pending && {
         flowType: 'pkce',
         storageKey: googleStorageKey,
         // Keep the verifier across redirects in this tab. The staff client
-        // owns the persisted session, so discard the OAuth client's copy.
+        // owns the persisted session, so discard the pending client's copy.
         storage: {
           getItem: (key) => (key === googleStorageKey ? null : sessionStorage.getItem(key)),
           setItem: (key, value) => {
@@ -57,7 +61,7 @@ export function getStaffAuth(): ReturnType<typeof createAuth> {
   return cachedAuth;
 }
 
-export function getStaffGoogleAuth(): ReturnType<typeof createAuth> {
-  cachedGoogleAuth ??= createAuth(true);
-  return cachedGoogleAuth;
+export function getPendingSignInAuth(): ReturnType<typeof createAuth> {
+  cachedPendingAuth ??= createAuth(true);
+  return cachedPendingAuth;
 }

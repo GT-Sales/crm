@@ -46,7 +46,7 @@ live) → this file → [ARCHITECTURE.md](ARCHITECTURE.md) (how it works) →
   (`/storage/v1/s3`); the backend's `R2_*` variables hold the Storage S3 keys.
   Bucket `documents` holds the CRM's files (and Get Canada Sim's originals,
   which the CRM only reads).
-- **Auth**: [Google sign-in setup](RUNBOOKS/google-sign-in.md) is pending provider configuration. Supabase Auth on the same project: email and password,
+- **Auth**: [Google sign-in setup](RUNBOOKS/google-sign-in.md) is live for staff. Supabase Auth on the same project: email and password,
   confirmation required, sign-ups allowed (the invitation flow needs them:
   `/join` signs an invited person up with an email one-time code).
   Site URL `https://crm.gtsales.ca`, redirect URL

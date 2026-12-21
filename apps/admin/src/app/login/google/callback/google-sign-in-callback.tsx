@@ -7,8 +7,7 @@ import { Card, CardDescription, CardHeader, CardTitle } from '@gt-sales/ui';
 import { AuthFrame } from '../../../../components/auth-frame';
 import { destinationAfterPrimarySignIn } from '../../../../lib/auth-navigation';
 import {
-  getStaffAuth,
-  getStaffGoogleAuth,
+  getPendingSignInAuth,
   isStaffAuthConfigured,
   isStaffGoogleSignInEnabled,
   staffGoogleCallbackPath,
@@ -32,23 +31,18 @@ async function completeGoogleSignIn(callback: URL): Promise<string> {
   const code = query.get('code');
   if (!code) return '/login?google=failed';
 
-  let accessToken: string;
+  let session;
   try {
-    const { data, error } = await getStaffGoogleAuth().exchangeCodeForSession(code);
+    const { data, error } = await getPendingSignInAuth().exchangeCodeForSession(code);
     if (error || !data.session) return '/login?google=failed';
 
-    const staff = await getStaffAuth().setSession({
-      access_token: data.session.access_token,
-      refresh_token: data.session.refresh_token,
-    });
-    if (staff.error || !staff.data.session) return '/login?google=failed';
-    accessToken = staff.data.session.access_token;
+    session = data.session;
   } catch {
     return '/login?google=failed';
   }
 
   try {
-    return await destinationAfterPrimarySignIn(accessToken);
+    return await destinationAfterPrimarySignIn(session);
   } catch {
     return '/login?google=crm_unavailable';
   }

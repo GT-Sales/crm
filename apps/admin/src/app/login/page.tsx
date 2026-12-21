@@ -14,14 +14,14 @@ import {
   Label,
 } from '@gt-sales/ui';
 
-import { destinationAfterPrimarySignIn } from '../../lib/auth-navigation';
+import { useStaffSession } from '../../components/staff-session-provider';
+import { firstWorkspacePath, destinationAfterPrimarySignIn } from '../../lib/auth-navigation';
 import {
-  getStaffAuth,
-  getStaffGoogleAuth,
+  getPendingSignInAuth,
   isStaffAuthConfigured,
   isStaffGoogleSignInEnabled,
-  staffGoogleCallbackPath,
 } from '../../lib/supabase-auth';
+import { useGoogleSignIn } from '../../components/google-sign-in';
 import { AuthFrame } from '../../components/auth-frame';
 
 const googleMessages = {
@@ -33,12 +33,23 @@ const googleMessages = {
 
 export default function LoginPage() {
   const router = useRouter();
+  const staff = useStaffSession();
+  const destination =
+    staff.status === 'signed_in' && staff.workspaces.length > 0
+      ? firstWorkspacePath(staff.workspaces)
+      : undefined;
+  useEffect(() => {
+    if (destination) router.replace(destination);
+  }, [destination, router]);
+
   const configured = isStaffAuthConfigured();
   const googleEnabled = isStaffGoogleSignInEnabled();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState<string>();
-  const [busy, setBusy] = useState<'password' | 'google'>();
+  const [passwordBusy, setBusy] = useState(false);
+  const google = useGoogleSignIn(passwordBusy, setMessage);
+  const busy = passwordBusy || google.opening;
 
   useEffect(() => {
     if (!googleEnabled) return;
@@ -46,21 +57,22 @@ export default function LoginPage() {
     if (outcome === 'cancelled' || outcome === 'failed' || outcome === 'crm_unavailable') {
       setMessage(googleMessages[outcome]);
     }
-
-    function restoreAfterBack(event: PageTransitionEvent) {
-      if (event.persisted) setBusy(undefined);
-    }
-
-    window.addEventListener('pageshow', restoreAfterBack);
-    return () => window.removeEventListener('pageshow', restoreAfterBack);
   }, [googleEnabled]);
+
+  if (staff.status === 'loading' || destination) {
+    return (
+      <AuthFrame>
+        <p role="status">Checking your staff access…</p>
+      </AuthFrame>
+    );
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!configured || busy) return;
-    setBusy('password');
+    setBusy(true);
     setMessage(undefined);
-    const auth = getStaffAuth();
+    const auth = getPendingSignInAuth();
 
     try {
       const result = await auth.signInWithPassword({ email, password });
@@ -70,7 +82,7 @@ export default function LoginPage() {
       // read as a wrong password for every staff member).
       let destination: string;
       try {
-        destination = await destinationAfterPrimarySignIn(result.data.session.access_token);
+        destination = await destinationAfterPrimarySignIn(result.data.session);
       } catch {
         setMessage(
           'Your password is correct, but the CRM is not responding. Try again in a minute.',
@@ -81,24 +93,7 @@ export default function LoginPage() {
     } catch {
       setMessage('Invalid email or password.');
     } finally {
-      setBusy(undefined);
-    }
-  }
-
-  async function signInWithGoogle() {
-    if (!configured || !googleEnabled || busy) return;
-    setBusy('google');
-    setMessage(undefined);
-
-    try {
-      const { data, error } = await getStaffGoogleAuth().signInWithOAuth({
-        provider: 'google',
-        options: { redirectTo: `${window.location.origin}${staffGoogleCallbackPath}` },
-      });
-      if (error || !data.url) throw error ?? new Error('Google sign-in URL is missing.');
-    } catch {
-      setMessage(googleMessages.failed);
-      setBusy(undefined);
+      setBusy(false);
     }
   }
 
@@ -121,7 +116,7 @@ export default function LoginPage() {
                 autoComplete="email"
                 required
                 maxLength={254}
-                disabled={!configured || Boolean(busy)}
+                disabled={!configured || busy}
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
               />
@@ -135,25 +130,16 @@ export default function LoginPage() {
                 minLength={8}
                 maxLength={128}
                 required
-                disabled={!configured || Boolean(busy)}
+                disabled={!configured || busy}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
               />
             </div>
-            <Button type="submit" disabled={!configured || Boolean(busy)} className="w-full">
-              {busy === 'password' ? 'Please wait…' : 'Sign in'}
+            <Button type="submit" disabled={!configured || busy} className="w-full">
+              {passwordBusy ? 'Please wait…' : 'Sign in'}
             </Button>
           </form>
-          {googleEnabled ? (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!configured || Boolean(busy)}
-              onClick={signInWithGoogle}
-            >
-              {busy === 'google' ? 'Opening Google…' : 'Continue with Google'}
-            </Button>
-          ) : null}
+          {google.button}
           {message ? (
             <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
               {message}

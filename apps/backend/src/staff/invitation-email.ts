@@ -70,8 +70,8 @@ export function renderStaffInvitationEmail(
     : "You've been invited";
   const intro = `${invitedBy} to join ${payload.siteName} on GT Sales CRM as ${roles}.`;
   const how = payload.hasAccount
-    ? 'Sign in with your usual email and password to accept.'
-    : 'Open the link, enter this email address, and we will send you a one-time code. Then choose your name and password.';
+    ? 'Sign in with your invited account to accept. If you use Google, choose this email address.'
+    : 'Open the link and choose Continue with Google if available, using this email address. You can also enter this address to get a one-time code and set a password.';
   const expiry = `This invitation expires on ${expiryDate(payload.expiresAt)}.`;
 
   const text = [intro, '', how, '', `${action}: ${link}`, '', expiry].join('\n');
