@@ -439,7 +439,8 @@ with the `owner` role) and create the site's key under Settings →
 Integrations, with the lead types the website sends.
 
 Add the site's id to the scheduler entry's `workspaceIds` in
-`MACHINE_REGISTRY_JSON` (docs/ENV.md) and redeploy the backend. Without it the
+`MACHINE_REGISTRY_JSON`, or to `SCHEDULER_EXTRA_WORKSPACE_IDS` (docs/ENV.md),
+and redeploy the backend. Without it the
 site's automation waits and time triggers never run; the scheduler logs
 `automation_site_unscheduled` and alerts the owner once its work is two ticks
 overdue, and its flows show "running late".

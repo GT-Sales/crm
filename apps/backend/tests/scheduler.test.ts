@@ -378,6 +378,32 @@ describe('createBackendScheduler', () => {
     await scheduler?.stop();
   });
 
+  it('also runs the sites listed in SCHEDULER_EXTRA_WORKSPACE_IDS, once each', async () => {
+    vi.useFakeTimers();
+    const deps = dependencies(registryWith([runner]));
+    const onError = vi.fn();
+    const scheduler = createBackendScheduler(deps, {
+      env: {
+        ...baseEnv,
+        SCHEDULER_EXTRA_WORKSPACE_IDS: ` ${TEST_SITE} ,${WORKSPACE}, not-a-site,`,
+      },
+      startupDelayMs: 0,
+      jitterMs: 0,
+      random: () => 0,
+      onError,
+    });
+    scheduler?.start();
+    await vi.advanceTimersByTimeAsync(0);
+    const expected = { actorId: ACTOR, authorizedWorkspaceIds: [WORKSPACE, TEST_SITE] };
+    expect(deps.runOutbox).toHaveBeenCalledWith(expected);
+    expect(deps.runAutomationTick).toHaveBeenCalledWith(expected);
+    expect(onError).toHaveBeenCalledExactlyOnceWith({
+      name: 'outbox',
+      error: expect.objectContaining({ code: 'scheduler_extra_workspace_invalid' }),
+    });
+    await scheduler?.stop();
+  });
+
   it('registers automations every 5 minutes with the outbox identity', async () => {
     expect(AUTOMATION_TICK_INTERVAL_MS).toBe(5 * 60_000);
     vi.useFakeTimers();
