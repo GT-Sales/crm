@@ -252,6 +252,11 @@ The report's `failedStage` and `failureReason` name the step. A
 
 ## Drill
 
+The quickest drill is one command on your own computer with Docker:
+[restore-drill.md](restore-drill.md). It runs steps 1–4 against a throwaway
+local copy and deletes it afterwards. The steps below are the same drill on a
+hosted scratch project.
+
 Practise on a scratch target, never on production: a second Free project
 named `gtsales-crm-restore-drill` with a private `documents` bucket and S3
 keys, or `supabase start`. Run steps 1–4 with last night's run, then check
@@ -287,8 +292,9 @@ under a `## Verify <date>` heading here.
   password protection, API and JWT keys, Storage S3 keys.
 - Database and role passwords (`app_runtime`, `backup_reader`).
 - The `storage.objects` rows as they were: they are recreated by the upload.
-- The `mobility-ids` and `blog-images` buckets (not backed up; see
-  [backup.md](backup.md), "Known gaps").
+- The `mobility-ids` and `blog-images` buckets themselves, on runs before
+  2026-12-20 (GCS-138). Later runs hold their objects; the buckets and their
+  public or private setting are created by hand on the target (step 2).
 - Staff accounts, when the run recorded `auth_data_skipped_by_operator`.
 - The documents listed in the manifest's `missingObjects`, when the run
   completed with that warning.
