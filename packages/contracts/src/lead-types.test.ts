@@ -74,3 +74,30 @@ describe('internetLeadPayloadSchema addresses', () => {
     ).toBe(false);
   });
 });
+
+describe('internetLeadPayloadSchema rogersFidoCustomer', () => {
+  const base = {
+    planId: 'mb-2000',
+    planLabel: '2Gbps Unlimited Data',
+    dateOfBirth: '1990-04-12',
+    streetAddress: '123 Main St',
+    city: 'Winnipeg',
+    consent: true,
+    consentedAt: '2026-12-16T07:00:00.000Z',
+  };
+
+  it('keeps a yes or a no, and stays optional for sites that do not ask', () => {
+    for (const rogersFidoCustomer of [true, false]) {
+      expect(internetLeadPayloadSchema.parse({ ...base, rogersFidoCustomer })).toMatchObject({
+        rogersFidoCustomer,
+      });
+    }
+    expect(internetLeadPayloadSchema.parse(base)).not.toHaveProperty('rogersFidoCustomer');
+  });
+
+  it('refuses anything but a boolean', () => {
+    expect(
+      internetLeadPayloadSchema.safeParse({ ...base, rogersFidoCustomer: 'true' }).success,
+    ).toBe(false);
+  });
+});

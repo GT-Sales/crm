@@ -58,6 +58,7 @@ const expectedLeadFieldCatalog: Readonly<Record<string, readonly LeadFieldDefini
     { key: 'dateOfBirth', label: 'Date of birth', kind: 'date' },
     { key: 'currentProvider', label: 'Current provider', kind: 'text' },
     { key: 'preferredInstallationTime', label: 'Preferred installation', kind: 'text' },
+    { key: 'rogersFidoCustomer', label: 'Existing Rogers/Fido customer', kind: 'yesNo' },
     { key: 'consent', label: 'Contact consent', kind: 'yesNo' },
     { key: 'consentedAt', label: 'Consented at', kind: 'dateTime' },
   ],
