@@ -33,7 +33,8 @@ export const LEGACY_TABLES_DDL = `
     full_name text not null,
     preferred_installation_time text,
     deleted_at timestamptz,
-    plan_id text
+    plan_id text,
+    rogers_fido_customer boolean
   );
   create table if not exists public.mobility_leads (
     id uuid primary key,

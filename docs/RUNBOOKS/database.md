@@ -100,6 +100,7 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0059         | `job_applications_stage_check` allows `interview` and `no_show`                                                                                                 | 2026-12-20              |
 | 0060, 0061   | Explicit central admin grants, authorization audits and restricted database routines                                                                            | 2026-12-21              |
 | 0062, 0063   | Shared central report settings history and restricted defaults function                                                                                         | 2026-12-21              |
+| 0064         | The CanadaWide mirror also copies the Rogers/Fido answer; needs Get Canada Sim migration 0047 first                                                             | 2026-12-21              |
 
 "By 2026-11-19" means the migration was found applied when the whole
 database was checked that day. What each migration contains is its SQL file
@@ -346,7 +347,8 @@ select count(*) from app.leads where status = 'submitted' and submitted_at is nu
 `public.internet_leads` or `public.mobility_leads` under the same id, in the
 same transaction, so the old admin and the mobility ID step keep working. It
 is insert-only and idempotent and a no-op where the legacy tables do not
-exist. The identity functions of 0005 and 0006
+exist. 0064 adds the Rogers/Fido answer; its column in `public.internet_leads`
+(Get Canada Sim migration 0047) must exist before 0064 is applied. The identity functions of 0005 and 0006
 (`app.mirror_canadawide_legacy_identity`,
 `app.canadawide_legacy_identity_applies`) write a mobility lead's identity to
 `public.mobility_id_uploads`. Drop the trigger, its function and both
