@@ -3,7 +3,7 @@ import {
   initialLeadStage,
   statusDestinations,
   isStageMoveAllowed,
-  leadTypeSchema,
+  leadTypeEntry,
   stageGates,
   triggerLeadTypes,
   type AutomationKey,
@@ -113,10 +113,31 @@ function seedFromSteps(steps: readonly FlowStep[], site: FlowSite, lead: SampleL
   }
 }
 
-function initialSampleLead(definition: FlowDefinition, site: FlowSite): SampleLeadState {
+function sampleForTrigger(
+  definition: FlowDefinition,
+  site: FlowSite,
+  sampleStage?: string,
+): SampleLeadState {
   const types = triggerLeadTypes(definition.trigger);
-  const parsedLeadType = leadTypeSchema.safeParse(types[0]);
-  const leadType: LeadType = parsedLeadType.success ? parsedLeadType.data : 'sim_order';
+  let first: SampleLeadState | undefined;
+  for (const type of types) {
+    const sample = initialSampleLead(definition, site, type, sampleStage);
+    if (
+      !definition.trigger.when ||
+      evaluateSampleConditionGroup(definition.trigger.when, sample, site.catalog)
+    )
+      return sample;
+    first ??= sample;
+  }
+  return first ?? initialSampleLead(definition, site, 'sim_order', sampleStage);
+}
+
+function initialSampleLead(
+  definition: FlowDefinition,
+  site: FlowSite,
+  leadType: LeadType,
+  sampleStage?: string,
+): SampleLeadState {
   const stage =
     definition.trigger.kind === 'stage_entered' || definition.trigger.kind === 'time_in_stage'
       ? definition.trigger.kind === 'stage_entered' &&
@@ -137,15 +158,16 @@ function initialSampleLead(definition: FlowDefinition, site: FlowSite): SampleLe
   const firstMember = site.memberIds.values().next().value ?? null;
   const sample: SampleLeadState = {
     leadType,
-    stage,
+    stage: sampleStage ?? stage,
     planId: null,
     assignedActorId: null,
     properties: new Map(),
   };
-  seedFromGroup(definition.trigger.when, site, sample);
+
   seedFromSteps(definition.steps, site, sample);
   if (sample.planId === null) sample.planId = defaultPlanId;
   if (sample.assignedActorId === null) sample.assignedActorId = firstMember;
+  if (definition.trigger.when) fitTrigger(definition.trigger, site, sample, sampleStage);
   return sample;
 }
 
@@ -224,17 +246,146 @@ export function evaluateSampleConditionGroup(
   lead: SampleLeadState,
   catalog: PropertyCatalog,
 ): boolean {
-  const checkGroup = (current: AnyConditionGroup): boolean => {
-    if (current.items.length === 0) return current.match === 'all';
-    return current.match === 'all'
-      ? current.items.every((item) =>
-          isGroup(item) ? checkGroup(item) : evaluateCondition(item, lead, catalog),
-        )
-      : current.items.some((item) =>
-          isGroup(item) ? checkGroup(item) : evaluateCondition(item, lead, catalog),
-        );
-  };
-  return checkGroup(group);
+  return checkGroup(group, (condition) => evaluateCondition(condition, lead, catalog));
+}
+
+function checkGroup(group: AnyConditionGroup, test: (condition: Condition) => boolean): boolean {
+  const matches = (item: Condition | AnyConditionGroup): boolean =>
+    isGroup(item) ? checkGroup(item, test) : test(item);
+  return group.match === 'all' ? group.items.every(matches) : group.items.some(matches);
+}
+
+// Branch hints and defaults are only preferences. Try values from the entry
+// filters before deciding the synthetic lead cannot enter the flow.
+function fitTrigger(
+  trigger: FlowDefinition['trigger'],
+  site: FlowSite,
+  lead: SampleLeadState,
+  sampleStage?: string,
+): void {
+  if (!trigger.when) return;
+  const group = trigger.when;
+  const items = group.items.flatMap((item) => ('items' in item ? item.items : [item]));
+  const matches = () => evaluateSampleConditionGroup(group, lead, site.catalog);
+  if (matches()) return;
+  const firstMember = site.memberIds.values().next().value ?? null;
+  const filters = new Map<string, LeadPropertyFilter[]>();
+  for (const item of items) {
+    if (item.kind === 'property') {
+      const list = filters.get(item.filter.key) ?? [];
+      list.push(item.filter);
+      filters.set(item.filter.key, list);
+    }
+  }
+  const choices: { conditions: Condition[]; apply: (() => void)[] }[] = [];
+  function choose<T>(conditions: Condition[], candidates: T[], set: (value: T) => void) {
+    choices.push({ conditions, apply: [...new Set(candidates)].map((value) => () => set(value)) });
+  }
+  const stages = items.filter((item) => item.kind === 'stage');
+  if (
+    stages.length &&
+    !sampleStage &&
+    trigger.kind === 'stage_entered' &&
+    trigger.fromStage !== undefined &&
+    trigger.stage === 'any'
+  ) {
+    choose(stages, statusDestinations(lead.leadType, trigger.fromStage), (v) => {
+      lead.stage = v;
+    });
+  } else if (
+    stages.length &&
+    (trigger.kind === 'task_overdue' || trigger.kind === 'after_submitted')
+  ) {
+    choose(
+      stages,
+      [lead.stage, ...(leadTypeEntry(lead.leadType)?.stages.map((s) => s.key) ?? [])],
+      (v) => {
+        lead.stage = v;
+      },
+    );
+  }
+  const assignments = items.filter((item) => item.kind === 'assignee');
+  if (assignments.length)
+    choose(
+      assignments,
+      [
+        lead.assignedActorId,
+        null,
+        firstMember,
+        ...assignments.flatMap((a) =>
+          a.actorId && site.memberIds.has(a.actorId) ? [a.actorId] : [],
+        ),
+      ],
+      (v) => {
+        lead.assignedActorId = v;
+      },
+    );
+  const plans = items.filter((item) => item.kind === 'plan');
+  if (plans.length)
+    choose(
+      plans,
+      [
+        lead.planId,
+        ...plans.flatMap((p) =>
+          p.planIds.filter((id) => site.plans.get(id)?.leadType === lead.leadType),
+        ),
+        null,
+      ],
+      (v) => {
+        lead.planId = v;
+      },
+    );
+  for (const [key, rules] of filters) {
+    const property = resolvePropertyFor(site.catalog, key, lead.leadType);
+    if (!property || property.hidden || property.sensitive) continue;
+    const examples: Partial<Record<typeof property.kind, string | number | boolean>> = {
+      count: 1,
+      number: 1,
+      money: 1,
+      yesNo: true,
+      date: '2026-01-01',
+      dateTime: '2026-01-01T00:00:00Z',
+      choice: property.options?.[0]?.value ?? 'Sample',
+      email: 'sample@example.test',
+      phone: '+12025550123',
+      url: 'https://example.test',
+    };
+    const values: (string | number | boolean | null)[] = [lead.properties.get(key) ?? null, null];
+    for (const rule of rules) {
+      if (Array.isArray(rule.value)) values.push(...rule.value);
+      else if (rule.value !== undefined) values.push(rule.value);
+    }
+    const parts = rules.filter((r) => r.op === 'contains').map((r) => r.value);
+    if (parts.length > 1) values.push(parts.join(' '));
+    values.push(examples[property.kind] ?? 'Sample');
+    choose(
+      items.filter((item) => item.kind === 'property' && item.filter.key === key),
+      values,
+      (v) => lead.properties.set(key, v),
+    );
+  }
+
+  // Treat unassigned fields as possible matches to prune impossible paths.
+  // Bound the work for adversarial combinations of nested any/all groups.
+  const remaining = new Set(choices.flatMap((choice) => choice.conditions));
+  let budget = 512;
+  function search(index: number): boolean {
+    const choice = choices[index];
+    if (!choice) return matches();
+    for (const condition of choice.conditions) remaining.delete(condition);
+    for (const apply of choice.apply) {
+      if (--budget < 0) return false;
+      apply();
+      if (
+        checkGroup(group, (c) => remaining.has(c) || evaluateCondition(c, lead, site.catalog)) &&
+        search(index + 1)
+      )
+        return true;
+    }
+    for (const condition of choice.conditions) remaining.add(condition);
+    return false;
+  }
+  search(0);
 }
 
 /**
@@ -289,7 +440,7 @@ export async function runFlowTest(
   const site = await loadFlowSite(tx, scope.workspaceId);
   const lead = input.simulation
     ? structuredClone(input.simulation.sample)
-    : initialSampleLead(definition, site);
+    : sampleForTrigger(definition, site, input.sampleStage);
   if (input.sampleStage) lead.stage = input.sampleStage;
   if (
     !input.simulation &&

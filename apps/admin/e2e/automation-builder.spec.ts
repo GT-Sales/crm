@@ -126,38 +126,55 @@ test('a status change draft round-trips, previews safely and can be found by tri
   const dialog = page.getByRole('dialog', { name: 'New flow' });
   await dialog.getByLabel('Name').fill('Status change preview');
   await dialog.getByRole('button', { name: 'Create' }).click();
-  await page.getByLabel('Jump to step').selectOption('trigger');
-  const panel = page.getByRole('complementary', { name: 'Trigger' });
-  await panel.getByLabel('When', { exact: true }).selectOption('status_change');
-  await panel.getByLabel('Lead type', { exact: true }).selectOption('sim_order');
-  await panel.getByLabel('From status').selectOption('pending');
-  await expect(panel.getByLabel('To status').locator('option[value="delivered"]')).toHaveCount(0);
-  await panel.getByLabel('To status').selectOption('on_hold');
-  await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(panel.getByLabel('To status')).toHaveValue('any');
-  await page.getByRole('button', { name: 'Redo', exact: true }).click();
-  await expect(panel.getByLabel('To status')).toHaveValue('on_hold');
-  await page.getByRole('button', { name: 'Add first step' }).click();
-  await page.getByRole('menuitem', { name: 'Send email' }).click();
-  await page.getByLabel('Email template').selectOption('information_needed');
-  await page.getByRole('button', { name: 'Save draft' }).click();
-  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
-  await page.reload();
-  await page.getByRole('button', { name: 'Test run' }).click();
-  const testDialog = page.getByRole('dialog');
-  await expect(testDialog.getByLabel('Sample status change')).toContainText('Pending → On hold');
-  await expect(testDialog.getByRole('checkbox')).not.toBeChecked();
-  await testDialog.getByRole('button', { name: 'Run test' }).click();
-  await expect(testDialog.getByText('Email simulated · no delivery')).toBeVisible();
-  await testDialog.getByRole('button', { name: 'Close', exact: true }).first().click();
-  await page.getByRole('button', { name: 'Activate', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Activate' }).click();
-  await expect(page.getByText('Active, version 1')).toBeVisible();
-  await page.getByRole('link', { name: 'All automations' }).click();
-  await page.getByLabel('Filter automations').selectOption('changes');
-  await expect(page.getByRole('link', { name: 'Status change preview' })).toBeVisible();
-  await expect(page.getByRole('switch', { name: 'Status change preview' })).toHaveAttribute(
-    'aria-checked',
-    'false',
-  );
+  await expect(page).toHaveURL(/\/automations\/flow_[a-z0-9_]+$/i);
+  const createdFlow = page.url();
+  try {
+    await page.getByLabel('Jump to step').selectOption('trigger');
+    const panel = page.getByRole('complementary', { name: 'Trigger' });
+    await panel.getByLabel('When', { exact: true }).selectOption('status_change');
+    await panel.getByLabel('Lead type', { exact: true }).selectOption('sim_order');
+    await panel.getByLabel('From status').selectOption('pending');
+    await expect(panel.getByLabel('To status').locator('option[value="delivered"]')).toHaveCount(0);
+    await panel.getByLabel('To status').selectOption('on_hold');
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(panel.getByLabel('To status')).toHaveValue('any');
+    await page.getByRole('button', { name: 'Redo', exact: true }).click();
+    await expect(panel.getByLabel('To status')).toHaveValue('on_hold');
+    await page.getByRole('button', { name: 'Add first step' }).click();
+    await page.getByRole('menuitem', { name: 'Send email' }).click();
+    await page.getByLabel('Email template').selectOption('information_needed');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await page.reload();
+    await page.getByRole('button', { name: 'Test run' }).click();
+    const testDialog = page.getByRole('dialog');
+    await expect(testDialog.getByLabel('Sample status change')).toContainText('Pending → On hold');
+    await expect(testDialog.getByRole('checkbox')).not.toBeChecked();
+    await testDialog.getByRole('button', { name: 'Run test' }).click();
+    await expect(testDialog.getByText('Email simulated · no delivery')).toBeVisible();
+    await testDialog.getByRole('button', { name: 'Close', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Activate', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Activate' }).click();
+    await expect(page.getByText('Active, version 1')).toBeVisible();
+    await page.getByRole('link', { name: 'All automations' }).click();
+    await page.getByLabel('Filter automations').selectOption('changes');
+    await expect(page.getByRole('link', { name: 'Status change preview' })).toBeVisible();
+    await expect(page.getByRole('switch', { name: 'Status change preview' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+  } finally {
+    // The serial SIM journey expects only its seven seeded active-list flows.
+    await page.goto(createdFlow);
+    await page.getByRole('button', { name: 'Archive', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: 'Archive Status change preview?' })
+      .getByRole('button', { name: 'Archive', exact: true })
+      .click();
+    await expect(page).toHaveURL('/w/getcanadasim/automations');
+    await expect(page.getByRole('link', { name: 'Verified follow-up', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Status change preview', exact: true }),
+    ).toHaveCount(0);
+  }
 });

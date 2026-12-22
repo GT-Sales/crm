@@ -28,7 +28,7 @@ const GONE_SITE = '18000000-0000-4000-8000-000000008302'; // flows naming what i
 const BROKEN_SITE = '18000000-0000-4000-8000-000000008303'; // a template that will not render
 const RACE_SITE = '18000000-0000-4000-8000-000000008304'; // activation and switching mid-move
 const SUBMIT_SITE = '18000000-0000-4000-8000-000000008305'; // submissions and the conversion
-const CHANGE_SITE = '18000000-0000-4000-8000-000000008306';
+const CHANGE_SITE = '18000000-0000-4000-8000-000000008399';
 const SITES = [SITE, GONE_SITE, BROKEN_SITE, RACE_SITE, SUBMIT_SITE, CHANGE_SITE];
 const STAFF = '28000000-0000-4000-8000-000000008301';
 const CREDENTIAL = '28000000-0000-4000-8000-000000008302';
@@ -168,7 +168,7 @@ databaseTest('the flow engine', () => {
     for (const [index, id] of SITES.entries()) {
       await admin`
         insert into app.workspaces (id, slug, name)
-        values (${id}, ${`automation-engine-830${index + 1}`}, ${`Engine Site ${index + 1}`})
+        values (${id}, ${`automation-engine-${id.slice(-4)}`}, ${`Engine Site ${index + 1}`})
       `;
       await admin`
         insert into app.memberships (workspace_id, user_id, membership_type, status)
@@ -207,7 +207,7 @@ databaseTest('the flow engine', () => {
   });
 
   it('runs once per matching status change and never for initial entry, no-op or other origins', async () => {
-    const key = flowKey('8306', 1);
+    const key = flowKey('8399', 1);
     await insertActiveFlow(admin, {
       workspaceId: CHANGE_SITE,
       key,
