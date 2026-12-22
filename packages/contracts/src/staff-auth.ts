@@ -14,6 +14,7 @@ export const staffAuthErrorCodeSchema = z.enum([
   'invalid_request',
   'missing_session',
   'invalid_session',
+  'mfa_required',
   'workspace_not_found',
   'membership_missing',
   'membership_pending',

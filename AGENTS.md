@@ -47,7 +47,8 @@ The numbers are cited from code comments ("AGENTS.md rule 7"); keep them.
 4. **Staff authorization is per action** (`apps/backend/src/staff/authorization.ts`).
    Roles: `owner`, `leads`, `orders`, `partners`, `finance`, `content`,
    `viewer`, `hiring`. A privileged action needs only the role or per-member permission
-   that grants it; there is no authenticator-code step. Contact details, a
+   that grants it; signing in needs an authenticator code where
+   `STAFF_MFA_REQUIRED=1`. Contact details, a
    lead's form, notes and tasks (and search, which would reveal them) are
    shown only to roles with `lead.manage`, `order.manage` or `financial.read`;
    every change to a lead needs `lead.manage`.

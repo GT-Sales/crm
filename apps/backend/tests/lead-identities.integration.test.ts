@@ -7,6 +7,7 @@ import { createDatabaseClient, type DatabaseClient } from '@gt-sales/db';
 import { STAFF_SEED_IDS } from '@gt-sales/db/seed';
 
 import { openSensitiveValue } from '../src/crypto/cipher.js';
+import { DatabaseLegacySinCleaner } from '../src/leads/legacy-sins.js';
 import { DatabaseIdentityStore } from '../src/leads/identity-store.js';
 import { DatabaseLeadStore } from '../src/leads/store.js';
 import { claimLegacyTables, releaseLegacyTables } from './support/legacy-canadawide.js';
@@ -178,7 +179,7 @@ databaseTest('lead identities (migrations 0005–0006)', () => {
       sin: SIN,
       dateOfBirth: '1990-01-31',
     });
-    expect(outcome).toMatchObject({ status: 'recorded', mirrored: true, replayed: false });
+    expect(outcome).toMatchObject({ status: 'recorded', mirrored: false, replayed: false });
     if (outcome.status !== 'recorded') throw new Error('expected recorded');
 
     const [row] = await admin<
@@ -220,30 +221,93 @@ databaseTest('lead identities (migrations 0005–0006)', () => {
     `;
     expect(audit).toEqual({
       actor_label: 'website credential',
-      after: { identityId: outcome.identity.id, idType: 'sin', legacyCopy: true },
+      after: { identityId: outcome.identity.id, idType: 'sin', legacyCopy: false },
     });
   });
 
-  test("copies the identity into the old admin's table, SIN in the clear as it always had", async () => {
+  test("never writes a SIN into the old admin's table", async () => {
     const leadId = await lead(canadawide);
     const outcome = await store.recordSin({
       ...scope(canadawide, leadId),
       sin: SIN,
       dateOfBirth: '1990-01-31',
     });
-    if (outcome.status !== 'recorded') throw new Error('expected recorded');
-    const [row] = await admin`
-      select lead_id, id_type, id_file_path, sin, date_of_birth::text as dob,
-             credit_check_consent, consented_at
-      from public.mobility_id_uploads where id = ${outcome.identity.id}
-    `;
-    expect(row).toMatchObject({
-      lead_id: leadId,
-      id_type: 'sin',
-      id_file_path: null,
-      sin: SIN,
-      dob: '1990-01-31',
-      credit_check_consent: true,
+    expect(outcome.status).toBe('recorded');
+    const rows = await admin`select 1 from public.mobility_id_uploads where lead_id = ${leadId}`;
+    expect(rows).toHaveLength(0);
+  });
+
+  describe('clearing the plain SINs the old table still holds (migration 0065)', () => {
+    const plainSin = async (leadId: string, sin: string, id: string = randomUUID()) => {
+      await admin`
+        insert into public.mobility_id_uploads
+          (id, lead_id, id_type, sin, date_of_birth, credit_check_consent, consented_at, created_at)
+        values (${id}, ${leadId}, 'sin', ${sin}, '1990-01-31', true,
+          '2026-11-03T09:00:00.000Z', '2026-11-03T09:00:01.000Z')
+      `;
+      return id;
+    };
+    const plainRow = (id: string) =>
+      admin`select 1 from public.mobility_id_uploads where id = ${id}`;
+    const clear = (key = KEY, workspaceId = canadawide) =>
+      new DatabaseLegacySinCleaner(key, database).clear({ workspaceId, actorId: ACTOR });
+
+    test('seals one only the old table has, then removes it; a second run does nothing', async () => {
+      const leadId = await lead(canadawide);
+      const id = await plainSin(leadId, SIN);
+      expect(await clear()).toEqual({ sealed: 1, removed: 1, kept: 0 });
+      expect(await plainRow(id)).toHaveLength(0);
+      const revealed = await store.revealSin({
+        workspaceId: canadawide,
+        actorId: OWNER,
+        requestId: REQUEST_ID,
+        leadId,
+        identityId: id,
+      });
+      expect(revealed).toEqual({ status: 'revealed', sin: SIN });
+      const [kept] = await admin<{ dob: string; consent: Date; created: Date }[]>`
+        select date_of_birth::text as dob, credit_check_consent_at as consent, created_at as created
+        from app.lead_identities where id = ${id}
+      `;
+      expect(kept!.dob).toBe('1990-01-31');
+      expect(kept!.consent.toISOString()).toBe('2026-11-03T09:00:00.000Z');
+      expect(kept!.created.toISOString()).toBe('2026-11-03T09:00:01.000Z');
+      expect(await clear()).toEqual({ sealed: 0, removed: 0, kept: 0 });
+    });
+
+    test('removes one the CRM already holds without sealing it twice', async () => {
+      const leadId = await lead(canadawide);
+      const outcome = await store.recordSin({
+        ...scope(canadawide, leadId),
+        sin: SIN,
+        dateOfBirth: '1990-01-31',
+      });
+      if (outcome.status !== 'recorded') throw new Error('expected recorded');
+      await plainSin(leadId, SIN, outcome.identity.id);
+      expect(await clear()).toEqual({ sealed: 0, removed: 1, kept: 0 });
+      expect(await plainRow(outcome.identity.id)).toHaveLength(0);
+    });
+
+    test('keeps the plain row when the sealed copy is another number or another key', async () => {
+      const leadId = await lead(canadawide);
+      const outcome = await store.recordSin({
+        ...scope(canadawide, leadId),
+        sin: SIN,
+        dateOfBirth: '1990-01-31',
+      });
+      if (outcome.status !== 'recorded') throw new Error('expected recorded');
+      const id = await plainSin(leadId, OTHER_SIN.slice(0, 6) + '286', outcome.identity.id);
+      expect(await clear()).toEqual({ sealed: 0, removed: 0, kept: 1 });
+      await admin`update public.mobility_id_uploads set sin = ${SIN} where id = ${id}`;
+      expect(await clear('another-sensitive-fields-key-0123456789')).toEqual({
+        sealed: 0,
+        removed: 0,
+        kept: 1,
+      });
+      expect(await plainRow(id)).toHaveLength(1);
+      // Another site's run never sees it.
+      expect(await clear(KEY, OTHER_WORKSPACE)).toEqual({ sealed: 0, removed: 0, kept: 0 });
+      expect(await clear()).toEqual({ sealed: 0, removed: 1, kept: 0 });
     });
   });
 

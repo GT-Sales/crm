@@ -5,6 +5,7 @@ import { useEffect, type ReactNode } from 'react';
 import { Button, SidebarInset, SidebarProvider } from '@gt-sales/ui';
 
 import { describeError, isRetryable } from '../lib/error-text';
+import { secondStepPath } from '../lib/second-step';
 import { useSiteTheme } from '../lib/site-theme';
 
 import { AppSidebar } from './app-sidebar';
@@ -94,7 +95,11 @@ export function ProtectedWorkspaceShell({
   useEffect(() => {
     if (staff.status === 'signed_out') router.replace('/login');
     if (staff.status === 'error' && !unreachable) {
-      router.replace(`/denied?reason=${staff.reason ?? 'internal_error'}`);
+      router.replace(
+        staff.reason === 'mfa_required'
+          ? secondStepPath
+          : `/denied?reason=${staff.reason ?? 'internal_error'}`,
+      );
     }
     if (staff.status === 'signed_in' && !workspace) {
       router.replace('/denied?reason=workspace_not_found');

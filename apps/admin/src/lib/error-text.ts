@@ -24,7 +24,7 @@ export type ErrorKind =
 
 const OFFLINE_STATUSES = new Set([0, 502, 503, 504]);
 const SERVER_CODES = new Set(['internal_error', 'persistence_unavailable']);
-const SESSION_CODES = new Set(['missing_session', 'invalid_session']);
+const SESSION_CODES = new Set(['missing_session', 'invalid_session', 'mfa_required']);
 const PERMISSION_CODES = new Set([
   'permission_denied',
   'membership_missing',

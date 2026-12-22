@@ -22,6 +22,10 @@ const pages: Record<StaffAuthErrorCode, { title: string; description: string }> 
     title: 'Sign in again',
     description: 'Your sign-in has expired. Sign in again to continue.',
   },
+  mfa_required: {
+    title: 'Sign in again',
+    description: 'Sign in again and enter the code from your authenticator app.',
+  },
   workspace_not_found: {
     title: 'Access denied',
     description:

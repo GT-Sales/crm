@@ -15,6 +15,7 @@ import { useStaffSession } from '../../components/staff-session-provider';
 import { useCentralSites } from '../../components/central-sites';
 import { useCentralAccess } from '../../components/central-access';
 import { firstWorkspacePath } from '../../lib/auth-navigation';
+import { secondStepPath } from '../../lib/second-step';
 import { SiteMark } from '../../components/site-mark';
 
 export default function CentralLayout({ children }: { children: ReactNode }) {
@@ -37,6 +38,10 @@ export default function CentralLayout({ children }: { children: ReactNode }) {
         {signedOut ? (
           <Link className="underline" href="/login">
             Sign in to continue
+          </Link>
+        ) : staff.status === 'error' && staff.reason === 'mfa_required' ? (
+          <Link className="underline" href={secondStepPath}>
+            Enter your authenticator code to continue
           </Link>
         ) : failed ? (
           <>

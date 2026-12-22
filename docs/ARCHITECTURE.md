@@ -276,7 +276,12 @@ Actions: `workspace.read`, `lead.manage`, `order.manage`, `order.override`,
 `decideAccess` is pure; `createAuthorize` loads then decides
 (`apps/backend/src/staff/authorization.ts`). Authorization is re-read from
 the database on every request, so a revoked member is out on their next call.
-There is no multi-factor step (owner decision, 2026-10-25).
+With `STAFF_MFA_REQUIRED=1`, `requireStaffSession` also refuses
+(`403 mfa_required`) a session that has not passed the authenticator-code step
+(owner decision, 2026-12-22, replacing 2026-10-25's "no multi-factor step").
+A privileged action still needs only the role or permission that grants it.
+The admin's `/login/verify` sets up the authenticator app the first time and
+asks for its code after that; `/join` and a password recovery include it.
 
 **Staff sign-in.** The admin signs the user in with Supabase Auth in the
 browser (email and password, or [Google](RUNBOOKS/google-sign-in.md) when enabled). An owner's invitation queues a
