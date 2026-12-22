@@ -9,7 +9,7 @@ import type {
 import { createDatabaseClient, type DatabaseClient } from '@gt-sales/db';
 import { applyMigrations } from '@gt-sales/db/migrations';
 
-import { evaluateSampleConditionGroup } from '../src/automations/test-run.js';
+import { evaluateSampleConditionGroup, runFlowTest } from '../src/automations/test-run.js';
 import {
   evaluateConditionGroup,
   evaluateSyntheticConditionGroup,
@@ -34,6 +34,67 @@ databaseTest('flow conditions mean what the inbox filters mean', () => {
   let admin: ReturnType<typeof postgres>;
   let database: DatabaseClient;
   const scope = { workspaceId: SITE, actorId: STAFF };
+
+  it('builds an unassigned sample that meets nested text, range and presence conditions', async () => {
+    await database.withTenantTx(scope, async (tx) => {
+      const preview = (when: ConditionGroup) =>
+        runFlowTest(tx, {
+          scope: { ...scope, requestId: 'preview-conditions' },
+          flowKey: 'flow_abcdefghij012345',
+          customerEmailEnvironment: undefined,
+          definition: {
+            schemaVersion: 1,
+            trigger: { kind: 'stage_entered', leadType: 'sim_order', stage: 'verified', when },
+            steps: [
+              {
+                id: 's_branch',
+                kind: 'if_else',
+                condition: {
+                  match: 'all',
+                  items: [{ kind: 'assignee', op: 'is', actorId: STAFF }],
+                },
+                then: [],
+                else: [{ id: 's_mail', kind: 'send_email', template: 'activated' }],
+              },
+            ],
+          },
+        });
+      const result = await preview({
+        match: 'all',
+        items: [
+          { kind: 'assignee', op: 'none' },
+          { kind: 'property', filter: { key: 'custom_size', op: 'contains', value: 'blue' } },
+          { kind: 'property', filter: { key: 'custom_count', op: 'gte', value: 4 } },
+          { kind: 'property', filter: { key: 'custom_count', op: 'lte', value: 7 } },
+          { kind: 'property', filter: { key: 'reference', op: 'notEmpty' } },
+          {
+            match: 'any',
+            items: [
+              { kind: 'assignee', op: 'any' },
+              { kind: 'plan', op: 'in', planIds: [PLAN_B] },
+            ],
+          },
+        ],
+      });
+      expect(result).toMatchObject({
+        status: 'completed',
+        emailsQueued: 0,
+        steps: [{ branch: 'no' }, { stepKind: 'send_email', outcome: 'done' }],
+      });
+      expect(
+        await preview({
+          match: 'all',
+          items: [
+            { kind: 'assignee', op: 'none' },
+            { kind: 'assignee', op: 'any' },
+          ],
+        }),
+      ).toMatchObject({ conditionsMatched: false, status: 'skipped', emailsQueued: 0, steps: [] });
+      expect(
+        await preview({ match: 'all', items: [{ kind: 'stage', op: 'in', stages: ['pending'] }] }),
+      ).toMatchObject({ conditionsMatched: false, steps: [] });
+    });
+  });
 
   it('sample conditions reject properties unavailable to the sample lead type', async () => {
     await database.withTenantTx(scope, async (tx) => {

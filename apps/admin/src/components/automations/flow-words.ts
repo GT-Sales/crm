@@ -136,6 +136,21 @@ export function describeTrigger(trigger: FlowTrigger | FlowDraftTrigger, names: 
       return capitalize(`${typesInWords(trigger.leadTypes, names)} is submitted`);
     case 'stage_entered':
       if (trigger.leadType === null) return 'A lead moves to a stage';
+      if (trigger.fromStage !== undefined) {
+        const from =
+          trigger.fromStage === 'any'
+            ? 'any status'
+            : names.stage(trigger.leadType, trigger.fromStage);
+        const to =
+          trigger.stage === 'any'
+            ? 'any other status'
+            : trigger.stage === null
+              ? 'a new status'
+              : names.stage(trigger.leadType, trigger.stage);
+        return capitalize(
+          `${typesInWords([trigger.leadType], names)} changes from ${from} to ${to}`,
+        );
+      }
       return capitalize(
         `${typesInWords([trigger.leadType], names)} moves to ${
           trigger.stage === null ? 'a stage' : names.stage(trigger.leadType, trigger.stage)
@@ -429,7 +444,10 @@ export function testStepOutcomeText(step: FlowStepRun): string {
   if (step.outcome !== 'done') return stepOutcomeText(step);
   if (step.stepKind === 'if_else')
     return `Sample took ${step.branch === 'yes' ? 'Yes' : step.branch === 'no' ? 'No' : 'an unknown'} branch`;
-  if (step.stepKind === 'send_email') return 'Test email queued';
+  if (step.stepKind === 'send_email')
+    return step.detail === 'Simulated; no email queued'
+      ? 'Email simulated · no delivery'
+      : 'Test email queued';
   if (step.stepKind === 'wait') return 'Wait simulated';
   return 'Simulated · no real lead or staff changes';
 }

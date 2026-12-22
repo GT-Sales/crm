@@ -10,6 +10,7 @@ import {
   FLOW_TRIGGER_KINDS,
   emailTemplateKeySchema,
   leadTypeCatalog,
+  statusDestinations,
   type Duration,
   type FlowCatalogResponse,
   type FlowDraftStep,
@@ -31,7 +32,7 @@ import { STEP_KIND_LABELS } from './layout-flow';
 
 const TRIGGER_KIND_LABELS: Readonly<Record<FlowTriggerKind, string>> = {
   lead_submitted: 'Lead is submitted',
-  stage_entered: 'Lead moves to a stage',
+  stage_entered: 'Lead enters a stage (including submission)',
   time_in_stage: 'Lead has been in a stage for a while',
   task_overdue: 'Follow-up task is overdue',
   after_submitted: 'Time since lead was submitted',
@@ -206,6 +207,11 @@ export function StepSidePanel({
       stages: entry.stages.map((stage) => ({ key: stage.key, label: stage.label })),
     }));
 
+  const change =
+    trigger?.kind === 'stage_entered' && trigger.fromStage !== undefined ? trigger : undefined;
+  const destinations = change?.leadType
+    ? statusDestinations(change.leadType, change.fromStage ?? 'any')
+    : undefined;
   const triggerLeadTypes = extractTriggerLeadTypes(trigger);
   const heading =
     selectedId === 'trigger' ? 'Trigger' : step ? STEP_KIND_LABELS[step.kind] : 'Step';
@@ -253,8 +259,28 @@ export function StepSidePanel({
             <select
               id={`${id}-trigger-kind`}
               disabled={readOnly}
-              value={trigger?.kind ?? ''}
+              value={change ? 'status_change' : (trigger?.kind ?? '')}
               onChange={(event) => {
+                if (event.target.value === 'status_change') {
+                  const prior = trigger?.kind === 'stage_entered' ? trigger : null;
+                  onUpdateTrigger({
+                    kind: 'stage_entered',
+                    leadType: prior?.leadType ?? leadTypes[0]?.key ?? null,
+                    fromStage: 'any',
+                    stage: prior?.stage ?? 'any',
+                    when: prior?.when ?? null,
+                  });
+                  return;
+                }
+                if (event.target.value === 'stage_entered' && change) {
+                  onUpdateTrigger({
+                    kind: 'stage_entered',
+                    leadType: change.leadType,
+                    stage: change.stage === 'any' ? null : change.stage,
+                    when: change.when,
+                  });
+                  return;
+                }
                 const nextKind = FLOW_TRIGGER_KINDS.find(
                   (candidate) => candidate === event.target.value,
                 );
@@ -267,6 +293,7 @@ export function StepSidePanel({
               <option value="" disabled>
                 Choose a trigger…
               </option>
+              <option value="status_change">Lead status changes</option>
               {FLOW_TRIGGER_KINDS.map((kind) => (
                 <option key={kind} value={kind}>
                   {TRIGGER_KIND_LABELS[kind]}
@@ -285,6 +312,15 @@ export function StepSidePanel({
                   value={trigger.leadType ?? ''}
                   onChange={(event) => {
                     const nextType = event.target.value;
+                    if (change) {
+                      onUpdateTrigger({
+                        ...change,
+                        leadType: nextType,
+                        fromStage: 'any',
+                        stage: 'any',
+                      });
+                      return;
+                    }
                     const typeStages =
                       leadTypes
                         .find((entry) => entry.key === nextType)
@@ -309,8 +345,40 @@ export function StepSidePanel({
                 </select>
               </div>
 
+              {change && (
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor={`${id}-trigger-from`}>From status</Label>
+                  <select
+                    id={`${id}-trigger-from`}
+                    className="h-9 rounded-md border bg-background px-2.5 text-sm"
+                    disabled={readOnly || !change.leadType}
+                    value={change.fromStage}
+                    onChange={(e) => {
+                      const fromStage = e.target.value;
+                      const valid = statusDestinations(change.leadType ?? '', fromStage);
+                      onUpdateTrigger({
+                        ...change,
+                        fromStage,
+                        stage:
+                          change.stage === 'any' || (change.stage && valid.includes(change.stage))
+                            ? change.stage
+                            : null,
+                      });
+                    }}
+                  >
+                    <option value="any">Any previous status</option>
+                    {(leadTypes.find((t) => t.key === change.leadType)?.stages ?? [])
+                      .filter((s) => statusDestinations(change.leadType ?? '', s.key).length > 0)
+                      .map((s) => (
+                        <option value={s.key} key={s.key}>
+                          {s.label}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor={`${id}-trigger-stage`}>Stage</Label>
+                <Label htmlFor={`${id}-trigger-stage`}>{change ? 'To status' : 'Stage'}</Label>
                 <select
                   id={`${id}-trigger-stage`}
                   disabled={readOnly || trigger.leadType === null}
@@ -326,8 +394,13 @@ export function StepSidePanel({
                   <option value="" disabled>
                     Select stage…
                   </option>
+                  {change && <option value="any">Any new status</option>}
                   {(leadTypes.find((entry) => entry.key === trigger.leadType)?.stages ?? [])
-                    .filter((stage) => stage.key !== 'incomplete')
+                    .filter(
+                      (stage) =>
+                        stage.key !== 'incomplete' &&
+                        (!destinations || destinations.includes(stage.key)),
+                    )
                     .map((stage) => (
                       <option key={stage.key} value={stage.key}>
                         {stage.label}
@@ -335,6 +408,18 @@ export function StepSidePanel({
                     ))}
                 </select>
               </div>
+              {change ? (
+                <p className="rounded-md bg-muted p-3 text-xs text-muted-foreground">
+                  Runs on each matching stage change for a submitted lead, including moves made by
+                  other flows. A form submission alone or an edit that keeps the same stage won’t
+                  start it.
+                </p>
+              ) : trigger.kind === 'stage_entered' ? (
+                <p className="text-xs text-muted-foreground">
+                  Includes a new submission that starts in this stage. Choose Lead status changes to
+                  count moves only.
+                </p>
+              ) : null}
             </>
           ) : null}
 

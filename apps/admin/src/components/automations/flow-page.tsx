@@ -12,6 +12,8 @@ import {
 } from 'react';
 import {
   EMPTY_FLOW_DRAFT,
+  leadTypeEntry,
+  statusDestinations,
   automationKeySchema,
   flowDefinitionSchemaFor,
   flowDraftSchemaFor,
@@ -316,6 +318,8 @@ function FlowPageEditor({
   const currentViewMode = viewMode ?? (compactLayout ? 'list' : 'canvas');
   const [selectedNodeId, setSelectedNodeId] = useState<string>();
   const [localDraft, setLocalDraft] = useState<FlowDraft>();
+  const [past, setPast] = useState<FlowDraft[]>([]);
+  const [future, setFuture] = useState<FlowDraft[]>([]);
   const [isDirty, setIsDirty] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [saveErrorText, setSaveErrorText] = useState<string>();
@@ -330,6 +334,8 @@ function FlowPageEditor({
   }>();
   const [loadingMoreRuns, setLoadingMoreRuns] = useState(false);
   const [testDialogOpen, setTestDialogOpen] = useState(false);
+  const [sendSample, setSendSample] = useState(false);
+  const [sampleIndex, chooseSample] = useState(0);
   const [testBusy, setTestBusy] = useState(false);
   const [testError, setTestError] = useState<string>();
   const [testResult, setTestResult] = useState<TestFlowResponse>();
@@ -374,6 +380,8 @@ function FlowPageEditor({
       revisionRef.current = detail.revision;
       mutate((current) => ({ ...current, detail }));
       if (resetLocal) {
+        setPast([]);
+        setFuture([]);
         saveConflictRef.current = false;
         setServerIssues([]);
         setLocalDraft(initialDraftFromDetail(detail));
@@ -435,7 +443,7 @@ function FlowPageEditor({
   }, [persistDraft]);
 
   // A tab closed or reloaded with an edit not yet saved asks first.
-  const unsaved = isDirty && (saveStatus === 'unsaved' || saveStatus === 'saving');
+  const unsaved = isDirty;
   useEffect(() => {
     if (!unsaved) return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -463,8 +471,12 @@ function FlowPageEditor({
     setActionBusy(false);
   }
 
-  function scheduleAutosave(nextDraft: FlowDraft) {
+  function scheduleAutosave(nextDraft: FlowDraft, remember = true) {
     if (actionBusyRef.current) return;
+    if (remember) {
+      setPast((history) => [...history.slice(-29), workingDraft]);
+      setFuture([]);
+    }
     editGenerationRef.current += 1;
     setServerIssues([]);
     setLocalDraft(nextDraft);
@@ -611,6 +623,8 @@ function FlowPageEditor({
         setLocalDraft(initialDraftFromDetail(data.detail));
         setIsDirty(false);
       }
+      setPast([]);
+      setFuture([]);
       setSaveStatus('idle');
       setSelectedNodeId(undefined);
     } catch (caught) {
@@ -741,6 +755,22 @@ function FlowPageEditor({
   const canEdit = detail.canManage && !flow.archived && viewingHistoryVersion === undefined;
   const workingDraft = localDraft ?? initialDraftFromDetail(detail);
 
+  function travel(direction: 'undo' | 'redo') {
+    const undo = direction === 'undo';
+    const stack = undo ? past : future;
+    const target = stack.at(-1);
+    if (!target || actionBusyRef.current || saveConflictRef.current) return;
+    (undo ? setPast : setFuture)(stack.slice(0, -1));
+    (undo ? setFuture : setPast)((values) => [...values, workingDraft]);
+    if (
+      selectedNodeId &&
+      selectedNodeId !== 'trigger' &&
+      !findStepById(target.steps, selectedNodeId)
+    )
+      setSelectedNodeId(undefined);
+    setInfoNotice(undefined);
+    scheduleAutosave(target, false);
+  }
   const displayedDefinition: FlowDefinition | FlowDraft | null = viewingHistoryVersion
     ? viewingHistoryVersion.definition
     : canEdit
@@ -767,6 +797,18 @@ function FlowPageEditor({
   const hasEmailStep = hasCustomerEmailDraftStep(workingDraft.steps);
   const needsLeadsPermission = hasLeadChangingDraftStep(workingDraft.steps) && !canManageLeads;
 
+  const start = workingDraft.trigger;
+  const samples =
+    start?.kind === 'stage_entered' && start.leadType && start.fromStage !== undefined
+      ? (leadTypeEntry(start.leadType)?.stages ?? [])
+          .filter((s) => start.fromStage === 'any' || s.key === start.fromStage)
+          .flatMap((s) =>
+            statusDestinations(start.leadType ?? '', s.key)
+              .filter((to) => start.stage === 'any' || start.stage === to)
+              .map((to) => ({ from: s.key, to })),
+          )
+      : [];
+  const sample = samples[sampleIndex];
   async function handleRunTest(): Promise<void> {
     if (!accessToken || !workspaceId || !key || !activationCheck.success) return;
     setTestBusy(true);
@@ -775,7 +817,8 @@ function FlowPageEditor({
       // The backend sends test mail only to the signed-in member's own verified
       // address; the request never names a recipient.
       const response = await testAutomation(accessToken, workspaceId, key, {
-        ...(hasEmailStep ? { sendEmail: true } : {}),
+        ...(hasEmailStep && sendSample ? { sendEmail: true } : {}),
+        ...(sample ? { transition: sample } : {}),
         definition: activationCheck.data,
       });
       setTestResult(response);
@@ -787,6 +830,8 @@ function FlowPageEditor({
   }
 
   function handleOpenTestDialog(): void {
+    setSendSample(false);
+    chooseSample(0);
     setTestError(undefined);
     setTestResult(undefined);
     setTestDialogOpen(true);
@@ -937,6 +982,8 @@ function FlowPageEditor({
               size="sm"
               variant="outline"
               onClick={() => {
+                setPast([]);
+                setFuture([]);
                 saveConflictRef.current = false;
                 setIsDirty(false);
                 setSaveStatus('idle');
@@ -1048,6 +1095,26 @@ function FlowPageEditor({
               </Button>
             </div>
 
+            {canEdit && (
+              <div role="group" aria-label="Draft history" className="flex gap-1">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!past.length || actionBusy || saveStatus === 'conflict'}
+                  onClick={() => travel('undo')}
+                >
+                  Undo
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!future.length || actionBusy || saveStatus === 'conflict'}
+                  onClick={() => travel('redo')}
+                >
+                  Redo
+                </Button>
+              </div>
+            )}
             {detail.versions.length > 0 ? (
               <select
                 aria-label="View version"
@@ -1305,21 +1372,61 @@ function FlowPageEditor({
           if (!open && !testBusy) setTestDialogOpen(false);
         }}
       >
-        <DialogContent>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Test run {flow.name}</DialogTitle>
             <DialogDescription>
               {hasEmailStep
-                ? 'Uses sample lead data and leaves real leads unchanged. Customer email steps send real test emails only to your own sign-in address. Staff notifications and lead changes are simulated. Waits are simulated; live stage and document checks still apply when the flow runs.'
+                ? 'Uses a sample lead. Lead changes, notifications and waits are simulated. Email delivery is optional.'
                 : 'Uses sample lead data and leaves real leads unchanged. Waits are simulated.'}
             </DialogDescription>
           </DialogHeader>
 
+          {samples.length > 0 && (
+            <label className="grid gap-2 text-sm">
+              Sample status change
+              <select
+                disabled={testBusy}
+                className="h-9 min-w-0 rounded-md border bg-background px-2"
+                value={sampleIndex}
+                onChange={(e) => {
+                  chooseSample(Number(e.target.value));
+                  setTestResult(undefined);
+                }}
+              >
+                {samples.map((s, i) => (
+                  <option key={i} value={i}>
+                    {names.stage(
+                      start?.kind === 'stage_entered' ? (start.leadType ?? '') : '',
+                      s.from,
+                    )}{' '}
+                    →{' '}
+                    {names.stage(
+                      start?.kind === 'stage_entered' ? (start.leadType ?? '') : '',
+                      s.to,
+                    )}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {hasEmailStep ? (
-            <p className="text-sm text-muted-foreground">
-              Test emails go to{' '}
-              {staff.email ? <strong>{staff.email}</strong> : 'your sign-in address'}.
-            </p>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1"
+                disabled={testBusy}
+                checked={sendSample}
+                onChange={(e) => {
+                  setSendSample(e.target.checked);
+                  setTestResult(undefined);
+                }}
+              />
+              <span>
+                Send real test emails to{' '}
+                {staff.email ? <strong>{staff.email}</strong> : 'your sign-in address'}.
+              </span>
+            </label>
           ) : null}
 
           {testError ? (
@@ -1336,13 +1443,15 @@ function FlowPageEditor({
             >
               <div className="flex flex-wrap items-center justify-between gap-2 font-medium">
                 <span>
-                  {testResult.status === 'completed'
-                    ? 'Test run completed'
-                    : `Skipped${
-                        testResult.reason
-                          ? `: ${reasonText(testResult.reason, testResult.detail)}`
-                          : ''
-                      }`}
+                  {testResult.conditionsMatched === false
+                    ? 'Sample did not meet the trigger conditions'
+                    : testResult.status === 'completed'
+                      ? 'Test run completed'
+                      : `Skipped${
+                          testResult.reason
+                            ? `: ${reasonText(testResult.reason, testResult.detail)}`
+                            : ''
+                        }`}
                 </span>
                 {testResult.emailsQueued > 0 ? (
                   <Badge variant="secondary">

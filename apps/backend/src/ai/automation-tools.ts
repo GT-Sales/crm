@@ -228,6 +228,8 @@ export function createAutomationTools(input: {
             nextOffset: offset + 10 < entries.length ? offset + 10 : null,
             ...(section === 'overview'
               ? {
+                  statusChanges:
+                    'Use stage_entered with fromStage and stage for actual changes. Either may be any. Omit fromStage for stage entry including submission.',
                   triggers: [
                     'lead_submitted',
                     'stage_entered',

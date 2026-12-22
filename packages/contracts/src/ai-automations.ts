@@ -55,6 +55,7 @@ export const aiAutomationScenarioSchema = z
   .object({
     leadType: leadTypeSchema,
     stage: z.string().min(1).max(80),
+    previousStage: z.string().min(1).max(64).optional(),
     planId: z.uuid().nullable(),
     assignedActorId: z.uuid().nullable(),
     properties: z

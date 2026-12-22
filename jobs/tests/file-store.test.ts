@@ -119,6 +119,7 @@ function harness() {
     backend,
     buckets,
     downloads: counted.downloads,
+    now: () => clock,
     deps,
     decryptor: new TestEnvelopeDecryptor(privateKeyBase64),
     advance: (ms: number) => {
@@ -269,7 +270,7 @@ describe('retention and the file store', () => {
     const report = await runRetention({
       admin: h.backend.asRetentionAdmin(),
       dryRun: false,
-      now: () => new Date('2026-12-24T07:00:00.000Z'),
+      now: h.now,
     });
     expect(report.fileStoreSkipped).toBeUndefined();
     expect(report.deleted.sort()).toEqual(
@@ -287,7 +288,11 @@ describe('retention and the file store', () => {
     await runBackup(h.deps());
     await h.backend.asWriter().putObject(blobKey(sha256Hex(encode('x'))), encode('x'));
     await h.backend.asWriter().putObject('run-9/data.sql.enc', encode('partial'));
-    const report = await runRetention({ admin: h.backend.asRetentionAdmin(), dryRun: true });
+    const report = await runRetention({
+      admin: h.backend.asRetentionAdmin(),
+      dryRun: true,
+      now: h.now,
+    });
     expect(report.fileStoreSkipped).toBe('run_in_progress');
     expect(report.candidateDeletions.some((key) => key.startsWith(FILE_STORE_PREFIX))).toBe(false);
   });
@@ -296,7 +301,11 @@ describe('retention and the file store', () => {
     const h = harness();
     await runBackup(h.deps());
     h.advance(30 * DAY);
-    const report = await runRetention({ admin: h.backend.asRetentionAdmin(), dryRun: true });
+    const report = await runRetention({
+      admin: h.backend.asRetentionAdmin(),
+      dryRun: true,
+      now: h.now,
+    });
     expect(report.abandonedRunIds).not.toContain('files');
   });
 });

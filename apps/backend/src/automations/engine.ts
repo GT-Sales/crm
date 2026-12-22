@@ -70,6 +70,7 @@ export interface FlowEvent {
   leadId: string;
   leadType: string;
   stage: string;
+  previousStage?: string;
   occurrence: string;
   depth: number;
   /** The flows whose moves led here, oldest first (R8). */

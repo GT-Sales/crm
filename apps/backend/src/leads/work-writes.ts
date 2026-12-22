@@ -834,6 +834,7 @@ export async function applyLeadUpdate(
               leadId: input.leadId,
               leadType: lead.leadType,
               stage: set.stage,
+              previousStage: lead.stage,
               occurrence: statusChange.id,
               ...chained,
               at: statusChange.createdAt,
