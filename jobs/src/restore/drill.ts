@@ -118,6 +118,11 @@ export async function verifyFiles(
   return result;
 }
 
+/** Every document checked came back whole. */
+export function filesAllMatched(result: FileCheckResult): boolean {
+  return result.missing === 0 && result.mismatched === 0;
+}
+
 async function readStdin(): Promise<string> {
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
@@ -216,6 +221,8 @@ export async function main(argv: readonly string[]): Promise<void> {
       const reader = new S3ArchiveReader(drillStorage(args[0] ?? 'documents'), fetch, 120_000);
       const result = await verifyFiles(await readStdin(), (key) => reader.getObject(key));
       console.info(JSON.stringify(result));
+      // The counts are printed either way; the exit code is what fails the drill.
+      if (!filesAllMatched(result)) process.exitCode = 1;
       return;
     }
     case 'summarize-report': {

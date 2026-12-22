@@ -64,9 +64,11 @@ Then delete the key file: `rm ~/gt-sales-recovery-key.txt`.
 
 A good drill has `"verified": true`, `"restored": true`,
 `"rowCountMismatches": 0`, the file check with `missing` and `mismatched` at
-0, and `0` on the tenant isolation line. The summary holds counts, sizes,
-table names and times only, never a customer's data, so it can be pasted into
-the issue or a chat. Compare its table counts with production for rows
+0, and `0` on the tenant isolation line. If a document is missing or does not
+match, or that line is not `0`, the summary says `FAILED` under the check and
+the command exits with an error after the remaining checks. The summary holds
+counts, sizes, table names and times only, never a customer's data, so it can
+be pasted into the issue or a chat. Compare its table counts with production for rows
 created before the run's `capturedAt`; they match except for rows deleted on
 production since.
 
@@ -74,8 +76,8 @@ production since.
 4-hour target. The age of the newest run (`capturedAt`) at the time of a
 loss is the data lost.
 
-If it fails, the summary's `failedStage` names the step; the table in
-[restore.md](restore.md) "If it fails" says what it means.
+If the restore itself fails, the summary's `failedStage` names the step; the
+table in [restore.md](restore.md) "If it fails" says what it means.
 
 ## Not covered by the drill
 
