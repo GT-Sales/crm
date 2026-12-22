@@ -57,9 +57,9 @@ import { createDefaultJobsRouteDependencies } from './routes/jobs.js';
  *
  * Identity is resolved exactly as the HTTP routes resolve it: through the
  * server-only machine registry, selected by `JOB_RUNNER_SELECTOR`, verified
- * with `CRON_SECRET`, and required to hold `outbox:run`. The authorized
- * workspace set and actor id come from that verified entry — never from a
- * database tenant scan.
+ * with `CRON_SECRET`, and required to hold `outbox:run`. The actor id and
+ * workspace set come from that verified entry, plus any site the deployment
+ * adds in `SCHEDULER_EXTRA_WORKSPACE_IDS` — never from a database tenant scan.
  */
 
 export const OUTBOX_INTERVAL_MS = 60_000;
@@ -265,6 +265,34 @@ function resolveIdentity(
 }
 
 /**
+ * Sites the deployment adds to the scheduler entry's own, so adding one needs
+ * no edit of the registry, which holds secrets. A value that is not a uuid is
+ * left out and reported; it never stops the sites that are listed properly.
+ */
+function withExtraSites(
+  identity: SchedulerRunInput,
+  list: string | undefined,
+  onError: (input: SchedulerErrorInput) => void,
+): SchedulerRunInput {
+  const entries = (list ?? '')
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter((entry) => entry !== '');
+  if (entries.length === 0) return identity;
+  const valid = entries.filter((entry) => z.uuid().safeParse(entry).success);
+  if (valid.length < entries.length) {
+    onError({
+      name: 'outbox',
+      error: new SchedulerConfigurationError('scheduler_extra_workspace_invalid'),
+    });
+  }
+  return {
+    ...identity,
+    authorizedWorkspaceIds: [...new Set([...identity.authorizedWorkspaceIds, ...valid])],
+  };
+}
+
+/**
  * Builds the backend scheduler when `ENABLE_SCHEDULER=1`; otherwise returns
  * `undefined` (the default). Throws a {@link SchedulerConfigurationError} when
  * enabled but misconfigured, including a preview deployment — a preview must
@@ -280,11 +308,10 @@ export function createBackendScheduler(
     throw new SchedulerConfigurationError('scheduler_preview_refused');
   }
   const secret = env['CRON_SECRET'];
-  const outbox = resolveIdentity(
-    dependencies.registry,
-    env['JOB_RUNNER_SELECTOR'],
-    secret,
-    'outbox:run',
+  const outbox = withExtraSites(
+    resolveIdentity(dependencies.registry, env['JOB_RUNNER_SELECTOR'], secret, 'outbox:run'),
+    env['SCHEDULER_EXTRA_WORKSPACE_IDS'],
+    config.onError ?? logSchedulerError,
   );
   const tasks: SchedulerTask[] = [
     {
