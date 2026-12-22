@@ -164,21 +164,38 @@ finished=$(date +%s)
 } | tee "$report_file"
 [ "$restore_exit" = 0 ] || die "The restore did not pass; the summary above names the stage. Report: $report_file"
 
+# Every check runs and is saved even when an earlier one fails; a failed one
+# then fails the drill. `set -e` is off around the group only so its exit code
+# can be read, and on inside it so an unexpected error still stops it.
+set +e
 {
+  set -e
+  failed=0
   echo
   echo '## Files: every available document checked against its SHA-256 and size'
   psql_target -At -F $'\t' -c "select workspace_id, object_key, checksum_sha256, size_bytes from app.files where status = 'available' and bucket = 'documents' and object_key is not null" |
     docker exec -i -e DRILL_STORAGE_ENDPOINT=http://s3:8333 -e DRILL_STORAGE_ACCESS_KEY_ID="$s3_access" \
-      -e DRILL_STORAGE_SECRET_ACCESS_KEY="$s3_secret" "$name-run" node_modules/.bin/tsx src/restore/drill.ts verify-files documents
+      -e DRILL_STORAGE_SECRET_ACCESS_KEY="$s3_secret" "$name-run" node_modules/.bin/tsx src/restore/drill.ts verify-files documents ||
+    { failed=1; echo 'FAILED: documents are missing, do not match their row, or could not be checked.'; }
   echo
   echo '## Buckets on the restored copy'
   drill summary "${BUCKETS[@]}"
   echo
   echo '## Tenant isolation: app_runtime without a site sees (expect 0 leads)'
   psql_target -q -c "alter role app_runtime password '$runtime_password'"
-  run -e PGPASSWORD="$runtime_password" "$name-run" psql -h db -U app_runtime -d postgres -X -At -c 'select count(*) from app.leads'
+  visible="$(run -e PGPASSWORD="$runtime_password" "$name-run" psql -h db -U app_runtime -d postgres -X -At -c 'select count(*) from app.leads')" ||
+    visible='check failed'
+  echo "$visible"
+  if [ "$visible" != 0 ]; then
+    failed=1
+    echo 'FAILED: app_runtime must see 0 leads without a site.'
+  fi
   echo
   docker exec -i -e PGPASSWORD="$db_password" "$name-run" psql -h db -U postgres -d postgres -X -v ON_ERROR_STOP=1 -q <"$here/checks.sql"
+  exit "$failed"
 } | tee -a "$report_file"
+checks_exit=$?
+set -e
+[ "$checks_exit" = 0 ] || die "A check on the restored copy failed; see the summary above. Report: $report_file"
 
 say "Done. Summary saved to $report_file (counts only, no customer data)."

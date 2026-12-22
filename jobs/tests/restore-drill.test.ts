@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
-import { summarizeReport, verifyFiles } from '../src/restore/drill.js';
+import { filesAllMatched, summarizeReport, verifyFiles } from '../src/restore/drill.js';
 
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -39,6 +39,14 @@ describe('verifyFiles', () => {
     const body = encode('abc');
     const result = await verifyFiles(`ws\tk\t${sha(body)}\t4`, async () => body);
     expect(result).toEqual({ checked: 1, matched: 0, missing: 0, mismatched: 1 });
+  });
+});
+
+describe('filesAllMatched', () => {
+  it('fails on any missing or mismatched document', () => {
+    expect(filesAllMatched({ checked: 2, matched: 2, missing: 0, mismatched: 0 })).toBe(true);
+    expect(filesAllMatched({ checked: 2, matched: 1, missing: 1, mismatched: 0 })).toBe(false);
+    expect(filesAllMatched({ checked: 2, matched: 1, missing: 0, mismatched: 1 })).toBe(false);
   });
 });
 
