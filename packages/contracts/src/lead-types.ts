@@ -106,6 +106,8 @@ export const internetLeadPayloadSchema = z
     zipCode: usZipCode.optional(),
     currentProvider: optional(120),
     preferredInstallationTime: optional(120),
+    /** The customer says they already have Rogers or Fido mobile (CanadaWide's $10 off switch). Staff verify it. */
+    rogersFidoCustomer: z.boolean().optional(),
     consent: z.literal(true),
     consentedAt: z.iso.datetime(),
   })
