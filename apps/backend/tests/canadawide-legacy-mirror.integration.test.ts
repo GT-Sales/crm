@@ -137,6 +137,18 @@ databaseTest('CanadaWide legacy mirror (migration 0002)', () => {
     expect(new Date(String(row?.consented_at)).toISOString()).toBe('2026-10-26T10:00:00.000Z');
   });
 
+  test.each([
+    [{ rogersFidoCustomer: true }, true],
+    [{ rogersFidoCustomer: false }, false],
+    [{}, null],
+  ])('copies the Rogers/Fido answer %j as %s', async (answer, stored) => {
+    const created = await lead(canadawide, 'internet', { ...internetPayload, ...answer });
+    const [row] = await admin`
+      select rogers_fido_customer from public.internet_leads where id = ${created.lead.id}
+    `;
+    expect(row).toEqual({ rogers_fido_customer: stored });
+  });
+
   test('copies a CanadaWide mobility lead into mobility_leads, plan label included', async () => {
     const created = await lead(canadawide, 'mobility', mobilityPayload);
     const [row] = await admin`
