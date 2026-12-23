@@ -305,9 +305,11 @@ export function describeStep(step: FlowStep | FlowDraftStep, names: FlowNames): 
       const people = [
         ...step.actorIds.map(names.member),
         ...(step.toAssignee ? ["the lead's owner"] : []),
+        ...(step.emails ?? []),
       ];
-      return people.length === 0
-        ? 'Email staff (no one chosen yet)'
+      if (people.length === 0) return 'Email staff (no one chosen yet)';
+      return step.includeDetails
+        ? `Email the lead's details to ${joined(people, 'and')}`
         : `Email ${joined(people, 'and')}`;
     }
   }

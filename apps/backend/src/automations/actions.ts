@@ -82,8 +82,22 @@ export function runActionStep(ctx: StepContext, step: ActionStep): Promise<StepR
     case 'update_lead':
       return updateLeadStep(ctx, step);
     case 'notify_staff':
-      return notifyStaffStep(ctx, step);
+      return notifyStep(ctx, step);
   }
+}
+
+/** The customer's details go out only while the activator may still see them (`lead.manage`, R5). */
+async function notifyStep(
+  ctx: StepContext,
+  step: Extract<FlowStep, { kind: 'notify_staff' }>,
+): Promise<StepResult> {
+  if (
+    step.includeDetails &&
+    !(await activatorMayChangeLeads(ctx.tx, ctx.fire.workspaceId, ctx.run.flow.activatedBy))
+  ) {
+    return NOT_ALLOWED;
+  }
+  return notifyStaffStep(ctx, step);
 }
 
 const permissionEffectSchema = z.enum(permissionEffects);

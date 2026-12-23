@@ -684,6 +684,7 @@ export async function runFlowTest(
           const recipients = [
             ...(step.toAssignee && lead.assignedActorId ? [lead.assignedActorId] : []),
             ...step.actorIds,
+            ...(step.emails ?? []),
           ];
           if (recipients.length === 0) {
             steps.push({

@@ -318,19 +318,24 @@ export const trackingCodeScrubbedPayloadSchema = z.object({ challengeId: z.uuid(
 export type TrackingCodeScrubbedPayload = z.infer<typeof trackingCodeScrubbedPayloadSchema>;
 
 /**
- * The outbox job that mails a staff member a flow's notification (`notify_staff`):
- * a link to the lead and the flow's name, nothing about the customer (O3).
+ * The outbox job that mails one recipient a flow's notification (`notify_staff`):
+ * a link to the lead and the flow's name, and what the customer submitted only
+ * when the step asks for it (O3).
  */
 export const STAFF_NOTIFICATION_JOB_TYPE = 'staff_notification_email';
 
 /**
- * The payload of a `staff_notification_email` job. It carries no address
- * (P8): the handler reads the member's notification address when it sends,
- * and skips when the member or the address is gone.
+ * The payload of a `staff_notification_email` job. For a member it carries no
+ * address (P8): the handler reads the member's notification address when it
+ * sends, and skips when the member or the address is gone. For an address the
+ * step names it carries `toAddress`, removed once the mail is sent. It never
+ * carries a customer detail: `includeDetails` has the handler read the lead.
  */
 export const staffNotificationJobPayloadSchema = z
   .object({
-    actorId: z.uuid(),
+    actorId: z.uuid().optional(),
+    toAddress: z.email().optional(),
+    includeDetails: z.literal(true).optional(),
     flowKey: automationKeySchema,
     flowName: z.string().min(1).max(80),
     siteName: z.string().min(1).max(100),
@@ -338,7 +343,10 @@ export const staffNotificationJobPayloadSchema = z
     leadPath: z.string().regex(/^\/w\/[a-z0-9-]{1,64}\/leads\/[0-9a-f-]{36}$/),
     note: z.string().max(300),
   })
-  .strict();
+  .strict()
+  .refine((payload) => (payload.actorId === undefined) !== (payload.toAddress === undefined), {
+    message: 'a member or an address, never both',
+  });
 export type StaffNotificationJobPayload = z.infer<typeof staffNotificationJobPayloadSchema>;
 
 /**
