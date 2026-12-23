@@ -98,7 +98,10 @@ function formAddress(form: Readonly<Record<string, unknown>>): string | undefine
   const street = text(form.streetAddress);
   const city = text(form.city);
   if (!street || !city) return undefined;
-  const region = [text(form.state) ?? text(form.province), text(form.zipCode) ?? text(form.postalCode)]
+  const region = [
+    text(form.state) ?? text(form.province),
+    text(form.zipCode) ?? text(form.postalCode),
+  ]
     .filter((part) => part !== undefined)
     .join(' ');
   return [street, text(form.aptUnit), city, region].filter(Boolean).join(', ');
