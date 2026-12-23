@@ -27,7 +27,9 @@ live) → this file → [ARCHITECTURE.md](ARCHITECTURE.md) (how it works) →
   developer's personal Railway workspace for now.
 - **Admin**: Coolify on the owner's VPS (`40.160.152.71`), project
   `GT Sales`, application `crm-admin`, built from `apps/admin/Dockerfile`,
-  deploys every push to `main` through the `coolifyvpsgtsales` GitHub App.
+  deploys every push to the `live` branch through the `coolifyvpsgtsales`
+  GitHub App. CI's `release` job moves `live` to a commit on `main` only after
+  `verify` passes for it; never push to `live` by hand.
   The app is public so it can be installed on both accounts: on the GT-Sales
   organization with access to `crm` only (added 13 Dec 2026; before that no
   push reached Coolify and every admin deploy was started by hand), and on

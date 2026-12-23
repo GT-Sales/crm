@@ -137,4 +137,30 @@ jobs:
             apps/admin/playwright-report
             apps/admin/test-results
           retention-days: 7
-# No production credentials or deployment steps. The owner selects all releases.
+
+  # Hosting deploys the `live` branch, not `main`. This job moves `live` to a
+  # commit on `main` only after every check above passed for it, so a commit
+  # that fails never reaches the site. Never push to `live` by hand.
+  release:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    # One release at a time: two runs must not race to move `live`.
+    concurrency:
+      group: release-live
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Move `live` to this commit
+        run: |
+          if git rev-parse --verify --quiet origin/live && git merge-base --is-ancestor "$GITHUB_SHA" origin/live; then
+            echo "live already contains $GITHUB_SHA; a newer commit was released first."
+            exit 0
+          fi
+          git push origin "$GITHUB_SHA:refs/heads/live"
+
+# No production credentials. The owner selects all releases by merging to `main`.
