@@ -8,6 +8,7 @@ import {
   dueSentence,
   dueTone,
   followUpLabel,
+  recentOrDate,
   relativeTime,
   todayDay,
 } from '../../lib/dates';
@@ -130,6 +131,15 @@ describe('dates', () => {
     expect(relativeTime(new Date(at - 5 * 60_000).toISOString(), at)).toBe('5m ago');
     expect(relativeTime(new Date(at - 3 * 3_600_000).toISOString(), at)).toBe('3h ago');
     expect(relativeTime(new Date(at - 2 * 86_400_000).toISOString(), at)).toBe('2d ago');
+  });
+
+  it('dates a table row from the third day on, always with the year', () => {
+    const at = now.getTime();
+    const ago = (days: number) => recentOrDate(new Date(at - days * 86_400_000).toISOString(), at);
+    expect(ago(0.125)).toBe('3h ago');
+    expect(ago(1)).toBe('1d ago');
+    expect(ago(2.9)).toBe('2d ago');
+    expect(ago(3)).toMatch(/Oct.*23.*2026/);
   });
 
   it('says a follow-up’s state as Get Canada Sim’s admin does', () => {
