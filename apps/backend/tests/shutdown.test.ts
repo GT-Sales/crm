@@ -53,6 +53,30 @@ describe('createShutdownHandler', () => {
     expect(calls).toEqual(['close', 'stop', 'closeDatabase', 'exit:0']);
   });
 
+  it('waits for background work after the server closed and before the database closes', async () => {
+    const calls: string[] = [];
+    const handler = createShutdownHandler({
+      server: {
+        close: (callback) => {
+          calls.push('close');
+          callback();
+        },
+      },
+      drainBackground: async () => {
+        await Promise.resolve();
+        calls.push('drained');
+      },
+      closeDatabase: async () => {
+        calls.push('closeDatabase');
+      },
+      exit: (code) => {
+        calls.push(`exit:${code}`);
+      },
+    });
+    await handler();
+    expect(calls).toEqual(['close', 'drained', 'closeDatabase', 'exit:0']);
+  });
+
   it('drains the scheduler without waiting for HTTP connections to close', async () => {
     const calls: string[] = [];
     let releaseServer: () => void = () => undefined;

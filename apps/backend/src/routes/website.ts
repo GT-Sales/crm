@@ -42,6 +42,7 @@ import {
   type IdentityStore,
   type RecordIdentityOutcome,
 } from '../leads/identity-store.js';
+import { backgroundWork } from '../background-work.js';
 import {
   DatabaseLeadStore,
   ExternalRefTakenError,
@@ -151,7 +152,8 @@ export function createDefaultWebsiteRouteDependencies(): WebsiteRouteDependencie
           ? () => true
           : (req, action) => verifiers.get(action)?.(req.get('x-turnstile-token')) ?? false,
     },
-    leads: { store: new DatabaseLeadStore() },
+    // The customer's answer does not wait for the automations their order starts.
+    leads: { store: new DatabaseLeadStore(undefined, undefined, backgroundWork) },
     orderLinkSecret: loadTrackingSecret(),
     plans: { store: new DatabasePlanStore() },
     hiring: { store: new DatabaseHiringStore({ email: customerEmailEnvironmentFromEnv() }) },

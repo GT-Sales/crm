@@ -2,6 +2,7 @@ import { createErrorTrackerFromEnv, createOwnerAlertChannelFromEnv } from '@gt-s
 import { closeDatabase, pingDatabase } from '@gt-sales/db';
 
 import { createApp } from './app.js';
+import { backgroundWork } from './background-work.js';
 import { isConnectionLevelError, logRequestError } from './http/logger.js';
 import {
   createBackendScheduler,
@@ -54,6 +55,7 @@ const shutdown = createShutdownHandler({
   server,
   scheduler,
   closeDatabase,
+  drainBackground: () => backgroundWork.drain(),
   abortInFlight: abortActiveAssistantTurns,
   exit: (code) => process.exit(code),
 });
