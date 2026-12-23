@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildPropertyCatalog, type PropertyRow } from '@gt-sales/contracts';
 
-import { relativeTime } from '../../lib/dates';
+import { recentOrDate } from '../../lib/dates';
 import { readableSource } from '../../lib/source-label';
 import type { InboxQuery } from './inbox-query';
 import { LeadsTable, NO_LEAD_SELECTION, type LeadSelection } from './leads-table';
@@ -139,12 +139,11 @@ describe('LeadsTable', () => {
     expect(screen.queryByRole('columnheader', { name: 'Source' })).toBeNull();
     expect(screen.getByRole('columnheader', { name: 'Stage' })).toBeTruthy();
     const cell = name.closest('td');
-    // The email sits on its own line under the name, not beside it.
-    const secondary = screen.getByText('avery@example.com');
-    expect(secondary.closest('td')).toBe(cell);
-    expect(secondary.className).toContain('block');
-    expect(name.parentElement?.contains(secondary)).toBe(false);
-    expect(name.compareDocumentPosition(secondary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The name stands alone: the email is on the lead and in the row's menu.
+    expect(screen.queryByText('avery@example.com')).toBeNull();
+    // When the lead came in is the first column, dated once it is over two days old.
+    expect(screen.getAllByRole('columnheader')[0]?.textContent).toContain('Submitted');
+    expect(name.closest('tr')?.querySelector('td')?.textContent).toMatch(/Oct.*20.*2026/);
     // No pinned name column and no cell grid.
     expect(cell?.className).not.toContain('sticky');
     expect(cell?.className).toContain('py-2.5');
@@ -238,11 +237,10 @@ describe('LeadsTable', () => {
           'Internet',
           'Unassigned',
           readableSource('direct'),
-          relativeTime('2026-10-21T10:00:00.000Z'),
+          recentOrDate('2026-10-21T10:00:00.000Z'),
         ].join(' · '),
       );
-      // The email line and every other column are for wider screens; the table fits a phone.
-      expect(screen.getByText('avery@example.com').className).toMatch(/(^| )hidden( |$)/);
+      // Every other column is for wider screens; the table fits a phone.
       const row = leadCell.closest('tr');
       const others = [...(row?.querySelectorAll('td') ?? [])].filter((td) => td !== leadCell);
       expect(others.length).toBeGreaterThan(5);

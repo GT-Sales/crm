@@ -118,6 +118,7 @@ describe('saved view state', () => {
 
   it('lists the table columns the admin shows', () => {
     expect([...LEAD_TABLE_COLUMNS]).toEqual([
+      'created',
       'type',
       'stage',
       'assignee',
@@ -126,7 +127,6 @@ describe('saved view state', () => {
       'plan',
       'documents',
       'source',
-      'created',
       'activity',
     ]);
   });

@@ -407,7 +407,6 @@ export function TableRowsSkeleton({ columns, rows = 7 }: { columns: number; rows
               <Skeleton
                 className={cn('h-3.5', column === 0 ? 'w-32' : column % 2 ? 'w-16' : 'w-20')}
               />
-              {column === 0 ? <Skeleton className="mt-2 h-3 w-40" /> : null}
             </td>
           ))}
         </tr>

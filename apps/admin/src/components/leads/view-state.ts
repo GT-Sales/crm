@@ -54,9 +54,9 @@ export function viewStateToInboxQuery(state: SavedViewState, viewId: string): In
   return queryFromState(state, viewId);
 }
 
-/** "All leads": the unsaved default, with no view id. */
-export function allLeadsQuery(): InboxQuery {
-  return queryFromState(DEFAULT_LEAD_VIEW_STATE, undefined);
+/** "All leads": the unsaved default (the site's own columns, when given), with no view id. */
+export function allLeadsQuery(state: SavedViewState = DEFAULT_LEAD_VIEW_STATE): InboxQuery {
+  return queryFromState(state, undefined);
 }
 
 /**

@@ -61,45 +61,73 @@ export function takeLegacyHiddenColumns(workspaceId: string): LeadTableColumn[] 
   }
 }
 
-/**
- * A site's starting table: columns it hides (`?hide=`) and field columns it
- * adds (`?cols=`) until the viewer changes them.
- */
-const SITE_TABLE_DEFAULTS: Record<
-  string,
-  { hide?: readonly LeadTableColumn[]; cols?: readonly string[] }
-> = {
-  getcanadasim: { hide: ['assignee', 'nextTask'] },
-  canadawide: { cols: ['city'] },
+/** Which optional columns the leads table shows: the built-in ones turned off, the property ones added. */
+export interface TableColumnChoice {
+  hide: LeadTableColumn[];
+  columns: string[];
+}
+
+/** The default table of a site that has none of its own below. */
+const DEFAULT_TABLE: TableColumnChoice = { hide: ['nextTask'], columns: [] };
+const SITE_TABLES: Readonly<Record<string, TableColumnChoice>> = {
+  getcanadasim: { hide: ['assignee', 'nextTask'], columns: [] },
+  canadawide: { hide: ['nextTask'], columns: ['city'] },
+  't-mobile': { hide: ['nextTask'], columns: ['city'] },
 };
-const SITE_DEFAULTS_APPLIED_KEY = 'gt-leads-site-default-columns:';
+
+/** The site's default table, until the viewer changes its columns. */
+export function siteTableDefaults(workspaceSlug: string): TableColumnChoice {
+  return SITE_TABLES[workspaceSlug] ?? DEFAULT_TABLE;
+}
+
+const TABLE_CHOICE_KEY = 'gt-leads-table-columns:';
 
 /**
- * The site's starting columns, the first time this browser opens its inbox;
- * afterwards the viewer's own choice stands.
+ * The columns the inbox opens with when its address names none: the viewer's
+ * last choice in this browser, else the site's default.
  */
-export function takeSiteTableDefaults(
-  workspaceId: string,
-  workspaceSlug: string,
-): { hide?: LeadTableColumn[]; cols?: string[] } | undefined {
-  const defaults = SITE_TABLE_DEFAULTS[workspaceSlug];
-  if (!defaults) return undefined;
+export function openingTableColumns(workspaceId: string, workspaceSlug: string): TableColumnChoice {
   try {
-    const key = `${SITE_DEFAULTS_APPLIED_KEY}${workspaceId}`;
-    if (window.localStorage.getItem(key) !== null) return undefined;
-    window.localStorage.setItem(key, '1');
+    const saved: unknown = JSON.parse(
+      window.localStorage.getItem(`${TABLE_CHOICE_KEY}${workspaceId}`) ?? 'null',
+    );
+    if (
+      typeof saved === 'object' &&
+      saved !== null &&
+      'hide' in saved &&
+      'columns' in saved &&
+      Array.isArray(saved.hide) &&
+      Array.isArray(saved.columns)
+    ) {
+      const text = (entry: unknown): entry is string => typeof entry === 'string';
+      return {
+        hide: parseHiddenColumns(saved.hide.filter(text)),
+        columns: saved.columns.filter(text),
+      };
+    }
   } catch {
-    return undefined;
+    // Unreadable storage: the site's default stands.
   }
-  return {
-    ...(defaults.hide ? { hide: [...defaults.hide] } : {}),
-    ...(defaults.cols ? { cols: [...defaults.cols] } : {}),
-  };
+  return siteTableDefaults(workspaceSlug);
+}
+
+/** Keeps the viewer's columns for the next time the inbox opens; `undefined` goes back to the default. */
+export function rememberTableColumns(
+  workspaceId: string,
+  choice: TableColumnChoice | undefined,
+): void {
+  try {
+    const key = `${TABLE_CHOICE_KEY}${workspaceId}`;
+    if (choice) window.localStorage.setItem(key, JSON.stringify(choice));
+    else window.localStorage.removeItem(key);
+  } catch {
+    // Without storage the choice lasts as long as the address does.
+  }
 }
 
 export const SORT_FIELDS: readonly { field: string; label: string; first: 'asc' | 'desc' }[] = [
   { field: 'fullName', label: 'Name', first: 'asc' },
-  { field: 'createdAt', label: 'Created', first: 'desc' },
+  { field: 'createdAt', label: 'Submitted', first: 'desc' },
   { field: 'updatedAt', label: 'Last activity', first: 'desc' },
 ];
 
