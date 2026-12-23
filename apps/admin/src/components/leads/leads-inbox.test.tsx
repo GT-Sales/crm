@@ -578,9 +578,7 @@ describe('LeadsInbox', () => {
       expect(stages.filter((value) => value === 'new')).toHaveLength(1);
       fireEvent.change(screen.getByLabelText('Value'), { target: { value: 'installed' } });
       fireEvent.click(screen.getByRole('button', { name: 'Apply filter' }));
-      expect(navigation.replace).toHaveBeenLastCalledWith('/w/canadawide/leads?stage=installed', {
-        scroll: false,
-      });
+      expect(navigation.replace).toHaveBeenLastCalledWith('/w/canadawide/leads?stage=installed');
     });
 
     it('filters by a source as staff read it and by the day a lead was received', async () => {
