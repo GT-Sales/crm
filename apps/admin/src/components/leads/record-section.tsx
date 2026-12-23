@@ -52,7 +52,11 @@ export function CopyValueButton({ label, value }: { label: string; value: string
 }
 
 const ROW =
-  'grid min-h-10 grid-cols-[1rem_7.5rem_minmax(0,1fr)_auto] items-center gap-x-3 py-1 text-sm';
+  'group/row grid min-h-10 grid-cols-[1rem_7.5rem_minmax(0,1fr)_auto] items-center gap-x-3 py-1 text-sm';
+
+/** A row's icon and name, which light up while the row is pointed at or in use. */
+const ROW_NAME =
+  'text-muted-foreground transition-colors group-focus-within/row:text-foreground group-hover/row:text-foreground';
 
 /**
  * One fact in a `<dl>`: icon, label, value and, with `copy`, a copy button.
@@ -71,8 +75,8 @@ export function RecordRow({
 }) {
   return (
     <div className={ROW}>
-      <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
-      <dt className="text-muted-foreground">{label}</dt>
+      <Icon className={cn('size-4', ROW_NAME)} aria-hidden="true" />
+      <dt className={ROW_NAME}>{label}</dt>
       <dd className={cn('min-w-0 font-medium break-words', copy ? undefined : 'col-span-2')}>
         {children}
       </dd>
@@ -103,8 +107,8 @@ export function PropertyRow({
   const Row = control ? 'label' : 'div';
   return (
     <Row data-slot="panel-property" className={ROW}>
-      <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
-      <span className="text-muted-foreground">{label}</span>
+      <Icon className={cn('size-4', ROW_NAME)} aria-hidden="true" />
+      <span className={ROW_NAME}>{label}</span>
       <span className={cn('col-span-2 min-w-0', control ? undefined : 'truncate font-medium')}>
         {children}
       </span>
@@ -155,8 +159,7 @@ export function RecordSection({
 }
 
 /** The dropdowns, as one bordered group of rows. */
-export const DROPDOWN_GROUP =
-  'flex min-w-0 flex-col divide-y overflow-hidden rounded-lg border bg-card';
+export const DROPDOWN_GROUP = 'flex min-w-0 flex-col divide-y overflow-hidden rounded-lg border';
 
 /**
  * A section behind a dropdown, closed until its heading is pressed. Its

@@ -2325,6 +2325,33 @@ describe('LeadRecord header', () => {
     expect(controls?.nextElementSibling).toBe(screen.getByRole('group', { name: 'Key facts' }));
   });
 
+  it.each(['page', 'panel'] as const)(
+    'heads the %s with the name and two icons that say what they do',
+    async (variant) => {
+      // jsdom has none; the tooltip measures its trigger with it.
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        },
+      );
+      render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} variant={variant} />);
+      const copy = await screen.findByRole('button', { name: 'Copy info' });
+      const header = document.querySelector<HTMLElement>('[data-slot="lead-record-header"]');
+      if (!header) throw new Error('expected the record header');
+      expect(copy.textContent).toBe('');
+      expect(within(header).getByRole('button', { name: 'Archive' }).textContent).toBe('');
+      // Email and phone are in the contact section, not repeated as buttons here.
+      expect(within(header).queryByRole('link', { name: 'Email' })).toBeNull();
+      expect(within(header).queryByRole('link', { name: 'Call' })).toBeNull();
+      fireEvent.focus(copy);
+      expect((await screen.findByRole('tooltip')).textContent).toBe('Copy info');
+      vi.unstubAllGlobals();
+    },
+  );
+
   it('shows the stage alone, without controls, to a role that cannot change the lead', async () => {
     mocks.getStaffLead.mockResolvedValue(response({ access: { contacts: true, manage: false } }));
     render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} />);

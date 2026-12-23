@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   allowedStageMoves,
   defaultPropertyLayout,
@@ -31,12 +31,17 @@ import {
   TabsList,
   TabsTrigger,
   TabsContent,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
 } from '@gt-sales/ui';
 import {
   ArchiveIcon,
   MailIcon,
   PhoneIcon,
   ArrowLeftIcon,
+  CheckIcon,
   CopyIcon,
   FilesIcon,
   HistoryIcon,
@@ -114,16 +119,30 @@ const ATTRIBUTION_LABELS: Record<string, string> = {
   referrerHost: 'Referrer',
 };
 
-/** Up to two initials for the avatar; a dot when there is no name to draw from. */
-function initials(name: string): string {
-  const letters = name
-    .split(/\s+/)
-    .map((part) => Array.from(part)[0] ?? '')
-    .filter((letter) => /\p{L}/u.test(letter));
-  if (letters.length === 0) return '·';
-  return (letters.length === 1 ? letters : [letters[0], letters[letters.length - 1]])
-    .join('')
-    .toUpperCase();
+/** A header action as an icon alone; its name shows on hover and on keyboard focus. */
+function HeaderIconButton({
+  label,
+  icon: Icon,
+  className,
+  ...props
+}: Omit<ComponentProps<typeof Button>, 'children'> & { label: string; icon: LucideIcon }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={label}
+          className={cn('size-8 text-muted-foreground hover:text-foreground', className)}
+          {...props}
+        >
+          <Icon className="size-4" aria-hidden="true" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{label}</TooltipContent>
+    </Tooltip>
+  );
 }
 
 /** `not_needed` as staff read it: "Not needed". */
@@ -867,15 +886,7 @@ export function LeadRecordContent({
           leads
         </Link>
       )}
-      <div
-        className={cn('flex flex-wrap gap-x-4 gap-y-3', inPanel ? 'items-start' : 'items-center')}
-      >
-        <span
-          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
-          aria-hidden="true"
-        >
-          {initials(leadDisplayName(lead.contact))}
-        </span>
+      <div className={cn('flex gap-x-4', inPanel ? 'items-start' : 'items-center')}>
         {inPanel ? (
           <div className="min-w-0 flex-1">
             <Title className="text-xl leading-7 font-semibold tracking-tight text-balance break-words">
@@ -896,54 +907,36 @@ export function LeadRecordContent({
             </div>
           </div>
         )}
-        <div
-          className={cn('flex flex-wrap items-center gap-2', inPanel ? 'w-full' : 'justify-end')}
-        >
-          {access.contacts && lead.contact.email ? (
-            <Button asChild variant="outline" size="sm">
-              <a href={`mailto:${lead.contact.email}`}>
-                <MailIcon className="size-4" aria-hidden="true" /> Email
-              </a>
-            </Button>
-          ) : null}
-          {access.contacts && lead.contact.phone ? (
-            <Button asChild variant="outline" size="sm">
-              <a href={`tel:${lead.contact.phone}`}>
-                <PhoneIcon className="size-4" aria-hidden="true" /> Call
-              </a>
-            </Button>
-          ) : null}
-          {access.contacts ? (
-            <Button type="button" variant="outline" size="sm" onClick={() => void copySummary()}>
-              <CopyIcon className="size-4" aria-hidden="true" /> {copied ? 'Copied' : 'Copy info'}
-            </Button>
-          ) : null}
-          <span className={inPanel ? 'ml-auto' : undefined}>
-            {access.manage ? (
-              lead.deletedAt === null ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
-                  disabled={saving}
-                  onClick={() => void setArchived(true)}
-                >
-                  <ArchiveIcon className="size-4" aria-hidden="true" /> Archive
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={saving}
-                  onClick={() => void setArchived(false)}
-                >
-                  <RotateCcwIcon className="size-4" aria-hidden="true" /> Restore
-                </Button>
-              )
+        <TooltipProvider delayDuration={200}>
+          <div className="flex shrink-0 items-center gap-1">
+            {access.contacts ? (
+              <HeaderIconButton
+                label={copied ? 'Copied' : 'Copy info'}
+                icon={copied ? CheckIcon : CopyIcon}
+                onClick={() => void copySummary()}
+              />
             ) : null}
-          </span>
-        </div>
+            {access.manage && lead.deletedAt === null ? (
+              <HeaderIconButton
+                label="Archive"
+                icon={ArchiveIcon}
+                className="hover:bg-destructive/10 hover:text-destructive"
+                disabled={saving}
+                onClick={() => void setArchived(true)}
+              />
+            ) : null}
+            {access.manage && lead.deletedAt !== null ? (
+              <Button
+                type="button"
+                size="sm"
+                disabled={saving}
+                onClick={() => void setArchived(false)}
+              >
+                <RotateCcwIcon className="size-4" aria-hidden="true" /> Restore
+              </Button>
+            ) : null}
+          </div>
+        </TooltipProvider>
       </div>
       {inPanel ? null : (
         <>

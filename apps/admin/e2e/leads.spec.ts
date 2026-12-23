@@ -1293,6 +1293,10 @@ test('lead panel tabs preserve drafts and work on desktop and mobile', async ({
 }, testInfo) => {
   const errors = trackErrors(page);
   async function checkScrolledTabs(surface: Locator) {
+    // With every dropdown closed Home fits the window, so open two to have a page to scroll.
+    for (const name of ['Order', 'Request']) {
+      await openSection(surface.getByRole('region', { name, exact: true }));
+    }
     const tabs = surface.getByRole('tablist', { name: 'Lead sections' });
     const scroller = surface.locator('[data-slot="tabs"]').locator('..');
     await scroller.evaluate((element) => {
