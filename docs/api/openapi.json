@@ -24719,6 +24719,7 @@
                                 "items": {
                                   "type": "string",
                                   "enum": [
+                                    "created",
                                     "type",
                                     "stage",
                                     "assignee",
@@ -24727,7 +24728,6 @@
                                     "plan",
                                     "documents",
                                     "source",
-                                    "created",
                                     "activity"
                                   ]
                                 }
@@ -25071,6 +25071,7 @@
                               "items": {
                                 "type": "string",
                                 "enum": [
+                                  "created",
                                   "type",
                                   "stage",
                                   "assignee",
@@ -25079,7 +25080,6 @@
                                   "plan",
                                   "documents",
                                   "source",
-                                  "created",
                                   "activity"
                                 ]
                               }
@@ -25389,6 +25389,7 @@
                         "items": {
                           "type": "string",
                           "enum": [
+                            "created",
                             "type",
                             "stage",
                             "assignee",
@@ -25397,7 +25398,6 @@
                             "plan",
                             "documents",
                             "source",
-                            "created",
                             "activity"
                           ]
                         }
@@ -25534,6 +25534,7 @@
                               "items": {
                                 "type": "string",
                                 "enum": [
+                                  "created",
                                   "type",
                                   "stage",
                                   "assignee",
@@ -25542,7 +25543,6 @@
                                   "plan",
                                   "documents",
                                   "source",
-                                  "created",
                                   "activity"
                                 ]
                               }
@@ -25856,6 +25856,7 @@
                         "items": {
                           "type": "string",
                           "enum": [
+                            "created",
                             "type",
                             "stage",
                             "assignee",
@@ -25864,7 +25865,6 @@
                             "plan",
                             "documents",
                             "source",
-                            "created",
                             "activity"
                           ]
                         }
