@@ -148,6 +148,7 @@ import {
 } from '@gt-sales/contracts';
 
 import { trackedFetch } from './activity';
+import { clearPrefetchedLead, prefetchLead, takePrefetchedLead } from './lead-prefetch';
 import {
   clearReferenceReads,
   membersInFlight,
@@ -168,7 +169,8 @@ export { BackendError };
 
 function client(accessToken: string, options: { quiet?: boolean } = {}) {
   // trackedFetch drives the top loading bar (components/top-loading-bar.tsx).
-  // A quiet client leaves the bar alone: Ask AI shows its own "thinking" line.
+  // A quiet client leaves the bar alone: Ask AI shows its own "thinking" line,
+  // and nobody waits for a read ahead of a click or for a lead marked opened.
   return createBackendClient({
     baseUrl: API_BASE_URL,
     credential: accessToken,
@@ -459,12 +461,26 @@ export async function getLeadBoard(
   return client(accessToken).staff.leadBoard(workspaceId, query);
 }
 
+/** The session is part of the key: another sign-in never sees what this one read. */
+const leadKey = (accessToken: string, workspaceId: string, leadId: string) =>
+  [accessToken, workspaceId, leadId].join(' ');
+
+/** Reads a lead before it is clicked, for the next `getStaffLead` to use. */
+export function prefetchStaffLead(accessToken: string, workspaceId: string, leadId: string): void {
+  prefetchLead(leadKey(accessToken, workspaceId, leadId), () =>
+    client(accessToken, { quiet: true }).staff.getLead(workspaceId, leadId),
+  );
+}
+
+/** The lead page: as just read ahead of the click (lead-prefetch.ts), else read now. */
 export async function getStaffLead(
   accessToken: string,
   workspaceId: string,
   leadId: string,
 ): Promise<GetWorkspaceLeadResponse> {
-  return client(accessToken).staff.getLead(workspaceId, leadId);
+  return takePrefetchedLead(leadKey(accessToken, workspaceId, leadId), () =>
+    client(accessToken).staff.getLead(workspaceId, leadId),
+  );
 }
 
 export async function updateStaffLead(
@@ -473,7 +489,11 @@ export async function updateStaffLead(
   leadId: string,
   body: UpdateWorkspaceLeadRequest,
 ): Promise<UpdateWorkspaceLeadResponse> {
-  return client(accessToken).staff.updateLead(workspaceId, leadId, body);
+  try {
+    return await client(accessToken).staff.updateLead(workspaceId, leadId, body);
+  } finally {
+    clearPrefetchedLead();
+  }
 }
 
 /** Queues a mail to the lead's customer (a SIM order's number, or a message staff wrote), sent within a minute. */
@@ -492,7 +512,7 @@ export async function markLeadOpened(
   workspaceId: string,
   leadId: string,
 ): Promise<MarkLeadOpenedResponse> {
-  return client(accessToken).staff.markLeadOpened(workspaceId, leadId);
+  return client(accessToken, { quiet: true }).staff.markLeadOpened(workspaceId, leadId);
 }
 
 /** Moves the lead to the archive (`POST …/archive`) or back (`POST …/restore`); both idempotent. */
@@ -503,7 +523,13 @@ export async function setLeadArchived(
   archived: boolean,
 ): Promise<LeadTrashResponse> {
   const staff = client(accessToken).staff;
-  return archived ? staff.archiveLead(workspaceId, leadId) : staff.restoreLead(workspaceId, leadId);
+  try {
+    return await (archived
+      ? staff.archiveLead(workspaceId, leadId)
+      : staff.restoreLead(workspaceId, leadId));
+  } finally {
+    clearPrefetchedLead();
+  }
 }
 
 export async function addLeadNote(

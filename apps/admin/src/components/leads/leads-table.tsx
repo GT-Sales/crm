@@ -68,6 +68,7 @@ import {
   PersonChip,
   StageBadge,
 } from './lead-display';
+import { useRowPress } from './use-row-press';
 import { propertyColumnLabel, propertyColumnProperty } from './lead-fields';
 import { readableSource } from '../../lib/source-label';
 
@@ -277,7 +278,13 @@ export function LeadsTable({
    * its name opens `onOpen`, and the name links to `href` (the list with the
    * panel open) for a new tab.
    */
-  panel?: { openId?: string; href(leadId: string): string; onOpen(leadId: string): void };
+  panel?: {
+    openId?: string;
+    href(leadId: string): string;
+    onOpen(leadId: string): void;
+    /** The pointer rests on a lead: likely the next one opened. */
+    onHover?(leadId: string): void;
+  };
   /** A new value asks for the same page again (a lead changed in the side panel). */
   reloadToken?: number;
   /**
@@ -300,6 +307,7 @@ export function LeadsTable({
   density?: TableDensity;
 }) {
   const router = useRouter();
+  const press = useRowPress(panel?.onHover);
   const [pageSizeChoice, setPageSizeChoice] = useStoredChoice<LeadPageSize>(
     LEAD_PAGE_SIZE_KEY,
     LEAD_PAGE_SIZES,
@@ -679,6 +687,7 @@ export function LeadsTable({
                     key={lead.id}
                     aria-current={panel?.openId === lead.id ? 'true' : undefined}
                     className="group/row cursor-pointer border-b transition-colors last:border-0 hover:bg-muted/40 aria-[current=true]:bg-muted/60"
+                    {...press.rowProps(lead.id)}
                     onClick={(event) => {
                       // Let a real link, a modifier-click or a text selection behave natively;
                       // the checkbox cell ticks the row and opens nothing.
@@ -688,7 +697,7 @@ export function LeadsTable({
                       ) {
                         return;
                       }
-                      if (window.getSelection()?.toString()) return;
+                      if (press.selectedText(event)) return;
                       openLead(lead);
                     }}
                   >
@@ -718,6 +727,8 @@ export function LeadsTable({
                         <Link
                           href={leadHref(lead)}
                           data-lead-id={lead.id}
+                          // The panel opens in the browser: a page read ahead per row is wasted.
+                          prefetch={panel ? false : undefined}
                           className={cn(
                             'min-w-0 truncate text-foreground hover:underline',
                             leadNameWeight(lead.isNew),
