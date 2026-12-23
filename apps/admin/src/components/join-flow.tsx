@@ -15,7 +15,6 @@ import {
 } from '@gt-sales/ui';
 
 import { useGoogleSignIn } from './google-sign-in';
-import { SecondStep } from './second-step';
 import { checkJoin, getStaffWorkspaces, updateStaffProfile } from '../lib/api';
 import { firstWorkspacePath } from '../lib/auth-navigation';
 import { getStaffAuth, isStaffAuthConfigured } from '../lib/supabase-auth';
@@ -24,11 +23,11 @@ import { getStaffAuth, isStaffAuthConfigured } from '../lib/supabase-auth';
  * Creating a staff account from an invitation
  * (docs/superpowers/specs/2026-12-13-staff-invitation-design.md): the email
  * is checked against the pending invitations, Supabase emails a one-time
- * code, and once the code is verified the new member sets up their
- * authenticator app, then chooses their name and password. Loading their sites accepts the invitation.
+ * code, and once the code is verified the new member chooses their name and
+ * password. Loading their sites accepts the invitation.
  */
 
-type Step = 'email' | 'code' | 'secure' | 'profile';
+type Step = 'email' | 'code' | 'profile';
 
 export const NOT_INVITED_MESSAGE =
   'No invitation found for this email. Ask your admin to invite you.';
@@ -107,7 +106,8 @@ export function JoinFlow() {
         type: 'email',
       });
       if (error || !data.session) throw error ?? new Error('That code did not work.');
-      setStep('secure');
+      setAccessToken(data.session.access_token);
+      setStep('profile');
     }, 'That code did not work. Check it, or send a new one.');
   }
 
@@ -137,7 +137,6 @@ export function JoinFlow() {
   const descriptions: Record<Step, string> = {
     email: 'Enter the email address your admin invited.',
     code: `We sent a 6-digit code to ${email}. It expires in 1 hour.`,
-    secure: 'The CRM asks for a code from your phone each time you sign in.',
     profile: 'Choose the name your team will see and a password.',
   };
 
@@ -205,15 +204,6 @@ export function JoinFlow() {
               {resendIn > 0 ? `Resend code in ${resendIn}s` : 'Resend code'}
             </Button>
           </form>
-        ) : null}
-
-        {step === 'secure' ? (
-          <SecondStep
-            onVerified={(token) => {
-              setAccessToken(token);
-              setStep('profile');
-            }}
-          />
         ) : null}
 
         {step === 'profile' ? (

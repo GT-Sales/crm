@@ -101,7 +101,7 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0060, 0061   | Explicit central admin grants, authorization audits and restricted database routines                                                                            | 2026-12-21              |
 | 0062, 0063   | Shared central report settings history and restricted defaults function                                                                                         | 2026-12-21              |
 | 0064         | The CanadaWide mirror also copies the Rogers/Fido answer; needs Get Canada Sim migration 0047 first                                                             | 2026-12-22              |
-| 0065         | SINs leave the old admin's table: the mirror skips them, and the backend seals then removes the plain ones                                                      | **Not applied**         |
+| 0065         | SINs leave the old admin's table: the mirror skips them, and the backend seals then removes the plain ones                                                      | 2026-12-23              |
 
 "By 2026-11-19" means the migration was found applied when the whole
 database was checked that day. What each migration contains is its SQL file
