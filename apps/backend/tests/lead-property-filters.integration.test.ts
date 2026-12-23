@@ -234,6 +234,54 @@ databaseTest('lead property filters, sorting and columns (staff-queries)', () =>
     await admin?.end();
   });
 
+  test('the summary names the properties each type holds data for', async () => {
+    const scope = { workspaceId: SITE, actorId: ACTOR };
+    const { types } = await work.summary({ ...scope, usedProperties: true });
+    const sim = types.find((entry) => entry.leadType === 'sim_order')?.usedProperties;
+    expect(sim).toEqual(expect.arrayContaining(['arrivalDate', 'gotVisa', 'permitType']));
+    // No SIM lead of the site has these, and an order default is not data.
+    expect(sim).not.toContain('shippingAddress');
+    expect(sim).not.toContain('paymentStatus');
+
+    // Asked for only by the inbox.
+    const plain = await work.summary(scope);
+    expect(plain.types.every((entry) => entry.usedProperties === undefined)).toBe(true);
+  });
+
+  test('blank, archived, restricted and other sites’ values are not data; stored order and custom values are', async () => {
+    const lead = (payload: Record<string, string>) => ({
+      workspaceId: OTHER_SITE,
+      leadType: 'internet',
+      stage: 'new',
+      payload,
+    });
+    const ids = ['a1', 'a2', 'a3'].map((end) => `97000000-0000-4000-8000-0000000000${end}`);
+    const [active = '', trashed = '', restricted = ''] = ids;
+    await insertLead({ ...lead({ city: 'Regina', state: '  ', zip: '1' }), id: active });
+    await insertLead({ ...lead({ aptUnit: '4' }), id: trashed, trashed: true });
+    await insertLead({ ...lead({ postalCode: 'S4P' }), id: restricted, restricted: true });
+    try {
+      await admin`
+        update app.leads
+        set order_details = '{"planId":"70000000-0000-4000-8000-000000000001","courier":null}'::jsonb,
+            custom_values = '{"custom_tier":"gold"}'::jsonb
+        where id = ${active}
+      `;
+      const { types } = await work.summary({
+        workspaceId: OTHER_SITE,
+        actorId: ACTOR,
+        usedProperties: true,
+      });
+      expect(types.find((entry) => entry.leadType === 'internet')?.usedProperties).toEqual([
+        'city',
+        'custom_tier',
+        'plan',
+      ]);
+    } finally {
+      await admin`delete from app.leads where id = any(${ids})`;
+    }
+  });
+
   test('filters by text (case-insensitive eq, escaped contains, empty, notEmpty)', async () => {
     const eqRes = await leadStore.listLeads({
       workspaceId: SITE,

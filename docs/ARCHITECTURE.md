@@ -65,6 +65,9 @@ line gives the routes and the action needed.
   free-text search is never a query parameter (`?q=` is `400`): it travels in
   the body of the two `search` routes, so a customer's name, email or phone is
   in no URL.
+  With `usedProperties=1` the summary also names, per lead type, the properties
+  at least one active lead holds a value for; the inbox offers only those to
+  filter, sort and show, since sites share lead types but not form fields.
 - **One lead** (`GET`/`PATCH /leads/:leadId`;
   `POST …/{opened,notes,tasks,archive,restore,customer-emails}`;
   `workspace.read` to read, `lead.manage` to change). Without contact access a
