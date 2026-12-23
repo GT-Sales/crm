@@ -1,7 +1,7 @@
 import {
   codePropertyCatalog,
   filterableLeadProperties,
-  isValidLeadPropertyFilter,
+  isValidLeadListFilter,
   isValidLeadSort,
   LEAD_TABLE_COLUMNS,
   leadAssigneeFilterSchema,
@@ -85,7 +85,7 @@ function parseWhereParam(
   const valid: LeadPropertyFilter[] = [];
   for (const item of decoded) {
     const candidate = parsed(leadPropertyFilterSchema.safeParse(item));
-    if (candidate && isValidLeadPropertyFilter(candidate, leadType, catalog)) {
+    if (candidate && isValidLeadListFilter(candidate, leadType, catalog)) {
       valid.push(candidate);
     }
   }
@@ -180,7 +180,7 @@ export function filterQueryForLeadType(
     filterableLeadProperties(nextType, catalog).map((entry) => entry.key),
   );
   const nextWhere = query.where?.filter((filter) =>
-    isValidLeadPropertyFilter(filter, nextType, catalog),
+    isValidLeadListFilter(filter, nextType, catalog),
   );
   const nextCols = query.columns?.filter((key) => allowedCols.has(key));
   const nextSort =

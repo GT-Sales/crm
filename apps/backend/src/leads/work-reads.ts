@@ -14,6 +14,7 @@ import {
   selectLeadDetail,
   selectLeadStats,
   selectLeadSummary,
+  selectLeadSources,
   selectUsedProperties,
 } from './staff-queries.js';
 
@@ -24,15 +25,17 @@ export class LeadReads {
   summary(input: Scope & { dueBy?: string; usedProperties?: boolean }) {
     return this.database.withTenantTx(input, async (tx) => {
       if (!input.usedProperties) return selectLeadSummary(tx, input.dueBy);
-      const [summary, used] = await Promise.all([
+      const [summary, used, sources] = await Promise.all([
         selectLeadSummary(tx, input.dueBy),
         selectUsedProperties(tx),
+        selectLeadSources(tx),
       ]);
       return {
         ...summary,
         types: summary.types.map((entry) => ({
           ...entry,
           usedProperties: used.get(entry.leadType) ?? [],
+          sources: sources.get(entry.leadType) ?? [],
         })),
       };
     });

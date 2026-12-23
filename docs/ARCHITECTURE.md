@@ -69,6 +69,10 @@ line gives the routes and the action needed.
   at least one active lead holds a value for; the inbox and the dashboard offer
   only those, A to Z, since sites share lead types but not form fields. The
   inbox's list also has Stage and Assignee, which set `stage` and `assignee`.
+  A list's `where` may also name the lead's own `source` (its exact labels,
+  which the same summary lists) and `createdAt` (a day's start with its
+  offset); the board, export and saved views take them too, a flow's
+  conditions and the dashboard do not (`isValidLeadListFilter`).
 - **One lead** (`GET`/`PATCH /leads/:leadId`;
   `POST …/{opened,notes,tasks,archive,restore,customer-emails}`;
   `workspace.read` to read, `lead.manage` to change). Without contact access a

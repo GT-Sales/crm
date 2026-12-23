@@ -2,7 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import {
   allowedStageMoves,
   areValidLeadColumns,
-  areValidLeadPropertyFilters,
+  areValidLeadListFilters,
   isValidLeadSort,
   parseLeadSort,
   createLeadNoteRequestSchema,
@@ -153,7 +153,7 @@ export function createStaffLeadRoutes(context: StaffRouteContext): Router {
       const catalog = await siteCatalog(req, workspaceId, actor.actorId);
       if (
         (filters.where !== undefined &&
-          !areValidLeadPropertyFilters(filters.where, filters.type, catalog)) ||
+          !areValidLeadListFilters(filters.where, filters.type, catalog)) ||
         (filters.sort !== undefined && !isValidLeadSort(filters.sort, filters.type, catalog)) ||
         (filters.columns !== undefined &&
           !areValidLeadColumns(filters.columns, filters.type, catalog))
@@ -299,7 +299,7 @@ export function createStaffLeadRoutes(context: StaffRouteContext): Router {
       const catalog = await siteCatalog(req, workspaceId, actor.actorId);
       if (
         filters.where !== undefined &&
-        !areValidLeadPropertyFilters(filters.where, filters.type, catalog)
+        !areValidLeadListFilters(filters.where, filters.type, catalog)
       ) {
         sendStaffAuthError(res, req.id, 'invalid_request', 400);
         return;

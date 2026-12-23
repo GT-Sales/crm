@@ -208,7 +208,7 @@ export interface UpdateTaskInput extends WriteScope {
 export interface LeadWorkStore {
   /**
    * With `dueBy`, each type also counts its leads with a follow-up due by that
-   * day; with `usedProperties`, it names its properties that hold data.
+   * day; with `usedProperties`, it names its properties that hold data and its sources.
    */
   summary(
     input: Scope & { dueBy?: string; usedProperties?: boolean },

@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   DEFAULT_LEAD_VIEW_STATE,
-  isValidLeadPropertyFilter,
+  isValidLeadListFilter,
   leadCountdownField,
   leadExportPropertyField,
   leadPropertyOperators,
@@ -14,6 +14,7 @@ import {
   leadTypeLabel,
   type FilterableLeadProperty,
   type LeadExportFilter,
+  type LeadOwnFilterKey,
   type LeadPropertyFilter,
   type LeadPropertyOperator,
   type LeadStageDefinition,
@@ -68,7 +69,9 @@ import {
 import { useInboxViews } from './use-inbox-views';
 import { useInboxQuery } from './use-inbox-query';
 import {
+  localDayStart,
   offeredProperties,
+  offeredSources,
   propertyFilterParts,
   propertyOperatorLabel,
   sortedByLabel,
@@ -120,15 +123,25 @@ import {
 
 const SEARCH_DELAY_MS = 300;
 
-/** The filter list's own keys for the lead's stage and assignee; no property has them. */
+/** The filter list's keys for the lead's own fields; no property has them. */
 const STAGE_FIELD = 'stage';
 const ASSIGNEE_FIELD = 'assignee';
+const SOURCE_FIELD = 'source' satisfies LeadOwnFilterKey;
+const RECEIVED_FIELD = 'createdAt' satisfies LeadOwnFilterKey;
 
-/** Stage and assignee are matched exactly (one value each); a property by its kind's operators. */
+/** How each of the lead's own fields is matched; a property by its kind's operators. */
 function filterOperators(field: FilterableLeadProperty): readonly LeadPropertyOperator[] {
-  return field.key === STAGE_FIELD || field.key === ASSIGNEE_FIELD
-    ? ['eq']
-    : leadPropertyOperators(field.kind);
+  switch (field.key) {
+    case STAGE_FIELD:
+    case ASSIGNEE_FIELD:
+      return ['eq'];
+    case SOURCE_FIELD:
+      return ['eq', 'in'];
+    case RECEIVED_FIELD:
+      return ['gte', 'lte', 'eq'];
+    default:
+      return leadPropertyOperators(field.kind);
+  }
 }
 
 /** The stages of these lead types in catalogue order, each key once. */
@@ -433,9 +446,10 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   const stages = stagesOf(
     query.type ? [query.type] : query.archived ? [] : tabTypes.map((entry) => entry.leadType),
   );
-  // Stage and assignee are fields of the lead itself, not form properties:
-  // staff look for them in the same list, and choosing one there sets the same
-  // filter as the menu's own control.
+  const sources = offeredSources(query.type, summaryTypes);
+  // Stage, assignee, source and the received date are the lead's own, not form
+  // properties: staff look for them in the same list. Stage and assignee set
+  // the same filter as the menu's own controls.
   const filterFields: FilterableLeadProperty[] = sortedByLabel([
     ...availableProperties,
     ...(query.layout === 'table' && stages.length > 0
@@ -448,6 +462,19 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
           },
         ]
       : []),
+    ...(sources.size > 0
+      ? [
+          {
+            key: SOURCE_FIELD,
+            label: 'Source',
+            kind: 'choice' as const,
+            options: sortedByLabel(
+              [...sources.keys()].map((name) => ({ value: name, label: name })),
+            ),
+          },
+        ]
+      : []),
+    { key: RECEIVED_FIELD, label: 'Received date', kind: 'date' as const },
     {
       key: ASSIGNEE_FIELD,
       label: 'Assignee',
@@ -507,7 +534,18 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
       return;
     }
     let candidate: LeadPropertyFilter;
-    if (selectedOp === 'empty' || selectedOp === 'notEmpty') {
+    if (selectedProperty.key === SOURCE_FIELD) {
+      const names = selectedOp === 'in' ? draftMulti : [draftValue];
+      candidate = {
+        key: SOURCE_FIELD,
+        op: 'in',
+        value: names.flatMap((name) => sources.get(name) ?? []),
+      };
+    } else if (selectedProperty.key === RECEIVED_FIELD) {
+      const start = localDayStart(draftValue);
+      if (!start) return;
+      candidate = { key: RECEIVED_FIELD, op: selectedOp, value: start };
+    } else if (selectedOp === 'empty' || selectedOp === 'notEmpty') {
       candidate = { key: selectedProperty.key, op: selectedOp };
     } else if (selectedProperty.kind === 'yesNo') {
       candidate = { key: selectedProperty.key, op: selectedOp, value: draftValue !== 'false' };
@@ -544,7 +582,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     } else {
       candidate = { key: selectedProperty.key, op: selectedOp, value: draftValue.trim() };
     }
-    if (!isValidLeadPropertyFilter(candidate, query.type, catalog)) return;
+    if (!isValidLeadListFilter(candidate, query.type, catalog)) return;
     const current = latestQuery.current.where ?? [];
     if (current.length >= 10) return;
     const next = [...current, candidate];

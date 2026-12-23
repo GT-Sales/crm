@@ -481,6 +481,7 @@ describe('LeadsInbox', () => {
           'assignee',
           'city',
           'postalCode',
+          'createdAt',
           'stage',
         ]),
       );
@@ -510,6 +511,46 @@ describe('LeadsInbox', () => {
       });
     });
 
+    it('filters by a source as staff read it and by the day a lead was received', async () => {
+      const summary = summaryWith(['city'], []);
+      mocks.getLeadsSummary.mockResolvedValue({
+        ...summary,
+        types: summary.types.map((entry) => ({
+          ...entry,
+          sources: ['direct', 'referrer:facebook.com', 'referrer:m.facebook.com'],
+        })),
+      });
+      navigation.search = 'type=internet';
+      render(<LeadsInbox workspaceSlug="canadawide" />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Filters' }));
+      await waitFor(() =>
+        expect(optionValues(screen.getByLabelText('Property'))).toContain('source'),
+      );
+      const lastWhere = (): unknown => {
+        const url = String(navigation.replace.mock.lastCall?.[0]);
+        return JSON.parse(new URLSearchParams(url.split('?')[1]).get('where') ?? 'null');
+      };
+      fireEvent.change(screen.getByLabelText('Property'), { target: { value: 'source' } });
+      expect(optionValues(screen.getByLabelText('Value'))).toEqual(['Direct', 'Facebook']);
+      fireEvent.change(screen.getByLabelText('Value'), { target: { value: 'Facebook' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Apply filter' }));
+      expect(lastWhere()).toEqual([
+        { key: 'source', op: 'in', value: ['referrer:facebook.com', 'referrer:m.facebook.com'] },
+      ]);
+
+      fireEvent.click(screen.getByRole('button', { name: /^Filters/ }));
+      fireEvent.change(await screen.findByLabelText('Property'), {
+        target: { value: 'createdAt' },
+      });
+      fireEvent.change(screen.getByLabelText('Value'), { target: { value: '2026-12-23' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Apply filter' }));
+      expect(lastWhere()).toContainEqual({
+        key: 'createdAt',
+        op: 'gte',
+        value: expect.stringMatching(/^2026-12-23T00:00:00[+-]\d{2}:\d{2}$/),
+      });
+    });
+
     it('leaves out a stored key the type does not list as a field', async () => {
       mocks.getLeadsSummary.mockResolvedValue({
         ...summaryWith([], []),
@@ -525,6 +566,7 @@ describe('LeadsInbox', () => {
           'assignee',
           'company',
           'planId',
+          'createdAt',
           'stage',
         ]),
       );
@@ -538,6 +580,7 @@ describe('LeadsInbox', () => {
         expect(optionValues(screen.getByLabelText('Property'))).toEqual([
           'assignee',
           'city',
+          'createdAt',
           'simType',
           'stage',
         ]),

@@ -12,6 +12,7 @@ import {
 import { contextWorkspaceId, withTenantTx, type DatabaseClient } from '@gt-sales/db';
 import { z } from 'zod';
 
+import { sourceLabelSql } from '../leads/source.js';
 import type { Scope } from '../tenant-scope.js';
 
 /**
@@ -50,21 +51,6 @@ export interface ReportStore {
 }
 
 type ReportDatabase = Pick<DatabaseClient, 'withTenantTx'>;
-
-/** The `deriveSource` label of a jsonb attribution expression, in SQL. */
-export function sourceLabelSql(attribution: SQL): SQL {
-  return sql`(case
-    when nullif(${attribution} ->> 'partnerCode', '') is not null then
-      'partner:' || (${attribution} ->> 'partnerCode')
-        || case when ${attribution} -> 'partnerCodeMatched' = 'true'::jsonb then '' else ' (unmatched)' end
-    when nullif(${attribution} ->> 'utmSource', '') is not null then
-      'utm:' || (${attribution} ->> 'utmSource')
-        || coalesce('/' || nullif(${attribution} ->> 'utmMedium', ''), '')
-    when nullif(${attribution} ->> 'referrerHost', '') is not null then
-      'referrer:' || (${attribution} ->> 'referrerHost')
-    else 'direct'
-  end)`;
-}
 
 /** The kind of `sourceLabelSql`'s label, by the same precedence. */
 export function sourceKindSql(attribution: SQL): SQL {
