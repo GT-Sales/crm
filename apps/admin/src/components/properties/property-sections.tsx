@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useState, type JSX, type ReactNode } from 'react';
+import { useMemo, useState, type JSX } from 'react';
 import {
   renderPropertyLayout,
   type LeadOrder,
@@ -10,11 +10,26 @@ import {
   type PropertyValue,
   type SiteProperty,
 } from '@gt-sales/contracts';
-import { Button, Card, CardContent } from '@gt-sales/ui';
+import { Button } from '@gt-sales/ui';
+import {
+  CalendarIcon,
+  CircleCheckIcon,
+  ClockIcon,
+  DollarSignIcon,
+  HashIcon,
+  LinkIcon,
+  ListIcon,
+  MailIcon,
+  MapPinIcon,
+  PhoneIcon,
+  TextIcon,
+  type LucideIcon,
+} from 'lucide-react';
 
 import { dateTimeLabel } from '../../lib/dates';
 import { CountdownLabel } from '../leads/lead-display';
 import { extraFormFields, type FormField } from '../leads/lead-fields';
+import { CollapsibleSection, RecordRow } from '../leads/record-section';
 import { LeadFormEditor, storedValue, type PropertyEdits } from '../leads/lead-form-editor';
 import { BILLING_PERIOD_LABELS } from '../plans/plan-editor';
 import { PropertyValueText } from './property-value';
@@ -49,14 +64,38 @@ function FrozenPlan({ plan }: { plan: PlanSnapshot | null }) {
   );
 }
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-3 py-1.5 text-sm">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 break-words">{children}</dd>
-    </div>
-  );
-}
+const KIND_ICONS: Partial<Record<SiteProperty['kind'], LucideIcon>> = {
+  date: CalendarIcon,
+  dateTime: ClockIcon,
+  count: HashIcon,
+  number: HashIcon,
+  money: DollarSignIcon,
+  yesNo: CircleCheckIcon,
+  choice: ListIcon,
+  email: MailIcon,
+  phone: PhoneIcon,
+  url: LinkIcon,
+};
+
+const PLACE_KEYS: ReadonlySet<string> = new Set([
+  'streetAddress',
+  'aptUnit',
+  'city',
+  'postalCode',
+  'state',
+  'zipCode',
+  'landingCity',
+  'shippingAddress',
+  'canadaAddress',
+  'country',
+]);
+
+const propertyIcon = (property: Pick<SiteProperty, 'key' | 'kind'>): LucideIcon =>
+  PLACE_KEYS.has(property.key) ? MapPinIcon : (KIND_ICONS[property.kind] ?? TextIcon);
+
+/** How much a closed section holds: "3 fields", or that it is empty. */
+const fieldCount = (count: number) =>
+  count === 0 ? 'Empty' : `${String(count)} ${count === 1 ? 'field' : 'fields'}`;
 
 const isEmpty = (value: unknown) =>
   value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
@@ -122,6 +161,7 @@ function PropertySection({
   order,
   canEdit,
   canRevealSensitive,
+  openSignal,
   onSave,
 }: {
   label: string;
@@ -132,9 +172,9 @@ function PropertySection({
   order: LeadOrder | undefined;
   canEdit: boolean;
   canRevealSensitive: boolean;
+  openSignal?: number;
   onSave(edits: PropertyEdits): Promise<string | undefined>;
 }) {
-  const headingId = useId();
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string>();
@@ -170,85 +210,82 @@ function PropertySection({
   }
 
   return (
-    <Card>
-      <CardContent>
-        <section aria-labelledby={headingId} className="flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <h2 id={headingId} className="text-base font-semibold">
-              {label}
-            </h2>
-            {editable.length > 0 && !editing ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setMessage(undefined);
-                  setEditing(true);
-                }}
-              >
-                Edit
-              </Button>
-            ) : null}
-          </div>
-          {editing ? (
-            <LeadFormEditor
-              properties={editable}
-              form={form}
-              customValues={customValues}
-              order={orderValues}
-              hints={frozenPlan && editable.some(isOrderPlan) ? { plan: frozenPlan } : undefined}
-              saving={saving}
-              onSave={(edits) => void save(edits)}
-              onCancel={() => {
-                setMessage(undefined);
-                setEditing(false);
-              }}
-            />
-          ) : (
-            <dl>
-              {shown.map((property) =>
-                missing.has(property.key) ? (
-                  <Row key={property.key} label={property.label}>
-                    <span className="text-muted-foreground" title="Not recorded yet">
-                      —
-                    </span>
-                  </Row>
-                ) : (
-                  <Row key={property.key} label={property.label}>
-                    <PropertyReading
-                      property={property}
-                      value={valueOf(property)}
-                      form={form}
-                      frozenPlan={order?.plan}
-                      canRevealSensitive={canRevealSensitive}
-                    />
-                    {isOrderPlan(property) ? frozenPlan : null}
-                  </Row>
-                ),
-              )}
-              {extras.map((field) => (
-                <Row key={field.key} label={field.label}>
-                  {field.value}
-                </Row>
-              ))}
-            </dl>
+    <CollapsibleSection
+      title={label}
+      summary={fieldCount(rows.length + extras.length)}
+      openSignal={openSignal}
+      action={
+        editable.length > 0 && !editing ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setMessage(undefined);
+              setEditing(true);
+            }}
+          >
+            Edit
+          </Button>
+        ) : null
+      }
+    >
+      {editing ? (
+        <LeadFormEditor
+          properties={editable}
+          form={form}
+          customValues={customValues}
+          order={orderValues}
+          hints={frozenPlan && editable.some(isOrderPlan) ? { plan: frozenPlan } : undefined}
+          saving={saving}
+          onSave={(edits) => void save(edits)}
+          onCancel={() => {
+            setMessage(undefined);
+            setEditing(false);
+          }}
+        />
+      ) : (
+        <dl>
+          {shown.map((property) =>
+            missing.has(property.key) ? (
+              <RecordRow key={property.key} icon={propertyIcon(property)} label={property.label}>
+                <span className="text-muted-foreground" title="Not recorded yet">
+                  —
+                </span>
+              </RecordRow>
+            ) : (
+              <RecordRow key={property.key} icon={propertyIcon(property)} label={property.label}>
+                <PropertyReading
+                  property={property}
+                  value={valueOf(property)}
+                  form={form}
+                  frozenPlan={order?.plan}
+                  canRevealSensitive={canRevealSensitive}
+                />
+                {isOrderPlan(property) ? frozenPlan : null}
+              </RecordRow>
+            ),
           )}
-          {message ? (
-            <p role="alert" className="text-sm text-destructive">
-              {message}
-            </p>
-          ) : null}
-        </section>
-      </CardContent>
-    </Card>
+          {extras.map((field) => (
+            <RecordRow key={field.key} icon={TextIcon} label={field.label}>
+              {field.value}
+            </RecordRow>
+          ))}
+        </dl>
+      )}
+      {message ? (
+        <p role="alert" className="text-sm text-destructive">
+          {message}
+        </p>
+      ) : null}
+    </CollapsibleSection>
   );
 }
 
 /**
  * A lead's properties in the sections of the site's layout for its type
  * (`renderPropertyLayout`: hidden properties left out, unplaced ones in a
- * closing "Other"), each section edited in place. Sensitive values read as
+ * closing "Other"), each a dropdown that starts closed and is edited in place. Sensitive values read as
  * `••••` unless the viewer may reveal them. Form answers the catalogue does
  * not describe close the "Other" section, read-only. Order properties
  * (`storage: 'order'`) read from `order` and are left out without it; the
@@ -266,6 +303,8 @@ export function PropertySections(props: {
   order?: LeadOrder;
   canEdit: boolean;
   canRevealSensitive: boolean;
+  /** Changes when something on the page points here: every section opens. */
+  openSignal?: number;
   onSave(edits: {
     form?: Record<string, PropertyValue | null>;
     customValues?: Record<string, PropertyValue | null>;
@@ -295,8 +334,7 @@ export function PropertySections(props: {
       : sections;
 
   return (
-    // The sections share one wrapper on the lead page, so they bring their own spacing.
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col divide-y">
       {shown.map((section, index) => (
         <PropertySection
           // A site may name its own section "other" beside the closing one.
@@ -309,6 +347,7 @@ export function PropertySections(props: {
           order={props.order}
           canEdit={props.canEdit}
           canRevealSensitive={props.canRevealSensitive}
+          openSignal={props.openSignal}
           onSave={props.onSave}
         />
       ))}

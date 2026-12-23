@@ -124,6 +124,19 @@ const counts: AnalyticsResponse = {
     ],
   },
   firstResponse: { leads: 12, medianHours: 3, withinHour: 4, withinDay: 10, never: 2 },
+  arrivals: [
+    { weekday: 2, hour: 12, total: 4 },
+    { weekday: 2, hour: 13, total: 3 },
+    { weekday: 6, hour: 20, total: 5 },
+  ],
+  openAge: [
+    { key: 'under_1', total: 1 },
+    { key: '1_2', total: 2 },
+    { key: '3_6', total: 0 },
+    { key: '7_13', total: 2 },
+    { key: '14_29', total: 3 },
+    { key: 'over_30', total: 1 },
+  ],
   partners: [{ code: 'PT-7', name: 'Maple Study Abroad', total: 2 }],
   mix: {
     plans: [
@@ -270,11 +283,11 @@ describe('Dashboard analytics', () => {
       },
     });
     render(<Dashboard workspaceSlug="getcanadasim" />);
-    await screen.findByRole('heading', { name: 'Funnel by stage' });
+    await screen.findByRole('heading', { name: 'Where leads end up' });
     expect(kpi('New orders')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Paid' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Carrier commission' })).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Mix' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'What customers choose' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Payment and commission status' })).toBeNull();
     // The analytics overview leads, with actionable follow-ups directly below it.
     const followUps = screen.getByRole('heading', { name: 'Follow-ups due' });
@@ -284,31 +297,132 @@ describe('Dashboard analytics', () => {
     ).toBeTruthy();
   });
 
-  it('draws the funnel, sources, mix, statuses and team, each with a data table', async () => {
+  it('draws each lower chart in its own form, its numbers readable as text', async () => {
     render(<Dashboard workspaceSlug="getcanadasim" />);
-    const funnel = await screen.findByRole('list', { name: 'Funnel by stage' });
-    const pending = within(funnel).getByRole('link', { name: /Pending/ });
+    // Where the 13 leads ended up: 3 won, 9 open, 1 that did not buy.
+    const flow = await screen.findByRole('list', { name: 'Where leads end up' });
+    expect(flow.textContent).toContain('Won3 · 23%');
+    expect(flow.textContent).toContain('Still open9 · 69%');
+    const open = within(flow).getByRole('list', { name: 'Still open, by stage' });
+    const pending = within(open).getByRole('link', { name: /Pending/ });
     expect(pending.getAttribute('href')).toBe('/w/getcanadasim/leads?type=sim_order&stage=pending');
-    // Reached Pending or later: 6 + 3 + 3 = 12, of 13 at the first step.
-    expect(pending.textContent).toContain('12');
-    expect(pending.textContent).toContain('92.3%');
+    expect(pending.textContent).toContain('6');
+
+    // Open leads by age: 6 of 9 have waited a week or more.
+    const age = screen.getByRole('list', { name: 'Open leads by days waiting' });
+    expect(within(age).getAllByRole('listitem')).toHaveLength(6);
+    expect(screen.getByText(/of 9 open leads have waited a week or more/).textContent).toMatch(
+      /^6/,
+    );
+
+    // Arrivals fold into two-hour blocks: Tuesday noon has 4 + 3.
+    expect(screen.getByText('Tuesday, 12 pm')).toBeTruthy();
+    expect(
+      within(screen.getByRole('table', { name: /by weekday and time of day/ })).getAllByRole('row'),
+    ).toHaveLength(8);
+
+    const cities = screen.getByRole('list', { name: 'Leads by city' });
+    expect(within(cities).getAllByRole('listitem')[0]?.textContent).toContain('Saskatoon');
+    const rates = screen.getByRole('list', { name: 'Win rate by source' });
+    expect(
+      within(rates)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Google29% 2 of 7', 'No UTM source20% 1 of 5']);
+    expect(screen.getByRole('list', { name: 'SIM type' }).textContent).toContain('Physical SIM4');
+    expect(screen.getByRole('list', { name: 'First reply' }).textContent).toContain('Same day6');
+
     expect(
       within(screen.getByRole('list', { name: 'Top sources' }))
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual(['google7', 'No UTM source5']);
-    expect(screen.queryByRole('list', { name: 'Top partners' })).toBeNull();
-    // The donut's legend (the Delivery filter offers it too).
-    expect(screen.getAllByText('Physical SIM', { selector: 'span' })).toHaveLength(1);
-    expect(screen.queryByRole('table', { name: 'Payment and commission status' })).toBeNull();
     const team = screen.getByRole('table', { name: 'Team' });
     const priya = within(team).getByRole('link', { name: 'Priya' });
     expect(priya.getAttribute('href')).toBe(
       `/w/getcanadasim/leads?type=sim_order&assignee=${TEAMMATE}`,
     );
-    expect(within(team).getByRole('link', { name: 'Unassigned' })).toBeTruthy();
     const trend = screen.getByRole('table', { name: 'New leads over time' });
     expect(within(trend).getAllByRole('row')).toHaveLength(3);
+  });
+
+  it('leaves out a chart whose data the site does not record', async () => {
+    resetMocks({
+      ...counts,
+      // Only imported history: nobody worked these leads in the CRM.
+      firstResponse: { leads: 12, medianHours: 3, withinHour: 1, withinDay: 1, never: 11 },
+      sourceSales: counts.sourceSales.map((entry) => ({ ...entry, won: 0 })),
+      team: [{ actorId: null, assigned: 12, won: 3, overdue: 0 }],
+      cities: [],
+      arrivals: [],
+      openAge: [],
+    });
+    render(<Dashboard workspaceSlug="getcanadasim" />);
+    await screen.findByRole('heading', { name: 'Where leads end up' });
+    for (const name of [
+      'How fast we reply',
+      'Which sources turn into sales',
+      'Team',
+      'Top cities',
+      'When leads arrive',
+      'Open leads waiting',
+    ]) {
+      expect(screen.queryByRole('heading', { name })).toBeNull();
+    }
+  });
+
+  it('offers only the filters the site has data for, all in one panel', async () => {
+    resetMocks({
+      ...counts,
+      sources: [],
+      team: [{ actorId: null, assigned: 12, won: 3, overdue: 0 }],
+      statuses: { payment: [{ key: '(not set)', total: 12 }], commission: [] },
+    });
+    render(<Dashboard workspaceSlug="getcanadasim" />);
+    await screen.findByRole('heading', { name: 'New orders' });
+    fireEvent.click(screen.getByRole('button', { name: /^Filters/ }));
+    expect(await screen.findByRole('combobox', { name: 'Delivery' })).toBeTruthy();
+    expect(screen.getByRole('form', { name: 'Add a field filter' })).toBeTruthy();
+    for (const name of ['Source', 'Assigned to', 'Payment status'])
+      expect(screen.queryByRole('combobox', { name })).toBeNull();
+  });
+
+  it('keeps every source on offer while one is picked, and clears filters but not the type', async () => {
+    navigation.search = 'type=sim_order&source=google';
+    mocks.getAnalytics.mockImplementation((_token, _workspace, query: { source?: string }) =>
+      Promise.resolve(
+        query.source
+          ? { ...owner, sources: [{ key: 'google', total: 7 }] }
+          : {
+              ...owner,
+              sources: [...owner.sources, { key: 'fb', total: 2 }],
+            },
+      ),
+    );
+    render(<Dashboard workspaceSlug="getcanadasim" />);
+    await screen.findByRole('heading', { name: 'New orders' });
+    fireEvent.click(screen.getByRole('button', { name: /^Filters/ }));
+    const source = await screen.findByRole('combobox', { name: 'Source' });
+    expect(within(source).getByRole('option', { name: 'Facebook (fb)' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all', hidden: true }));
+    expect(navigation.search).toBe('type=sim_order');
+  });
+
+  it('switches the lead type and the common periods in one click', async () => {
+    render(<Dashboard workspaceSlug="getcanadasim" />);
+    await screen.findByRole('heading', { name: 'New orders' });
+    const types = screen.getByRole('group', { name: 'Lead type' });
+    expect(
+      within(types).getByRole('button', { name: 'SIM order' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    fireEvent.click(within(types).getByRole('button', { name: 'All' }));
+    expect(navigation.search).toBe('type=all');
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Quick ranges' })).getByRole('button', {
+        name: '7 days',
+      }),
+    );
+    expect(navigation.search).toBe('period=7d');
   });
 
   it('writes the period, comparison and filters to the URL', async () => {
@@ -384,12 +498,11 @@ describe('Dashboard analytics', () => {
       compare: 'none',
       group: 'day',
     });
-    expect(screen.getByText('Choose a lead type to see its funnel.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /^Filters/ }));
-    expect(await screen.findByRole('combobox', { name: 'Lead type' })).toHaveProperty(
-      'value',
-      'all',
-    );
+    expect(
+      within(screen.getByRole('group', { name: 'Lead type' }))
+        .getByRole('button', { name: 'All' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
   });
 
   it('says when the analytics could not load', async () => {
