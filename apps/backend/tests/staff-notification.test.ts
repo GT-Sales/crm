@@ -1,4 +1,5 @@
 import { FakeEmailAdapter } from '@gt-sales/adapters';
+import { codePropertyCatalog } from '@gt-sales/contracts';
 import type { ClaimedJob, EmailDeliveryRecorder, EmailEligibilityChecker } from '@gt-sales/jobs';
 import { describe, expect, it } from 'vitest';
 
@@ -164,6 +165,53 @@ describe('the staff notification mail', () => {
     expect(text).toBe(
       `The automation "Follow up new orders" asks you to look at a lead: https://crm.example/w/getcanadasim/leads/${LEAD}`,
     );
+  });
+
+  it('sends the lead alert to an address outside the team, from the site’s own sender', async () => {
+    const email = new FakeEmailAdapter();
+    const { actorId: _member, ...body } = payload('');
+    const result = await createStaffNotificationHandler({
+      email,
+      eligibility: eligible,
+      environment,
+      members: members(undefined),
+      leadAlerts: {
+        readLeadAlert: async () => ({
+          lead: {
+            leadType: 'internet',
+            fullName: 'Jane Sample',
+            email: 'jane@customer.example',
+            phone: '+1 512 555 0100',
+            form: { planLabel: 'Fiber 1 Gig', zipCode: '78701' },
+            customValues: {},
+          },
+          catalog: codePropertyCatalog,
+          siteName: 'USA Wide Internet',
+          brandColor: '#d8006c',
+          sender: { fromName: 'USA Wide Internet', fromAddress: 'orders@site.example' },
+        }),
+      },
+    })(job({ ...body, toAddress: 'desk@partner.example', includeDetails: true }));
+    expect(result).toMatchObject({ status: 'completed' });
+    expect(email.deliveries[0]).toMatchObject({
+      toAddress: 'desk@partner.example',
+      sender: { fromName: 'USA Wide Internet', fromAddress: 'orders@site.example' },
+    });
+    expect(email.deliveries[0]?.rendered?.subject).toBe('New USA Wide Internet lead | Jane Sample');
+    expect(email.deliveries[0]?.rendered?.text).toContain('ZIP code: 78701');
+  });
+
+  it('sends nothing when the lead is archived, restricted or erased since', async () => {
+    const email = new FakeEmailAdapter();
+    const result = await createStaffNotificationHandler({
+      email,
+      eligibility: eligible,
+      environment,
+      members: members({ active: true, notificationEmail: 'sam@staff.example' }),
+      leadAlerts: { readLeadAlert: async () => undefined },
+    })(job({ ...payload(''), includeDetails: true }));
+    expect(result).toEqual({ status: 'completed', providerId: 'skipped:lead_unavailable' });
+    expect(email.deliveries).toEqual([]);
   });
 
   it('refuses a payload that does not parse', async () => {

@@ -17,7 +17,7 @@ import {
   flowDefinitionSchema,
   flowDefinitionSchemaFor,
   flowDraftSchema,
-  flowHasLeadChangingStep,
+  flowNeedsLeadManage,
   generateFlowKey,
   isBuiltInAutomationKey,
   overlappingEmailFlows,
@@ -830,11 +830,11 @@ describe('trigger and step helpers', () => {
     ).toEqual(['internet', 'mobility', 'sim_order', 'partner_application', 'contact_message']);
   });
 
-  it('flowHasLeadChangingStep', () => {
-    expect(flowHasLeadChangingStep(builtInFlowDefinition('order_received').steps)).toBe(false);
-    expect(flowHasLeadChangingStep(fullCustomFlow.steps)).toBe(true);
+  it('flowNeedsLeadManage', () => {
+    expect(flowNeedsLeadManage(builtInFlowDefinition('order_received').steps)).toBe(false);
+    expect(flowNeedsLeadManage(fullCustomFlow.steps)).toBe(true);
     expect(
-      flowHasLeadChangingStep([
+      flowNeedsLeadManage([
         {
           id: 's_b',
           kind: 'if_else',
@@ -845,10 +845,40 @@ describe('trigger and step helpers', () => {
       ]),
     ).toBe(true);
     expect(
-      flowHasLeadChangingStep([
+      flowNeedsLeadManage([
         mailStep(),
         { id: 's_n', kind: 'notify_staff', toAssignee: true, actorIds: [], note: '' },
       ]),
+    ).toBe(false);
+    expect(
+      flowNeedsLeadManage([
+        {
+          id: 's_n',
+          kind: 'notify_staff',
+          toAssignee: true,
+          actorIds: [],
+          note: '',
+          includeDetails: true,
+        },
+      ]),
+    ).toBe(true);
+  });
+
+  it('a notification may go to an address outside the team alone, each named once', () => {
+    const withEmails = (emails: string[]) =>
+      flowDefinitionSchema.safeParse({
+        schemaVersion: 1,
+        trigger: { kind: 'lead_submitted', leadTypes: ['internet'], when: null },
+        steps: [
+          { id: 's_n', kind: 'notify_staff', toAssignee: false, actorIds: [], note: '', emails },
+        ],
+      }).success;
+    expect(withEmails(['desk@partner.example'])).toBe(true);
+    expect(withEmails([])).toBe(false);
+    expect(withEmails(['not an address'])).toBe(false);
+    expect(withEmails(['desk@partner.example', 'Desk@partner.example'])).toBe(false);
+    expect(
+      withEmails(['a', 'b', 'c', 'd', 'e', 'f'].map((name) => `${name}@partner.example`)),
     ).toBe(false);
   });
 

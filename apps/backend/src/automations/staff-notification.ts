@@ -1,15 +1,19 @@
-import { sql } from 'drizzle-orm';
-import type { EmailAdapter } from '@gt-sales/adapters';
+import { and, eq, isNull, sql } from 'drizzle-orm';
+import type { EmailAdapter, SenderIdentity } from '@gt-sales/adapters';
 import {
+  leads,
   outboxJobs,
   withTenantTx,
   type DatabaseClient,
   type TenantTransaction,
 } from '@gt-sales/db';
 import {
+  DEFAULT_EMAIL_BRAND_COLOR,
+  leadFormSchema,
   STAFF_NOTIFICATION_JOB_TYPE,
   staffNotificationJobPayloadSchema,
   type FlowStep,
+  type PropertyCatalog,
 } from '@gt-sales/contracts';
 import {
   JobHandlerError,
@@ -20,18 +24,25 @@ import {
 } from '@gt-sales/jobs';
 import { z } from 'zod';
 
-import { customerEmailEnvironmentFromEnv } from '../email/senders.js';
+import { customerEmailEnvironmentFromEnv, resolveSiteSender } from '../email/senders.js';
+import { loadPropertyCatalog } from '../properties/catalog.js';
 import type { StepContext, StepResult } from './actions.js';
+import { renderLeadAlert, type LeadAlertLead } from './lead-alert-email.js';
 import { detailOf } from './records.js';
 
 /**
  * The "notify staff" step and its mail (spec §5, O3, R9). The step queues one
  * `staff_notification_email` job per recipient (the lead's assignee when the
- * step asks, and the members it names), carrying the flow, the site and the
- * lead's link but no address and no customer detail (P8); the handler reads
- * the member's sign-in address (`memberships.notification_email`) when it
- * sends, and skips a member who left or never signed in since. The mail comes
- * from the deployment's own sender (`RESEND_FROM_*`), never a site's.
+ * step asks, the members it names, and the other addresses it lists), carrying
+ * the flow, the site and the lead's link but no customer detail (P8); the
+ * handler reads the member's sign-in address (`memberships.notification_email`)
+ * when it sends, and skips a member who left or never signed in since. The
+ * mail comes from the deployment's own sender (`RESEND_FROM_*`).
+ *
+ * A step with `includeDetails` sends the lead alert (`lead-alert-email.ts`)
+ * instead: everything the customer submitted, read when it sends, under the
+ * site's own name, colour and sender (Settings → Email) where it has them. A
+ * lead archived, restricted or erased since is not mailed.
  */
 
 export interface StaffNotificationEnvironment {
@@ -166,7 +177,10 @@ export async function notifyStaffStep(
     ...(step.toAssignee && lead.assignedActorId !== null ? [lead.assignedActorId] : []),
     ...step.actorIds,
   ].filter((actorId, index, all) => all.indexOf(actorId) === index);
-  if (recipients.length === 0) return { outcome: 'skipped', reason: 'member_unavailable' };
+  const addresses = [...new Set((step.emails ?? []).map((email) => email.toLowerCase()))];
+  if (recipients.length + addresses.length === 0) {
+    return { outcome: 'skipped', reason: 'member_unavailable' };
+  }
 
   const site = await siteIdentity(tx);
 
@@ -176,19 +190,13 @@ export async function notifyStaffStep(
   }> = [];
   let queued = 0;
   let duplicate = false;
-  for (const actorId of recipients) {
-    const [row] = await tx.execute(memberSql(fire.workspaceId, actorId));
-    const member = toMember(row);
-    if (!member?.active) {
-      problems.push({ reason: 'member_unavailable', actorId });
-      continue;
-    }
-    if (!member.notificationEmail) {
-      problems.push({ reason: 'member_has_no_address', actorId });
-      continue;
-    }
+  const queue = async (
+    recipient: { actorId: string } | { toAddress: string },
+    recipientKey: string,
+  ): Promise<void> => {
     const payload = staffNotificationJobPayloadSchema.parse({
-      actorId,
+      ...recipient,
+      ...(step.includeDetails ? { includeDetails: true } : {}),
       flowKey: run.flow.key,
       flowName: run.flow.name.slice(0, 80),
       siteName: site.name.slice(0, 100),
@@ -201,7 +209,7 @@ export async function notifyStaffStep(
       .values({
         workspaceId: fire.workspaceId,
         jobType: STAFF_NOTIFICATION_JOB_TYPE,
-        dedupeKey: `${run.leadId}:${run.flow.key}:${run.occurrence}:${step.id}:${actorId}`,
+        dedupeKey: `${run.leadId}:${run.flow.key}:${run.occurrence}:${step.id}:${recipientKey}`,
         payload,
       })
       .onConflictDoNothing({
@@ -210,6 +218,27 @@ export async function notifyStaffStep(
       .returning({ id: outboxJobs.id });
     if (job) queued += 1;
     else duplicate = true;
+  };
+  const memberAddresses = new Set<string>();
+  for (const actorId of recipients) {
+    const [row] = await tx.execute(memberSql(fire.workspaceId, actorId));
+    const member = toMember(row);
+    if (!member?.active) {
+      problems.push({ reason: 'member_unavailable', actorId });
+      continue;
+    }
+    if (!member.notificationEmail) {
+      problems.push({ reason: 'member_has_no_address', actorId });
+      continue;
+    }
+    memberAddresses.add(member.notificationEmail.toLowerCase());
+    await queue({ actorId }, actorId);
+  }
+  for (const toAddress of addresses) {
+    // A member named above already gets this mail at the same address.
+    if (memberAddresses.has(toAddress)) continue;
+    // Only the address's keyed hash is kept in the job's key, which outlives the address (rule 7).
+    await queue({ toAddress }, environment.contactHash(toAddress));
   }
 
   const detail =
@@ -243,12 +272,85 @@ function databaseMembers(database: Pick<DatabaseClient, 'withTenantTx'>): StaffN
   };
 }
 
+/** What the lead alert is drawn from: the lead, its site's catalogue, name, colour and sender. */
+export interface LeadAlertSource {
+  lead: LeadAlertLead;
+  catalog: PropertyCatalog;
+  siteName: string | null;
+  brandColor: string;
+  sender: SenderIdentity | null;
+}
+
+export interface LeadAlertReader {
+  /** Undefined when the lead is archived, restricted, erased or gone. */
+  readLeadAlert(input: {
+    workspaceId: string;
+    actorId: string;
+    leadId: string;
+  }): Promise<LeadAlertSource | undefined>;
+}
+
+const storedValuesSchema = z.record(z.string(), z.unknown());
+
+/** The lead and its site as stored now, read in the job's own tenant transaction. */
+export function databaseLeadAlerts(
+  database: Pick<DatabaseClient, 'withTenantTx'>,
+): LeadAlertReader {
+  return {
+    readLeadAlert: (input) =>
+      database.withTenantTx(
+        { workspaceId: input.workspaceId, actorId: input.actorId },
+        async (tx) => {
+          const [row] = await tx
+            .select({
+              leadType: leads.leadType,
+              fullName: leads.fullName,
+              email: leads.email,
+              phone: leads.phone,
+              payload: leads.payload,
+              customValues: leads.customValues,
+            })
+            .from(leads)
+            .where(
+              and(
+                eq(leads.workspaceId, input.workspaceId),
+                eq(leads.id, input.leadId),
+                isNull(leads.deletedAt),
+                isNull(leads.customerDataRestrictedAt),
+              ),
+            )
+            .limit(1);
+          if (!row) return undefined;
+          const form = leadFormSchema.safeParse(row.payload);
+          const customValues = storedValuesSchema.safeParse(row.customValues);
+          const catalog = await loadPropertyCatalog(tx);
+          const site = await resolveSiteSender(tx, input.workspaceId);
+          return {
+            lead: {
+              leadType: row.leadType,
+              fullName: row.fullName,
+              email: row.email,
+              phone: row.phone,
+              form: form.success ? form.data.payload : {},
+              customValues: customValues.success ? customValues.data : {},
+            },
+            catalog,
+            siteName: site?.branding.siteName ?? null,
+            brandColor: site?.branding.brandColor ?? DEFAULT_EMAIL_BRAND_COLOR,
+            sender: site?.sender ?? null,
+          };
+        },
+      ),
+  };
+}
+
 /**
  * The `staff_notification_email` handler: the payload, the member as they
- * are now (gone or without an address: completed `skipped:<reason>`), the
- * suppression check on the address's keyed hash, then the mail (subject
- * `<site>: <flow>`, a line naming the flow with the lead's link, the note on
- * its own line), its delivery record and its send. Never logs the address.
+ * are now (gone or without an address: completed `skipped:<reason>`) or the
+ * address it carries, the suppression check on the address's keyed hash, then
+ * the mail (subject `<site>: <flow>`, a line naming the flow with the lead's
+ * link, the note on its own line; or the lead alert), its delivery record and
+ * its send. Never logs the address.
  */
 export function createStaffNotificationHandler(options: {
   email: EmailAdapter;
@@ -258,8 +360,11 @@ export function createStaffNotificationHandler(options: {
   database?: Pick<DatabaseClient, 'withTenantTx'>;
   /** Tests only: the member read without a database. */
   members?: StaffNotificationMembers;
+  /** Tests only: the lead read without a database. */
+  leadAlerts?: LeadAlertReader;
 }): JobHandler {
   const members = options.members ?? databaseMembers(options.database ?? { withTenantTx });
+  const leadAlerts = options.leadAlerts ?? databaseLeadAlerts(options.database ?? { withTenantTx });
   const skip = (reason: string): JobHandlerResult => ({
     status: 'completed',
     providerId: `skipped:${reason}`,
@@ -273,13 +378,16 @@ export function createStaffNotificationHandler(options: {
     const { environment } = options;
     if (!environment.ready) return skip('no_staff_sender');
 
-    const member = await members.readMember({
-      workspaceId: job.workspaceId,
-      actorId: actor.data,
-      memberId: payload.actorId,
-    });
-    if (!member?.active) return skip('member_unavailable');
-    const toAddress = member.notificationEmail;
+    let toAddress = payload.toAddress ?? null;
+    if (payload.actorId !== undefined) {
+      const member = await members.readMember({
+        workspaceId: job.workspaceId,
+        actorId: actor.data,
+        memberId: payload.actorId,
+      });
+      if (!member?.active) return skip('member_unavailable');
+      toAddress = member.notificationEmail;
+    }
     if (!toAddress) return skip('member_has_no_address');
 
     const contactHash = environment.contactHash(toAddress);
@@ -291,15 +399,35 @@ export function createStaffNotificationHandler(options: {
     if (!check.eligible) return skip('suppressed');
 
     const link = `${environment.adminOrigin}${payload.leadPath}`;
-    const lines = [
-      `The automation "${payload.flowName}" asks you to look at a lead: ${link}`,
-      ...(payload.note ? [payload.note] : []),
-    ];
-    const rendered = {
-      subject: `${payload.siteName}: ${payload.flowName}`,
-      text: lines.join('\n'),
-      html: lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('\n'),
-    };
+    let sender: SenderIdentity | null = environment.sender;
+    let rendered: { subject: string; text: string; html: string };
+    if (payload.includeDetails) {
+      const alert = await leadAlerts.readLeadAlert({
+        workspaceId: job.workspaceId,
+        actorId: actor.data,
+        leadId: payload.leadId,
+      });
+      if (!alert) return skip('lead_unavailable');
+      sender = alert.sender ?? environment.sender;
+      rendered = renderLeadAlert({
+        siteName: alert.siteName ?? payload.siteName,
+        brandColor: alert.brandColor,
+        lead: alert.lead,
+        catalog: alert.catalog,
+        link,
+        note: payload.note,
+      });
+    } else {
+      const lines = [
+        `The automation "${payload.flowName}" asks you to look at a lead: ${link}`,
+        ...(payload.note ? [payload.note] : []),
+      ];
+      rendered = {
+        subject: `${payload.siteName}: ${payload.flowName}`,
+        text: lines.join('\n'),
+        html: lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('\n'),
+      };
+    }
     await options.delivery?.prepare({
       workspaceId: job.workspaceId,
       actorId: actor.data,
@@ -313,7 +441,7 @@ export function createStaffNotificationHandler(options: {
       messageId: job.messageId,
       template: 'staff_notification',
       toAddress,
-      ...(environment.sender ? { sender: environment.sender } : {}),
+      ...(sender ? { sender } : {}),
       rendered,
     });
     await options.delivery?.recordResult({
