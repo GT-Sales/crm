@@ -129,7 +129,9 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
 
   const loadSummary = useMemo(
     () =>
-      accessToken && workspaceId ? () => getLeadsSummary(accessToken, workspaceId) : undefined,
+      accessToken && workspaceId
+        ? () => getLeadsSummary(accessToken, workspaceId, { usedProperties: '1' })
+        : undefined,
     [accessToken, workspaceId],
   );
   const summary = useResource(loadSummary);
@@ -244,6 +246,7 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
             <FieldFilters
               catalog={properties.catalog}
               leadType={leadType}
+              types={summary.data?.types}
               filters={state.where ?? []}
               onChange={(where) =>
                 update({ ...state, where: where.length > 0 ? where : undefined })

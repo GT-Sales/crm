@@ -70,11 +70,18 @@ describe('inbox query', () => {
 
   it('drops values the backend would refuse and keeps the board to one type', () => {
     const query = parseInboxQuery(
-      new URLSearchParams('type=Not+A+Type&layout=board&assignee=someone&page=-2&stage=won'),
+      new URLSearchParams('type=Not+A+Type&layout=board&assignee=someone&page=-2&stage=No!'),
     );
     expect(query).toMatchObject({ type: undefined, layout: 'table', assignee: undefined, page: 1 });
     expect(query.stage).toBeUndefined();
     expect(parseInboxQuery(new URLSearchParams('archived=1&type=internet')).type).toBeUndefined();
+  });
+
+  it('keeps a stage across every type, but not in the archive', () => {
+    const query = parseInboxQuery(new URLSearchParams('stage=won'));
+    expect(query.stage).toBe('won');
+    expect(inboxSearch(query)).toBe('?stage=won');
+    expect(parseInboxQuery(new URLSearchParams('archived=1&stage=won')).stage).toBeUndefined();
   });
 
   it('reads the archive from archived=1 and from the legacy trash=1, and writes archived=1', () => {

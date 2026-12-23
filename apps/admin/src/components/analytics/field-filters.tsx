@@ -6,12 +6,17 @@ import {
   leadPropertyOperators,
   type LeadPropertyFilter,
   type LeadPropertyOperator,
+  type LeadTypeCount,
   type PropertyCatalog,
 } from '@gt-sales/contracts';
 import { Button, NativeSelect, Popover, PopoverContent, PopoverTrigger } from '@gt-sales/ui';
 import { PlusIcon, XIcon } from 'lucide-react';
 
-import { propertyFilterParts, propertyOperatorLabel } from '../leads/lead-fields';
+import {
+  offeredProperties,
+  propertyFilterParts,
+  propertyOperatorLabel,
+} from '../leads/lead-fields';
 
 /** The most field filters one view holds, as on Leads. */
 const MAX_FIELD_FILTERS = 10;
@@ -24,15 +29,18 @@ const MAX_FIELD_FILTERS = 10;
 export function FieldFilters({
   catalog,
   leadType,
+  types,
   filters,
   onChange,
 }: {
   catalog: PropertyCatalog;
   leadType: string | undefined;
+  /** The leads summary's types with their properties in use, once loaded. */
+  types: readonly LeadTypeCount[] | undefined;
   filters: readonly LeadPropertyFilter[];
   onChange(next: LeadPropertyFilter[]): void;
 }) {
-  const properties = catalog.filterable(leadType);
+  const properties = offeredProperties(catalog, leadType, types);
   const [open, setOpen] = useState(false);
   const [key, setKey] = useState('');
   const [op, setOp] = useState<LeadPropertyOperator>('eq');

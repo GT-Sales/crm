@@ -1649,7 +1649,7 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
         call({
           method: 'GET',
           path: `/api/v1/staff/workspaces/${encode(workspaceId)}/leads/summary`,
-          query: { dueBy: query?.dueBy },
+          query: { dueBy: query?.dueBy, usedProperties: query?.usedProperties },
           responseSchema: leadsSummaryResponseSchema,
         }),
       leadStats: (workspaceId, query) =>

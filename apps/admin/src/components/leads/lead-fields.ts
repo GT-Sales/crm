@@ -2,10 +2,12 @@ import {
   codePropertyCatalog,
   formatPropertyValue,
   leadFields,
+  type FilterableLeadProperty,
   type LeadFieldDefinition,
   type LeadFieldKind,
   type LeadPropertyFilter,
   type LeadPropertyOperator,
+  type LeadTypeCount,
   type PropertyCatalog,
   type SiteProperty,
 } from '@gt-sales/contracts';
@@ -183,6 +185,37 @@ function propertyFieldDefinition(
     if (byType) return byType;
   }
   return catalog.filterable(leadType).find((entry) => entry.key === key) ?? catalog.get(key);
+}
+
+/** Fields as a menu lists them: A to Z by the label staff read. */
+export function sortedByLabel<T extends { readonly label: string }>(fields: readonly T[]): T[] {
+  return [...fields].sort((a, b) =>
+    a.label.localeCompare(b.label, 'en', { sensitivity: 'base', numeric: true }),
+  );
+}
+
+/**
+ * The properties a filter, sort or column menu offers, A to Z: only those the
+ * site's leads hold data for, since sites share the lead types and a type also
+ * names fields another site's form asks. `types` is the leads summary's
+ * answer; every property is offered until it is here, or when the backend
+ * does not say which are in use.
+ */
+export function offeredProperties(
+  catalog: PropertyCatalog,
+  leadType: string | undefined,
+  types: readonly LeadTypeCount[] | undefined,
+): FilterableLeadProperty[] {
+  const all = sortedByLabel(catalog.filterable(leadType));
+  if (!types?.every((entry) => entry.usedProperties !== undefined)) return all;
+  const used = new Set<string>();
+  for (const entry of types) {
+    if (leadType && entry.leadType !== leadType) continue;
+    // A stored key the type does not list (a SIM order's plan label) is not a field of its own.
+    const listed = new Set(catalog.filterable(entry.leadType).map((property) => property.key));
+    for (const key of entry.usedProperties ?? []) if (listed.has(key)) used.add(key);
+  }
+  return all.filter((property) => used.has(property.key));
 }
 
 /** Column header label for an optional property column on the leads table. */

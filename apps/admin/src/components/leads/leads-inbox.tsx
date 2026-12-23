@@ -12,9 +12,11 @@ import {
   leadTypeCatalog,
   leadTypeEntry,
   leadTypeLabel,
+  type FilterableLeadProperty,
   type LeadExportFilter,
   type LeadPropertyFilter,
   type LeadPropertyOperator,
+  type LeadStageDefinition,
   type LeadTableColumn,
   type SavedView,
 } from '@gt-sales/contracts';
@@ -65,7 +67,12 @@ import {
 } from './inbox-query';
 import { useInboxViews } from './use-inbox-views';
 import { useInboxQuery } from './use-inbox-query';
-import { propertyFilterParts, propertyOperatorLabel } from './lead-fields';
+import {
+  offeredProperties,
+  propertyFilterParts,
+  propertyOperatorLabel,
+  sortedByLabel,
+} from './lead-fields';
 import { LeadExportDialog } from './lead-export-dialog';
 import { LeadRecordContent } from './lead-record';
 import { LeadsBoard } from './leads-board';
@@ -112,6 +119,28 @@ import {
 } from './inbox-url';
 
 const SEARCH_DELAY_MS = 300;
+
+/** The filter list's own keys for the lead's stage and assignee; no property has them. */
+const STAGE_FIELD = 'stage';
+const ASSIGNEE_FIELD = 'assignee';
+
+/** Stage and assignee are matched exactly (one value each); a property by its kind's operators. */
+function filterOperators(field: FilterableLeadProperty): readonly LeadPropertyOperator[] {
+  return field.key === STAGE_FIELD || field.key === ASSIGNEE_FIELD
+    ? ['eq']
+    : leadPropertyOperators(field.kind);
+}
+
+/** The stages of these lead types in catalogue order, each key once. */
+function stagesOf(leadTypes: readonly string[]): LeadStageDefinition[] {
+  const byKey = new Map<string, LeadStageDefinition>();
+  for (const leadType of leadTypes) {
+    for (const stage of leadTypeEntry(leadType)?.stages ?? []) {
+      if (!byKey.has(stage.key)) byKey.set(stage.key, stage);
+    }
+  }
+  return [...byKey.values()];
+}
 
 const countFormat = new Intl.NumberFormat('en-CA');
 /** The most leads one bulk archive or restore changes. */
@@ -391,28 +420,52 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
             : totalActive
       : undefined;
 
-  // Only the properties this site's leads hold data for: sites share the lead
-  // types, so a type also names fields another site's form asks. All of them
-  // until the summary is here, or when the backend does not say.
   const summaryTypes = summary.data?.types;
-  const siteProperties = useMemo(() => catalog.filterable(query.type), [catalog, query.type]);
-  const availableProperties = useMemo(() => {
-    if (!summaryTypes?.every((entry) => entry.usedProperties !== undefined)) return siteProperties;
-    const used = new Set(
-      summaryTypes
-        .filter((entry) => !query.type || entry.leadType === query.type)
-        .flatMap((entry) => entry.usedProperties ?? []),
-    );
-    return siteProperties.filter((property) => used.has(property.key));
-  }, [siteProperties, query.type, summaryTypes]);
-  const [filterOpen, setFilterOpen] = useState(false);
-  const [selectedKey, setSelectedKey] = useState<string>(availableProperties[0]?.key ?? '');
-  const selectedProperty =
-    availableProperties.find((entry) => entry.key === selectedKey) ?? availableProperties[0];
-  const operators = useMemo(
-    () => (selectedProperty ? leadPropertyOperators(selectedProperty.kind) : []),
-    [selectedProperty],
+  const siteProperties = useMemo(
+    () => sortedByLabel(catalog.filterable(query.type)),
+    [catalog, query.type],
   );
+  const availableProperties = useMemo(
+    () => offeredProperties(catalog, query.type, summaryTypes),
+    [catalog, query.type, summaryTypes],
+  );
+  // "All leads" offers every stage of the site's types, a shared one (New) once.
+  const stages = stagesOf(
+    query.type ? [query.type] : query.archived ? [] : tabTypes.map((entry) => entry.leadType),
+  );
+  // Stage and assignee are fields of the lead itself, not form properties:
+  // staff look for them in the same list, and choosing one there sets the same
+  // filter as the menu's own control.
+  const filterFields: FilterableLeadProperty[] = sortedByLabel([
+    ...availableProperties,
+    ...(query.layout === 'table' && stages.length > 0
+      ? [
+          {
+            key: STAGE_FIELD,
+            label: 'Stage',
+            kind: 'choice' as const,
+            options: stages.map((entry) => ({ value: entry.key, label: entry.label })),
+          },
+        ]
+      : []),
+    {
+      key: ASSIGNEE_FIELD,
+      label: 'Assignee',
+      kind: 'choice' as const,
+      options: [
+        { value: 'me', label: 'Assigned to me' },
+        { value: 'none', label: 'Unassigned' },
+        ...members
+          .filter((member) => !member.isSelf)
+          .map((member) => ({ value: member.actorId, label: memberName(member) })),
+      ],
+    },
+  ]);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [selectedKey, setSelectedKey] = useState<string>(filterFields[0]?.key ?? '');
+  const selectedProperty =
+    filterFields.find((entry) => entry.key === selectedKey) ?? filterFields[0];
+  const operators = selectedProperty ? filterOperators(selectedProperty) : [];
   const [selectedOp, setSelectedOp] = useState<LeadPropertyOperator>(operators[0] ?? 'eq');
   const [draftValue, setDraftValue] = useState<string>(() =>
     defaultDraftValueFor(selectedProperty),
@@ -420,11 +473,10 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   const [draftMulti, setDraftMulti] = useState<string[]>([]);
 
   useEffect(() => {
-    const nextProp =
-      availableProperties.find((entry) => entry.key === selectedKey) ?? availableProperties[0];
+    const nextProp = filterFields.find((entry) => entry.key === selectedKey) ?? filterFields[0];
     if (!nextProp) return;
     if (nextProp.key !== selectedKey) setSelectedKey(nextProp.key);
-    const nextOps = leadPropertyOperators(nextProp.kind);
+    const nextOps = filterOperators(nextProp);
     if (!nextOps.includes(selectedOp)) setSelectedOp(nextOps[0] ?? 'eq');
     setDraftValue(defaultDraftValueFor(nextProp));
     setDraftMulti(defaultDraftMultiFor(nextProp));
@@ -435,9 +487,9 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
 
   function onSelectProperty(nextKey: string) {
     setSelectedKey(nextKey);
-    const nextProp = availableProperties.find((entry) => entry.key === nextKey);
+    const nextProp = filterFields.find((entry) => entry.key === nextKey);
     if (!nextProp) return;
-    const nextOps = leadPropertyOperators(nextProp.kind);
+    const nextOps = filterOperators(nextProp);
     setSelectedOp(nextOps[0] ?? 'eq');
     setDraftValue(defaultDraftValueFor(nextProp));
     setDraftMulti(defaultDraftMultiFor(nextProp));
@@ -446,6 +498,14 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   function onSubmitFilter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedProperty) return;
+    if (selectedProperty.key === STAGE_FIELD || selectedProperty.key === ASSIGNEE_FIELD) {
+      if (!draftValue) return;
+      update(
+        selectedProperty.key === STAGE_FIELD ? { stage: draftValue } : { assignee: draftValue },
+      );
+      setFilterOpen(false);
+      return;
+    }
     let candidate: LeadPropertyFilter;
     if (selectedOp === 'empty' || selectedOp === 'notEmpty') {
       candidate = { key: selectedProperty.key, op: selectedOp };
@@ -527,7 +587,6 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     });
   }
 
-  const stages = query.type ? (leadTypeEntry(query.type)?.stages ?? []) : [];
   const boardType = query.type ?? tabTypes[0]?.leadType;
   const activeBoardType = query.type ?? boardType ?? '';
 
@@ -562,7 +621,10 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   const sort = splitSort(query.sort);
   /** The offered properties plus any the open view already uses, so it can still be changed or cleared. */
   const offeredWith = (inUse: readonly (string | undefined)[]) =>
-    siteProperties.filter((prop) => inUse.includes(prop.key) || availableProperties.includes(prop));
+    siteProperties.filter(
+      (prop) =>
+        inUse.includes(prop.key) || availableProperties.some((entry) => entry.key === prop.key),
+    );
   const sortFields = [
     ...SORT_FIELDS,
     ...offeredWith([sort.field?.replace(/^prop\./, '')]).map((prop) => ({
@@ -745,7 +807,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
           </button>
         ) : null}
 
-        {canUseProperties && availableProperties.length > 0 && selectedProperty ? (
+        {canUseProperties && selectedProperty ? (
           <div className="space-y-3 border-t pt-3">
             <h3 className="text-xs font-medium text-muted-foreground">Property filter</h3>
             <form aria-label="Add filter" onSubmit={onSubmitFilter} className="flex flex-col gap-3">
@@ -756,7 +818,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
                   value={selectedProperty.key}
                   onChange={(event) => onSelectProperty(event.target.value)}
                 >
-                  {availableProperties.map((prop) => (
+                  {filterFields.map((prop) => (
                     <option key={prop.key} value={prop.key}>
                       {prop.label}
                     </option>

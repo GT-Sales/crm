@@ -156,7 +156,7 @@ export function parseInboxQuery(
     due,
     layout: layout === 'board' && type !== undefined && !due ? 'board' : 'table',
     ...(view ? { view } : {}),
-    stage: type ? parsed(leadStageSchema.safeParse(params.get('stage'))) : undefined,
+    stage: archived ? undefined : parsed(leadStageSchema.safeParse(params.get('stage'))),
     assignee: parsed(leadAssigneeFilterSchema.safeParse(params.get('assignee'))),
     where,
     sort,
@@ -207,7 +207,7 @@ export function inboxSearch(query: InboxQuery): string {
   if (query.due && !query.archived) params.set('due', '1');
   else if (query.layout === 'board' && query.type && !query.archived) params.set('layout', 'board');
   if (query.view) params.set('view', query.view);
-  if (query.stage && query.type) params.set('stage', query.stage);
+  if (query.stage && !query.archived) params.set('stage', query.stage);
   if (query.assignee) params.set('assignee', query.assignee);
   if (query.where && query.where.length > 0 && !query.archived) {
     params.set('where', JSON.stringify(query.where));
