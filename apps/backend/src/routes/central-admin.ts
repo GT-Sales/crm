@@ -14,6 +14,8 @@ import { z } from 'zod';
 import { createAiModelRoutes } from './ai-models.js';
 import { session } from './staff-context.js';
 
+const SALES_SITES_AT_ONCE = 4;
+
 /** Mount only after the shared staff session middleware. */
 export function createCentralAdminRouter(options: {
   grants: CentralAdminStore;
@@ -98,10 +100,10 @@ export function createCentralAdminRouter(options: {
       const { actorId } = session(req);
       const sites = [];
       const totals = { leads: 0, orders: 0, won: 0, sales: 0 };
-      // At most three sites in flight. Fail the entire request on any denied scope.
+      // At most four sites in flight, half the shared connection pool. Fail the entire request on any denied scope.
       const ids = body.data.workspaceIds;
-      for (let i = 0; i < ids.length; i += 3) {
-        const batch = ids.slice(i, i + 3);
+      for (let i = 0; i < ids.length; i += SALES_SITES_AT_ONCE) {
+        const batch = ids.slice(i, i + SALES_SITES_AT_ONCE);
         const allowed = await Promise.all(
           batch.map((workspaceId) =>
             authorize(actorId, req.id, { workspaceId, action: 'workspace.read' }),
@@ -206,11 +208,16 @@ export function createCentralAdminRouter(options: {
   router.get('/sites', async (req, res) => {
     try {
       const { actorId } = session(req);
-      if (!(await authorize(actorId, req.id, { action: 'central.sites' }))) {
+      // Side by side: the list itself is empty without a live grant, and it is
+      // sent only once the audited decision allows it.
+      const [allowed, workspaces] = await Promise.all([
+        authorize(actorId, req.id, { action: 'central.sites' }),
+        options.grants.listSites(actorId),
+      ]);
+      if (!allowed) {
         sendStaffAuthError(res, req.id, 'permission_denied', 403);
         return;
       }
-      const workspaces = await options.grants.listSites(actorId);
       res.json({ workspaces, requestId: req.id });
     } catch (error) {
       options.reportFailure(req, error);

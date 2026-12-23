@@ -3,16 +3,25 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Badge, Button, Input } from '@gt-sales/ui';
-import type { StaffWorkspace } from '@gt-sales/contracts';
+import type { AssignableMember, StaffWorkspace } from '@gt-sales/contracts';
 import { staffRoleNames } from '@gt-sales/types';
 import { centralDirectory } from '../../../lib/api';
-import { useResource } from '../../../lib/use-resource';
+import { useCentralResource, type CentralAnswers } from '../../../components/central-context';
+
+interface SiteMembers {
+  site: StaffWorkspace;
+  /** Null when this site's list could not be loaded. */
+  members: readonly AssignableMember[] | null;
+}
+const directoryAnswers: CentralAnswers<SiteMembers[]> = new WeakMap();
 
 export function Directory({ sites, token }: { sites: StaffWorkspace[]; token: string }) {
   const [search, setSearch] = useState('');
   const [siteId, setSite] = useState('');
   const [role, setRole] = useState('');
-  const { data, loading, reload } = useResource(
+  const { data, loading, reload } = useCentralResource(
+    directoryAnswers,
+    'directory',
     useMemo(
       () => () =>
         Promise.all(
@@ -51,7 +60,7 @@ export function Directory({ sites, token }: { sites: StaffWorkspace[]; token: st
         <div>
           <h2 className="text-lg font-semibold">Active staff</h2>
           <p className="text-sm text-muted-foreground" role="status">
-            {!data || loading
+            {!data
               ? 'Loading staff…'
               : people +
                 (people === 1 ? ' person' : ' people') +
@@ -61,7 +70,7 @@ export function Directory({ sites, token }: { sites: StaffWorkspace[]; token: st
           </p>
         </div>
         <Button variant="outline" disabled={loading} onClick={() => void reload()}>
-          Refresh staff
+          {data && loading ? 'Refreshing…' : 'Refresh staff'}
         </Button>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -101,7 +110,7 @@ export function Directory({ sites, token }: { sites: StaffWorkspace[]; token: st
       {failed.length > 0 && (
         <p role="alert">Couldn’t load staff for {failed.join(', ')}. Refresh to retry.</p>
       )}
-      {data && !loading && (
+      {data && (
         <div className="divide-y rounded-xl border bg-background">
           {rows.length > 0 && (
             <div

@@ -3,12 +3,23 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Button, Badge } from '@gt-sales/ui';
-import type { StaffWorkspace, UpdateAiModelSettingsRequest } from '@gt-sales/contracts';
+import type {
+  AiModelSettingsResponse,
+  StaffWorkspace,
+  UpdateAiModelSettingsRequest,
+} from '@gt-sales/contracts';
 import { ModelEditor } from '../../../components/ai-models/ai-models-screen';
 import { useCentralSites } from '../../../components/central-sites';
 import { useStaffSession } from '../../../components/staff-session-provider';
 import { centralModels, saveCentralModels } from '../../../lib/api';
-import { useResource } from '../../../lib/use-resource';
+import { useCentralResource, type CentralAnswers } from '../../../components/central-context';
+
+interface SiteModels {
+  site: StaffWorkspace;
+  /** Null when this site's settings could not be loaded. */
+  settings: AiModelSettingsResponse | null;
+}
+const modelAnswers: CentralAnswers<SiteModels[]> = new WeakMap();
 
 export default function CentralModels() {
   const { accessToken } = useStaffSession();
@@ -22,7 +33,7 @@ export default function CentralModels() {
         you select. Sites can still be edited individually.
       </p>
       {error ? (
-        <Button onClick={() => void reload()}>Retry loading sites</Button>
+        <Button onClick={reload}>Retry loading sites</Button>
       ) : !sites || !accessToken ? (
         <p role="status">Loading sites…</p>
       ) : sites.length ? (
@@ -35,7 +46,9 @@ export default function CentralModels() {
 }
 
 function ModelSites({ sites, token }: { sites: StaffWorkspace[]; token: string }) {
-  const { data, loading, reload, mutate } = useResource(
+  const { data, loading, reload, mutate } = useCentralResource(
+    modelAnswers,
+    'models',
     useMemo(
       () => () =>
         Promise.all(
@@ -55,7 +68,7 @@ function ModelSites({ sites, token }: { sites: StaffWorkspace[]; token: string }
   const [draft, review] = useState<UpdateAiModelSettingsRequest>();
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState('');
-  if (!data || loading) return <p role="status">Loading model settings…</p>;
+  if (!data) return <p role="status">Loading model settings…</p>;
   const available = data.filter(
     ({ settings: s }) => s?.storage && s.catalogue.available && s.catalogue.models.length,
   );
@@ -191,7 +204,7 @@ function ModelSites({ sites, token }: { sites: StaffWorkspace[]; token: string }
       {report && <p role="status">{report}</p>}
       {!editing ? (
         <Button
-          disabled={!template}
+          disabled={!template || loading}
           onClick={() => {
             edit(true);
             setReport('');

@@ -86,6 +86,10 @@ function adminCors(): RequestHandler {
         'access-control-expose-headers',
         'content-disposition, x-export-row-count, retry-after',
       );
+      // The browser asks once per address instead of before every call: the
+      // backend is a long way from staff, and each ask is a full round trip.
+      // Two hours is the most Chrome keeps.
+      if (req.method === 'OPTIONS') res.setHeader('access-control-max-age', '7200');
     }
     if (req.method === 'OPTIONS') {
       res.sendStatus(origin === allowedOrigin ? 204 : 403);

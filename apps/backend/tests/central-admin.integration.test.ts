@@ -328,12 +328,18 @@ databaseTest('central admin authorization with the runtime database role', () =>
     }
   });
 
-  test('the session endpoint fails closed when grant lookup or decision auditing fails', async () => {
+  test('fails closed when grant lookup or decision auditing fails', async () => {
     await setGrant(true);
     try {
       for (const failure of ['lookup', 'audit'] as const) {
         failAt = failure;
-        const response = await request('/central/session', 'operator');
+        // An allow is decided by the audit writer itself; only a refusal looks
+        // the grant up first, to say why.
+        const lookup = failure === 'lookup';
+        const response = await request(
+          lookup ? `/central/workspaces/${foreignSite}/members` : '/central/session',
+          'operator',
+        );
         expect(response.status).toBe(500);
         const { error } = await response.json();
         expect(error.code).toBe('internal_error');
@@ -343,7 +349,7 @@ databaseTest('central admin authorization with the runtime database role', () =>
             ? [
                 {
                   actor_id: operator,
-                  action: 'central.session',
+                  action: 'staff.invite',
                   outcome: 'unavailable',
                   workspace_id: null,
                   subject_actor_id: null,

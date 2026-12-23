@@ -33,6 +33,7 @@ describe('GET /api/v1/health', () => {
     });
     expect(response.status).toBe(204);
     expect(response.headers.get('access-control-allow-headers')).toContain('x-request-id');
+    expect(response.headers.get('access-control-max-age')).toBe('7200');
   });
 
   it('allows every method the staff routes use through browser preflight', async () => {
