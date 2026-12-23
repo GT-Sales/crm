@@ -13,7 +13,7 @@ import {
 } from '@gt-sales/ui';
 import { useStaffSession } from '../../components/staff-session-provider';
 import { useCentralSites } from '../../components/central-sites';
-import { useCentralAccess } from '../../components/central-access';
+import { CentralProvider, useCentral } from '../../components/central-context';
 import { firstWorkspacePath } from '../../lib/auth-navigation';
 import { secondStepPath } from '../../lib/second-step';
 import { SiteMark } from '../../components/site-mark';
@@ -21,10 +21,19 @@ import { SiteMark } from '../../components/site-mark';
 export default function CentralLayout({ children }: { children: ReactNode }) {
   const staff = useStaffSession();
   const path = usePathname();
-  const { result, retry } = useCentralAccess(
-    staff.status === 'signed_in' ? staff.accessToken : undefined,
-    path,
+  return (
+    <CentralProvider
+      token={staff.status === 'signed_in' ? staff.accessToken : undefined}
+      route={path}
+    >
+      <CentralShell path={path}>{children}</CentralShell>
+    </CentralProvider>
   );
+}
+
+function CentralShell({ path, children }: { path: string; children: ReactNode }) {
+  const staff = useStaffSession();
+  const { result, retry } = useCentral();
   const signedOut = staff.status === 'signed_out' || staff.status === 'configuration_missing';
   const failed = staff.status === 'error' || result === 'error';
   if (result !== 'allowed') {
@@ -147,13 +156,13 @@ export default function CentralLayout({ children }: { children: ReactNode }) {
   );
 }
 
-// The session's workspace list can predate an assignment change. Read the
-// current scope when the menu opens, using cached branding only for live IDs.
+// The session's workspace list can predate an assignment change. List the
+// sites of the latest access check, using cached branding only for live IDs.
 function AssignedSites() {
   const { workspaces } = useStaffSession();
-  const { data, error, loading } = useCentralSites();
+  const { data, error } = useCentralSites();
   if (error) return <DropdownMenuItem disabled>Unable to load sites</DropdownMenuItem>;
-  if (!data || loading) return <DropdownMenuItem disabled>Loading sites…</DropdownMenuItem>;
+  if (!data) return <DropdownMenuItem disabled>Loading sites…</DropdownMenuItem>;
   if (!data.workspaces.length)
     return <DropdownMenuItem disabled>No sites assigned</DropdownMenuItem>;
   return data.workspaces.map((site) => (

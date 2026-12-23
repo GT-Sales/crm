@@ -197,10 +197,25 @@ export const RUNTIME_CONNECTION_TIMEOUTS = {
   keep_alive: 15,
 } as const;
 
+/**
+ * One statement in flight per connection. By default postgres.js writes the
+ * next statement (often another request's `begin`) behind a parameterless one
+ * that is still unanswered. Supavisor in transaction mode takes the server
+ * connection back at the first answer, so that `begin` is left open on it
+ * with its reply lost: the request hangs until the 30 s
+ * idle-in-transaction timeout, and whoever gets the server connection next is
+ * inside someone else's transaction (incidents 2026-12-21 to 2026-12-23).
+ *
+ * `0` needs patches/postgres@3.4.9.patch: unpatched, `begin` fails with
+ * UNSAFE_TRANSACTION (porsager/postgres#1264), and `1` still lets one through.
+ */
+const NO_PIPELINING = { max_pipeline: 0 } as const;
+
 function createClient(options: DatabaseClientOptions) {
   return postgres(options.connectionString, {
     max: options.maxConnections ?? 1,
     ...RUNTIME_CONNECTION_TIMEOUTS,
+    ...NO_PIPELINING,
     prepare: false,
     ssl: postgresSsl(options.ssl, process.env.DATABASE_SSL_CA),
   });
