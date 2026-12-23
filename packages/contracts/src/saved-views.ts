@@ -21,6 +21,7 @@ import {
 
 /** The optional table columns, in display order; the admin labels them (`view-preferences.ts`). */
 export const LEAD_TABLE_COLUMNS = [
+  'created',
   'type',
   'stage',
   'assignee',
@@ -29,7 +30,6 @@ export const LEAD_TABLE_COLUMNS = [
   'plan',
   'documents',
   'source',
-  'created',
   'activity',
 ] as const;
 export type LeadTableColumn = (typeof LEAD_TABLE_COLUMNS)[number];

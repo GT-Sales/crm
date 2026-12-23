@@ -3,28 +3,29 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { Building2Icon, ChevronsUpDownIcon, LogOutIcon } from 'lucide-react';
-import {
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-  DropdownMenuItem,
-} from '@gt-sales/ui';
+import { Button, SidebarInset, SidebarProvider } from '@gt-sales/ui';
 import { useStaffSession } from '../../components/staff-session-provider';
-import { useCentralSites } from '../../components/central-sites';
-import { useCentralAccess } from '../../components/central-access';
+import { CentralSidebar, CentralTopBar } from '../../components/central-sidebar';
+import { CentralProvider, useCentral } from '../../components/central-context';
 import { firstWorkspacePath } from '../../lib/auth-navigation';
 import { secondStepPath } from '../../lib/second-step';
-import { SiteMark } from '../../components/site-mark';
 
 export default function CentralLayout({ children }: { children: ReactNode }) {
   const staff = useStaffSession();
   const path = usePathname();
-  const { result, retry } = useCentralAccess(
-    staff.status === 'signed_in' ? staff.accessToken : undefined,
-    path,
+  return (
+    <CentralProvider
+      token={staff.status === 'signed_in' ? staff.accessToken : undefined}
+      route={path}
+    >
+      <CentralShell path={path}>{children}</CentralShell>
+    </CentralProvider>
   );
+}
+
+function CentralShell({ path, children }: { path: string; children: ReactNode }) {
+  const staff = useStaffSession();
+  const { result, retry } = useCentral();
   const signedOut = staff.status === 'signed_out' || staff.status === 'configuration_missing';
   const failed = staff.status === 'error' || result === 'error';
   if (result !== 'allowed') {
@@ -69,103 +70,18 @@ export default function CentralLayout({ children }: { children: ReactNode }) {
     );
   }
   return (
-    <div className="min-h-dvh bg-muted/25 text-foreground">
-      <header className="border-b bg-background">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-4 sm:px-8">
-          <Link href="/central" className="mr-auto inline-flex items-center gap-2 font-semibold">
-            <Building2Icon aria-hidden className="size-5 text-primary" />
-            Central admin
-          </Link>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline">
-                Switch site
-                <ChevronsUpDownIcon aria-hidden />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="max-w-[85vw] min-w-56">
-              <AssignedSites />
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Button
-            variant="ghost"
-            aria-label="Sign out"
-            title="Sign out"
-            size="icon"
-            onClick={() => void staff.signOut()}
-          >
-            <LogOutIcon aria-hidden />
-          </Button>
-        </div>
-        <nav
-          aria-label="Central navigation"
-          className="mx-auto flex max-w-6xl flex-wrap gap-x-4 sm:gap-x-6 px-4 sm:px-8"
+    <SidebarProvider>
+      <CentralSidebar path={path} />
+      <div className="crm-workspace flex min-w-0 flex-1 flex-col bg-background">
+        <CentralTopBar path={path} />
+        <SidebarInset
+          id="main-content"
+          tabIndex={-1}
+          className="crm-content flex-1 p-4 outline-none md:p-6"
         >
-          <Link
-            href="/central"
-            aria-current={
-              path === '/central' || path.startsWith('/central/sites/') ? 'page' : undefined
-            }
-            className="border-b-2 border-transparent py-3 text-sm font-medium aria-[current=page]:border-primary"
-          >
-            Sites
-          </Link>
-          <Link
-            href="/central/staff"
-            aria-current={path === '/central/staff' ? 'page' : undefined}
-            className="border-b-2 border-transparent py-3 text-sm font-medium aria-[current=page]:border-primary"
-          >
-            Staff
-          </Link>
-          <Link
-            href="/central/sales"
-            aria-current={path === '/central/sales' ? 'page' : undefined}
-            className="border-b-2 border-transparent py-3 text-sm font-medium aria-[current=page]:border-primary"
-          >
-            Sales
-          </Link>
-          <Link
-            href="/central/ai-models"
-            aria-current={path === '/central/ai-models' ? 'page' : undefined}
-            className="border-b-2 border-transparent py-3 text-sm font-medium aria-[current=page]:border-primary"
-          >
-            AI models
-          </Link>
-          <Link
-            href="/central/settings"
-            aria-current={path === '/central/settings' ? 'page' : undefined}
-            className="border-b-2 border-transparent py-3 text-sm font-medium aria-[current=page]:border-primary"
-          >
-            Settings
-          </Link>
-        </nav>
-      </header>
-      <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-8 sm:px-8">
-        {children}
-      </main>
-    </div>
+          <div>{children}</div>
+        </SidebarInset>
+      </div>
+    </SidebarProvider>
   );
-}
-
-// The session's workspace list can predate an assignment change. Read the
-// current scope when the menu opens, using cached branding only for live IDs.
-function AssignedSites() {
-  const { workspaces } = useStaffSession();
-  const { data, error, loading } = useCentralSites();
-  if (error) return <DropdownMenuItem disabled>Unable to load sites</DropdownMenuItem>;
-  if (!data || loading) return <DropdownMenuItem disabled>Loading sites…</DropdownMenuItem>;
-  if (!data.workspaces.length)
-    return <DropdownMenuItem disabled>No sites assigned</DropdownMenuItem>;
-  return data.workspaces.map((site) => (
-    <DropdownMenuItem key={site.id} asChild>
-      <Link href={firstWorkspacePath([site])}>
-        <SiteMark
-          name={site.name}
-          branding={workspaces.find((entry) => entry.id === site.id)?.branding ?? null}
-          size="sm"
-        />
-        <span className="truncate">{site.name}</span>
-      </Link>
-    </DropdownMenuItem>
-  ));
 }

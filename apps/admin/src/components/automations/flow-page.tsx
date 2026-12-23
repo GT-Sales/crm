@@ -95,7 +95,7 @@ import { TurnOnDialog } from './turn-on-dialog';
 
 const AUTOSAVE_DELAY_MS = 600;
 export const NEEDS_LEADS_FOR_ACTIVATION =
-  'It changes leads or creates tasks, so making it live needs the Leads role (the owner has it).';
+  'It changes leads, creates tasks or emails customer details, so making it live needs the Leads role (the owner has it).';
 // UI-4: Reload replaces this page's unsaved edits with the saved automation; say so.
 export const CONFLICT_RELOAD_MESSAGE =
   'Someone else changed this automation. Reload to see their changes; your unsaved edits here will be lost.';

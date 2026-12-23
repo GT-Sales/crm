@@ -6,8 +6,10 @@ import {
   AUTOMATION_MAX_TRIGGER_DAYS,
   AUTOMATION_MAX_WAIT_DAYS,
   FLOW_TASK_VARIABLES,
+  MAX_NOTIFY_EMAILS,
   NON_LEAD_TEMPLATES,
   emailTemplateKeySchema,
+  notifyEmailsSchema,
   statusDestinations,
   type Duration,
   type FlowCatalogResponse,
@@ -727,6 +729,66 @@ function AssignForm({
   );
 }
 
+/** The addresses typed so far: each once, and what is not an address left out. */
+function typedAddresses(text: string): { emails: string[]; refused: string | undefined } {
+  const typed = [
+    ...new Set(
+      text
+        .toLowerCase()
+        .split(/[\s,;]+/)
+        .filter(Boolean),
+    ),
+  ];
+  const wrong = typed.find((entry) => !notifyEmailsSchema.safeParse([entry]).success);
+  const emails = typed.filter((entry) => notifyEmailsSchema.safeParse([entry]).success);
+  return {
+    emails: emails.slice(0, MAX_NOTIFY_EMAILS),
+    refused:
+      wrong !== undefined
+        ? `“${wrong}” is not an email address.`
+        : emails.length > MAX_NOTIFY_EMAILS
+          ? `${MAX_NOTIFY_EMAILS} addresses at most.`
+          : undefined,
+  };
+}
+
+/** People with no account here, typed as one line. */
+function OtherAddresses({
+  emails,
+  onChange,
+}: {
+  emails: readonly string[];
+  onChange(emails: string[]): void;
+}): JSX.Element {
+  const id = useId();
+  const [text, setText] = useState(emails.join(', '));
+  const [left, setLeft] = useState(false);
+  const typed = typedAddresses(text);
+  // Undo, redo and discard change the step under the typed line; it then follows the step.
+  const shown = typed.emails.join() === emails.join() ? text : emails.join(', ');
+  const refused = left ? typedAddresses(shown).refused : undefined;
+  return (
+    <FormField
+      id={id}
+      label="Anyone else? (optional)"
+      hint="Email addresses of people without a CRM login, separated by commas."
+      {...(refused ? { error: refused } : {})}
+    >
+      <Input
+        inputMode="email"
+        value={shown}
+        onChange={(event) => {
+          setText(event.target.value);
+          setLeft(false);
+          const next = typedAddresses(event.target.value).emails;
+          if (next.join() !== emails.join()) onChange(next);
+        }}
+        onBlur={() => setLeft(true)}
+      />
+    </FormField>
+  );
+}
+
 function NotifyForm({
   step,
   site,
@@ -763,6 +825,19 @@ function NotifyForm({
           })
         }
       />
+      <OtherAddresses
+        emails={step.emails ?? []}
+        onChange={(emails) => onChange({ ...step, emails: emails.length > 0 ? emails : undefined })}
+      />
+      <CheckRow
+        checked={step.includeDetails ?? false}
+        onChange={(checked) => onChange({ ...step, includeDetails: checked || undefined })}
+      >
+        Include everything the customer submitted
+        <span className="block text-muted-foreground">
+          Their contact details, address and date of birth will be in the email.
+        </span>
+      </CheckRow>
       <FormField
         id={id}
         label="Add a message (optional)"

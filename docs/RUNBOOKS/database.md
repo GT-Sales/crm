@@ -420,6 +420,15 @@ select pid, now() - state_change as idle_for, left(query, 80)
 from pg_stat_activity where usename = 'app_runtime' and state = 'idle in transaction';
 ```
 
+A second cause, found 2026-12-23: postgres.js sent the next statement before the
+previous one was answered, and Supavisor's transaction mode loses that reply
+([supavisor#1172](https://github.com/supabase/supavisor/issues/1172)). A burst
+of staff requests on a cold pool then left `begin`s open and failed after 31 s;
+Postgres logged `25P03`, and `25001` when the next client got such a connection.
+`NO_PIPELINING` in `packages/db/src/index.ts` prevents it and depends on
+`patches/postgres@3.4.9.patch`. When upgrading postgres.js, keep
+`no-pipelining.integration.test.ts` green; it checks this on the wire.
+
 ## Set or rotate the runtime password
 
 ```sql

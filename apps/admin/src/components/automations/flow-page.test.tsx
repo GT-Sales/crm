@@ -415,6 +415,39 @@ describe('turning it on', () => {
     });
   });
 
+  it('sends a team email to people without a login, with the details only when ticked', async () => {
+    const quiet: FlowDefinition = {
+      ...definition,
+      steps: [{ id: 's_n', kind: 'notify_staff', toAssignee: false, actorIds: [], note: '' }],
+    };
+    mocks.getAutomation.mockResolvedValue(
+      detail({
+        automation: summary({ activeVersion: null }),
+        active: null,
+        draft: { version: 1, definition: quiet, issues: [] },
+      }),
+    );
+    open();
+    const field = await screen.findByLabelText<HTMLInputElement>('Anyone else? (optional)');
+    fireEvent.change(field, { target: { value: 'Desk@partner.example, sam@' } });
+    fireEvent.blur(field);
+    // The good one is kept, the other is named and stays to be corrected.
+    expect(screen.getByText('“sam@” is not an email address.')).toBeTruthy();
+    expect(field.value).toBe('Desk@partner.example, sam@');
+    fireEvent.click(screen.getByLabelText(/^Include everything the customer submitted/));
+    expect(
+      screen.getByRole('button', { name: /Email the lead’s details to desk@partner.example/ }),
+    ).toBeTruthy();
+    await waitFor(() => {
+      expect(JSON.stringify(mocks.saveAutomationDraft.mock.calls.at(-1)?.[3])).toContain(
+        '"emails":["desk@partner.example"],"includeDetails":true',
+      );
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(field.value).toBe('');
+  });
+
   it('says it is not on when making it live worked and turning it on did not', async () => {
     mocks.activateAutomation.mockResolvedValue(
       detail({ ...LIVE, revision: 4, active: { version: 2, definition } }),

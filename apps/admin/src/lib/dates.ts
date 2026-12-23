@@ -25,6 +25,19 @@ export function relativeTime(iso: string, now: number = Date.now()): string {
   });
 }
 
+/**
+ * A date column of the leads table: `3h ago`, `2d ago`, then from the third day
+ * the date, always with its year (`Dec 23, 2026`) so the column lines up.
+ */
+export function recentOrDate(iso: string, now: number = Date.now()): string {
+  if (now - Date.parse(iso) < 3 * DAY) return relativeTime(iso, now);
+  return new Date(iso).toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
 /** The full local date and time, for a tooltip. */
 export function dateTimeLabel(iso: string): string {
   return new Date(iso).toLocaleString(undefined, {

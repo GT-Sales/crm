@@ -45,7 +45,7 @@ import {
   dayLabel,
   dueLabel,
   dueTone,
-  relativeTime,
+  recentOrDate,
   todayDay,
 } from '../../lib/dates';
 import { assigneeName, memberName } from '../../lib/people';
@@ -71,10 +71,10 @@ import {
 import { propertyColumnLabel, propertyColumnProperty } from './lead-fields';
 import { readableSource } from '../../lib/source-label';
 
-// A roomy list: 14px text, the lead's name over its email or phone, a soft
-// rule between rows and no pinned column; wide tables scroll sideways whole.
+// A roomy list: 14px text, when the lead came in and then its name, a soft rule
+// between rows and no pinned column; wide tables scroll sideways whole.
 const HEAD_CELL = 'px-3 py-3 text-left font-medium whitespace-nowrap';
-/** The row padding: about 61px rows, or about 44px in compact rows (View options). */
+/** The row padding: about 49px rows, or about 37px in compact rows (View options). */
 const CELL_Y = { comfortable: 'py-2.5', compact: 'py-1' } as const;
 /**
  * Below `md` a row is two lines in the Lead cell (name and stage, then type,
@@ -87,13 +87,6 @@ export const DUE_TONE_CLASS = {
   today: 'text-amber-700 dark:text-amber-300',
   upcoming: 'text-muted-foreground',
 } as const;
-
-function secondaryLine(lead: LeadListItem): string | undefined {
-  const { fullName, email, phone } = lead.contact;
-  if (fullName) return email ?? phone;
-  if (email) return phone;
-  return undefined;
-}
 
 function ariaSortFor(
   currentSort: string | undefined,
@@ -404,8 +397,8 @@ export function LeadsTable({
     'stage',
     'assignee',
     'nextTask',
-    'source',
     'created',
+    'source',
     'activity',
   ];
   const selecting = selection !== undefined && onSelectionChange !== undefined;
@@ -550,6 +543,16 @@ export function LeadsTable({
                   />
                 </th>
               ) : null}
+              {showCol('created') ? (
+                <SortableHeader
+                  className={WIDE}
+                  label="Submitted"
+                  field="createdAt"
+                  currentSort={query.sort}
+                  canSort={canSort}
+                  onSort={onSort}
+                />
+              ) : null}
               <SortableHeader
                 label="Lead"
                 field="fullName"
@@ -613,16 +616,6 @@ export function LeadsTable({
                   Source
                 </th>
               ) : null}
-              {showCol('created') ? (
-                <SortableHeader
-                  className={WIDE}
-                  label="Created"
-                  field="createdAt"
-                  currentSort={query.sort}
-                  canSort={canSort}
-                  onSort={onSort}
-                />
-              ) : null}
               {showCol('activity') ? (
                 query.archived ? (
                   <th scope="col" className={cn(HEAD_CELL, WIDE)}>
@@ -678,7 +671,6 @@ export function LeadsTable({
             ) : (
               rows.map((lead) => {
                 const assignee = assigneeName(lead.assignedActorId, members);
-                const secondary = secondaryLine(lead);
                 const lastChange = query.archived
                   ? (lead.deletedAt ?? lead.updatedAt)
                   : lead.updatedAt;
@@ -713,6 +705,14 @@ export function LeadsTable({
                         />
                       </td>
                     ) : null}
+                    {showCol('created') ? (
+                      <td
+                        className={cn(cell, WIDE, 'whitespace-nowrap text-muted-foreground')}
+                        title={dateTimeLabel(lead.createdAt)}
+                      >
+                        {recentOrDate(lead.createdAt)}
+                      </td>
+                    ) : null}
                     <td className={cn(cell, 'w-full max-w-0 md:w-auto md:max-w-[260px]')}>
                       <span className="flex min-w-0 items-center gap-1.5">
                         <Link
@@ -741,11 +741,6 @@ export function LeadsTable({
                           </span>
                         ) : null}
                       </span>
-                      {secondary ? (
-                        <span className="hidden truncate text-xs text-muted-foreground md:block">
-                          {secondary}
-                        </span>
-                      ) : null}
                       <span
                         data-slot="lead-row-phone-meta"
                         className="mt-0.5 block truncate text-xs text-muted-foreground md:hidden"
@@ -754,7 +749,7 @@ export function LeadsTable({
                           query.type ? undefined : leadTypeLabel(lead.leadType),
                           assignee ?? 'Unassigned',
                           readableSource(lead.source),
-                          relativeTime(lastChange),
+                          recentOrDate(lastChange),
                         ]
                           .filter(Boolean)
                           .join(' · ')}
@@ -911,20 +906,12 @@ export function LeadsTable({
                         </span>
                       </td>
                     ) : null}
-                    {showCol('created') ? (
-                      <td
-                        className={cn(cell, WIDE, 'whitespace-nowrap text-muted-foreground')}
-                        title={dateTimeLabel(lead.createdAt)}
-                      >
-                        {relativeTime(lead.createdAt)}
-                      </td>
-                    ) : null}
                     {showCol('activity') ? (
                       <td
                         className={cn(cell, WIDE, 'whitespace-nowrap text-muted-foreground')}
                         title={dateTimeLabel(lastChange)}
                       >
-                        {relativeTime(lastChange)}
+                        {recentOrDate(lastChange)}
                       </td>
                     ) : null}
                     <td className={cn('w-10 px-2 text-right', CELL_Y[density], WIDE)}>

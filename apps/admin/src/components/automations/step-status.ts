@@ -1,6 +1,7 @@
 import {
   AUTOMATION_MAX_BRANCH_DEPTH,
   automationReasonSchema,
+  hasNotifyRecipient,
   type FlowDefinition,
   type FlowDraft,
   type FlowDraftStep,
@@ -49,7 +50,7 @@ export function stepGap(step: AnyStep): string | null {
     case 'update_lead':
       return step.change === null ? 'Choose what to change' : null;
     case 'notify_staff':
-      return !step.toAssignee && step.actorIds.length === 0 ? 'Choose who gets it' : null;
+      return hasNotifyRecipient(step) ? null : 'Choose who gets it';
     case 'if_else':
       return step.condition === null ? 'Choose what to check' : null;
     case 'wait':

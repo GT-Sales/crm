@@ -179,6 +179,8 @@ export const AUTOMATION_MAX_TRIGGER_DAYS = 90;
 const MAX_CONDITION_VALUES = 20;
 const MAX_TRIGGER_TYPES = 5;
 const MAX_NOTIFY_MEMBERS = 10;
+/** The addresses outside the team one notification may go to. */
+export const MAX_NOTIFY_EMAILS = 5;
 
 // ---------------------------------------------------------------------------
 // Shapes
@@ -379,11 +381,27 @@ export type FlowLeadChange = z.infer<typeof leadChangeSchema>;
 
 const taskTitleSchema = z.string().min(1).max(200);
 const dueInDaysSchema = z.int().min(0).max(365).nullable();
+export const notifyEmailsSchema = z.array(z.email().max(254)).max(MAX_NOTIFY_EMAILS);
 const notifyFields = {
   toAssignee: z.boolean(),
   actorIds: z.array(z.uuid()).max(MAX_NOTIFY_MEMBERS),
   note: z.string().max(300),
+  // Both absent on the steps saved before they existed.
+  emails: notifyEmailsSchema.optional(),
+  includeDetails: z.boolean().optional(),
 };
+
+export interface NotifyStaffStep {
+  id: string;
+  kind: 'notify_staff';
+  toAssignee: boolean;
+  actorIds: string[];
+  note: string;
+  /** Addresses with no account here that get the mail too. */
+  emails?: string[] | undefined;
+  /** The mail shows what the customer submitted, not only the lead's link. */
+  includeDetails?: boolean | undefined;
+}
 
 export type FlowStep =
   | { id: string; kind: 'send_email'; template: EmailTemplateKey }
@@ -396,7 +414,7 @@ export type FlowStep =
     }
   | { id: string; kind: 'assign_lead'; actorId: string; reassign: boolean }
   | { id: string; kind: 'update_lead'; change: FlowLeadChange }
-  | { id: string; kind: 'notify_staff'; toAssignee: boolean; actorIds: string[]; note: string }
+  | NotifyStaffStep
   | { id: string; kind: 'if_else'; condition: ConditionGroup; then: FlowStep[]; else: FlowStep[] }
   | { id: string; kind: 'wait'; for: Duration };
 
@@ -412,7 +430,7 @@ export type FlowDraftStep =
     }
   | { id: string; kind: 'assign_lead'; actorId: string | null; reassign: boolean }
   | { id: string; kind: 'update_lead'; change: FlowLeadChange | null }
-  | { id: string; kind: 'notify_staff'; toAssignee: boolean; actorIds: string[]; note: string }
+  | NotifyStaffStep
   | {
       id: string;
       kind: 'if_else';
@@ -745,13 +763,24 @@ export function triggerMatchesEvent(
   return false;
 }
 
-/** Whether a step changes the lead or makes work for staff (assign, update, task): activating it needs `lead.manage` (R5). */
-export function flowHasLeadChangingStep(steps: readonly FlowStep[]): boolean {
+/** Whether a notification has anyone to go to. */
+export function hasNotifyRecipient(
+  step: Pick<NotifyStaffStep, 'toAssignee' | 'actorIds' | 'emails'>,
+): boolean {
+  return step.toAssignee || step.actorIds.length > 0 || (step.emails ?? []).length > 0;
+}
+
+/**
+ * Whether activating the steps needs `lead.manage` (R5): one changes the lead,
+ * makes work for staff (assign, update, task), or mails out the customer's details.
+ */
+export function flowNeedsLeadManage(steps: readonly FlowStep[]): boolean {
   let found = false;
   walkSteps(steps, (step) => {
     if (step.kind === 'assign_lead' || step.kind === 'update_lead' || step.kind === 'create_task') {
       found = true;
     }
+    if (step.kind === 'notify_staff' && step.includeDetails) found = true;
   });
   return found;
 }
@@ -1052,8 +1081,14 @@ function checkStructure(
           }
           break;
         case 'notify_staff':
-          if (activatable && !step.toAssignee && step.actorIds.length === 0) {
+          if (activatable && !hasNotifyRecipient(step)) {
             issue('a notification needs at least one recipient', at);
+          }
+          if (
+            new Set(step.emails?.map((email) => email.toLowerCase())).size !==
+            (step.emails ?? []).length
+          ) {
+            issue('an address twice', [...at, 'emails']);
           }
           if (new Set(step.actorIds).size !== step.actorIds.length) {
             issue('a member twice', [...at, 'actorIds']);

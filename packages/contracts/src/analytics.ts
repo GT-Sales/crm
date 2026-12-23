@@ -57,6 +57,31 @@ export const ANALYTICS_LOST_STAGES: Readonly<Record<string, readonly string[]>> 
 };
 
 /**
+ * Every stage where a lead's story ended without a sale, per type: the lost
+ * stages plus the ones that are nobody's loss (an internet customer already
+ * on Shaw or with an old balance, a contact message that was closed). A lead
+ * at neither a won stage nor one of these is still open.
+ */
+export const ANALYTICS_NOT_SOLD_STAGES: Readonly<Record<string, readonly string[]>> = {
+  ...ANALYTICS_LOST_STAGES,
+  internet: ['lost', 'non_serviceable_address', 'existing_shaw', 'old_due'],
+  contact_message: ['closed'],
+};
+
+/** How long open leads have waited: each bucket's key and its first day. */
+export const ANALYTICS_OPEN_AGE_BUCKETS = [
+  { key: 'under_1', fromDays: 0 },
+  { key: '1_2', fromDays: 1 },
+  { key: '3_6', fromDays: 3 },
+  { key: '7_13', fromDays: 7 },
+  { key: '14_29', fromDays: 14 },
+  { key: 'over_30', fromDays: 30 },
+] as const;
+export type AnalyticsOpenAgeKey = (typeof ANALYTICS_OPEN_AGE_BUCKETS)[number]['key'];
+/** The business's own time zone: when leads arrive is counted by its clock. */
+export const ANALYTICS_ARRIVALS_TIME_ZONE = 'America/Toronto';
+
+/**
  * The stages left out of New, as the older stats leave them out of the
  * volume: the type's dashboard `outcomes.lost` stages (a SIM order's
  * Cancelled), none for a type without outcome groups.
@@ -190,6 +215,25 @@ export const analyticsResponseSchema = z.object({
       never: count,
     })
     .default({ leads: 0, medianHours: null, withinHour: 0, withinDay: 0, never: 0 }),
+  /**
+   * New leads in the range by weekday (1 = Monday) and hour in
+   * `ANALYTICS_ARRIVALS_TIME_ZONE`; an hour with none is left out.
+   */
+  arrivals: z
+    .array(z.object({ weekday: z.int().min(1).max(7), hour: z.int().min(0).max(23), total: count }))
+    .default([]),
+  /**
+   * The filtered leads open right now, whenever they arrived (the range does
+   * not apply), by days since they were created.
+   */
+  openAge: z
+    .array(
+      z.object({
+        key: z.enum(ANALYTICS_OPEN_AGE_BUCKETS.map((bucket) => bucket.key)),
+        total: count,
+      }),
+    )
+    .default([]),
   mix: z.object({
     /** By resolved plan; a null `planId` is "no plan matched". */
     plans: z

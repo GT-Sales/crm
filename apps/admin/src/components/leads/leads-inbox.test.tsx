@@ -14,9 +14,12 @@ import { todayDay } from '../../lib/dates';
 import { openLeadSearch, peekLeadSearch, takeLeadSearch } from '../../lib/lead-search-handoff';
 import { catalogFromModel } from '../properties/use-property-model';
 import { filterQueryForLeadType, inboxSearch, parseInboxQuery } from './inbox-query';
+import { siteTableDefaults } from './inbox-url';
 import { LeadsInbox } from './leads-inbox';
 
 const WORKSPACE = '10000000-0000-4000-8000-000000000001';
+/** A viewer who turned every built-in column on and no property column. */
+const NO_COLUMN_CHOICE = JSON.stringify({ hide: [], columns: [] });
 
 // `replace` moves the mocked URL, as the real router does, so a re-render
 // reads the filters it just wrote.
@@ -186,10 +189,10 @@ describe('parseInboxQuery and inboxSearch', () => {
     expect(query).toMatchObject({
       layout: 'board',
       view: '40000000-0000-4000-8000-000000000001',
-      hide: ['source', 'created'],
+      hide: ['created', 'source'],
     });
     expect(inboxSearch(query)).toBe(
-      '?type=internet&layout=board&view=40000000-0000-4000-8000-000000000001&hide=source%2Ccreated',
+      '?type=internet&layout=board&view=40000000-0000-4000-8000-000000000001&hide=created%2Csource',
     );
     expect(parseInboxQuery(new URLSearchParams(inboxSearch(query).slice(1)))).toEqual(query);
     // A link from before saved views (`view=board`) still opens the board.
@@ -236,8 +239,8 @@ describe('LeadsInbox', () => {
     navigation.search = '';
     takeLeadSearch();
     window.localStorage.clear();
-    // The site's starting columns are tested on their own below.
-    window.localStorage.setItem(`gt-leads-site-default-columns:${WORKSPACE}`, '1');
+    // The site's default columns are tested on their own below.
+    window.localStorage.setItem(`gt-leads-table-columns:${WORKSPACE}`, NO_COLUMN_CHOICE);
     for (const mock of Object.values(mocks)) mock.mockReset();
     mocks.listWorkspaceMembers.mockResolvedValue({ members: [] });
     mocks.listSavedViews.mockResolvedValue({ views: [], requestId: 'req_test' });
@@ -261,15 +264,88 @@ describe('LeadsInbox', () => {
     vi.useRealTimers();
   });
 
-  it("opens CanadaWide with the City column the first time, then keeps the viewer's choice", async () => {
-    window.localStorage.removeItem(`gt-leads-site-default-columns:${WORKSPACE}`);
-    render(<LeadsInbox workspaceSlug="canadawide" />);
-    await waitFor(() =>
-      expect(navigation.replace).toHaveBeenCalledWith(expect.stringContaining('cols=city'), {
-        scroll: false,
-      }),
-    );
-    expect(window.localStorage.getItem(`gt-leads-site-default-columns:${WORKSPACE}`)).toBe('1');
+  describe('the default table', () => {
+    const CHOICE = `gt-leads-table-columns:${WORKSPACE}`;
+    const address = () => new URLSearchParams(navigation.search);
+
+    it('hides Next task everywhere and adds City where homes are signed up', () => {
+      expect(siteTableDefaults('canadawide')).toEqual({ hide: ['nextTask'], columns: ['city'] });
+      expect(siteTableDefaults('t-mobile')).toEqual({ hide: ['nextTask'], columns: ['city'] });
+      expect(siteTableDefaults('getcanadasim')).toEqual({
+        hide: ['assignee', 'nextTask'],
+        columns: [],
+      });
+      expect(siteTableDefaults('another-site')).toEqual({ hide: ['nextTask'], columns: [] });
+    });
+
+    it('opens with it every time, not only the first', async () => {
+      window.localStorage.removeItem(CHOICE);
+      for (let visit = 0; visit < 2; visit += 1) {
+        // The menu's Leads link names no columns.
+        navigation.search = 'type=internet';
+        const view = render(<LeadsInbox workspaceSlug="canadawide" />);
+        await waitFor(() => expect(address().get('cols')).toBe('city'));
+        expect(address().get('hide')).toBe('nextTask');
+        view.unmount();
+      }
+    });
+
+    it("keeps the viewer's own columns for the next visit, and Reset view goes back", async () => {
+      window.localStorage.removeItem(CHOICE);
+      navigation.search = 'type=internet';
+      const first = render(<LeadsInbox workspaceSlug="canadawide" />);
+      await waitFor(() => expect(address().get('cols')).toBe('city'));
+      first.rerender(<LeadsInbox workspaceSlug="canadawide" />);
+      fireEvent.click(await screen.findByRole('button', { name: 'View options' }));
+      expect(screen.queryByRole('button', { name: 'Reset view' })).toBeNull();
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'Next task' }));
+      first.rerender(<LeadsInbox workspaceSlug="canadawide" />);
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'City' }));
+      expect(navigation.search).toBe('type=internet');
+      first.unmount();
+
+      const second = render(<LeadsInbox workspaceSlug="canadawide" />);
+      expect(await screen.findByRole('columnheader', { name: 'Next task' })).toBeTruthy();
+      expect(screen.queryByRole('columnheader', { name: /City/ })).toBeNull();
+      expect(navigation.search).toBe('type=internet');
+      fireEvent.click(screen.getByRole('button', { name: 'View options' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Reset view' }));
+      expect(address().get('hide')).toBe('nextTask');
+      expect(address().get('cols')).toBe('city');
+      expect(window.localStorage.getItem(CHOICE)).toBeNull();
+      second.unmount();
+    });
+
+    it('leaves City out, and never asks for it, where the site has hidden it', async () => {
+      window.localStorage.removeItem(CHOICE);
+      navigation.search = 'type=internet';
+      mocks.getPropertyModel.mockResolvedValue(siteModel);
+      render(<LeadsInbox workspaceSlug="canadawide" />);
+      expect(await screen.findByRole('columnheader', { name: 'Stage' })).toBeTruthy();
+      await waitFor(() => expect(mocks.getStaffLeads).toHaveBeenCalled());
+      expect(address().get('cols')).toBeNull();
+      for (const [, , request] of mocks.getStaffLeads.mock.calls) {
+        expect(request).not.toHaveProperty('columns');
+      }
+    });
+
+    it('brings City back after the archive, which has no property columns', async () => {
+      window.localStorage.removeItem(CHOICE);
+      navigation.search = 'archived=1';
+      render(<LeadsInbox workspaceSlug="canadawide" />);
+      await waitFor(() => expect(address().get('hide')).toBe('nextTask'));
+      expect(address().get('cols')).toBeNull();
+      fireEvent.click(await screen.findByRole('tab', { name: /Internet/ }));
+      expect(address().get('cols')).toBe('city');
+    });
+
+    it('leaves the columns of a saved view as its address has them', async () => {
+      window.localStorage.removeItem(CHOICE);
+      navigation.search = 'type=internet&view=40000000-0000-4000-8000-000000000001';
+      render(<LeadsInbox workspaceSlug="canadawide" />);
+      expect(await screen.findByRole('columnheader', { name: 'Next task' })).toBeTruthy();
+      expect(navigation.replace).not.toHaveBeenCalled();
+    });
   });
 
   it('offers a tab per lead type the site has, with counts, and the archive', async () => {
@@ -1118,7 +1194,7 @@ describe('LeadsInbox', () => {
     render(<LeadsInbox workspaceSlug="canadawide" />);
     await waitFor(() =>
       expect(navigation.replace).toHaveBeenCalledWith(
-        '/w/canadawide/leads?type=internet&hide=source%2Ccreated',
+        '/w/canadawide/leads?type=internet&hide=created%2Csource',
         { scroll: false },
       ),
     );
@@ -1135,7 +1211,7 @@ describe('LeadsInbox', () => {
     render(<LeadsInbox workspaceSlug="canadawide" />);
     await waitFor(() =>
       expect(navigation.replace).toHaveBeenCalledWith(
-        '/w/canadawide/leads?archived=1&hide=source%2Ccreated',
+        '/w/canadawide/leads?archived=1&hide=created%2Csource',
         { scroll: false },
       ),
     );
@@ -1144,7 +1220,7 @@ describe('LeadsInbox', () => {
     // The address it settled on keeps both.
     const settled = new URLSearchParams(navigation.search);
     expect(settled.get('archived')).toBe('1');
-    expect(settled.get('hide')).toBe('source,created');
+    expect(settled.get('hide')).toBe('created,source');
     expect(settled.has('trash')).toBe(false);
   });
 
@@ -1307,9 +1383,10 @@ describe('LeadsInbox', () => {
       render(<LeadsInbox workspaceSlug="canadawide" />);
       fireEvent.click(await trigger(/Ready to call/));
       fireEvent.click(await screen.findByRole('button', { name: 'All leads' }));
-      expect(navigation.replace).toHaveBeenLastCalledWith('/w/canadawide/leads', {
-        scroll: false,
-      });
+      expect(navigation.replace).toHaveBeenLastCalledWith(
+        '/w/canadawide/leads?cols=city&hide=nextTask',
+        { scroll: false },
+      );
     });
 
     it('names the view the URL points at and starts clean', async () => {
@@ -1606,7 +1683,7 @@ describe('LeadsInbox side panel', () => {
     navigation.push.mockClear();
     navigation.search = '';
     window.localStorage.clear();
-    window.localStorage.setItem(`gt-leads-site-default-columns:${WORKSPACE}`, '1');
+    window.localStorage.setItem(`gt-leads-table-columns:${WORKSPACE}`, NO_COLUMN_CHOICE);
     for (const mock of Object.values(mocks)) mock.mockReset();
     mocks.listWorkspaceMembers.mockResolvedValue({ members: [] });
     mocks.listSavedViews.mockResolvedValue({ views: [], requestId: 'req_test' });
@@ -1646,7 +1723,7 @@ describe('LeadsInbox side panel', () => {
     expect(
       await within(panel).findByRole('heading', { level: 2, name: 'Avery Example' }),
     ).toBeTruthy();
-    expect(within(panel).getByText('12 Example Street')).toBeTruthy();
+    expect(within(panel).getAllByText('12 Example Street').length).toBeGreaterThan(0);
     expect(mocks.getStaffLead).toHaveBeenCalledWith('staff-token', WORKSPACE, LEAD_ID);
     expect(within(panel).getByRole('link', { name: 'Open full page' }).getAttribute('href')).toBe(
       `/w/canadawide/leads/${LEAD_ID}`,
@@ -1688,7 +1765,7 @@ describe('LeadsInbox side panel', () => {
       { scroll: false },
     );
     navigation.replace.mockClear();
-    fireEvent.click(screen.getByText('avery@example.test'));
+    fireEvent.click(within(screen.getByRole('table')).getByText('Direct'));
     expect(navigation.replace).toHaveBeenLastCalledWith(
       `/w/canadawide/leads?type=internet&page=2&lead=${LEAD_ID}`,
       { scroll: false },
@@ -1880,7 +1957,7 @@ describe('LeadsInbox export', () => {
     navigation.replace.mockClear();
     navigation.search = 'type=sim_order';
     window.localStorage.clear();
-    window.localStorage.setItem(`gt-leads-site-default-columns:${WORKSPACE}`, '1');
+    window.localStorage.setItem(`gt-leads-table-columns:${WORKSPACE}`, NO_COLUMN_CHOICE);
     for (const mock of Object.values(mocks)) mock.mockReset();
     download.saveBlob.mockReset();
     mocks.listWorkspaceMembers.mockResolvedValue({ members: [] });

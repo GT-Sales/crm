@@ -34,8 +34,8 @@ function dockedTop(): number {
  * panel when it opens; the caller returns focus to the list when it closes.
  *
  * `docked` (the leads inbox) runs the panel the full height of the window
- * beside the top bar, flush with the right edge and in the panel's own
- * lighter gray, as Linear and Asana do; the slot it leaves in the page moves
+ * beside the top bar, flush with the right edge and on the page's own
+ * background, as Linear and Asana do; the slot it leaves in the page moves
  * the list over.
  */
 export function SidePanel({
@@ -160,7 +160,7 @@ export function SidePanel({
     <div
       className={cn(
         'flex h-12 shrink-0 items-center gap-1 border-b border-border px-3',
-        docked && !isMobile ? 'bg-crm-panel' : 'bg-crm-header',
+        docked && !isMobile ? 'bg-background' : 'bg-crm-header',
       )}
     >
       <h2 className="min-w-0 flex-1 truncate text-[13px] font-semibold">{title}</h2>

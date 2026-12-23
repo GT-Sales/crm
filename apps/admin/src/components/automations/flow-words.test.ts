@@ -267,6 +267,18 @@ describe('describeStep', () => {
         { id: 'k', kind: 'notify_staff', toAssignee: true, actorIds: [SAM], note: '' },
         'Email Sam and the lead’s owner',
       ],
+      [
+        {
+          id: 'l',
+          kind: 'notify_staff',
+          toAssignee: false,
+          actorIds: [SAM],
+          note: '',
+          emails: ['desk@partner.example'],
+          includeDetails: true,
+        },
+        'Email the lead’s details to Sam and desk@partner.example',
+      ],
     ];
     for (const [step, words] of steps) expect(describeStep(step, names)).toBe(words);
   });
