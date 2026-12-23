@@ -68,7 +68,15 @@ test('a click opens the panel at once, with one loading bar, whatever the page s
   );
   await page.route(/\/leads\/[0-9a-f-]{36}(\/opened)?$/, async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 700));
-    await route.continue();
+    if (route.request().method() !== 'GET') return route.continue();
+    // Always a lead nobody has opened, so opening it is recorded too: an
+    // earlier spec file, or a retry, may already have opened this one.
+    const response = await route.fetch();
+    const record: { lead: Record<string, unknown> } = await response.json();
+    await route.fulfill({
+      response,
+      json: { ...record, lead: { ...record.lead, isNew: true } },
+    });
   });
   const opened = page.waitForResponse(/\/opened$/);
   await bar.evaluate((element) => {
