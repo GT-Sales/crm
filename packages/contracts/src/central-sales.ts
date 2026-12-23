@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { leadStatuses } from '@gt-sales/types';
 import { analyticsRangeDays } from './analytics';
+import { assignableMemberSchema } from './members';
+import { pendingInvitationSchema } from './staff-auth';
 
 export const centralSalesRequestSchema = z
   .strictObject({
@@ -77,3 +79,17 @@ export const centralOverviewResponseSchema = z.strictObject({
 });
 export type CentralOverviewSite = z.infer<typeof centralOverviewSiteSchema>;
 export type CentralOverviewResponse = z.infer<typeof centralOverviewResponseSchema>;
+
+/** One site this person may manage staff on: active members and unaccepted invitations. */
+export const centralPeopleSiteSchema = z.strictObject({
+  workspaceId: z.uuid(),
+  members: z.array(assignableMemberSchema),
+  /** `expired`: too old to accept; inviting the address again replaces it. */
+  invitations: z.array(pendingInvitationSchema.extend({ expired: z.boolean() })),
+});
+export const centralPeopleResponseSchema = z.strictObject({
+  sites: z.array(centralPeopleSiteSchema),
+  requestId: z.uuid(),
+});
+export type CentralPeopleSite = z.infer<typeof centralPeopleSiteSchema>;
+export type CentralPeopleResponse = z.infer<typeof centralPeopleResponseSchema>;

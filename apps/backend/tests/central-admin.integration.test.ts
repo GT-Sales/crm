@@ -10,7 +10,11 @@ import {
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
-import { centralOverviewResponseSchema, centralSalesResponseSchema } from '@gt-sales/contracts';
+import {
+  centralOverviewResponseSchema,
+  centralPeopleResponseSchema,
+  centralSalesResponseSchema,
+} from '@gt-sales/contracts';
 import { DatabaseAiModelSettingsStore } from '../src/ai/model-settings-store.js';
 import { DatabaseAnalyticsStore } from '../src/analytics/store.js';
 import { createApp } from '../src/app.js';
@@ -360,6 +364,51 @@ databaseTest('central admin authorization with the runtime database role', () =>
       await setGrant(false);
       await admin`delete from app.outbox_jobs where workspace_id = ${ownerSite} and job_type = 'fixture'`;
       await admin`delete from app.plans where workspace_id = ${ownerSite}`;
+      await admin`delete from app.memberships where workspace_id in ${admin(siteIds)} and status = 'pending'`;
+    }
+  });
+
+  test('lists people and invitations only where the caller may invite staff', async () => {
+    const denied = await request('/central/people', 'operator');
+    expect(denied.status).toBe(403);
+    expect(await audit((await denied.json()).error.requestId)).toMatchObject([
+      { action: 'central.people', outcome: 'grant_revoked', workspace_id: null },
+    ]);
+    await setGrant(true);
+    try {
+      await admin`
+        insert into app.memberships
+          (workspace_id, invited_email, membership_type, status, created_at)
+        values
+          (${ownerSite}, 'waiting@example.test', 'staff', 'pending', now()),
+          (${ownerSite}, 'late@example.test', 'staff', 'pending', now() - interval '20 days'),
+          (${viewerSite}, 'hidden@example.test', 'staff', 'pending', now())
+      `;
+      await admin`
+        update app.memberships set notification_email = 'private@example.test'
+        where workspace_id = ${ownerSite} and user_id = ${operator}
+      `;
+      const response = await request('/central/people', 'operator');
+      expect(response.status).toBe(200);
+      const text = await response.text();
+      expect(text).not.toContain('private@example.test');
+      expect(text).not.toContain('hidden@example.test');
+      const { sites } = centralPeopleResponseSchema.parse(JSON.parse(text));
+      expect(sites).toHaveLength(1);
+      expect(sites[0]).toMatchObject({
+        workspaceId: ownerSite,
+        members: [{ actorId: operator, roles: ['owner'], isSelf: true }],
+        invitations: [
+          { email: 'late@example.test', roles: [], expired: true },
+          { email: 'waiting@example.test', roles: [], expired: false },
+        ],
+      });
+    } finally {
+      await setGrant(false);
+      await admin`
+        update app.memberships set notification_email = null
+        where workspace_id = ${ownerSite} and user_id = ${operator}
+      `;
       await admin`delete from app.memberships where workspace_id in ${admin(siteIds)} and status = 'pending'`;
     }
   });

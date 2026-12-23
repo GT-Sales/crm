@@ -1,4 +1,4 @@
-import { centralOverviewResponseSchema } from './central-sales';
+import { centralOverviewResponseSchema, centralPeopleResponseSchema } from './central-sales';
 import { centralSettingsRequestSchema, centralSettingsResponseSchema } from './central-sales';
 import { centralSalesRequestSchema, centralSalesResponseSchema } from './central-sales';
 import {
@@ -375,6 +375,16 @@ export const endpoints: readonly EndpointDef[] = [
     auth: 'staff',
     successStatus: 200,
     response: centralOverviewResponseSchema,
+  },
+  {
+    operationId: 'centralPeople',
+    method: 'GET',
+    path: '/api/v1/staff/central/people',
+    summary:
+      'Active staff and unaccepted invitations, expired ones included, on each assigned site where the caller may invite staff. Members carry no email address.',
+    auth: 'staff',
+    successStatus: 200,
+    response: centralPeopleResponseSchema,
   },
   {
     operationId: 'centralStaff',

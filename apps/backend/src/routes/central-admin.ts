@@ -2,6 +2,7 @@ import { centralStaffRequestSchema } from '@gt-sales/contracts';
 import { centralStaffAction, manageCentralStaff } from '../central-admin/staff.js';
 import { centralSalesRequestSchema, centralSalesResponseSchema } from '@gt-sales/contracts';
 import { readSiteOverview } from '../central-admin/overview.js';
+import { readSitePeople } from '../central-admin/people.js';
 import { readSiteCounts } from '../analytics/store.js';
 import { centralSettingsRequestSchema } from '@gt-sales/contracts';
 import { reportDefaults } from '../central-admin/settings.js';
@@ -10,6 +11,7 @@ import {
   CENTRAL_OVERVIEW_DAYS,
   type CentralAdminSessionResponse,
   type CentralOverviewResponse,
+  type CentralPeopleResponse,
 } from '@gt-sales/contracts';
 
 import { createCentralAuthorize, type CentralAdminStore } from '../central-admin/authorization.js';
@@ -254,6 +256,32 @@ export function createCentralAdminRouter(options: {
         days: CENTRAL_OVERVIEW_DAYS,
         requestId: req.id,
       };
+      res.json(body);
+    } catch (error) {
+      options.reportFailure(req, error);
+      sendStaffAuthError(res, req.id, 'internal_error', 500);
+    }
+  });
+
+  router.get('/people', async (req, res) => {
+    try {
+      const { actorId } = session(req);
+      const [allowed, workspaces] = await Promise.all([
+        authorize(actorId, req.id, { action: 'central.people' }),
+        options.grants.listSites(actorId),
+      ]);
+      if (!allowed) {
+        sendStaffAuthError(res, req.id, 'permission_denied', 403);
+        return;
+      }
+      const sites: CentralPeopleResponse['sites'] = [];
+      for (let i = 0; i < workspaces.length; i += SITES_AT_ONCE) {
+        const batch = workspaces.slice(i, i + SITES_AT_ONCE);
+        const rows = await Promise.all(batch.map((site) => readSitePeople(actorId, site.id)));
+        // Sites where this person may not manage staff are left out.
+        for (const row of rows) if (row) sites.push(row);
+      }
+      const body: CentralPeopleResponse = { sites, requestId: req.id };
       res.json(body);
     } catch (error) {
       options.reportFailure(req, error);

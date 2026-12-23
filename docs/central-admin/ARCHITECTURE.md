@@ -116,3 +116,9 @@ The backend and the database are about 64 ms apart, so a central request costs w
 `/central` uses the site shell's sidebar, top bar and content area (`components/central-sidebar.tsx`); `components/central-nav.ts` holds the menu, only with pages that exist. `/central` is the overview and `/central/sites` the site directory.
 
 GET `/api/v1/staff/central/overview` returns counts per assigned site: new leads of the last 30 UTC days (the sales report's rule, all form statuses), active staff, pending and expired invitations, unsettled background jobs, active plans priced at zero and whether the site saved its own AI models. The decision is recorded once as `central.overview` with no site ID. Each site is one statement in its own tenant transaction (`central-admin/overview.ts`) that also reads the live grant and the actor's membership, so a site lost meanwhile is left out. Invitation counts need `staff.invite` and the AI models flag `integration.manage`; otherwise they are null. A failed job counts until staff settle it: `staff_confirmed_not_delivered` is settled. No names, addresses or amounts are returned. No migration.
+
+## People
+
+`/central/staff` lists each person once, by account ID, with their roles on every site, and the invitations nobody accepted (`components/central-people.tsx`). GET `/api/v1/staff/central/people` covers only sites where the caller has `staff.invite`; other sites are left out. The decision is recorded once as `central.people` with no site ID, and each site is one statement that also reads the live grant and the caller's membership (`central-admin/people.ts`). Members carry no address; an invited address is returned, as on the site's Team page. Expired invitations are included and marked `expired`.
+
+Changes use existing commands, each checked and audited by the site: roles, removal and resending a live invitation are the site routes; a new invitation, and replacing an expired one, is the central `invite` operation.

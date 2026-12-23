@@ -55,12 +55,13 @@ for (const width of [1440, 390]) {
         await expect(page.getByRole('dialog', { name: 'Sidebar' })).toHaveCount(0);
       }
       await open('People');
-      await expect(page.getByRole('region', { name: 'Active staff' })).toContainText('(you)');
+      await expect(page.getByRole('table', { name: 'Active people' })).toContainText('(you)');
       await fits();
-      await page.getByRole('textbox', { name: 'Staff email' }).fill('owner@example.test');
-      await page.getByRole('button', { name: 'Find staff' }).click();
-      await expect(page.getByRole('heading', { name: 'CanadaWide' })).toBeVisible();
+      await page.getByRole('button', { name: 'Invite person' }).click();
+      await expect(page.getByRole('dialog').getByLabel('CanadaWide')).toBeVisible();
       await fits();
+      await page.getByRole('button', { name: 'Close' }).first().click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
       await open('AI models');
       await expect(page.getByRole('main')).toContainText('CanadaWide');
       await fits();

@@ -1,6 +1,8 @@
 import {
   centralOverviewResponseSchema,
   type CentralOverviewResponse,
+  centralPeopleResponseSchema,
+  type CentralPeopleResponse,
   centralSettingsRequestSchema,
   centralSettingsResponseSchema,
   type CentralSettingsRequest,
@@ -681,6 +683,7 @@ export interface BackendClient {
     centralDirectory(workspaceId: string): Promise<ListAssignableMembersResponse>;
     centralSites(): Promise<StaffWorkspacesResponse>;
     centralOverview(): Promise<CentralOverviewResponse>;
+    centralPeople(): Promise<CentralPeopleResponse>;
     centralStaff(body: CentralStaffRequest): Promise<CentralStaffResponse>;
     centralSales(body: CentralSalesRequest): Promise<CentralSalesResponse>;
     centralSettings(body: CentralSettingsRequest): Promise<CentralSettingsResponse>;
@@ -1482,6 +1485,12 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           method: 'GET',
           path: '/api/v1/staff/central/overview',
           responseSchema: centralOverviewResponseSchema,
+        }),
+      centralPeople: () =>
+        call({
+          method: 'GET',
+          path: '/api/v1/staff/central/people',
+          responseSchema: centralPeopleResponseSchema,
         }),
       centralStaff: (body) =>
         call({

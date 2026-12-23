@@ -1189,6 +1189,10 @@ export function centralOverview(token: string) {
   return client(token).staff.centralOverview();
 }
 
+export function centralPeople(token: string) {
+  return client(token).staff.centralPeople();
+}
+
 export function centralStaff(token: string, body: Parameters<StaffClient['centralStaff']>[0]) {
   return client(token).staff.centralStaff(body);
 }
@@ -1204,9 +1208,6 @@ export function centralSettings(
   return client(token).staff.centralSettings(body);
 }
 
-export function centralDirectory(token: string, id: string) {
-  return client(token).staff.centralDirectory(id);
-}
 export function centralModels(token: string, id: string) {
   return client(token).staff.centralModels(id);
 }
