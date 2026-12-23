@@ -443,10 +443,11 @@ export function DashboardFiltersSkeleton() {
   return (
     <div aria-hidden="true" className="flex flex-col gap-3">
       <Skeleton className="h-8 w-48" />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Skeleton className="h-5 w-56 max-w-full" />
-        <div className="ml-auto flex max-w-full items-center gap-2">
-          <Skeleton className="h-9 w-32 sm:w-72" />
+      <Skeleton className="h-5 w-56 max-w-full" />
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-2.5">
+        <Skeleton className="h-9 w-48" />
+        <div className="flex max-w-full flex-wrap items-center gap-2">
+          <Skeleton className="h-9 w-72 max-w-full" />
           <Skeleton className="h-9 w-20" />
         </div>
       </div>

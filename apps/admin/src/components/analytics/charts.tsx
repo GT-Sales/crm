@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { type ReactNode } from 'react';
-import type { AnalyticsGroup, FunnelStep } from '@gt-sales/contracts';
+import type { AnalyticsGroup } from '@gt-sales/contracts';
 import { ChartNoAxesColumnIcon } from 'lucide-react';
 import { Card, CardContent, cn } from '@gt-sales/ui';
 
@@ -58,7 +58,8 @@ export function ChartCard({
   drawingIsAccessible?: boolean;
   title: string;
   description: string;
-  summary: { columns: readonly string[]; rows: readonly (readonly (string | number)[])[] };
+  /** The same numbers as a table, for a drawing assistive tech cannot read. */
+  summary?: { columns: readonly string[]; rows: readonly (readonly (string | number)[])[] };
   /** Shown instead of the chart when there is nothing to draw. */
   empty?: string | undefined;
   /** Shown instead of the chart, in place of `empty`, as a full empty state. */
@@ -92,7 +93,7 @@ export function ChartCard({
           ) : (
             <div aria-hidden={drawingIsAccessible ? undefined : true}>{children}</div>
           )}
-          {drawingIsAccessible ? null : (
+          {drawingIsAccessible || !summary ? null : (
             <table className="sr-only">
               <caption>{title}</caption>
               <thead>
@@ -179,50 +180,6 @@ export function BarList({
   );
 }
 
-/** The funnel: each step's leads and the share that reached it from the step before. */
-export function Funnel({
-  steps,
-  stageLabel,
-  hrefOf,
-}: {
-  steps: readonly FunnelStep[];
-  stageLabel: (stage: string) => string;
-  hrefOf: (stage: string) => string;
-}) {
-  const max = Math.max(1, steps[0]?.reached ?? 0);
-  return (
-    <ol aria-label="Funnel by stage" className="flex flex-col gap-2">
-      {steps.map((step, index) => (
-        <li key={step.stage}>
-          <Link
-            href={hrefOf(step.stage)}
-            className="group grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_auto] items-center gap-3 rounded-md p-1 text-sm transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)_auto]"
-          >
-            <span className="truncate text-muted-foreground">{stageLabel(step.stage)}</span>
-            <span className="block h-6 overflow-hidden rounded bg-muted" aria-hidden="true">
-              <span
-                className="block h-full rounded"
-                style={{
-                  width: `${(step.reached / max) * 100}%`,
-                  background: color(index),
-                }}
-              />
-            </span>
-            <span className="text-right tabular-nums">
-              <span className="font-medium">{numberFormat.format(step.reached)}</span>
-              {step.conversion !== null ? (
-                <span className="ml-2 text-xs text-muted-foreground">
-                  {percentFormat.format(step.conversion)}
-                </span>
-              ) : null}
-            </span>
-          </Link>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 /** The drawings' module, and with it the charting library. */
 const loadDrawings = () => import('./chart-drawings');
 // Asked for as soon as a page with charts runs, while its figures are still
@@ -254,7 +211,11 @@ const DonutDrawing = dynamic(() => loadDrawings().then((module) => module.DonutD
 });
 
 /** Parts of a whole as a donut (eSIM vs physical, internet vs mobility), its legend beside it. */
-export function Donut({ data }: { data: readonly { label: string; total: number }[] }) {
+export function Donut({
+  data,
+}: {
+  data: readonly { label: string; total: number; color?: string }[];
+}) {
   const total = data.reduce((sum, entry) => sum + entry.total, 0);
   return (
     <div className="flex flex-wrap items-center gap-6">
@@ -262,7 +223,10 @@ export function Donut({ data }: { data: readonly { label: string; total: number 
       <ul className="flex min-w-0 flex-col gap-2 text-sm">
         {data.map((entry, index) => (
           <li key={entry.label} className="flex items-center gap-2">
-            <span className="size-2.5 rounded-sm" style={{ background: color(index) }} />
+            <span
+              className="size-2.5 rounded-sm"
+              style={{ background: entry.color ?? color(index) }}
+            />
             <span className="text-muted-foreground">{entry.label}</span>
             <span className="font-medium tabular-nums">{numberFormat.format(entry.total)}</span>
             <span className="text-xs text-muted-foreground tabular-nums">

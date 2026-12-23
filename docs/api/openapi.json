@@ -8079,6 +8079,36 @@
                       "required": ["leads", "medianHours", "withinHour", "withinDay", "never"],
                       "additionalProperties": false
                     },
+                    "arrivals": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "weekday": { "type": "integer", "minimum": 1, "maximum": 7 },
+                          "hour": { "type": "integer", "minimum": 0, "maximum": 23 },
+                          "total": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                        },
+                        "required": ["weekday", "hour", "total"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "openAge": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "enum": ["under_1", "1_2", "3_6", "7_13", "14_29", "over_30"]
+                          },
+                          "total": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                        },
+                        "required": ["key", "total"],
+                        "additionalProperties": false
+                      }
+                    },
                     "mix": {
                       "type": "object",
                       "properties": {
@@ -8307,6 +8337,8 @@
                     "sourceSales",
                     "timeToWin",
                     "firstResponse",
+                    "arrivals",
+                    "openAge",
                     "mix",
                     "statuses",
                     "team",

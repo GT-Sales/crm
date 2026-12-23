@@ -2,7 +2,10 @@ import { orderLeadTypes } from '@gt-sales/types';
 import type { CentralSalesRequest } from '@gt-sales/contracts';
 import { sql, type SQL } from 'drizzle-orm';
 import {
+  ANALYTICS_ARRIVALS_TIME_ZONE,
   ANALYTICS_LOST_STAGES,
+  ANALYTICS_NOT_SOLD_STAGES,
+  ANALYTICS_OPEN_AGE_BUCKETS,
   ANALYTICS_TOP_LIMIT,
   ANALYTICS_WON_STAGES,
   analyticsExcludedFromNew,
@@ -14,6 +17,7 @@ import {
   leadTypeSchema,
   type AnalyticsCompare,
   type AnalyticsGroup,
+  type AnalyticsOpenAgeKey,
   type AnalyticsResponse,
   type LeadAssigneeFilter,
   type LeadPropertyFilter,
@@ -164,6 +168,8 @@ const rowSchema = z.object({
     withinDay: count,
     never: count,
   }),
+  arrivals: z.array(z.object({ weekday: count, hour: count, total: count })),
+  open_age: z.array(z.object({ key: z.string(), total: count })),
   partners: z.array(z.object({ code: z.string(), name: z.string().nullable(), total: count })),
   plans: z.array(
     z.object({ planId: z.string().nullable(), name: z.string().nullable(), total: count }),
@@ -196,6 +202,17 @@ export class DatabaseAnalyticsStore implements AnalyticsStore {
     const wonEntry = stagePairs(ANALYTICS_WON_STAGES, sql`l.lead_type`, sql`a.data ->> 'to'`);
     const lost = stagePairs(ANALYTICS_LOST_STAGES, sql`l.lead_type`, sql`l.stage`);
     const excluded = stagePairs(EXCLUDED_FROM_NEW, sql`l.lead_type`, sql`l.stage`);
+    const notSold = stagePairs(ANALYTICS_NOT_SOLD_STAGES, sql`l.lead_type`, sql`l.stage`);
+    // Oldest first, so the first bucket whose start has passed is the lead's.
+    const ageKey = sql.join(
+      [...ANALYTICS_OPEN_AGE_BUCKETS]
+        .reverse()
+        .map(
+          (bucket) =>
+            sql`when created_at <= now() - make_interval(days => ${bucket.fromDays}::int) then ${bucket.key}`,
+        ),
+      sql` `,
+    );
 
     const filters: SQL[] = [];
     if (input.leadType !== undefined) filters.push(sql`b.lead_type = ${input.leadType}`);
@@ -233,6 +250,7 @@ export class DatabaseAnalyticsStore implements AnalyticsStore {
           (${won}) as won,
           (${lost}) as lost,
           (${excluded}) as excluded,
+          (${won} or ${notSold}) as closed,
           case when ${won} then coalesce((
             select min(a.created_at) from app.lead_activities a
             where a.workspace_id = l.workspace_id and a.lead_id = l.id
@@ -425,7 +443,9 @@ export class DatabaseAnalyticsStore implements AnalyticsStore {
           )
           from (
             select (
-              select greatest(extract(epoch from (min(a.created_at) - f.created_at)) / 3600, 0)::float8
+              -- greatest() skips nulls: without the case, a lead nobody worked would read as 0 hours.
+              select case when min(a.created_at) is not null then
+                greatest(extract(epoch from (min(a.created_at) - f.created_at)) / 3600, 0)::float8 end
               from app.lead_activities a
               where a.workspace_id = ${contextWorkspaceId} and a.lead_id = f.id
                 and a.kind in ('note', 'status_change', 'edit')
@@ -434,6 +454,25 @@ export class DatabaseAnalyticsStore implements AnalyticsStore {
             from filtered f where f.in_current and not f.excluded
           ) r
         ) as first_response,
+        (
+          select coalesce(json_agg(json_build_object(
+            'weekday', h.weekday, 'hour', h.hour, 'total', h.total
+          ) order by h.weekday, h.hour), '[]'::json)
+          from (
+            select extract(isodow from f.created_at at time zone ${ANALYTICS_ARRIVALS_TIME_ZONE})::int as weekday,
+              extract(hour from f.created_at at time zone ${ANALYTICS_ARRIVALS_TIME_ZONE})::int as hour,
+              count(*) as total
+            from filtered f where f.in_current and not f.excluded
+            group by 1, 2
+          ) h
+        ) as arrivals,
+        (
+          select coalesce(json_agg(json_build_object('key', o.key, 'total', o.total)), '[]'::json)
+          from (
+            select case ${ageKey} else 'under_1' end as key, count(*) as total
+            from filtered where not closed group by 1
+          ) o
+        ) as open_age,
         (
           select coalesce(json_agg(json_build_object('code', p.code, 'name', p.name, 'total', p.total)
             order by p.total desc, p.code), '[]'::json)
@@ -576,6 +615,14 @@ export class DatabaseAnalyticsStore implements AnalyticsStore {
           withinDay: row.first_response.withinDay,
           never: row.first_response.never,
         },
+        arrivals: row.arrivals,
+        // Every bucket, in order, so an empty one shows as a gap and not a jump.
+        openAge: ANALYTICS_OPEN_AGE_BUCKETS.map(
+          ({ key }): { key: AnalyticsOpenAgeKey; total: number } => ({
+            key,
+            total: row.open_age.find((entry) => entry.key === key)?.total ?? 0,
+          }),
+        ),
         partners: row.partners,
         mix: {
           plans: row.plans.map((entry) => ({
