@@ -35,6 +35,8 @@ import {
 } from './intake-check/alert-rule.js';
 import { runIntakeCheck, type IntakeCheckRunInput } from './intake-check/check.js';
 import { DatabaseIntakeCheckStore } from './intake-check/store.js';
+import { sensitiveFieldsKey } from './crypto/cipher.js';
+import { DatabaseLegacySinCleaner } from './leads/legacy-sins.js';
 import { DatabaseLeadStore } from './leads/store.js';
 import { queueReceiptConfirmations } from './leads/receipt-confirmation.js';
 import { DatabaseAbandonedLeadPruner } from './retention/abandoned-leads.js';
@@ -409,6 +411,8 @@ export function createDefaultSchedulerDependencies(): BackendSchedulerDependenci
   }
   const abandonedLeads = new DatabaseAbandonedLeadPruner(undefined, { objects });
   const hiring = new DatabaseHiringStore();
+  const sensitiveKey = sensitiveFieldsKey();
+  const legacySins = sensitiveKey ? new DatabaseLegacySinCleaner(sensitiveKey) : undefined;
   const operational = operationalRetentionEnabled() ? new DatabaseOperationalPruner() : undefined;
   let queueHealth = INITIAL_QUEUE_HEALTH_STATE;
   let documentCleanupAlert = { alerted: false };
@@ -463,7 +467,7 @@ export function createDefaultSchedulerDependencies(): BackendSchedulerDependenci
       return result;
     },
     runDataRetention: (input) =>
-      runDataRetention({ abandonedLeads, operational, hiring }, input, new Date()),
+      runDataRetention({ abandonedLeads, operational, hiring, legacySins }, input, new Date()),
     runIntakeCheck: (input) =>
       runIntakeCheckWithAlert(
         () => runIntakeCheck(intakeCheck, input),
@@ -496,10 +500,33 @@ export interface DataRetentionDependencies {
   operational?: Pick<DatabaseOperationalPruner, 'prune'>;
   /** Started job applications never submitted (erased after two days). */
   hiring?: Pick<DatabaseHiringStore, 'eraseAbandonedDrafts'>;
+  /** Seals and removes CanadaWide's plain-text SINs; absent without SENSITIVE_FIELDS_KEY. */
+  legacySins?: Pick<DatabaseLegacySinCleaner, 'clear'>;
 }
 
 /** At most this many batches of expired job-application drafts per site per run. */
 export const HIRING_RETENTION_MAX_BATCHES = 20;
+
+/** Counts are logged when there was anything to clear; a failure never holds the rest back. */
+async function clearLegacySins(
+  cleaner: Pick<DatabaseLegacySinCleaner, 'clear'>,
+  workspaceId: string,
+  input: SchedulerRunInput,
+): Promise<void> {
+  try {
+    const result = await cleaner.clear({ workspaceId, actorId: input.actorId });
+    if (result.removed > 0 || result.kept > 0) {
+      console.info(JSON.stringify({ event: 'legacy_sins_cleared', workspaceId, ...result }));
+    }
+  } catch (error) {
+    logRequestError({
+      requestId: 'scheduler:legacy_sins',
+      route: SCHEDULER_ROUTE,
+      code: 'legacy_sins_failed',
+      flag: isConnectionLevelError(error) ? 'retryable' : 'not_retryable',
+    });
+  }
+}
 
 /** One pass per authorized workspace; returns counts only, never row data. */
 export async function runDataRetention(
@@ -524,6 +551,7 @@ export async function runDataRetention(
   let failedDeletes = 0;
   const pruned: Record<string, number> = {};
   for (const workspaceId of new Set(input.authorizedWorkspaceIds)) {
+    if (dependencies.legacySins) await clearLegacySins(dependencies.legacySins, workspaceId, input);
     const leads = await dependencies.abandonedLeads.restrictAbandoned({
       workspaceId,
       actorId: input.actorId,

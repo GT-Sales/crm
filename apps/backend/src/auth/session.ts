@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { measurePhase, type RateLimitInput, type RateLimitResult } from '@gt-sales/db';
 import { createClient } from '@supabase/supabase-js';
+import { z } from 'zod';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 
 import { sendStaffAuthError } from '../http/staff-errors.js';
@@ -9,6 +10,8 @@ import { sendStaffAuthError } from '../http/staff-errors.js';
 export interface VerifiedStaffSession {
   actorId: string;
   verifiedEmail: string;
+  /** The token passed the authenticator-code step (Supabase's `aal2`). */
+  secondFactor?: boolean;
 }
 
 export interface StaffSessionVerifier {
@@ -57,7 +60,8 @@ export class SupabaseStaffSessionVerifier implements StaffSessionVerifier {
     if (!isJwtShaped(accessToken)) return undefined;
     // A fresh stateless client is created for each request. Identity comes
     // from a Supabase Auth server call for this exact bearer token, never
-    // from the token's own claims.
+    // from the token's own claims. Only `aal` is read from them, and only once
+    // that call has accepted the token: `getUser` does not return it.
     const auth = authClient();
     const userResult = await auth.getUser(accessToken);
     const user = userResult.data.user;
@@ -65,7 +69,11 @@ export class SupabaseStaffSessionVerifier implements StaffSessionVerifier {
       return undefined;
     }
 
-    return { actorId: user.id, verifiedEmail: user.email };
+    return {
+      actorId: user.id,
+      verifiedEmail: user.email,
+      secondFactor: tokenClaims(accessToken)?.aal === 'aal2',
+    };
   }
 }
 
@@ -79,17 +87,24 @@ interface CachedSession {
   expiresAt: number;
 }
 
-/** The token's own `exp`, in milliseconds, read only to cap how long it is cached. */
-function tokenExpiry(accessToken: string): number | undefined {
+const claimsSchema = z.object({ exp: z.number().optional(), aal: z.string().optional() });
+
+/** The token's claims, unverified: only for a token Supabase Auth has accepted, or to cap the cache. */
+function tokenClaims(accessToken: string): z.infer<typeof claimsSchema> | undefined {
   const payload = accessToken.split('.')[1];
   if (!payload) return undefined;
   try {
     const claims: unknown = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    if (typeof claims !== 'object' || claims === null || !('exp' in claims)) return undefined;
-    return typeof claims.exp === 'number' ? claims.exp * 1000 : undefined;
+    return claimsSchema.safeParse(claims).data;
   } catch {
     return undefined;
   }
+}
+
+/** The token's own `exp`, in milliseconds, read only to cap how long it is cached. */
+function tokenExpiry(accessToken: string): number | undefined {
+  const exp = tokenClaims(accessToken)?.exp;
+  return exp === undefined ? undefined : exp * 1000;
 }
 
 /**
@@ -167,6 +182,15 @@ export type StaffRateLimit = (input: RateLimitInput) => Promise<RateLimitResult>
 /** Per client IP; generous for a small staff team (REL-17). */
 export const STAFF_RATE_LIMIT = { windowSeconds: 60, maxCount: 300 } as const;
 
+/**
+ * `STAFF_MFA_REQUIRED=1`: every staff request needs a session that passed the
+ * authenticator-code step (owner decision, 2026-12-22). A switch so it goes on
+ * after the admin that has the step is live, and off again if staff are locked out.
+ */
+export function staffMfaRequired(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env['STAFF_MFA_REQUIRED'] === '1';
+}
+
 export function requireStaffSession(
   verifier: StaffSessionVerifier,
   rateLimit?: StaffRateLimit,
@@ -208,6 +232,10 @@ export function requireStaffSession(
       const session = await measurePhase('authMs', () => verifier.verify(token));
       if (!session) {
         sendStaffAuthError(res, req.id, 'invalid_session', 401);
+        return;
+      }
+      if (staffMfaRequired() && session.secondFactor !== true) {
+        sendStaffAuthError(res, req.id, 'mfa_required', 403);
         return;
       }
       req.staffSession = session;

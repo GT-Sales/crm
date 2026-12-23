@@ -188,6 +188,20 @@ describe('Google sign-in', () => {
     expect(window.location.search).toBe('');
   });
 
+  it('keeps the session and asks for the authenticator code when the CRM needs it', async () => {
+    window.history.replaceState(null, '', '/login/google/callback?code=one-time-code');
+    mocks.exchangeCodeForSession.mockResolvedValue({
+      data: { session: { access_token: 'oauth-access', refresh_token: 'oauth-refresh' } },
+    });
+    mocks.setSession.mockResolvedValue({ data: { session: {} } });
+    mocks.getStaffWorkspaces.mockRejectedValue(
+      Object.assign(new Error('mfa'), { code: 'mfa_required' }),
+    );
+    render(<GoogleSignInCallback />);
+    await waitFor(() => expect(mocks.router.replace).toHaveBeenCalledWith('/login/verify'));
+    expect(mocks.setSession).toHaveBeenCalledOnce();
+  });
+
   it('never uses a previous staff session when an exchange fails', async () => {
     window.history.replaceState(null, '', '/login/google/callback?code=used-code');
     mocks.exchangeCodeForSession.mockResolvedValue({ data: { session: null }, error: new Error() });

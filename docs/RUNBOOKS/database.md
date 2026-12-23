@@ -101,6 +101,7 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0060, 0061   | Explicit central admin grants, authorization audits and restricted database routines                                                                            | 2026-12-21              |
 | 0062, 0063   | Shared central report settings history and restricted defaults function                                                                                         | 2026-12-21              |
 | 0064         | The CanadaWide mirror also copies the Rogers/Fido answer; needs Get Canada Sim migration 0047 first                                                             | 2026-12-22              |
+| 0065         | SINs leave the old admin's table: the mirror skips them, and the backend seals then removes the plain ones                                                      | **Not applied**         |
 
 "By 2026-11-19" means the migration was found applied when the whole
 database was checked that day. What each migration contains is its SQL file
@@ -351,7 +352,13 @@ exist. 0064 adds the Rogers/Fido answer; its column in `public.internet_leads`
 (Get Canada Sim migration 0047) must exist before 0064 is applied. The identity functions of 0005 and 0006
 (`app.mirror_canadawide_legacy_identity`,
 `app.canadawide_legacy_identity_applies`) write a mobility lead's identity to
-`public.mobility_id_uploads`. Drop the trigger, its function and both
+`public.mobility_id_uploads`; since 0065 only licence photos, never a SIN. 0065
+also adds `app.canadawide_legacy_sins()` and
+`app.remove_canadawide_legacy_sin(uuid)`, with which the daily `data_retention`
+task seals each plain SIN still there, opens the sealed copy, and only then
+deletes the plain row (`leads/legacy-sins.ts`; logged as `legacy_sins_cleared`,
+counts only). Apply 0065 before or after the backend deploy; the clearing starts
+once both are there. Drop the trigger, its function and all four
 identity functions in a new migration at CanadaWide's staff cutover.
 
 **Get Canada Sim (0041).** An AFTER INSERT OR UPDATE OF status trigger copies

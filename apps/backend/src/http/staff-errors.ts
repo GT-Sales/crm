@@ -5,6 +5,7 @@ const messages: Record<StaffAuthErrorCode, string> = {
   invalid_request: 'The request is invalid.',
   missing_session: 'A staff session is required.',
   invalid_session: 'The staff session is invalid or expired.',
+  mfa_required: 'This session has not completed the authenticator-code step.',
   workspace_not_found: 'The workspace is unavailable.',
   membership_missing: 'No staff membership permits this workspace.',
   membership_pending: 'The staff membership is still pending.',

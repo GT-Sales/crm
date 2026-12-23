@@ -53,7 +53,8 @@ live) → this file → [ARCHITECTURE.md](ARCHITECTURE.md) (how it works) →
   `https://crm.gtsales.ca/**`. Custom SMTP (Authentication →
   Emails → SMTP): host `smtp.resend.com`, port 465, user `resend`, password a
   Resend API key of Get Canada Sim's account, a sender on `getcanadasim.com`
-  (for example `GT Sales CRM <crm@getcanadasim.com>`). No multi-factor step.
+  (for example `GT Sales CRM <crm@getcanadasim.com>`). Authenticator
+  codes (TOTP) must stay enabled under Authentication → Multi-Factor.
 - **Email**: Get Canada Sim's Resend account (domain `getcanadasim.com`).
   Railway holds `EMAIL_PROVIDER=resend` and `RESEND_API_KEY`, a full-access
   key (a sending-only key gets 401 when reading a reply). Each site's sender
