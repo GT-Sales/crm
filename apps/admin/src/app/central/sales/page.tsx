@@ -7,13 +7,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   centralSalesRequestSchema,
   type CentralSalesRequest,
+  type CentralSalesResponse,
   type StaffWorkspace,
 } from '@gt-sales/contracts';
 import { Button, Input } from '@gt-sales/ui';
 import { useCentralSites } from '../../../components/central-sites';
 import { useStaffSession } from '../../../components/staff-session-provider';
-import { useResource } from '../../../lib/use-resource';
+import { useCentralResource, type CentralAnswers } from '../../../components/central-context';
 import { centralSales } from '../../../lib/api';
+
+const salesAnswers: CentralAnswers<CentralSalesResponse> = new WeakMap();
 
 const metrics = [
   ['leads', 'New leads'],
@@ -180,7 +183,7 @@ function Results({
   token: string;
 }) {
   const load = useMemo(() => () => centralSales(token, filter), [token, filter]);
-  const { data, error, reload } = useResource(load);
+  const { data, error, reload } = useCentralResource(salesAnswers, JSON.stringify(filter), load);
   if (error)
     return (
       <p role="alert">

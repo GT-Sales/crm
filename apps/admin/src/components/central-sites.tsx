@@ -1,36 +1,38 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { ChevronRightIcon } from 'lucide-react';
 import { Button, Input } from '@gt-sales/ui';
 import { SiteMark } from './site-mark';
 import { useStaffSession } from './staff-session-provider';
 import { firstWorkspacePath } from '../lib/auth-navigation';
-import { getCentralSites } from '../lib/api';
-import { useResource } from '../lib/use-resource';
+import { useCentral } from './central-context';
 
+/** The assigned sites, already loaded by the central layout's access check. */
 export function useCentralSites() {
-  const { accessToken } = useStaffSession();
-  return useResource(
-    useMemo(() => (accessToken ? () => getCentralSites(accessToken) : undefined), [accessToken]),
-  );
+  const { sites, result, retry } = useCentral();
+  return {
+    data: sites ? { workspaces: sites } : undefined,
+    error: result === 'error' ? 'internal_error' : undefined,
+    reload: retry,
+  };
 }
 
 export function CentralSites({ slug }: { slug?: string }) {
-  const { data, error, reload, loading } = useCentralSites();
+  const { data, error, reload } = useCentralSites();
   const { workspaces } = useStaffSession();
   const [search, setSearch] = useState('');
   if (error)
     return (
       <div role="alert">
         Couldn’t load your sites.{' '}
-        <Button variant="outline" onClick={() => void reload()}>
+        <Button variant="outline" onClick={reload}>
           Try again
         </Button>
       </div>
     );
-  if (!data || loading) return <p role="status">Loading sites…</p>;
+  if (!data) return <p role="status">Loading sites…</p>;
   const sites = data.workspaces.map((site) => ({
     ...site,
     branding: workspaces.find((entry) => entry.id === site.id)?.branding ?? null,
