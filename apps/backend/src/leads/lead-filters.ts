@@ -1,6 +1,8 @@
 import { sql, type SQL } from 'drizzle-orm';
 import {
   DEFAULT_LEAD_ORDER,
+  isLeadOwnFilterKey,
+  leadReceivedDaySchema,
   normalizeLeadView,
   parseLeadSort,
   type LeadAssigneeFilter,
@@ -12,6 +14,8 @@ import {
 } from '@gt-sales/contracts';
 import { orderLeadTypes } from '@gt-sales/types';
 import { z } from 'zod';
+
+import { sourceLabelSql } from './source.js';
 
 /**
  * The WHERE and ORDER BY of the staff lead reads, as SQL on lead `l`: the
@@ -285,6 +289,31 @@ export function propertyFilterCondition(filter: LeadPropertyFilter, property: Si
     : jsonFilterCondition(filter, property);
 }
 
+/** A filter on the lead's own source or received day (`isValidLeadListFilter`); anything else matches nothing. */
+function ownFilterCondition(filter: LeadPropertyFilter): SQL {
+  if (filter.key === 'source') {
+    if (filter.op !== 'in' || !Array.isArray(filter.value)) return sql`false`;
+    return sql`${sourceLabelSql(sql`l.attribution`)} in (${sql.join(
+      filter.value.map((label) => sql`${label}`),
+      sql`, `,
+    )})`;
+  }
+  const day = leadReceivedDaySchema.safeParse(filter.value);
+  if (filter.key !== 'createdAt' || !day.success) return sql`false`;
+  const from = sql`l.created_at >= ${day.data}::timestamptz`;
+  const until = sql`l.created_at < ${day.data}::timestamptz + interval '24 hours'`;
+  switch (filter.op) {
+    case 'gte':
+      return from;
+    case 'lte':
+      return until;
+    case 'eq':
+      return sql`(${from} and ${until})`;
+    default:
+      return sql`false`;
+  }
+}
+
 /**
  * The WHERE conditions for lead `l`. Restricted leads are never listed,
  * whatever the view; `archived` (and its old name `trash`) lists the archived
@@ -343,6 +372,10 @@ export function leadConditions(filters: LeadFilters): SQL {
   }
   if (filters.where && filters.where.length > 0) {
     for (const filter of filters.where) {
+      if (isLeadOwnFilterKey(filter.key)) {
+        conditions.push(ownFilterCondition(filter));
+        continue;
+      }
       const property = resolvePropertyFor(filters.catalog, filter.key, filters.leadType);
       conditions.push(property ? propertyFilterCondition(filter, property) : sql`false`);
     }

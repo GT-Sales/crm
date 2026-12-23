@@ -8,7 +8,8 @@ import { z } from 'zod';
 
 import { deriveSource } from '../src/leads/source.js';
 import { DatabaseLeadWorkStore } from '../src/leads/work-store.js';
-import { DatabaseReportStore, sourceLabelSql } from '../src/reports/store.js';
+import { sourceLabelSql } from '../src/leads/source.js';
+import { DatabaseReportStore } from '../src/reports/store.js';
 import { getDisposableTestDatabaseUrl, TEST_RUNTIME_PASSWORD } from '@gt-sales/db/test-helpers';
 
 const migrationUrl = getDisposableTestDatabaseUrl();

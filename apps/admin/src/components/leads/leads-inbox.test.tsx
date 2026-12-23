@@ -546,12 +546,100 @@ describe('LeadsInbox', () => {
       navigation.search = 'type=internet';
       render(<LeadsInbox workspaceSlug="canadawide" />);
       fireEvent.click(await screen.findByRole('button', { name: 'Filters' }));
-      // Catalogue order, and a sensitive property stays out however full it is.
+      // A to Z, with the lead's own stage and assignee among them; a sensitive
+      // property stays out however full it is.
       await waitFor(() =>
-        expect(optionValues(screen.getByLabelText('Property'))).toEqual(['city', 'postalCode']),
+        expect(optionValues(screen.getByLabelText('Property'))).toEqual([
+          'assignee',
+          'city',
+          'postalCode',
+          'createdAt',
+          'stage',
+        ]),
       );
-      // The operators follow the property the menu fell back to.
+      // The operators follow the chosen field.
+      fireEvent.change(screen.getByLabelText('Property'), { target: { value: 'city' } });
       expect(optionValues(screen.getByLabelText('Operator'))).toContain('contains');
+      fireEvent.change(screen.getByLabelText('Property'), { target: { value: 'stage' } });
+      expect(optionValues(screen.getByLabelText('Operator'))).toEqual(['eq']);
+    });
+
+    it('filters by a stage picked in the property list, on All leads too', async () => {
+      mocks.getLeadsSummary.mockResolvedValue(summaryWith(['city'], ['simType']));
+      render(<LeadsInbox workspaceSlug="canadawide" />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Filters' }));
+      await waitFor(() =>
+        expect(optionValues(screen.getByLabelText('Property'))).toContain('stage'),
+      );
+      fireEvent.change(screen.getByLabelText('Property'), { target: { value: 'stage' } });
+      const stages = optionValues(screen.getByLabelText('Value'));
+      // Both types' stages, the ones they share once.
+      expect(stages).toEqual(expect.arrayContaining(['new', 'installed', 'activated']));
+      expect(stages.filter((value) => value === 'new')).toHaveLength(1);
+      fireEvent.change(screen.getByLabelText('Value'), { target: { value: 'installed' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Apply filter' }));
+      expect(navigation.replace).toHaveBeenLastCalledWith('/w/canadawide/leads?stage=installed');
+    });
+
+    it('filters by a source as staff read it and by the day a lead was received', async () => {
+      const summary = summaryWith(['city'], []);
+      mocks.getLeadsSummary.mockResolvedValue({
+        ...summary,
+        types: summary.types.map((entry) => ({
+          ...entry,
+          sources: ['direct', 'referrer:facebook.com', 'referrer:m.facebook.com'],
+        })),
+      });
+      navigation.search = 'type=internet';
+      render(<LeadsInbox workspaceSlug="canadawide" />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Filters' }));
+      await waitFor(() =>
+        expect(optionValues(screen.getByLabelText('Property'))).toContain('source'),
+      );
+      const lastWhere = (): unknown => {
+        const url = String(navigation.replace.mock.lastCall?.[0]);
+        return JSON.parse(new URLSearchParams(url.split('?')[1]).get('where') ?? 'null');
+      };
+      fireEvent.change(screen.getByLabelText('Property'), { target: { value: 'source' } });
+      expect(optionValues(screen.getByLabelText('Value'))).toEqual(['Direct', 'Facebook']);
+      fireEvent.change(screen.getByLabelText('Value'), { target: { value: 'Facebook' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Apply filter' }));
+      expect(lastWhere()).toEqual([
+        { key: 'source', op: 'in', value: ['referrer:facebook.com', 'referrer:m.facebook.com'] },
+      ]);
+
+      fireEvent.click(screen.getByRole('button', { name: /^Filters/ }));
+      fireEvent.change(await screen.findByLabelText('Property'), {
+        target: { value: 'createdAt' },
+      });
+      fireEvent.change(screen.getByLabelText('Value'), { target: { value: '2026-12-23' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Apply filter' }));
+      expect(lastWhere()).toContainEqual({
+        key: 'createdAt',
+        op: 'gte',
+        value: expect.stringMatching(/^2026-12-23T00:00:00[+-]\d{2}:\d{2}$/),
+      });
+    });
+
+    it('leaves out a stored key the type does not list as a field', async () => {
+      mocks.getLeadsSummary.mockResolvedValue({
+        ...summaryWith([], []),
+        types: [
+          { leadType: 'sim_order', total: 5, usedProperties: ['planLabel', 'planId'] },
+          { leadType: 'partner_application', total: 1, usedProperties: ['company'] },
+        ],
+      });
+      render(<LeadsInbox workspaceSlug="canadawide" />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Filters' }));
+      await waitFor(() =>
+        expect(optionValues(screen.getByLabelText('Property'))).toEqual([
+          'assignee',
+          'company',
+          'planId',
+          'createdAt',
+          'stage',
+        ]),
+      );
     });
 
     it('offers every type’s used properties on All leads', async () => {
@@ -559,7 +647,13 @@ describe('LeadsInbox', () => {
       render(<LeadsInbox workspaceSlug="canadawide" />);
       fireEvent.click(await screen.findByRole('button', { name: 'Filters' }));
       await waitFor(() =>
-        expect(optionValues(screen.getByLabelText('Property'))).toEqual(['city', 'simType']),
+        expect(optionValues(screen.getByLabelText('Property'))).toEqual([
+          'assignee',
+          'city',
+          'createdAt',
+          'simType',
+          'stage',
+        ]),
       );
     });
 

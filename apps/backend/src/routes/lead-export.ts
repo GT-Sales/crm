@@ -3,7 +3,7 @@ import {
   LEAD_EXPORT_CONTENT_TYPE,
   LEAD_EXPORT_RATE_LIMIT,
   LEAD_EXPORT_ROW_COUNT_HEADER,
-  areValidLeadPropertyFilters,
+  areValidLeadListFilters,
   exportLeadsRequestSchema,
   isValidLeadSort,
   parseLeadSort,
@@ -119,7 +119,7 @@ export function createLeadExportRoutes(dependencies: LeadExportRouteDependencies
       if (
         scope.kind === 'filter' &&
         ((scope.filter.where !== undefined &&
-          !areValidLeadPropertyFilters(scope.filter.where, scope.filter.type, catalog)) ||
+          !areValidLeadListFilters(scope.filter.where, scope.filter.type, catalog)) ||
           (scope.filter.sort !== undefined &&
             !isValidLeadSort(scope.filter.sort, scope.filter.type, catalog)))
       ) {

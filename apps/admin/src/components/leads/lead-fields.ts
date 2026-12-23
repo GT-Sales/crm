@@ -2,13 +2,17 @@ import {
   codePropertyCatalog,
   formatPropertyValue,
   leadFields,
+  type FilterableLeadProperty,
   type LeadFieldDefinition,
   type LeadFieldKind,
   type LeadPropertyFilter,
   type LeadPropertyOperator,
+  type LeadTypeCount,
   type PropertyCatalog,
   type SiteProperty,
 } from '@gt-sales/contracts';
+
+import { readableSource } from '../../lib/source-label';
 
 /**
  * How a lead's form reads on the lead page: the type's fields from the
@@ -185,6 +189,68 @@ function propertyFieldDefinition(
   return catalog.filterable(leadType).find((entry) => entry.key === key) ?? catalog.get(key);
 }
 
+/** Fields as a menu lists them: A to Z by the label staff read. */
+export function sortedByLabel<T extends { readonly label: string }>(fields: readonly T[]): T[] {
+  return [...fields].sort((a, b) =>
+    a.label.localeCompare(b.label, 'en', { sensitivity: 'base', numeric: true }),
+  );
+}
+
+/**
+ * The properties a filter, sort or column menu offers, A to Z: only those the
+ * site's leads hold data for, since sites share the lead types and a type also
+ * names fields another site's form asks. `types` is the leads summary's
+ * answer; every property is offered until it is here, or when the backend
+ * does not say which are in use.
+ */
+export function offeredProperties(
+  catalog: PropertyCatalog,
+  leadType: string | undefined,
+  types: readonly LeadTypeCount[] | undefined,
+): FilterableLeadProperty[] {
+  const all = sortedByLabel(catalog.filterable(leadType));
+  if (!types?.every((entry) => entry.usedProperties !== undefined)) return all;
+  const used = new Set<string>();
+  for (const entry of types) {
+    if (leadType && entry.leadType !== leadType) continue;
+    // A stored key the type does not list (a SIM order's plan label) is not a field of its own.
+    const listed = new Set(catalog.filterable(entry.leadType).map((property) => property.key));
+    for (const key of entry.usedProperties ?? []) if (listed.has(key)) used.add(key);
+  }
+  return all.filter((property) => used.has(property.key));
+}
+
+/**
+ * The sources a filter offers, as staff read them, each with every stored
+ * label that reads so: `facebook.com` and `m.facebook.com` are one Facebook.
+ */
+export function offeredSources(
+  leadType: string | undefined,
+  types: readonly LeadTypeCount[] | undefined,
+): ReadonlyMap<string, readonly string[]> {
+  const labels = new Set(
+    (types ?? [])
+      .filter((entry) => !leadType || entry.leadType === leadType)
+      .flatMap((entry) => entry.sources ?? []),
+  );
+  const byName = new Map<string, string[]>();
+  for (const label of labels) {
+    const name = readableSource(label);
+    byName.set(name, [...(byName.get(name) ?? []), label]);
+  }
+  return byName;
+}
+
+/** The start of a calendar day in this browser's zone, with its offset (`leadReceivedDaySchema`). */
+export function localDayStart(day: string): string | undefined {
+  const start = new Date(`${day}T00:00:00`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(start.getTime())) return undefined;
+  const ahead = -start.getTimezoneOffset();
+  const minutes = Math.abs(ahead);
+  const part = (value: number) => String(value).padStart(2, '0');
+  return `${day}T00:00:00${ahead < 0 ? '-' : '+'}${part(Math.floor(minutes / 60))}:${part(minutes % 60)}`;
+}
+
 /** Column header label for an optional property column on the leads table. */
 export function propertyColumnLabel(
   leadType: string | undefined,
@@ -239,6 +305,22 @@ export function propertyFilterParts(
   filter: LeadPropertyFilter,
   catalog: PropertyCatalog = codePropertyCatalog,
 ): { label: string; condition: string } {
+  if (filter.key === 'source' && Array.isArray(filter.value)) {
+    // Several stored labels read the same (`facebook.com`, `m.facebook.com`): each once.
+    const sources = [...new Set(filter.value.map(readableSource))];
+    return {
+      label: 'Source',
+      condition: `${sources.length > 1 ? 'is any of' : 'is'} ${sources.join(', ')}`,
+    };
+  }
+  if (filter.key === 'createdAt') {
+    // The day as it was picked, whatever the viewer's own zone.
+    const day = typeof filter.value === 'string' ? filter.value.slice(0, 10) : '';
+    return {
+      label: 'Received date',
+      condition: `${propertyOperatorLabel('date', filter.op)} ${dateLabel(day) ?? day}`,
+    };
+  }
   const definition = propertyFieldDefinition(leadType, filter.key, catalog);
   const label = definition?.label ?? labelFromKey(filter.key);
   const opLabel = propertyOperatorLabel(definition?.kind ?? 'text', filter.op);

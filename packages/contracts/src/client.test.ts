@@ -718,6 +718,28 @@ describe('source report client method', () => {
   });
 });
 
+describe('createBackendClient leads summary', () => {
+  // The client names each query parameter itself, so one it forgets is never sent.
+  it('sends the day follow-ups are due by and asks for the properties in use', async () => {
+    const response = {
+      types: [{ leadType: 'internet', total: 2, followUpsDue: 1, usedProperties: ['city'] }],
+      archived: 0,
+      trash: 0,
+      access: { contacts: true, manage: true },
+      requestId: UUID,
+    };
+    const { client, calls } = harness(200, response);
+    const summary = await client.staff.leadsSummary(UUID, {
+      dueBy: '2026-12-23',
+      usedProperties: '1',
+    });
+    expect(calls[0]?.url).toBe(
+      `https://api.example.test/api/v1/staff/workspaces/${UUID}/leads/summary?dueBy=2026-12-23&usedProperties=1`,
+    );
+    expect(summary.types[0]?.usedProperties).toEqual(['city']);
+  });
+});
+
 describe('createBackendClient automation flows and site-made templates', () => {
   const FLOW = 'flow_abcdefghij012345';
   const AT = '2026-10-31T12:00:00.000Z';
