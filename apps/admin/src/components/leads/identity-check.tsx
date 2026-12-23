@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import type { LeadIdentity } from '@gt-sales/contracts';
-import { Button, Card, CardContent } from '@gt-sales/ui';
+import { Button } from '@gt-sales/ui';
 
 import { createFileDownloadLink, revealLeadIdentity } from '../../lib/api';
 import { dateTimeLabel, relativeTime } from '../../lib/dates';
 import { downloadNavigation } from '../../lib/file-links';
 import { describeError } from '../../lib/error-text';
 import { errorReason } from '../../lib/use-resource';
+import { RecordSection } from './record-section';
 
 /** How long a revealed SIN stays on screen before it is masked again. */
 export const REVEAL_SECONDS = 60;
@@ -64,23 +65,20 @@ export function IdentityCheck({
 }) {
   if (identities.length === 0) return null;
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-2">
-        <h2 className="text-base font-semibold">ID check</h2>
-        <ul className="flex flex-col divide-y" aria-label="ID check">
-          {identities.map((identity) => (
-            <IdentityRow
-              key={identity.id}
-              accessToken={accessToken}
-              workspaceId={workspaceId}
-              leadId={leadId}
-              identity={identity}
-              canReveal={canReveal}
-            />
-          ))}
-        </ul>
-      </CardContent>
-    </Card>
+    <RecordSection title="ID check">
+      <ul className="flex flex-col divide-y" aria-label="ID check">
+        {identities.map((identity) => (
+          <IdentityRow
+            key={identity.id}
+            accessToken={accessToken}
+            workspaceId={workspaceId}
+            leadId={leadId}
+            identity={identity}
+            canReveal={canReveal}
+          />
+        ))}
+      </ul>
+    </RecordSection>
   );
 }
 

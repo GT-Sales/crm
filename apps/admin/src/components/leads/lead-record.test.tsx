@@ -125,6 +125,11 @@ function response(overrides: Partial<GetWorkspaceLeadResponse> = {}): GetWorkspa
   };
 }
 
+/** Opens a dropdown section of the record, which starts closed. */
+function openSection(section: HTMLElement) {
+  fireEvent.click(within(section).getByRole('button', { expanded: false }));
+}
+
 describe('LeadRecord', () => {
   beforeEach(() => {
     for (const mock of Object.values(mocks)) mock.mockReset();
@@ -136,7 +141,11 @@ describe('LeadRecord', () => {
     render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} />);
     expect(await screen.findByRole('heading', { level: 1, name: 'Avery Example' })).toBeTruthy();
     expect(screen.getByText('avery@example.test')).toBeTruthy();
-    expect(screen.getByText('12 Example Street')).toBeTruthy();
+    expect(
+      within(screen.getByRole('region', { name: 'Service address' })).getByText(
+        '12 Example Street',
+      ),
+    ).toBeTruthy();
     // Read as words, with the raw label kept as the tooltip.
     // The key facts row names the source too; the Source section keeps the raw label.
     expect(
@@ -611,7 +620,7 @@ describe('LeadRecord documents', () => {
       render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} />);
       fireEvent.change(await screen.findByLabelText('Stage'), { target: { value: 'on_hold' } });
       await screen.findByRole('list', { name: 'Emails not sent' });
-      const contact = screen.getByRole('heading', { name: 'Contact' }).parentElement;
+      const contact = screen.getByRole('heading', { name: 'Contact & customer' }).parentElement;
       if (!contact) throw new Error('the Contact card has no header');
       fireEvent.click(within(contact).getByRole('button', { name: 'Edit' }));
       fireEvent.click(screen.getByRole('button', { name: 'Approve Passport' }));
@@ -660,7 +669,7 @@ describe('LeadRecord documents', () => {
       mocks.getStaffLead.mockResolvedValue(response());
       render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} />);
       await screen.findByRole('heading', { level: 1, name: 'Avery Example' });
-      const contact = screen.getByRole('heading', { name: 'Contact' }).parentElement;
+      const contact = screen.getByRole('heading', { name: 'Contact & customer' }).parentElement;
       if (!contact) throw new Error('The contact section is missing');
       fireEvent.click(within(contact).getByRole('button', { name: 'Edit' }));
     }
@@ -1122,6 +1131,7 @@ describe('LeadRecord order details', () => {
     // An empty section lists what can be recorded, each as a dash in its own row.
     expect(within(staff).getByText('SIM number')).toBeTruthy();
     expect(within(staff).getByTitle('Not recorded yet').textContent).toBe('—');
+    openSection(staff);
     fireEvent.click(within(staff).getByRole('button', { name: 'Edit' }));
     expect(within(staff).getByLabelText('SIM number')).toBeTruthy();
   });
@@ -1145,8 +1155,9 @@ describe('LeadRecord order details', () => {
       requestId: NOW,
     });
     render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} />);
-    const request = (await screen.findByRole('heading', { name: 'Request' })).closest('div');
-    fireEvent.click(within(request!).getByRole('button', { name: 'Edit' }));
+    const request = await screen.findByRole('region', { name: 'Request' });
+    openSection(request);
+    fireEvent.click(within(request).getByRole('button', { name: 'Edit' }));
     fireEvent.change(screen.getByLabelText('Arrival in Canada'), {
       target: { value: '2026-11-09' },
     });
@@ -1172,8 +1183,9 @@ describe('LeadRecord order details', () => {
       requestId: NOW,
     });
     render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} />);
-    const staff = (await screen.findByRole('heading', { name: 'Staff details' })).closest('div');
-    fireEvent.click(within(staff!).getByRole('button', { name: 'Edit' }));
+    const staff = await screen.findByRole('region', { name: 'Staff details' });
+    openSection(staff);
+    fireEvent.click(within(staff).getByRole('button', { name: 'Edit' }));
     fireEvent.change(screen.getByLabelText('SIM number'), { target: { value: ' 4165550104 ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() =>
@@ -1210,8 +1222,9 @@ describe('LeadRecord order details', () => {
       requestId: NOW,
     });
     render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} />);
-    const staff = (await screen.findByRole('heading', { name: 'Staff details' })).closest('div');
-    fireEvent.click(within(staff!).getByRole('button', { name: 'Edit' }));
+    const staff = await screen.findByRole('region', { name: 'Staff details' });
+    openSection(staff);
+    fireEvent.click(within(staff).getByRole('button', { name: 'Edit' }));
     fireEvent.change(screen.getByLabelText('SIM number'), { target: { value: '4165550104' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -1685,7 +1698,7 @@ describe('LeadRecord from the site layout', () => {
     render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} />);
     // The address shows once the site's catalogue is in; its hidden city never does.
     await waitFor(() => expect(mocks.getPropertyModel).toHaveBeenCalled());
-    expect(await screen.findByText('12 Example Street')).toBeTruthy();
+    expect((await screen.findAllByText('12 Example Street')).length).toBeGreaterThan(0);
     await waitFor(() => expect(screen.queryByText('Calgary')).toBeNull());
   });
 
@@ -1734,6 +1747,7 @@ describe('LeadRecord from the site layout', () => {
     render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} />);
     const trip = await screen.findByRole('region', { name: 'Trip' });
     await within(trip).findByText('FRIEND');
+    openSection(trip);
     fireEvent.click(within(trip).getByRole('button', { name: 'Edit' }));
     fireEvent.change(within(trip).getByLabelText('Arrival in Canada'), {
       target: { value: '2026-11-09' },
@@ -1768,6 +1782,7 @@ describe('LeadRecord from the site layout', () => {
     mocks.updateStaffLead.mockRejectedValue(new BackendError('validation_error', 400, NOW));
     render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} />);
     const custom = await screen.findByRole('region', { name: 'Custom' });
+    openSection(custom);
     fireEvent.click(within(custom).getByRole('button', { name: 'Edit' }));
     fireEvent.change(within(custom).getByLabelText('Referral code'), {
       target: { value: 'SPRING' },
@@ -1802,6 +1817,7 @@ describe('LeadRecord from the site layout', () => {
     expect(within(request).getByText('Date of birth')).toBeTruthy();
     expect(within(request).getByText('Jan 31, 1990')).toBeTruthy();
     expect(screen.queryByText('••••')).toBeNull();
+    openSection(custom);
     expect(within(custom).getByRole('button', { name: 'Edit' })).toBeTruthy();
   });
 
@@ -1835,7 +1851,11 @@ describe('LeadRecord from the site layout', () => {
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
     expect(screen.queryByRole('link', { name: /Internet leads/ })).toBeNull();
     expect(screen.getByLabelText('Stage')).toBeTruthy();
-    expect(screen.getByText('12 Example Street')).toBeTruthy();
+    expect(
+      within(screen.getByRole('region', { name: 'Service address' })).getByText(
+        '12 Example Street',
+      ),
+    ).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Home' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.queryByRole('region', { name: 'Timeline' })).toBeNull();
     expect(screen.queryByLabelText('Add a note')).toBeNull();
@@ -1858,7 +1878,7 @@ describe('LeadRecord from the site layout', () => {
     });
     render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} variant="panel" />);
     await screen.findByRole('tablist', { name: 'Lead sections' });
-    const contact = screen.getByRole('heading', { name: 'Contact' }).parentElement;
+    const contact = screen.getByRole('heading', { name: 'Contact & customer' }).parentElement;
     if (!contact) throw new Error('The contact section is missing');
     fireEvent.click(within(contact).getByRole('button', { name: 'Edit' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), {
@@ -1904,6 +1924,88 @@ describe('LeadRecord from the site layout', () => {
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Files' }), { button: 0 });
     expect(screen.getByRole('heading', { name: 'No files yet' })).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: 'Add a note' })).toBeNull();
+  });
+});
+
+describe('LeadRecord details list', () => {
+  const full: LeadDetail = {
+    ...lead,
+    form: {
+      schemaVersion: 1,
+      payload: {
+        planLabel: '1Gbps',
+        streetAddress: '12 Example Street',
+        aptUnit: 'Unit 4',
+        city: 'Calgary',
+        postalCode: 'T2P 1J9',
+        landingCity: 'Toronto',
+        dateOfBirth: '1990-01-31',
+      },
+    },
+  };
+
+  beforeEach(() => {
+    for (const mock of Object.values(mocks)) mock.mockReset();
+    mocks.listWorkspaceMembers.mockResolvedValue({ members });
+    mocks.getPropertyModel.mockRejectedValue(new Error('not needed'));
+    mocks.getStaffLead.mockResolvedValue(response({ lead: full }));
+  });
+
+  it('keeps contact and address in view and every other section closed until asked for', async () => {
+    render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} variant="panel" />);
+    const contact = await screen.findByRole('region', { name: 'Contact & customer' });
+    expect(within(contact).getByText('Jan 31, 1990')).toBeTruthy();
+    const address = screen.getByRole('region', { name: 'Service address' });
+    expect(within(address).getByText('12 Example Street, Unit 4')).toBeTruthy();
+    expect(within(address).getByText('Calgary, T2P 1J9')).toBeTruthy();
+    expect(within(address).getByText('Toronto')).toBeTruthy();
+
+    for (const name of ['Request', 'Source']) {
+      const section = screen.getByRole('region', { name });
+      const toggle = within(section).getByRole('button', { name });
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(within(section).queryByRole('definition')).toBeNull();
+      fireEvent.click(toggle);
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      expect(within(section).getAllByRole('definition').length).toBeGreaterThan(0);
+    }
+    expect(within(screen.getByRole('region', { name: 'Request' })).getByText('1Gbps')).toBeTruthy();
+  });
+
+  it('copies one value from its row', async () => {
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    try {
+      render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} variant="panel" />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Copy email' }));
+      expect(await screen.findByRole('button', { name: 'Email copied' })).toBeTruthy();
+      expect(writeText).toHaveBeenLastCalledWith('avery@example.test');
+      fireEvent.click(screen.getByRole('button', { name: 'Copy service address' }));
+      expect(writeText).toHaveBeenLastCalledWith('12 Example Street, Unit 4, Calgary, T2P 1J9');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('opens the closed sections when the arrival warning is pressed', async () => {
+    mocks.getStaffLead.mockResolvedValue(
+      response({
+        lead: {
+          ...lead,
+          leadType: 'sim_order',
+          stage: 'pending',
+          form: { schemaVersion: 1, payload: { arrivalDate: torontoDay(new Date()) } },
+        },
+      }),
+    );
+    render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} variant="panel" />);
+    const request = await screen.findByRole('region', { name: 'Request' });
+    expect(within(request).queryByRole('button', { expanded: true })).toBeNull();
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    fireEvent.click(screen.getByRole('button', { name: /not dispatched/ }));
+    expect(within(request).getByRole('button', { expanded: true })).toBeTruthy();
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
   });
 });
 
@@ -1994,6 +2096,7 @@ describe('PropertySections', () => {
     expect(within(section).queryByText('Passport number')).toBeNull();
     expect(within(section).getByText('0')).toBeTruthy();
     expect(within(section).getByText('No')).toBeTruthy();
+    openSection(section);
     fireEvent.click(within(section).getByRole('button', { name: 'Edit' }));
     expect(within(section).getByLabelText('Passport number')).toBeTruthy();
   });
@@ -2078,6 +2181,7 @@ describe('LeadRecord order section', () => {
       'Payment status',
       'Carrier commission',
     ]);
+    openSection(order);
     fireEvent.click(within(order).getByRole('button', { name: 'Edit' }));
     for (const label of [
       'Plan',
@@ -2117,6 +2221,7 @@ describe('LeadRecord order section', () => {
     render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} />);
     const order = await screen.findByRole('region', { name: 'Order' });
     await within(order).findByText('Legacy 10');
+    openSection(order);
     fireEvent.click(within(order).getByRole('button', { name: 'Edit' }));
     const plan = within(order).getByLabelText('Plan');
     // Only the SIM order's own plans: the mobility plan is not offered.

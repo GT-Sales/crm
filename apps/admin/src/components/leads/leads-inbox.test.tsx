@@ -1646,7 +1646,7 @@ describe('LeadsInbox side panel', () => {
     expect(
       await within(panel).findByRole('heading', { level: 2, name: 'Avery Example' }),
     ).toBeTruthy();
-    expect(within(panel).getByText('12 Example Street')).toBeTruthy();
+    expect(within(panel).getAllByText('12 Example Street').length).toBeGreaterThan(0);
     expect(mocks.getStaffLead).toHaveBeenCalledWith('staff-token', WORKSPACE, LEAD_ID);
     expect(within(panel).getByRole('link', { name: 'Open full page' }).getAttribute('href')).toBe(
       `/w/canadawide/leads/${LEAD_ID}`,

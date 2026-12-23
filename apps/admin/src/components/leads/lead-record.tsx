@@ -34,7 +34,6 @@ import {
 } from '@gt-sales/ui';
 import {
   ArchiveIcon,
-  ChevronDownIcon,
   MailIcon,
   PhoneIcon,
   ArrowLeftIcon,
@@ -45,6 +44,20 @@ import {
   ListTodoIcon,
   StickyNoteIcon,
   RotateCcwIcon,
+  CalendarIcon,
+  CircleDotIcon,
+  CreditCardIcon,
+  FileCheckIcon,
+  FlagIcon,
+  GlobeIcon,
+  InfoIcon,
+  MapPinIcon,
+  PackageIcon,
+  PlaneLandingIcon,
+  ClockIcon,
+  TagIcon,
+  UserIcon,
+  type LucideIcon,
 } from 'lucide-react';
 import {
   approveChangeRequest,
@@ -80,6 +93,15 @@ import { LoadingSkeleton } from '../crm/loading-skeleton';
 import { LEAD_WORK_SAVED } from '../../lib/lead-work-events';
 import { countryName } from '../../lib/countries';
 import { readableSource } from '../../lib/source-label';
+import { leadEssentials } from './lead-essentials';
+import {
+  CollapsibleSection,
+  DROPDOWN_GROUP,
+  PropertyRow,
+  RecordRow,
+  RecordSection,
+  SectionHeading,
+} from './record-section';
 import { ContactEditor, contactConflictText } from './lead-contact-editor';
 
 const ATTRIBUTION_LABELS: Record<string, string> = {
@@ -111,16 +133,11 @@ function words(value: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/**
- * The details as one card: each section keeps its heading and Edit, divided by
- * a rule instead of standing as a card of its own.
- */
-const DETAILS_SIDEBAR =
-  'flex min-w-0 flex-col divide-y overflow-hidden rounded-xl border bg-card shadow-sm ' +
-  '[&_[data-slot=card]]:rounded-none [&_[data-slot=card]]:border-0 [&_[data-slot=card]]:bg-transparent [&_[data-slot=card]]:shadow-none ' +
-  '[&_.flex.flex-col.gap-4]:gap-0 [&_.flex.flex-col.gap-4]:divide-y';
+/** The details on the full page: one card holding the same list as the panel. */
+const DETAILS_SIDEBAR = 'flex min-w-0 flex-col gap-6 rounded-xl border bg-card p-5 shadow-sm';
 
 export interface KeyFact {
+  icon?: LucideIcon;
   label: string;
   value: ReactNode;
 }
@@ -149,47 +166,9 @@ export function KeyFacts({ facts }: { facts: readonly KeyFact[] }) {
   );
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-3 py-1.5 text-sm">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 break-words">{children}</dd>
-    </div>
-  );
-}
-
-/**
- * One row of the side panel's property list, as Linear and Asana lay out an
- * item's fields: the label in a narrow column, the value beside it, one fact
- * per line so the eye runs straight down. A row that holds a control is its
- * label, so the control keeps the row's name.
- */
-function PanelProperty({
-  label,
-  control = false,
-  children,
-}: {
-  label: string;
-  control?: boolean;
-  children: ReactNode;
-}) {
-  const Row = control ? 'label' : 'div';
-  return (
-    <Row
-      data-slot="panel-property"
-      className="grid min-h-10 grid-cols-[7.5rem_minmax(0,1fr)] items-center gap-3 py-1 text-sm"
-    >
-      <span className="text-muted-foreground">{label}</span>
-      <span className={cn('min-w-0', control ? undefined : 'truncate font-medium')}>
-        {children}
-      </span>
-    </Row>
-  );
-}
-
 /** A select that reads as a value until pointed at, as a property does in Linear. */
 const PANEL_SELECT =
-  'h-8 -ml-2 border-transparent bg-transparent px-2 font-medium shadow-none hover:bg-muted/70 dark:bg-transparent dark:hover:bg-muted/60';
+  'h-8 -ml-3 border-transparent bg-transparent! px-2 font-medium shadow-none hover:bg-muted/70! dark:hover:bg-muted/60!';
 
 /**
  * The lead page, laid out like a CRM record: the stage, owner and archive in
@@ -285,6 +264,8 @@ export function LeadRecordContent({
   const [simEmailMessage, setSimEmailMessage] = useState<string>();
   const [editingContact, setEditingContact] = useState(false);
   const [panelTab, selectTab] = useState('home');
+  // Counts the jumps to the order's details, which open their dropdowns.
+  const [orderJumps, setOrderJumps] = useState(0);
   // Avoid mounting hidden editors and the timeline until the first visit.
   // Keep visited tabs mounted so an unsaved draft survives tab changes.
   const [visited, setVisited] = useState<ReadonlySet<string>>(() => new Set(['home']));
@@ -679,10 +660,11 @@ export function LeadRecordContent({
   const unreviewed = documents.filter((document) => document.review === null).length;
   const keyFacts: KeyFact[] = access.contacts
     ? [
-        ...(planName ? [{ label: 'Plan', value: planName }] : []),
+        ...(planName ? [{ icon: PackageIcon, label: 'Plan', value: planName }] : []),
         ...(countdownField && countdownDay
           ? [
               {
+                icon: PlaneLandingIcon,
                 label: countdownField.label,
                 value: (
                   <>
@@ -692,16 +674,20 @@ export function LeadRecordContent({
               },
             ]
           : []),
-        ...(lead.order ? [{ label: 'Payment', value: words(lead.order.paymentStatus) }] : []),
+        ...(lead.order
+          ? [{ icon: CreditCardIcon, label: 'Payment', value: words(lead.order.paymentStatus) }]
+          : []),
         ...(documents.length > 0
           ? [
               {
+                icon: FilesIcon,
                 label: 'Documents',
                 value: unreviewed > 0 ? `${String(unreviewed)} to review` : 'All reviewed',
               },
             ]
           : []),
         {
+          icon: ListTodoIcon,
           label: 'Next task',
           value: nextTask?.dueAt
             ? followUpLabel(nextTask.dueAt)
@@ -709,7 +695,7 @@ export function LeadRecordContent({
               ? `${String(openTaskCount)} open, no due date`
               : 'None',
         },
-        { label: 'Source', value: readableSource(lead.source) },
+        { icon: GlobeIcon, label: 'Source', value: readableSource(lead.source) },
       ]
     : [];
   const keyFactsRow = keyFacts.length > 1 ? <KeyFacts facts={keyFacts} /> : null;
@@ -717,6 +703,7 @@ export function LeadRecordContent({
   // In the panel a card may sit on another tab: open it first, then scroll
   // once that tab has rendered. Focus moves to the card for keyboard users.
   function jumpTo(target: LeadAttentionTarget) {
+    if (target === 'order') setOrderJumps((count) => count + 1);
     if (inPanel)
       setPanelTab(
         target === 'documents' || (target === 'change-request' && requestOnFilesOnly)
@@ -807,38 +794,41 @@ export function LeadRecordContent({
       role="group"
       aria-label="Properties"
       data-slot="lead-properties"
-      className="flex flex-col divide-y rounded-xl border bg-card px-4 py-1"
+      className="flex flex-col gap-1"
     >
-      {canWrite ? (
-        <>
-          <PanelProperty label="Stage" control>
-            {stageSelect}
-          </PanelProperty>
-          <PanelProperty label="Assignee" control>
-            {assigneeSelect}
-          </PanelProperty>
-        </>
-      ) : (
-        <>
-          <PanelProperty label="Stage">
-            <StageBadge leadType={lead.leadType} stage={lead.stage} />
-          </PanelProperty>
-          {access.contacts ? (
-            <PanelProperty label="Assignee">
-              {assignee
-                ? memberName(assignee)
-                : lead.assignedActorId
-                  ? 'Former teammate'
-                  : 'Unassigned'}
-            </PanelProperty>
-          ) : null}
-        </>
-      )}
-      {keyFacts.map((fact) => (
-        <PanelProperty key={fact.label} label={fact.label}>
-          {fact.value}
-        </PanelProperty>
-      ))}
+      <SectionHeading>Overview</SectionHeading>
+      <div>
+        {canWrite ? (
+          <>
+            <PropertyRow icon={CircleDotIcon} label="Stage" control>
+              {stageSelect}
+            </PropertyRow>
+            <PropertyRow icon={UserIcon} label="Assignee" control>
+              {assigneeSelect}
+            </PropertyRow>
+          </>
+        ) : (
+          <>
+            <PropertyRow icon={CircleDotIcon} label="Stage">
+              <StageBadge leadType={lead.leadType} stage={lead.stage} />
+            </PropertyRow>
+            {access.contacts ? (
+              <PropertyRow icon={UserIcon} label="Assignee">
+                {assignee
+                  ? memberName(assignee)
+                  : lead.assignedActorId
+                    ? 'Former teammate'
+                    : 'Unassigned'}
+              </PropertyRow>
+            ) : null}
+          </>
+        )}
+        {keyFacts.map((fact) => (
+          <PropertyRow key={fact.label} icon={fact.icon ?? InfoIcon} label={fact.label}>
+            {fact.value}
+          </PropertyRow>
+        ))}
+      </div>
     </div>
   ) : canWrite ? (
     <div
@@ -1033,63 +1023,97 @@ export function LeadRecordContent({
     </div>
   );
 
+  const essentials = leadEssentials(lead.leadType, payload, catalog);
   const contactSection = access.contacts ? (
-    <Card>
-      <CardContent className="flex flex-col gap-2">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">Contact</h2>
-          {canWrite && !editingContact ? (
-            <Button type="button" variant="ghost" size="sm" onClick={() => setEditingContact(true)}>
-              Edit
-            </Button>
+    <RecordSection
+      title="Contact & customer"
+      action={
+        canWrite && !editingContact ? (
+          <Button type="button" variant="ghost" size="sm" onClick={() => setEditingContact(true)}>
+            Edit
+          </Button>
+        ) : null
+      }
+    >
+      {editingContact ? (
+        <ContactEditor
+          contact={lead.contact}
+          saving={saving}
+          onSave={(contact, expectedContact) => void update({ contact, expectedContact })}
+          onCancel={() => setEditingContact(false)}
+        />
+      ) : (
+        <dl>
+          <RecordRow icon={MailIcon} label="Email" copy={lead.contact.email ?? undefined}>
+            {lead.contact.email ? (
+              <a
+                className="underline-offset-2 hover:underline"
+                href={`mailto:${lead.contact.email}`}
+              >
+                {lead.contact.email}
+              </a>
+            ) : (
+              '—'
+            )}
+          </RecordRow>
+          <RecordRow icon={PhoneIcon} label="Phone" copy={lead.contact.phone ?? undefined}>
+            {lead.contact.phone ? (
+              <a className="underline-offset-2 hover:underline" href={`tel:${lead.contact.phone}`}>
+                {lead.contact.phone}
+              </a>
+            ) : (
+              '—'
+            )}
+          </RecordRow>
+          {essentials.dateOfBirth ? (
+            <RecordRow icon={CalendarIcon} label={essentials.dateOfBirth.label}>
+              {essentials.dateOfBirth.value}
+            </RecordRow>
           ) : null}
-        </div>
-        {editingContact ? (
-          <ContactEditor
-            contact={lead.contact}
-            saving={saving}
-            onSave={(contact, expectedContact) => void update({ contact, expectedContact })}
-            onCancel={() => setEditingContact(false)}
-          />
-        ) : (
-          <dl>
-            <Field label="Name">{lead.contact.fullName ?? '—'}</Field>
-            <Field label="Email">
-              {lead.contact.email ? (
-                <a
-                  className="underline-offset-2 hover:underline"
-                  href={`mailto:${lead.contact.email}`}
-                >
-                  {lead.contact.email}
-                </a>
-              ) : (
-                '—'
-              )}
-            </Field>
-            <Field label="Phone">
-              {lead.contact.phone ? (
-                <a
-                  className="underline-offset-2 hover:underline"
-                  href={`tel:${lead.contact.phone}`}
-                >
-                  {lead.contact.phone}
-                </a>
-              ) : (
-                '—'
-              )}
-            </Field>
-            {lead.contact.countryCode ? (
-              <Field label="Country">
-                <span title={lead.contact.countryCode}>
-                  {countryName(lead.contact.countryCode)}
-                </span>
-              </Field>
-            ) : null}
-          </dl>
-        )}
-      </CardContent>
-    </Card>
+          {lead.contact.countryCode ? (
+            <RecordRow icon={FlagIcon} label="Country">
+              <span title={lead.contact.countryCode}>{countryName(lead.contact.countryCode)}</span>
+            </RecordRow>
+          ) : null}
+        </dl>
+      )}
+    </RecordSection>
   ) : null;
+
+  const { serviceAddress, places } = essentials;
+  const addressSection =
+    access.contacts && (serviceAddress || places.length > 0) ? (
+      <RecordSection title={serviceAddress ? 'Service address' : 'Address'}>
+        <dl>
+          {serviceAddress ? (
+            <RecordRow
+              icon={MapPinIcon}
+              label="Service address"
+              copy={serviceAddress.lines.join(', ')}
+            >
+              {serviceAddress.lines.map((line, index) => (
+                <span
+                  key={line}
+                  className={cn('block', index > 0 && 'font-normal text-muted-foreground')}
+                >
+                  {line}
+                </span>
+              ))}
+            </RecordRow>
+          ) : null}
+          {places.map((place) => (
+            <RecordRow
+              key={place.key}
+              icon={place.key === 'landingCity' ? PlaneLandingIcon : MapPinIcon}
+              label={place.label}
+              copy={place.key === 'landingCity' ? undefined : place.value}
+            >
+              {place.value}
+            </RecordRow>
+          ))}
+        </dl>
+      </RecordSection>
+    ) : null;
 
   const identitySection = (
     <IdentityCheck
@@ -1109,6 +1133,7 @@ export function LeadRecordContent({
       canDownload={access.downloadDocuments === true}
       canReview={access.reviewDocuments === true && lead.deletedAt === null}
       onReviewed={reviewed}
+      embedded={!inPanel}
     />
   );
 
@@ -1125,6 +1150,7 @@ export function LeadRecordContent({
       canEdit={canWrite}
       // Everyone who sees the customer's details sees these (the SIN keeps its own reveal).
       canRevealSensitive={access.contacts}
+      openSignal={orderJumps}
       onSave={saveProperties}
     />
   ) : null;
@@ -1187,33 +1213,37 @@ export function LeadRecordContent({
     ) : null;
 
   const sourceSection = (
-    <Card>
-      <CardContent>
-        {/* Rarely needed: closed until asked for. */}
-        <details className="group flex flex-col gap-2">
-          <summary className="flex cursor-pointer list-none items-center justify-between outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-            <h2 className="text-base font-semibold">Source</h2>
-            <ChevronDownIcon
-              aria-hidden="true"
-              className="size-4 text-muted-foreground transition-transform group-open:rotate-180"
-            />
-          </summary>
-          <dl className="mt-2">
-            <Field label="Source">
-              <span title={lead.source}>{readableSource(lead.source)}</span>
-            </Field>
-            {attribution.map(([key, value]) => (
-              <Field key={key} label={ATTRIBUTION_LABELS[key] ?? key}>
-                {String(value)}
-              </Field>
-            ))}
-            {lead.consentVersion ? <Field label="Consent">{lead.consentVersion}</Field> : null}
-            <Field label="Received">{dateTimeLabel(lead.createdAt)}</Field>
-            <Field label="Last activity">{dateTimeLabel(lead.updatedAt)}</Field>
-          </dl>
-        </details>
-      </CardContent>
-    </Card>
+    <CollapsibleSection title="Source" summary={readableSource(lead.source)}>
+      <dl>
+        <RecordRow icon={GlobeIcon} label="Source">
+          <span title={lead.source}>{readableSource(lead.source)}</span>
+        </RecordRow>
+        {attribution.map(([key, value]) => (
+          <RecordRow key={key} icon={TagIcon} label={ATTRIBUTION_LABELS[key] ?? key}>
+            {String(value)}
+          </RecordRow>
+        ))}
+        {lead.consentVersion ? (
+          <RecordRow icon={FileCheckIcon} label="Consent">
+            {lead.consentVersion}
+          </RecordRow>
+        ) : null}
+        <RecordRow icon={ClockIcon} label="Received">
+          {dateTimeLabel(lead.createdAt)}
+        </RecordRow>
+        <RecordRow icon={HistoryIcon} label="Last activity">
+          {dateTimeLabel(lead.updatedAt)}
+        </RecordRow>
+      </dl>
+    </CollapsibleSection>
+  );
+
+  // Everything past the essentials, each closed until it is asked for.
+  const dropdowns = (
+    <div className={DROPDOWN_GROUP}>
+      {anchored('order', propertiesSection)}
+      {sourceSection}
+    </div>
   );
 
   const tasksSection = (
@@ -1358,21 +1388,19 @@ export function LeadRecordContent({
           value="home"
           hidden={activeTab !== 'home'}
           forceMount
-          className="flex flex-col gap-3 p-4"
+          className="flex flex-col gap-6 p-5"
         >
           {workControls}
           <LeadAttentionStrip items={attention} onJump={jumpTo} />
           {access.contacts && !requestOnFilesOnly
             ? anchored('change-request', changeRequestSection)
             : null}
-          <div className={DETAILS_SIDEBAR}>
-            {contactSection}
-            {anchored('order', propertiesSection)}
-            {simEmailSection}
-            {identitySection}
-            {relatedSection}
-            {sourceSection}
-          </div>
+          {contactSection}
+          {addressSection}
+          {identitySection}
+          {relatedSection}
+          {simEmailSection}
+          {dropdowns}
         </TabsContent>
         {access.contacts ? (
           <>
@@ -1464,12 +1492,12 @@ export function LeadRecordContent({
         ) : null}
         <div className={DETAILS_SIDEBAR}>
           {contactSection}
+          {addressSection}
           {identitySection}
           {anchored('documents', documentsSection)}
           {relatedSection}
-          {anchored('order', propertiesSection)}
           {simEmailSection}
-          {sourceSection}
+          {dropdowns}
         </div>
       </div>
     </div>
