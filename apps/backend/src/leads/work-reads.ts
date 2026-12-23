@@ -14,14 +14,28 @@ import {
   selectLeadDetail,
   selectLeadStats,
   selectLeadSummary,
+  selectUsedProperties,
 } from './staff-queries.js';
 
 /** Read paths require only the caller's scoped transaction, never mail or job setup. */
 export class LeadReads {
   constructor(protected readonly database: Pick<DatabaseClient, 'withTenantTx'>) {}
 
-  summary(input: Scope & { dueBy?: string }) {
-    return this.database.withTenantTx(input, (tx) => selectLeadSummary(tx, input.dueBy));
+  summary(input: Scope & { dueBy?: string; usedProperties?: boolean }) {
+    return this.database.withTenantTx(input, async (tx) => {
+      if (!input.usedProperties) return selectLeadSummary(tx, input.dueBy);
+      const [summary, used] = await Promise.all([
+        selectLeadSummary(tx, input.dueBy),
+        selectUsedProperties(tx),
+      ]);
+      return {
+        ...summary,
+        types: summary.types.map((entry) => ({
+          ...entry,
+          usedProperties: used.get(entry.leadType) ?? [],
+        })),
+      };
+    });
   }
 
   stats(input: Scope & { leadType: string; days?: number }) {

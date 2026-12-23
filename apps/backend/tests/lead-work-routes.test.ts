@@ -724,6 +724,16 @@ describe('staff lead work routes', () => {
     // `trash` is the deprecated twin of `archived`.
     expect(summaryBody).toMatchObject({ archived: 2, trash: 2 });
 
+    // The properties in use are read only when the caller asks for them.
+    expect(work.summary).toHaveBeenLastCalledWith(
+      expect.objectContaining({ usedProperties: false }),
+    );
+    expect((await call(`${leadsUrl()}/summary?usedProperties=1`)).status).toBe(200);
+    expect(work.summary).toHaveBeenLastCalledWith(
+      expect.objectContaining({ usedProperties: true }),
+    );
+    expect((await call(`${leadsUrl()}/summary?usedProperties=yes`)).status).toBe(400);
+
     const board = await call(`${leadsUrl()}/board?type=internet&perStage=10`);
     expect(board.status).toBe(200);
     expect(leadBoardResponseSchema.parse(await board.json()).columns[0]?.stage).toBe('new');

@@ -454,6 +454,60 @@ describe('LeadsInbox', () => {
     );
   });
 
+  describe('properties the site has no data for', () => {
+    const optionValues = (select: HTMLElement) =>
+      Array.from(select.querySelectorAll('option')).map((option) => option.value);
+    const summaryWith = (internet: string[], mobility: string[]) => ({
+      types: [
+        { leadType: 'internet', total: 5, usedProperties: internet },
+        { leadType: 'mobility', total: 2, usedProperties: mobility },
+      ],
+      archived: 0,
+      trash: 0,
+      access: { contacts: true, manage: true },
+    });
+
+    it('offers only the type’s properties that hold data', async () => {
+      mocks.getLeadsSummary.mockResolvedValue(
+        summaryWith(['dateOfBirth', 'postalCode', 'city'], ['simType']),
+      );
+      navigation.search = 'type=internet';
+      render(<LeadsInbox workspaceSlug="canadawide" />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Filters' }));
+      // Catalogue order, and a sensitive property stays out however full it is.
+      await waitFor(() =>
+        expect(optionValues(screen.getByLabelText('Property'))).toEqual(['city', 'postalCode']),
+      );
+      // The operators follow the property the menu fell back to.
+      expect(optionValues(screen.getByLabelText('Operator'))).toContain('contains');
+    });
+
+    it('offers every type’s used properties on All leads', async () => {
+      mocks.getLeadsSummary.mockResolvedValue(summaryWith(['city'], ['simType']));
+      render(<LeadsInbox workspaceSlug="canadawide" />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Filters' }));
+      await waitFor(() =>
+        expect(optionValues(screen.getByLabelText('Property'))).toEqual(['city', 'simType']),
+      );
+    });
+
+    it('keeps an unused property the open view already sorts or shows', async () => {
+      mocks.getLeadsSummary.mockResolvedValue(summaryWith(['city'], []));
+      navigation.search = 'type=internet&sort=prop.state:asc&cols=zipCode';
+      render(<LeadsInbox workspaceSlug="canadawide" />);
+      fireEvent.click(await screen.findByRole('button', { name: 'View options' }));
+      await waitFor(() =>
+        expect(
+          optionValues(screen.getByLabelText('Sort by')).filter((value) =>
+            value.startsWith('prop.'),
+          ),
+        ).toEqual(['prop.city', 'prop.state']),
+      );
+      expect(screen.getByRole('checkbox', { name: 'ZIP code' })).toBeTruthy();
+      expect(screen.queryByRole('checkbox', { name: 'State' })).toBeNull();
+    });
+  });
+
   it('loads the table from the URL filters', async () => {
     navigation.search = 'type=internet&stage=won&assignee=none&page=2';
     render(<LeadsInbox workspaceSlug="canadawide" />);
@@ -485,6 +539,7 @@ describe('LeadsInbox', () => {
     // Due by the viewer's own today.
     expect(mocks.getLeadsSummary).toHaveBeenCalledWith('staff-token', WORKSPACE, {
       dueBy: todayDay(),
+      usedProperties: '1',
     });
     fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
     const toggle = await screen.findByRole('button', { name: /Follow-ups due\s*3/ });

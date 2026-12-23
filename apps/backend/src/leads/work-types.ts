@@ -206,8 +206,13 @@ export interface UpdateTaskInput extends WriteScope {
 }
 
 export interface LeadWorkStore {
-  /** With `dueBy`, each type also counts its leads with a follow-up due by that day. */
-  summary(input: Scope & { dueBy?: string }): Promise<{ types: LeadTypeCount[]; archived: number }>;
+  /**
+   * With `dueBy`, each type also counts its leads with a follow-up due by that
+   * day; with `usedProperties`, it names its properties that hold data.
+   */
+  summary(
+    input: Scope & { dueBy?: string; usedProperties?: boolean },
+  ): Promise<{ types: LeadTypeCount[]; archived: number }>;
   /** The dashboard's counts for one type, received in the last `days` days or ever. */
   stats(input: Scope & { leadType: string; days?: number }): Promise<LeadStats>;
   board(

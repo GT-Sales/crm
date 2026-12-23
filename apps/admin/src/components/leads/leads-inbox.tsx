@@ -142,7 +142,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   const loadSummary = useMemo(
     () =>
       accessToken && workspaceId
-        ? () => getLeadsSummary(accessToken, workspaceId, { dueBy: today })
+        ? () => getLeadsSummary(accessToken, workspaceId, { dueBy: today, usedProperties: '1' })
         : undefined,
     [accessToken, workspaceId, today],
   );
@@ -391,7 +391,20 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
             : totalActive
       : undefined;
 
-  const availableProperties = useMemo(() => catalog.filterable(query.type), [catalog, query.type]);
+  // Only the properties this site's leads hold data for: sites share the lead
+  // types, so a type also names fields another site's form asks. All of them
+  // until the summary is here, or when the backend does not say.
+  const summaryTypes = summary.data?.types;
+  const siteProperties = useMemo(() => catalog.filterable(query.type), [catalog, query.type]);
+  const availableProperties = useMemo(() => {
+    if (!summaryTypes?.every((entry) => entry.usedProperties !== undefined)) return siteProperties;
+    const used = new Set(
+      summaryTypes
+        .filter((entry) => !query.type || entry.leadType === query.type)
+        .flatMap((entry) => entry.usedProperties ?? []),
+    );
+    return siteProperties.filter((property) => used.has(property.key));
+  }, [siteProperties, query.type, summaryTypes]);
   const [filterOpen, setFilterOpen] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string>(availableProperties[0]?.key ?? '');
   const selectedProperty =
@@ -415,9 +428,10 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     if (!nextOps.includes(selectedOp)) setSelectedOp(nextOps[0] ?? 'eq');
     setDraftValue(defaultDraftValueFor(nextProp));
     setDraftMulti(defaultDraftMultiFor(nextProp));
-    // Reset draft controls when the active lead type changes.
+    // Reset draft controls when the active lead type changes, or when the
+    // property they were for is no longer offered.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query.type]);
+  }, [query.type, selectedProperty?.key]);
 
   function onSelectProperty(nextKey: string) {
     setSelectedKey(nextKey);
@@ -546,9 +560,12 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   const needsFilterValue = selectedOp !== 'empty' && selectedOp !== 'notEmpty';
   const canSort = canUseProperties && !onBoard;
   const sort = splitSort(query.sort);
+  /** The offered properties plus any the open view already uses, so it can still be changed or cleared. */
+  const offeredWith = (inUse: readonly (string | undefined)[]) =>
+    siteProperties.filter((prop) => inUse.includes(prop.key) || availableProperties.includes(prop));
   const sortFields = [
     ...SORT_FIELDS,
-    ...availableProperties.map((prop) => ({
+    ...offeredWith([sort.field?.replace(/^prop\./, '')]).map((prop) => ({
       field: `prop.${prop.key}`,
       label: prop.label,
       first: 'asc' as const,
@@ -1060,13 +1077,13 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
                 ))}
               </div>
             </div>
-            {canUseProperties && availableProperties.length > 0 ? (
+            {canUseProperties && offeredWith(selectedColumns).length > 0 ? (
               <div className="space-y-2 border-t pt-3">
                 <h3 className="text-xs font-medium text-muted-foreground">
                   Property columns (up to 6)
                 </h3>
                 <div className="flex flex-wrap gap-1.5">
-                  {availableProperties.map((prop) => {
+                  {offeredWith(selectedColumns).map((prop) => {
                     const checked = selectedColumns.includes(prop.key);
                     return (
                       <CheckRow

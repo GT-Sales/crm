@@ -229,6 +229,7 @@ export function createStaffLeadRoutes(context: StaffRouteContext): Router {
         workspaceId: workspaceId.data,
         actorId: actor.actorId,
         dueBy: query.data.dueBy,
+        usedProperties: query.data.usedProperties === '1',
       });
       res.json({
         ...summary,

@@ -485,12 +485,16 @@ export const leadTypeCountSchema = z.object({
   unopened: z.int().nonnegative().optional(),
   /** With the summary's `dueBy`: active leads of the type with an open task due by then. */
   followUpsDue: z.int().nonnegative().optional(),
+  /** With the summary's `usedProperties`: the properties at least one active lead of the type holds a value for. */
+  usedProperties: z.array(propertyKeySchema).optional(),
 });
 export type LeadTypeCount = z.infer<typeof leadTypeCountSchema>;
 
 export const leadsSummaryQuerySchema = z.object({
   /** Also count each type's leads with a follow-up due on or before this day. */
   dueBy: leadDueBySchema.optional(),
+  /** Also name each type's properties that hold data, so the inbox offers only those. */
+  usedProperties: z.literal('1').optional(),
 });
 export type LeadsSummaryQuery = z.infer<typeof leadsSummaryQuerySchema>;
 
