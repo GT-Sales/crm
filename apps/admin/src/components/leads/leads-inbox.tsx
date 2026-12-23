@@ -17,6 +17,7 @@ import {
   type LeadPropertyOperator,
   type LeadTableColumn,
   type SavedView,
+  type SavedViewState,
 } from '@gt-sales/contracts';
 import {
   Button,
@@ -108,10 +109,18 @@ import {
   keepUnreadProperties,
   splitSort,
   takeLegacyHiddenColumns,
-  takeSiteTableDefaults,
+  openingTableColumns,
+  rememberTableColumns,
+  siteTableDefaults,
+  type TableColumnChoice,
 } from './inbox-url';
 
 const SEARCH_DELAY_MS = 300;
+
+/** The same columns, in any order. */
+function sameColumnSet(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((key) => b.includes(key));
+}
 
 const countFormat = new Intl.NumberFormat('en-CA');
 /** The most leads one bulk archive or restore changes. */
@@ -270,12 +279,22 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   /** What a switch to `nextType` keeps of the property filters, sort and columns. */
   function propertiesFor(nextType: string | undefined) {
     // Without the site's catalogue nothing can be judged; leave them as they are.
-    return catalogFailed ? {} : filterQueryForLeadType(latestQuery.current, nextType, catalog);
+    if (catalogFailed) return {};
+    const current = latestQuery.current;
+    // A tab without the chosen columns (the archive, a type that lacks them)
+    // must not lose them for the next one. A saved view keeps its own.
+    const columns =
+      current.columns ??
+      (workspaceId && catalogSettled && !current.view
+        ? openingTableColumns(workspaceId, workspaceSlug).columns
+        : undefined);
+    return filterQueryForLeadType({ ...current, columns }, nextType, catalog);
   }
 
-  // Three old addresses are rewritten, in one change so none undoes another:
-  // hidden table columns used to live in this browser and move into the URL
-  // (`?hide=`) the first time the site's inbox opens without one; links from
+  // An address that names no columns gets the viewer's last choice, else the
+  // site's default. Three old addresses are rewritten in the same change, so
+  // none undoes another: hidden table columns an older build kept in this
+  // browser move into the URL (`?hide=`) and the viewer's choice; links from
   // before Archive replaced Trash said `?trash=1`, which opens the archive
   // and is rewritten to `?archived=1`; and links from before #83 carried the
   // search (`?q=`), which is taken out of the address.
@@ -287,16 +306,14 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     // Once per site: the URL it reads is the one the inbox opened on.
     if (workspaceId && migratedFor.current !== workspaceId) {
       migratedFor.current = workspaceId;
-      const siteDefaults = takeSiteTableDefaults(workspaceId, workspaceSlug);
-      const hide = takeLegacyHiddenColumns(workspaceId) ?? siteDefaults?.hide;
-      if (hide && !params.has('hide')) {
+      const legacyHide = takeLegacyHiddenColumns(workspaceId);
+      const opening = openingTableColumns(workspaceId, workspaceSlug);
+      const hide = legacyHide ?? opening.hide;
+      if (legacyHide) rememberTableColumns(workspaceId, { ...opening, hide: legacyHide });
+      // A saved view's address says all it hides and adds, even when that is nothing.
+      if (!latestQuery.current.view && hide.length > 0 && !params.has('hide')) {
         params.set('hide', hide.join(','));
         latestQuery.current = { ...latestQuery.current, hide };
-        changed = true;
-      }
-      // The site's field columns (CanadaWide's City), unless the URL names its own.
-      if (siteDefaults?.cols && !params.has('cols') && !params.has('columns')) {
-        params.set('cols', siteDefaults.cols.join(','));
         changed = true;
       }
     }
@@ -323,6 +340,37 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     latestUrl.current = search.slice(1);
     router.replace(`${pathname}${search}`, { scroll: false });
   }, [urlKey, workspaceId, workspaceSlug, pathname, router, setSearchTerm]);
+
+  // The property columns wait for the site's catalogue: the backend refuses a
+  // list that asks for one the site has hidden (City on a site without it).
+  const [columnsOpenedFor, setColumnsOpenedFor] = useState<string>();
+  const namesColumns = /(^|&)(cols|columns)=/.test(urlKey);
+  const openingColumns =
+    workspaceId &&
+    columnsOpenedFor !== workspaceId &&
+    !namesColumns &&
+    !query.view &&
+    !query.archived &&
+    query.layout === 'table'
+      ? openingTableColumns(workspaceId, workspaceSlug).columns
+      : [];
+  const columnsPending = openingColumns.length > 0 && !catalogSettled;
+  useEffect(() => {
+    if (!workspaceId || !catalogSettled || columnsOpenedFor === workspaceId) return;
+    setColumnsOpenedFor(workspaceId);
+    if (catalogFailed || openingColumns.length === 0) return;
+    const current = latestQuery.current;
+    const { columns } = filterQueryForLeadType(
+      { ...current, columns: openingColumns },
+      current.type,
+      catalog,
+    );
+    if (!columns) return;
+    const next = { ...current, columns };
+    openQuery(next, inboxSearch(next));
+    // Runs once per site, when its catalogue is here; the rest is read as it is then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId, catalogSettled, columnsOpenedFor]);
 
   // The search box answers as staff type, without a request per keystroke.
   // Always on screen: the most used control should not hide behind an icon.
@@ -357,13 +405,25 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   function openedState(view: SavedView) {
     return catalogReady ? appliedViewState(view.state, catalog) : view.state;
   }
+  /** The site's default table as a view, with the columns `leadType` has. */
+  function siteDefaultState(leadType?: string): SavedViewState {
+    const { hide, columns } = siteTableDefaults(workspaceSlug);
+    const allowed = new Set(catalog.filterable(leadType).map((entry) => entry.key));
+    return {
+      ...DEFAULT_LEAD_VIEW_STATE,
+      hiddenColumns: [...hide],
+      columns: columns.filter((key) => allowed.has(key)),
+    };
+  }
   function selectView(viewId: string | undefined) {
     const target = viewId ? viewsRef.current?.find((entry) => entry.id === viewId) : undefined;
     if (viewId && !target) return;
     // The search is not part of a view.
     setSearchText('');
     const next: InboxQuery = {
-      ...(target ? viewStateToInboxQuery(openedState(target), target.id) : allLeadsQuery()),
+      ...(target
+        ? viewStateToInboxQuery(openedState(target), target.id)
+        : allLeadsQuery(siteDefaultState())),
       // The lead open in the side panel stays open.
       lead: latestQuery.current.lead,
     };
@@ -375,7 +435,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     catalogReady &&
     !viewsPending &&
     isViewDirty(
-      activeView ? appliedViewState(activeView.state, catalog) : DEFAULT_LEAD_VIEW_STATE,
+      activeView ? appliedViewState(activeView.state, catalog) : siteDefaultState(query.type),
       inboxQueryToViewState(query),
     );
 
@@ -510,6 +570,12 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     });
   }
 
+  /** Keeps a change to the columns for the next visit; one made on a saved view is that view's. */
+  function rememberColumns(change: (choice: TableColumnChoice) => TableColumnChoice) {
+    if (!workspaceId || latestQuery.current.view) return;
+    rememberTableColumns(workspaceId, change(openingTableColumns(workspaceId, workspaceSlug)));
+  }
+
   function togglePropertyColumn(key: string) {
     const current = latestQuery.current.columns ?? [];
     const next = current.includes(key)
@@ -517,14 +583,20 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
       : current.length < 6
         ? [...current, key]
         : current;
+    rememberColumns((choice) => ({
+      ...choice,
+      columns: next.includes(key)
+        ? [...choice.columns.filter((item) => item !== key), key].slice(-6)
+        : choice.columns.filter((item) => item !== key),
+    }));
     update({ columns: next.length > 0 ? next : undefined });
   }
 
   function toggleTableColumn(key: LeadTableColumn) {
     const current = latestQuery.current.hide;
-    update({
-      hide: current.includes(key) ? current.filter((item) => item !== key) : [...current, key],
-    });
+    const hide = current.includes(key) ? current.filter((item) => item !== key) : [...current, key];
+    rememberColumns((choice) => ({ ...choice, hide }));
+    update({ hide });
   }
 
   const stages = query.type ? (leadTypeEntry(query.type)?.stages ?? []) : [];
@@ -634,11 +706,12 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   function clearAppliedFilters() {
     update({ where: undefined, stage: undefined, assignee: undefined, due: false });
   }
+  const defaultTable = siteDefaultState(query.type);
   const viewChanged =
     query.layout === 'board' ||
     Boolean(query.sort) ||
-    query.hide.length > 0 ||
-    selectedColumns.length > 0;
+    !sameColumnSet(query.hide, defaultTable.hiddenColumns) ||
+    (!query.archived && !sameColumnSet(selectedColumns, defaultTable.columns));
 
   const filterMenu = (
     <Popover open={filterOpen} onOpenChange={setFilterOpen}>
@@ -1110,7 +1183,13 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
           <div className="border-t pt-2">
             <MenuItem
               onClick={() => {
-                update({ layout: 'table', sort: undefined, columns: undefined, hide: [] });
+                if (workspaceId && !query.view) rememberTableColumns(workspaceId, undefined);
+                update({
+                  layout: 'table',
+                  sort: undefined,
+                  columns: defaultTable.columns,
+                  hide: defaultTable.hiddenColumns,
+                });
                 setDensity('comfortable');
                 setBoardOrder([]);
                 setBoardCollapsed([]);
@@ -1539,7 +1618,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
               members={members}
               query={query}
               catalog={catalog}
-              waiting={waitingForCatalog}
+              waiting={waitingForCatalog || columnsPending}
               canUseProperties={canUseProperties}
               onPage={(page) => update({ page })}
               onSort={(next) => update({ sort: next })}

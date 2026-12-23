@@ -31,7 +31,7 @@ const FULL_STATE: SavedViewState = {
   ],
   sort: 'prop.arrivalDate:asc',
   columns: ['permitType', 'arrivalDate'],
-  hiddenColumns: ['source', 'created'],
+  hiddenColumns: ['created', 'source'],
 };
 
 function fullQuery(): InboxQuery {
@@ -46,7 +46,7 @@ function fullQuery(): InboxQuery {
     where: [{ key: 'city', op: 'eq', value: 'Calgary' }],
     sort: 'prop.arrivalDate:asc',
     columns: ['city', 'arrivalDate'],
-    hide: ['source', 'created'],
+    hide: ['created', 'source'],
     due: false,
     page: 3,
   };
@@ -65,7 +65,7 @@ describe('inboxQueryToViewState', () => {
       where: [{ key: 'city', op: 'eq', value: 'Calgary' }],
       sort: 'prop.arrivalDate:asc',
       columns: ['city', 'arrivalDate'],
-      hiddenColumns: ['source', 'created'],
+      hiddenColumns: ['created', 'source'],
     });
     expect(Object.keys(state)).not.toContain('q');
     expect(Object.keys(state)).not.toContain('page');
@@ -87,7 +87,7 @@ describe('viewStateToInboxQuery', () => {
       view: VIEW_ID,
       page: 1,
       layout: 'table',
-      hide: ['source', 'created'],
+      hide: ['created', 'source'],
       columns: ['permitType', 'arrivalDate'],
     });
     expect(query.q).toBeUndefined();
@@ -154,7 +154,7 @@ describe('isViewDirty', () => {
   });
 
   it('ignores the order of the hidden columns', () => {
-    expect(isViewDirty(FULL_STATE, { ...FULL_STATE, hiddenColumns: ['created', 'source'] })).toBe(
+    expect(isViewDirty(FULL_STATE, { ...FULL_STATE, hiddenColumns: ['source', 'created'] })).toBe(
       false,
     );
     expect(isViewDirty(FULL_STATE, { ...FULL_STATE, hiddenColumns: ['created'] })).toBe(true);
