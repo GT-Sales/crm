@@ -608,9 +608,9 @@ test('the owner can switch an automation off with a card; a member without integ
   expect(await enabledOf(SIM, flow.key)).toBe(false);
   await page.getByRole('button', { name: 'Close Ask AI' }).click();
   await page.goto(`/w/getcanadasim/automations/${flow.key}`);
-  await expect(
-    page.getByRole('switch', { name: 'Verified follow-up', exact: true }),
-  ).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByRole('region', { name: 'Status' })).toContainText(
+    'It does nothing until you turn it on.',
+  );
 
   // Sam (Leads role, no integration access): the capabilities and the app offer no such card.
   const cardActions = async (bearer: string) =>

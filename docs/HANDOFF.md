@@ -119,8 +119,10 @@ ENV.md and set on Railway, Coolify or GitHub.
   Email; a site without them sends no customer mail (`no_sender`). CanadaWide
   has saved settings. A customer's reply to a CRM mail lands on the lead
   since 2026-11-14.
-- **Automations.** See the [builder and testing guide](RUNBOOKS/automation-builder.md). Every site's six built-in flows are seeded off. The
-  repository records no flow switched on in production.
+- **Automations.** See the [builder and testing guide](RUNBOOKS/automation-builder.md). Every site's six built-in flows are seeded off. On
+  2026-12-23 two automations were on in production, both on USA Wide
+  (workspace `t-mobile`): the order received email and a new-order email to
+  the team.
 - **Ask AI** is on for both sites since 2026-11-04
   (`AI_ASSISTANT_WORKSPACE_IDS` and `AI_AUTOMATION_WORKSPACE_IDS` list both):
   reads, confirmed cards, automation drafts that staff save explicitly, and
@@ -225,7 +227,7 @@ ENV.md and set on Railway, Coolify or GitHub.
 - **The intake check's controlled failure**. Not done. _How:_
   [RUNBOOKS/intake-check.md](RUNBOOKS/intake-check.md), "The controlled
   failure". Record the result here.
-- **Automations**. No flow is on. _How:_ Switch a built-in flow on only after
+- **Automations**. On for USA Wide only. _How:_ Turn a ready-made email on only after
   checking the website does not send the same email. Decide whether the Orders
   role alone may override the documents check (today it also needs
   `lead.manage`).

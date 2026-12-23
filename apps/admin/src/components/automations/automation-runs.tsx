@@ -2,12 +2,21 @@
 
 import { useState, type JSX } from 'react';
 import type { FlowDefinition, FlowDraft, FlowRun } from '@gt-sales/contracts';
-import { CheckCircle2Icon, ClockIcon, AlertCircleIcon, MinusCircleIcon } from 'lucide-react';
-import { Button, cn } from '@gt-sales/ui';
+import { Button, EmptyState, cn } from '@gt-sales/ui';
+import {
+  AlertCircleIcon,
+  CheckCircle2Icon,
+  ChevronDownIcon,
+  ClockIcon,
+  HistoryIcon,
+  MinusCircleIcon,
+  type LucideIcon,
+} from 'lucide-react';
 import Link from 'next/link';
 
 import { dateTimeLabel, relativeTime } from '../../lib/dates';
-import { findStepById } from './canvas/draft-mutations';
+import { LoadingSkeleton } from '../crm/loading-skeleton';
+import { findStepById } from './draft-mutations';
 import {
   describeStep,
   namesFromCode,
@@ -16,13 +25,25 @@ import {
   stepOutcomeText,
   type FlowNames,
 } from './flow-words';
-import { LoadingSkeleton } from '../crm/loading-skeleton';
+
+type RunDetail = { run: FlowRun; definition: FlowDefinition | FlowDraft | null };
+
+const MARKS: Readonly<Record<string, { icon: LucideIcon; tone: string }>> = {
+  completed: { icon: CheckCircle2Icon, tone: 'text-(--crm-success)' },
+  done: { icon: CheckCircle2Icon, tone: 'text-(--crm-success)' },
+  waiting: { icon: ClockIcon, tone: 'text-(--crm-warning)' },
+  failed: { icon: AlertCircleIcon, tone: 'text-destructive' },
+};
+const QUIET = { icon: MinusCircleIcon, tone: 'text-muted-foreground' };
+
+function Mark({ of }: { of: string }): JSX.Element {
+  const { icon: Icon, tone } = MARKS[of] ?? QUIET;
+  return <Icon aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', tone)} />;
+}
 
 /**
- * A flow's latest runs as the backend lists them (newest first, at most 50 per
- * page): the lead (linked to its record and named only for viewers with contact
- * access), the run's status in words, the version it ran, when it started, and
- * an expandable step-by-step outcome breakdown.
+ * When it ran, newest first: for which lead (named only for viewers with
+ * contact access), how it went, and what each step did once opened.
  */
 export function AutomationRuns({
   workspaceSlug,
@@ -38,165 +59,128 @@ export function AutomationRuns({
   workspaceSlug: string;
   runs: readonly FlowRun[];
   definition?: FlowDefinition | FlowDraft | null;
-  definitionVersion?: number | null;
-  onLoadRun?(run: FlowRun): Promise<{
-    run: FlowRun;
-    definition: FlowDefinition | FlowDraft | null;
-  }>;
+  definitionVersion?: number | null | undefined;
+  onLoadRun?(run: FlowRun): Promise<RunDetail>;
   names?: FlowNames;
   nextBefore?: string | null;
   loadingMore?: boolean;
   onLoadMore?(): Promise<void> | void;
 }): JSX.Element {
-  const [expandedId, setExpandedId] = useState<string>();
-  const [details, setDetails] = useState<
-    Record<string, { run: FlowRun; definition: FlowDefinition | FlowDraft | null }>
-  >({});
+  const [openId, setOpenId] = useState<string>();
+  const [details, setDetails] = useState<Record<string, RunDetail>>({});
   const [loadingId, setLoadingId] = useState<string>();
-  const [loadErrorId, setLoadErrorId] = useState<string>();
+  const [failedId, setFailedId] = useState<string>();
 
-  async function expand(run: FlowRun) {
-    if (expandedId === run.id) {
-      setExpandedId(undefined);
+  async function toggle(run: FlowRun) {
+    if (openId === run.id) {
+      setOpenId(undefined);
       return;
     }
-    setExpandedId(run.id);
+    setOpenId(run.id);
     if (!onLoadRun) return;
     setLoadingId(run.id);
-    setLoadErrorId(undefined);
+    setFailedId(undefined);
     try {
       const detail = await onLoadRun(run);
       setDetails((current) => ({ ...current, [run.id]: detail }));
     } catch {
-      setLoadErrorId(run.id);
+      setFailedId(run.id);
     } finally {
       setLoadingId((current) => (current === run.id ? undefined : current));
     }
   }
 
   if (runs.length === 0) {
-    return <p className="text-sm text-muted-foreground">No runs yet.</p>;
+    return (
+      <EmptyState
+        className="rounded-xl border bg-card"
+        icon={<HistoryIcon />}
+        title="It has not run yet"
+        description="Once it is on, every time it runs shows up here."
+      />
+    );
   }
 
   return (
     <div className="flex flex-col gap-3">
-      <ol aria-label="Recent runs" className="divide-y rounded-md border text-sm">
+      <ol aria-label="History" className="divide-y rounded-xl border bg-card text-sm shadow-xs">
         {runs.map((run) => {
           const detail = details[run.id];
-          const shownRun = detail?.run ?? run;
+          const shown = detail?.run ?? run;
           const runDefinition = detail
             ? detail.definition
             : run.version !== null && run.version === definitionVersion
               ? definition
               : undefined;
-          const leadLabel = run.leadName ?? `Lead ${run.leadId.slice(0, 8)}`;
-          const isExpanded = expandedId === run.id;
+          const lead = run.leadName ?? `Lead ${run.leadId.slice(0, 8)}`;
+          const open = openId === run.id;
           return (
-            <li key={run.id} className="flex flex-col gap-2 px-3 py-2">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <Link
-                  className="mr-auto font-medium underline"
-                  href={`/w/${workspaceSlug}/leads/${run.leadId}`}
-                >
-                  {leadLabel}
-                </Link>
-                <span
-                  className={cn(
-                    'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium',
-                    shownRun.status === 'failed'
-                      ? 'border-destructive/30 text-destructive'
-                      : shownRun.status === 'waiting'
-                        ? 'border-amber-300 text-amber-800 dark:border-amber-800 dark:text-amber-200'
-                        : '',
-                  )}
-                >
-                  {shownRun.status === 'completed' ? (
-                    <CheckCircle2Icon className="size-3.5" aria-hidden="true" />
-                  ) : shownRun.status === 'waiting' ? (
-                    <ClockIcon className="size-3.5" aria-hidden="true" />
-                  ) : shownRun.status === 'failed' ? (
-                    <AlertCircleIcon className="size-3.5" aria-hidden="true" />
-                  ) : (
-                    <MinusCircleIcon className="size-3.5" aria-hidden="true" />
-                  )}
-                  {runStatusText(shownRun)}
-                </span>
-                {run.version === null ? null : (
-                  <span className="text-muted-foreground">Version {run.version}</span>
-                )}
-                <time
-                  className="text-muted-foreground"
-                  dateTime={run.startedAt}
-                  title={dateTimeLabel(run.startedAt)}
-                >
-                  {relativeTime(run.startedAt)}
-                </time>
+            <li key={run.id} className="px-4 py-3">
+              <div className="flex items-start gap-3">
+                <Mark of={shown.status} />
+                <div className="min-w-0 flex-1">
+                  <Link
+                    className="font-medium break-words underline-offset-2 hover:underline"
+                    href={`/w/${workspaceSlug}/leads/${run.leadId}`}
+                  >
+                    {lead}
+                  </Link>
+                  <p className="text-muted-foreground">
+                    {runStatusText(shown)} ·{' '}
+                    <time dateTime={run.startedAt} title={dateTimeLabel(run.startedAt)}>
+                      {relativeTime(run.startedAt)}
+                    </time>
+                  </p>
+                </div>
                 {run.steps.length > 0 ? (
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost"
-                    aria-expanded={isExpanded}
-                    aria-label={`Steps for ${leadLabel}`}
-                    onClick={() => void expand(run)}
+                    className="text-muted-foreground"
+                    aria-expanded={open}
+                    aria-label={`What it did for ${lead}`}
+                    onClick={() => void toggle(run)}
                   >
-                    {isExpanded ? 'Hide steps' : `Steps (${run.steps.length})`}
+                    Details
+                    <ChevronDownIcon
+                      aria-hidden="true"
+                      className={cn(
+                        'transition-transform motion-reduce:transition-none',
+                        open && 'rotate-180',
+                      )}
+                    />
                   </Button>
                 ) : null}
               </div>
-
-              <div aria-label="Step statuses" className="flex flex-wrap gap-2 text-xs">
-                {shownRun.steps.map((step, index) => (
-                  <span key={`${step.stepId}:${index}`} className="rounded border px-2 py-0.5">
-                    {stepKindLabel(step.stepKind)}: {stepOutcomeText(step)}
-                  </span>
-                ))}
-              </div>
-
-              {isExpanded && loadingId === run.id ? (
-                <LoadingSkeleton label="Loading run…" variant="list" />
+              {open && loadingId === run.id && !detail ? (
+                <LoadingSkeleton label="Loading the details…" variant="list" />
               ) : null}
-              {isExpanded && loadErrorId === run.id ? (
-                <p role="alert">
-                  The run details could not be loaded. Close and reopen the steps to retry.
+              {open && failedId === run.id ? (
+                <p role="alert" className="mt-2 text-destructive">
+                  The details could not be loaded. Close and open them to try again.
                 </p>
               ) : null}
-
-              {isExpanded && run.steps.length > 0 ? (
+              {open && (detail || loadingId !== run.id) ? (
                 <ol
-                  aria-label={`Step outcomes for ${leadLabel}`}
-                  className="automation-run-timeline flex flex-col gap-0 rounded-md border bg-muted/20 p-3 text-xs"
+                  aria-label={`Steps for ${lead}`}
+                  className="mt-3 ml-7 flex flex-col gap-2 border-l pl-4"
                 >
-                  {shownRun.steps.map((stepRun, index) => {
+                  {shown.steps.map((step, index) => {
                     const found = runDefinition
-                      ? findStepById(runDefinition.steps, stepRun.stepId)
+                      ? findStepById(runDefinition.steps, step.stepId)
                       : undefined;
-                    const stepTitle = found
-                      ? describeStep(found.step, names)
-                      : stepKindLabel(stepRun.stepKind);
                     return (
-                      <li
-                        key={`${stepRun.stepId}:${index}`}
-                        className="relative ml-3 flex flex-wrap items-start justify-between gap-2 border-l pb-4 pl-6 last:border-transparent last:pb-0"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            'absolute -left-3 top-0 flex size-6 items-center justify-center rounded-full border bg-card text-[10px]',
-                            stepRun.outcome === 'failed' && 'text-destructive',
-                            stepRun.outcome === 'waiting' && 'text-amber-800 dark:text-amber-200',
-                          )}
-                        >
-                          {stepRun.outcome === 'done' ? (
-                            <CheckCircle2Icon className="size-3.5" />
-                          ) : stepRun.outcome === 'waiting' ? (
-                            <ClockIcon className="size-3.5" />
-                          ) : (
-                            index + 1
-                          )}
+                      <li key={`${step.stepId}:${index}`} className="flex items-start gap-2.5">
+                        <Mark of={step.outcome} />
+                        <span className="min-w-0">
+                          <span className="block break-words">
+                            {found ? describeStep(found.step, names) : stepKindLabel(step.stepKind)}
+                          </span>
+                          <span className="block text-muted-foreground">
+                            {stepOutcomeText(step)}
+                          </span>
                         </span>
-                        <span className="min-w-0 flex-1 break-words font-medium">{stepTitle}</span>
-                        <span className="text-muted-foreground">{stepOutcomeText(stepRun)}</span>
                       </li>
                     );
                   })}
@@ -207,17 +191,16 @@ export function AutomationRuns({
         })}
       </ol>
       {nextBefore && onLoadMore ? (
-        <div>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={loadingMore}
-            onClick={() => void onLoadMore()}
-          >
-            {loadingMore ? 'Loading…' : 'Load more'}
-          </Button>
-        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="w-fit"
+          disabled={loadingMore}
+          onClick={() => void onLoadMore()}
+        >
+          {loadingMore ? 'Loading…' : 'Show older'}
+        </Button>
       ) : null}
     </div>
   );

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AUTOMATION_REASONS,
+  builtInFlowName,
   type FlowCatalogResponse,
   type FlowRun,
   type FlowStep,
@@ -11,7 +12,10 @@ import {
   describeCondition,
   describeStep,
   describeTrigger,
+  customerEmails,
+  describeSteps,
   flowStatusChip,
+  flowTitle,
   issueText,
   namesFromCatalog,
   namesFromCode,
@@ -24,7 +28,7 @@ const SAM = '20000000-0000-4000-8000-000000000001';
 
 it('describes unfinished draft fields as setup rather than an unreadable flow', () => {
   expect(issueText({ path: 'trigger', code: 'definition_invalid', ref: 'trigger' })).toBe(
-    'Complete the marked fields before activating.',
+    'Something here is not filled in yet.',
   );
 });
 const STUDENT = '40000000-0000-4000-8000-000000000001';
@@ -84,16 +88,16 @@ describe('describeTrigger', () => {
         { kind: 'stage_entered', leadType: 'sim_order', stage: 'delivered', when: null },
         names,
       ),
-    ).toBe('A SIM order moves to Delivered');
+    ).toBe('When a SIM order moves to Delivered');
     expect(
       describeTrigger({ kind: 'lead_submitted', leadTypes: ['sim_order'], when: null }, names),
-    ).toBe('A SIM order is submitted');
+    ).toBe('When a SIM order comes in');
     expect(
       describeTrigger(
         { kind: 'lead_submitted', leadTypes: ['internet', 'mobility', 'sim_order'], when: null },
         names,
       ),
-    ).toBe('An internet lead, a mobility order or a SIM order is submitted');
+    ).toBe('When an internet lead, a mobility order or a SIM order comes in');
     expect(
       describeTrigger(
         {
@@ -105,10 +109,10 @@ describe('describeTrigger', () => {
         },
         names,
       ),
-    ).toBe('A SIM order has been in Pending for 3 days');
+    ).toBe('When a SIM order stays in Pending for 3 days');
     expect(
       describeTrigger({ kind: 'task_overdue', leadTypes: [], after: null, when: null }, names),
-    ).toBe('A follow-up task is overdue');
+    ).toBe('When a task is overdue');
     expect(
       describeTrigger(
         {
@@ -119,7 +123,7 @@ describe('describeTrigger', () => {
         },
         names,
       ),
-    ).toBe('A follow-up task on a SIM order is overdue by 1 hour');
+    ).toBe('When a task for a SIM order is overdue by 1 hour');
     expect(
       describeTrigger(
         {
@@ -130,7 +134,7 @@ describe('describeTrigger', () => {
         },
         names,
       ),
-    ).toBe('An internet lead was submitted 2 days ago');
+    ).toBe('2 days after an internet lead comes in');
   });
 
   it('names a stage from code alone on the list, and a stage that is gone by its key', () => {
@@ -140,13 +144,13 @@ describe('describeTrigger', () => {
         { kind: 'stage_entered', leadType: 'mobility', stage: 'activated', when: null },
         code,
       ),
-    ).toBe('A mobility order moves to Activated');
+    ).toBe('When a mobility order moves to Activated');
     expect(
       describeTrigger(
         { kind: 'stage_entered', leadType: 'sim_order', stage: 'paid', when: null },
         names,
       ),
-    ).toBe('A SIM order moves to paid');
+    ).toBe('When a SIM order moves to paid');
   });
 });
 
@@ -162,10 +166,10 @@ describe('describeCondition', () => {
       'the lead type is SIM order or Internet',
     );
     expect(one({ kind: 'stage', op: 'in', stages: ['pending', 'verified'] })).toBe(
-      'the stage is Pending or Verified',
+      'the status is Pending or Verified',
     );
     expect(one({ kind: 'stage', op: 'not_in', stages: ['pending'] })).toBe(
-      'the stage is not Pending',
+      'the status is not Pending',
     );
     expect(one({ kind: 'assignee', op: 'none' })).toBe('no one owns the lead');
     expect(one({ kind: 'assignee', op: 'any' })).toBe('someone owns the lead');
@@ -196,17 +200,20 @@ describe('describeCondition', () => {
         },
         names,
       ),
-    ).toBe('all of: no one owns the lead; (any of: the plan is Student; the stage is Pending)');
+    ).toBe('no one owns the lead and (the plan is Student or the status is Pending)');
   });
 });
 
 describe('describeStep', () => {
   it('words every step kind', () => {
     const steps: [FlowStep, string][] = [
-      [{ id: 'a', kind: 'send_email', template: 'dispatched' }, 'Send the Dispatched email'],
+      [
+        { id: 'a', kind: 'send_email', template: 'dispatched' },
+        'Send the customer the Dispatched email',
+      ],
       [
         { id: 'b', kind: 'send_email', template: 'tpl_abcdefghij012345' },
-        'Send the email "My note"',
+        'Send the customer the email “My note”',
       ],
       [{ id: 'c', kind: 'wait', for: { amount: 2, unit: 'days' } }, 'Wait 2 days'],
       [
@@ -217,7 +224,7 @@ describe('describeStep', () => {
           then: [],
           else: [],
         },
-        'If the plan is Student',
+        'Check if the plan is Student',
       ],
       [
         {
@@ -227,7 +234,7 @@ describe('describeStep', () => {
           dueInDays: 2,
           assignee: { kind: 'lead_assignee' },
         },
-        'Create the task "Call {first name}" due in 2 days for the lead\'s owner',
+        'Create the task “Call {first name}” due in 2 days for the lead’s owner',
       ],
       [
         {
@@ -237,13 +244,13 @@ describe('describeStep', () => {
           dueInDays: 0,
           assignee: { kind: 'member', actorId: SAM },
         },
-        'Create the task "Check" due today for Sam',
+        'Create the task “Check” due today for Sam',
       ],
       [
         { id: 'g', kind: 'assign_lead', actorId: SAM, reassign: false },
-        'Assign the lead to Sam (if no one owns it)',
+        'Give the lead to Sam, if no one owns it',
       ],
-      [{ id: 'h', kind: 'assign_lead', actorId: SAM, reassign: true }, 'Assign the lead to Sam'],
+      [{ id: 'h', kind: 'assign_lead', actorId: SAM, reassign: true }, 'Give the lead to Sam'],
       [
         { id: 'i', kind: 'update_lead', change: { kind: 'stage', stage: 'verified' } },
         'Move the lead to Verified',
@@ -258,7 +265,7 @@ describe('describeStep', () => {
       ],
       [
         { id: 'k', kind: 'notify_staff', toAssignee: true, actorIds: [SAM], note: '' },
-        "Email Sam and the lead's owner",
+        'Email Sam and the lead’s owner',
       ],
     ];
     for (const [step, words] of steps) expect(describeStep(step, names)).toBe(words);
@@ -272,9 +279,9 @@ describe('reasons, runs and chips', () => {
       expect(reasonText(reason, null)).not.toContain(reason);
     }
     expect(reasonText('stage_unavailable', 'paid')).toBe(
-      'names a stage that no longer exists (paid)',
+      'uses a status that does not fit this lead type (paid)',
     );
-    expect(reasonText('flow_switched_off', null)).toBe('the flow was switched off');
+    expect(reasonText('flow_switched_off', null)).toBe('the automation was turned off');
   });
 
   it('words each run status', () => {
@@ -298,17 +305,17 @@ describe('reasons, runs and chips', () => {
       runStatusText({ ...base, status: 'waiting', resumeAt: '2026-11-03T19:00:00.000Z' }),
     ).toBe('Waiting until 3 Nov 14:00');
     expect(runStatusText({ ...base, status: 'skipped', reason: 'no_sender' })).toBe(
-      'Skipped: the site has no sender yet',
+      'Skipped: this website has no sender address yet',
     );
     expect(
       runStatusText({ ...base, status: 'failed', reason: 'step_failed', detail: 's_mail' }),
     ).toBe('Failed: a step failed (s_mail)');
     expect(runStatusText({ ...base, status: 'cancelled', reason: 'flow_switched_off' })).toBe(
-      'Cancelled: the flow was switched off',
+      'Cancelled: the automation was turned off',
     );
   });
 
-  it('puts needs attention before not activated before draft changes', () => {
+  it('puts needs attention before not finished before changes not live', () => {
     const flow: FlowSummary = {
       key: 'flow_abcdefghij012345',
       origin: 'custom',
@@ -324,7 +331,7 @@ describe('reasons, runs and chips', () => {
       needsAttention: { path: 'trigger.stage', code: 'stage_unavailable', ref: 'paid' },
     };
     expect(flowStatusChip(flow)).toEqual({
-      label: 'Needs attention: names a stage that no longer exists (paid)',
+      label: 'Needs attention: uses a status that does not fit this lead type (paid)',
       tone: 'warning',
     });
     expect(
@@ -332,13 +339,13 @@ describe('reasons, runs and chips', () => {
         ...flow,
         needsAttention: { path: 'definition', code: 'definition_invalid', ref: 'definition' },
       })?.label,
-    ).toBe('Needs attention: the flow can no longer be read');
+    ).toBe('Needs attention: this automation can no longer be read');
     expect(flowStatusChip({ ...flow, needsAttention: null, activeVersion: null })).toEqual({
-      label: 'Not activated',
+      label: 'Not finished',
       tone: 'neutral',
     });
     expect(flowStatusChip({ ...flow, needsAttention: null })).toEqual({
-      label: 'Draft changes',
+      label: 'Changes not live yet',
       tone: 'neutral',
     });
     expect(flowStatusChip({ ...flow, needsAttention: null, hasDraft: false })).toBeNull();
@@ -356,12 +363,14 @@ it('distinguishes simulated actions, branch decisions and queued test email', ()
   };
   expect(
     testStepOutcomeText({ ...step, stepKind: 'send_email', detail: 'Simulated; no email queued' }),
-  ).toBe('Email simulated · no delivery');
-  expect(testStepOutcomeText({ ...step, stepKind: 'wait' })).toBe('Wait simulated');
-  expect(testStepOutcomeText({ ...step, stepKind: 'send_email' })).toBe('Test email queued');
-  expect(testStepOutcomeText({ ...step, stepKind: 'create_task' })).toContain('Simulated');
+  ).toBe('Would be sent');
+  expect(testStepOutcomeText({ ...step, stepKind: 'wait' })).toBe('Would wait');
+  expect(testStepOutcomeText({ ...step, stepKind: 'send_email' })).toBe(
+    'Test email on its way to you',
+  );
+  expect(testStepOutcomeText({ ...step, stepKind: 'create_task' })).toBe('Would happen');
   expect(testStepOutcomeText({ ...step, stepKind: 'if_else', branch: 'no' })).toBe(
-    'Sample took No branch',
+    'The answer was no',
   );
   expect(
     testStepOutcomeText({
@@ -371,4 +380,49 @@ it('distinguishes simulated actions, branch decisions and queued test email', ()
       reason: 'no_sender',
     }),
   ).toContain('Skipped');
+});
+
+describe('what a list row and the turn-on question say', () => {
+  const mail = (id: string, template: string): FlowStep => ({ id, kind: 'send_email', template });
+
+  it('says the first step and counts the rest', () => {
+    expect(describeSteps([], names)).toBe('Nothing yet');
+    expect(describeSteps([mail('a', 'dispatched')], names)).toBe(
+      'Send the customer the Dispatched email',
+    );
+    expect(
+      describeSteps(
+        [
+          { id: 'w', kind: 'wait', for: { amount: 1, unit: 'days' } },
+          mail('a', 'dispatched'),
+          mail('b', 'activated'),
+        ],
+        names,
+      ),
+    ).toBe('Wait 1 day, then 2 more steps');
+  });
+
+  it('names every email a customer can get, once each, also behind a check', () => {
+    expect(
+      customerEmails(
+        [
+          mail('a', 'dispatched'),
+          {
+            id: 'c',
+            kind: 'if_else',
+            condition: { match: 'all', items: [{ kind: 'assignee', op: 'none' }] },
+            then: [mail('b', 'activated')],
+            else: [mail('d', 'dispatched')],
+          },
+        ],
+        names,
+      ),
+    ).toEqual(['Dispatched', 'Activated']);
+  });
+
+  it('shortens a ready-made automation’s seeded name, and keeps one the team gave it', () => {
+    const key = 'sim_order_dispatched';
+    expect(flowTitle({ key, name: builtInFlowName(key) })).toBe('Order dispatched email');
+    expect(flowTitle({ key, name: 'Shipping mail' })).toBe('Shipping mail');
+  });
 });

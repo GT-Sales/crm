@@ -5,7 +5,9 @@ import {
   builtInFlowDefinition,
   builtInFlowName,
   type FlowListResponse,
-  type FlowSummary,
+  leadTypeCatalog,
+  type FlowCatalogResponse,
+  type FlowListItem,
 } from '@gt-sales/contracts';
 
 import { SiteAutomations } from './automations-list';
@@ -13,7 +15,6 @@ import { SiteAutomations } from './automations-list';
 const WORKSPACE = '10000000-0000-4000-8000-000000000001';
 const CUSTOM = 'flow_abcdefghij012345';
 const ARCHIVED = 'flow_archivedflow0001';
-const ORDER_RECEIVED = builtInFlowName('order_received');
 const DISPATCHED = builtInFlowName('sim_order_dispatched');
 
 const mocks = vi.hoisted(() => {
@@ -29,17 +30,13 @@ const mocks = vi.hoisted(() => {
     updateAutomation: vi.fn(),
     createAutomation: vi.fn(),
     restoreAutomation: vi.fn(),
+    getAutomationCatalog: vi.fn(),
+    saveAutomationDraft: vi.fn(),
     push: vi.fn(),
   };
 });
 
-vi.mock('../../lib/api', () => ({
-  listAutomations: mocks.listAutomations,
-  updateAutomation: mocks.updateAutomation,
-  createAutomation: mocks.createAutomation,
-  restoreAutomation: mocks.restoreAutomation,
-  BackendError: mocks.FakeBackendError,
-}));
+vi.mock('../../lib/api', () => ({ ...mocks, BackendError: mocks.FakeBackendError }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
 
@@ -50,10 +47,25 @@ vi.mock('../staff-session-provider', () => ({
   }),
 }));
 
+const catalog: FlowCatalogResponse = {
+  leadTypes: Object.entries(leadTypeCatalog).map(([key, { label, stages }]) => ({
+    key,
+    label,
+    stages: stages.map((stage) => ({ key: stage.key, label: stage.label })),
+  })),
+  templates: [],
+  members: [],
+  plans: [],
+  properties: [],
+  taskVariables: [],
+  requestId: 'req_test',
+};
+
 function builtIn(
   key: (typeof BUILT_IN_AUTOMATION_KEYS)[number],
-  overrides: Partial<FlowSummary> = {},
-): FlowSummary {
+  overrides: Partial<FlowListItem> = {},
+): FlowListItem {
+  const outline = builtInFlowDefinition(key);
   return {
     key,
     origin: 'builtin',
@@ -61,7 +73,8 @@ function builtIn(
     description: null,
     enabled: false,
     archived: false,
-    trigger: builtInFlowDefinition(key).trigger,
+    trigger: outline.trigger,
+    outline,
     activeVersion: 1,
     hasDraft: false,
     lastRunAt: null,
@@ -71,7 +84,7 @@ function builtIn(
   };
 }
 
-const custom = (overrides: Partial<FlowSummary> = {}): FlowSummary => ({
+const custom = (overrides: Partial<FlowListItem> = {}): FlowListItem => ({
   key: CUSTOM,
   origin: 'custom',
   name: 'Verified follow-up',
@@ -119,12 +132,14 @@ function answer(overrides: Partial<FlowListResponse> = {}): FlowListResponse {
   };
 }
 
-const table = () => screen.findByRole('table', { name: 'Automation flows' });
+const page = () => screen.findByRole('button', { name: /^New automation/ });
 const row = (name: string) => {
-  const item = screen.getByRole('link', { name }).closest('tr');
+  const item = screen.getByRole('link', { name }).closest('li');
   if (!item) throw new Error(`no row for ${name}`);
   return item;
 };
+const toggle = (name: string) => screen.getByRole('switch', { name });
+const open = () => render(<SiteAutomations workspaceSlug="canadawide" />);
 
 beforeEach(() => {
   for (const mock of Object.values(mocks)) {
@@ -132,181 +147,80 @@ beforeEach(() => {
   }
   mocks.roles = ['owner'];
   mocks.listAutomations.mockResolvedValue(answer());
+  mocks.getAutomationCatalog.mockResolvedValue(catalog);
 });
 
 describe('SiteAutomations', () => {
-  it('combines search and flow filters and clears an empty result', async () => {
-    render(<SiteAutomations workspaceSlug="canadawide" />);
-    const flows = await table();
-    fireEvent.change(screen.getByLabelText('Search automations'), {
-      target: { value: 'verified follow-up' },
-    });
-    expect(within(flows).getAllByRole('link')).toHaveLength(1);
-    fireEvent.change(screen.getByLabelText('Filter automations'), { target: { value: 'on' } });
-    fireEvent.click(screen.getByText('Clear filters'));
-    expect(within(flows).getAllByRole('link')).toHaveLength(7);
-  });
-  it('lists every flow in a table, the six built in, with When in words, chips and warnings', async () => {
-    render(<SiteAutomations workspaceSlug="canadawide" />);
-    const flows = await table();
-    expect(mocks.listAutomations).toHaveBeenCalledWith('staff-token', WORKSPACE);
-    const headers = within(flows)
-      .getAllByRole('columnheader')
-      .map((cell) => cell.textContent);
-    expect(headers).toEqual(['Name', 'When', 'On', 'Last run', 'Runs', 'Status']);
-    const rows = within(flows).getAllByRole('row').slice(1);
-    expect(rows).toHaveLength(7);
-    expect(within(flows).getAllByText('Built in')).toHaveLength(6);
-    expect(row(ORDER_RECEIVED).textContent).toContain(
-      'A SIM order, an internet lead or a mobility order is submitted',
-    );
-    expect(within(row(DISPATCHED)).getByText('A SIM order moves to Delivered')).toBeTruthy();
-    expect(within(row('Verified follow-up')).getByText('No trigger yet')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Verified follow-up' }).getAttribute('href')).toBe(
+  it('lists each automation as a sentence, the team’s own apart from the ready-made', async () => {
+    open();
+    await page();
+    const own = within(screen.getByRole('region', { name: 'Made by your team' }));
+    expect(own.getAllByRole('listitem')).toHaveLength(1);
+    expect(own.getByRole('link', { name: 'Verified follow-up' }).getAttribute('href')).toBe(
       `/w/canadawide/automations/${CUSTOM}`,
     );
+    expect(row('Order received email').textContent).toContain(
+      'When a SIM order, an internet lead or a mobility order comes in',
+    );
+    expect(row('Order received email').textContent).toContain(
+      'Send the customer the Order received email',
+    );
+    expect(screen.getByText(/more than one automation emails the customer/)).toBeTruthy();
+  });
 
+  it('marks only what needs something', async () => {
+    open();
+    await page();
     expect(
-      within(row(DISPATCHED)).getByText(
-        'Needs attention: names a stage that no longer exists (paid)',
+      within(row('Order dispatched email')).getByText(
+        'Needs attention: uses a status that does not fit this lead type (paid)',
       ),
     ).toBeTruthy();
-    expect(within(row('Verified follow-up')).getByText('Not activated')).toBeTruthy();
-    expect(
-      within(row(builtInFlowName('sim_order_activated'))).getByText('Draft changes'),
-    ).toBeTruthy();
-    expect(
-      screen.getByText(
-        `Customers get 2 emails when a SIM order moves to Delivered: ${DISPATCHED}, Verified follow-up.`,
-      ),
-    ).toBeTruthy();
-    expect(within(row(ORDER_RECEIVED)).getByText('Never')).toBeTruthy();
+    expect(within(row('SIM activated email')).getByText('Changes not live yet')).toBeTruthy();
+    expect(within(row('Verified follow-up')).getByText('Not finished')).toBeTruthy();
+    expect(row('Order cancelled email').textContent).not.toMatch(/Needs attention|Not /);
   });
 
-  it('lists hiring emails with their triggers and links to the correct template editors', async () => {
-    render(<SiteAutomations workspaceSlug="canadawide" />);
-
-    const hiring = within(await screen.findByRole('region', { name: 'Hiring emails' }));
-    expect(hiring.getByText('When a job application is submitted')).toBeTruthy();
-    expect(hiring.getByText('When staff move an application to Rejected')).toBeTruthy();
-    expect(hiring.getAllByText('Automatic')).toHaveLength(2);
-    expect(hiring.getByRole('link', { name: 'Application received' }).getAttribute('href')).toBe(
-      '/w/canadawide/settings/email?template=application_received',
-    );
-    expect(hiring.getByRole('link', { name: 'Application rejected' }).getAttribute('href')).toBe(
-      '/w/canadawide/settings/email?template=application_rejected',
-    );
-  });
-
-  it('shows hiring emails only to site owners', async () => {
-    mocks.roles = ['orders'];
-    render(<SiteAutomations workspaceSlug="canadawide" />);
-    await table();
-    expect(screen.queryByRole('region', { name: 'Hiring emails' })).toBeNull();
-  });
-
-  it('keeps one switch per flow and gives each row its phone labels', async () => {
-    mocks.listAutomations.mockResolvedValue(
-      answer({
-        automations: [
-          builtIn('order_received', { lastRunAt: '2026-11-19T10:00:00.000Z', runCount: 1 }),
-          builtIn('sim_order_dispatched', { runCount: 3 }),
-        ],
-      }),
-    );
-    render(<SiteAutomations workspaceSlug="canadawide" />);
-    const flows = await table();
-    // The phone cards are the same rows, so there is exactly one switch each.
-    expect(within(flows).getAllByRole('switch')).toHaveLength(2);
-    const cells = within(row(ORDER_RECEIVED)).getAllByRole('cell');
-    expect(cells[4]?.textContent).toBe('1');
-    expect(cells[4]?.getAttribute('data-suffix')).toBe(' run');
-    expect(cells[3]?.className).toContain("max-md:before:content-['Last_run_']");
-    expect(within(row(DISPATCHED)).getAllByRole('cell')[4]?.getAttribute('data-suffix')).toBe(
-      ' runs',
-    );
-    // Below md the header row is for screen readers only and the rows stack.
-    expect(row(ORDER_RECEIVED).className).toContain('max-md:flex');
-    expect(within(flows).getAllByRole('columnheader')[0]?.closest('thead')?.className).toContain(
-      'max-md:sr-only',
-    );
-  });
-
-  it('shows a chip only for a flow that needs something, and a muted dash otherwise', async () => {
-    render(<SiteAutomations workspaceSlug="canadawide" />);
-    await table();
-    const healthy = within(row(ORDER_RECEIVED));
-    expect(healthy.getByText('—').getAttribute('aria-hidden')).toBe('true');
-    expect(healthy.getByText('Nothing needs attention')).toBeTruthy();
-    expect(within(row(DISPATCHED)).queryByText('—')).toBeNull();
-    expect(within(row('Verified follow-up')).queryByText('—')).toBeNull();
-  });
-
-  it('shows the permission note beside the switches only to a member who cannot manage', async () => {
-    const { unmount } = render(<SiteAutomations workspaceSlug="canadawide" />);
-    await table();
-    expect(
-      screen.queryByText('This needs the Integrations permission (the owner has it).'),
-    ).toBeNull();
-    unmount();
-    mocks.listAutomations.mockResolvedValue(answer({ canManage: false }));
-    render(<SiteAutomations workspaceSlug="canadawide" />);
-    expect(
-      await screen.findByText('This needs the Integrations permission (the owner has it).'),
-    ).toBeTruthy();
-  });
-
-  it('disables the switch of a flow with no active version, saying why', async () => {
-    render(<SiteAutomations workspaceSlug="canadawide" />);
-    await table();
-    const control = within(row('Verified follow-up')).getByRole('switch', {
-      name: 'Verified follow-up',
+  it('folds away ready-made emails for leads this website never gets', async () => {
+    mocks.getAutomationCatalog.mockResolvedValue({
+      ...catalog,
+      leadTypes: catalog.leadTypes.map((type) => ({ ...type, used: type.key === 'sim_order' })),
     });
-    expect(control.hasAttribute('disabled')).toBe(true);
-    const note = within(row('Verified follow-up')).getByText('Activate the flow first.');
-    expect(control.getAttribute('aria-describedby')).toBe(note.id);
-    fireEvent.click(control);
+    open();
+    await page();
+    const fold = await screen.findByRole('button', { name: 'Not used on this website (1)' });
+    expect(screen.queryByRole('link', { name: 'Mobility activated email' })).toBeNull();
+    fireEvent.click(fold);
+    expect(screen.getByRole('link', { name: 'Mobility activated email' })).toBeTruthy();
+  });
+
+  it('searches what a person reads, filters by on and off, and shows all again', async () => {
+    open();
+    await page();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search automations' }), {
+      target: { value: 'moves to cancelled' },
+    });
+    expect(screen.getAllByRole('switch')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'On' }));
+    expect(screen.getByText('No automation matches')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(screen.getAllByRole('switch')).toHaveLength(6);
+  });
+
+  it('asks before an email starts going to customers, then turns it on', async () => {
+    mocks.updateAutomation.mockResolvedValue({
+      automation: builtIn('order_received', { enabled: true }),
+    });
+    open();
+    await page();
+    fireEvent.click(toggle('Order received email'));
+    const dialog = await screen.findByRole('dialog', { name: 'This will email customers' });
+    expect(dialog.textContent).toContain('customers would get it twice');
     expect(mocks.updateAutomation).not.toHaveBeenCalled();
-  });
-
-  it('is read-only for a member who cannot manage the flows', async () => {
     mocks.listAutomations.mockResolvedValue(
-      answer({
-        canManage: false,
-        automations: [builtIn('order_received', { enabled: true }), custom()],
-      }),
+      answer({ automations: [builtIn('order_received', { enabled: true }), custom()] }),
     );
-    render(<SiteAutomations workspaceSlug="canadawide" />);
-    const note = await screen.findByText(
-      'This needs the Integrations permission (the owner has it).',
-    );
-    for (const control of screen.getAllByRole('switch')) {
-      expect(control.hasAttribute('disabled')).toBe(true);
-      expect(control.getAttribute('aria-describedby')).toBe(note.id);
-    }
-    expect(screen.getByRole('switch', { name: ORDER_RECEIVED }).getAttribute('aria-checked')).toBe(
-      'true',
-    );
-    expect(screen.queryByRole('button', { name: 'New flow' })).toBeNull();
-  });
-
-  it('switches a flow on, and keeps the confirmed state when a later change fails', async () => {
-    mocks.updateAutomation.mockResolvedValueOnce({
-      automation: builtIn('order_received', { enabled: true, runCount: 4 }),
-      requestId: 'req_test',
-    });
-    mocks.updateAutomation.mockRejectedValueOnce(new mocks.FakeBackendError('internal_error'));
-    render(<SiteAutomations workspaceSlug="canadawide" />);
-    await table();
-    const control = screen.getByRole('switch', { name: ORDER_RECEIVED });
-
-    // The list is read again after a switch (the overlap warnings follow what is on).
-    mocks.listAutomations.mockResolvedValue(
-      answer({
-        automations: [builtIn('order_received', { enabled: true, runCount: 4 }), custom()],
-      }),
-    );
-    fireEvent.click(control);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Turn on' }));
     await waitFor(() =>
       expect(mocks.updateAutomation).toHaveBeenCalledWith(
         'staff-token',
@@ -315,105 +229,157 @@ describe('SiteAutomations', () => {
         { enabled: true },
       ),
     );
+    // Read again: the overlap warnings follow what is on.
     await waitFor(() => expect(mocks.listAutomations).toHaveBeenCalledTimes(2));
     await waitFor(() =>
-      expect(
-        screen.getByRole('switch', { name: ORDER_RECEIVED }).getAttribute('aria-checked'),
-      ).toBe('true'),
-    );
-    expect(within(row(ORDER_RECEIVED)).getByText('4')).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('switch', { name: ORDER_RECEIVED }));
-    expect((await within(row(ORDER_RECEIVED)).findByRole('alert')).textContent).toBe(
-      "The CRM had a problem and couldn't save the change. Try again in a minute; if it keeps happening, tell your admin.",
-    );
-    expect(screen.getByRole('switch', { name: ORDER_RECEIVED }).getAttribute('aria-checked')).toBe(
-      'true',
+      expect(toggle('Order received email').getAttribute('aria-checked')).toBe('true'),
     );
   });
 
-  it('makes a new flow by keyboard and opens its page', async () => {
+  it('turns off at once, and stays on when that fails', async () => {
+    mocks.listAutomations.mockResolvedValue(
+      answer({ automations: [builtIn('order_received', { enabled: true })], warnings: [] }),
+    );
+    mocks.updateAutomation.mockRejectedValue(new mocks.FakeBackendError('internal_error'));
+    open();
+    await page();
+    fireEvent.click(toggle('Order received email'));
+    expect((await screen.findByRole('alert')).textContent).toContain('The CRM had a problem');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(toggle('Order received email').getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('says that changes not live yet are left out when it is turned on from here', async () => {
+    open();
+    await page();
+    fireEvent.click(toggle('SIM activated email'));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('Turning it on here leaves them out.');
+    expect(
+      within(dialog).getByRole('link', { name: 'Look at the changes first' }).getAttribute('href'),
+    ).toBe('/w/canadawide/automations/sim_order_activated');
+  });
+
+  it('offers to finish one that was never live, instead of a switch that cannot work', async () => {
+    open();
+    await page();
+    const own = within(row('Verified follow-up'));
+    expect(own.queryByRole('switch')).toBeNull();
+    expect(
+      own.getByRole('link', { name: 'Finish setting up Verified follow-up' }).getAttribute('href'),
+    ).toBe(`/w/canadawide/automations/${CUSTOM}`);
+  });
+
+  it('is only shown to a member who cannot manage it', async () => {
+    mocks.listAutomations.mockResolvedValue(answer({ canManage: false }));
+    open();
+    expect(await screen.findByText(/^You can look, but not change these\./)).toBeTruthy();
+    for (const control of screen.getAllByRole('switch')) {
+      expect(control).toHaveProperty('disabled', true);
+    }
+    expect(screen.queryByRole('button', { name: /^New automation/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^Finish setting up/ })).toBeNull();
+  });
+
+  it('starts a new one from an idea, already filled in, and opens it', async () => {
     mocks.createAutomation.mockResolvedValue({
       automation: custom({ key: 'flow_newflow000000001' }),
+      revision: 1,
     });
-    render(<SiteAutomations workspaceSlug="canadawide" />);
-    await table();
-    const open = screen.getByRole('button', { name: 'New flow' });
-    open.focus();
-    fireEvent.click(open);
-    const dialog = await screen.findByRole('dialog', { name: 'New flow' });
-    const name = within(dialog).getByLabelText('Name');
-    fireEvent.change(name, { target: { value: '  Verified follow-up ' } });
-    fireEvent.submit(name.closest('form') ?? name);
-    await waitFor(() =>
-      expect(mocks.createAutomation).toHaveBeenCalledWith('staff-token', WORKSPACE, {
-        name: 'Verified follow-up',
-      }),
+    mocks.saveAutomationDraft.mockResolvedValue({});
+    open();
+    fireEvent.click(await page());
+    const dialog = await screen.findByRole('dialog', { name: 'What do you want to happen?' });
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /^Email the team about new leads/ }),
     );
     await waitFor(() =>
       expect(mocks.push).toHaveBeenCalledWith('/w/canadawide/automations/flow_newflow000000001'),
     );
+    expect(mocks.createAutomation.mock.calls[0]?.[2]).toMatchObject({
+      name: 'Email the team about new leads',
+    });
+    expect(JSON.stringify(mocks.saveAutomationDraft.mock.calls[0]?.[3])).toContain('notify_staff');
   });
 
-  it('says why a new flow was refused at the limit', async () => {
+  it('starts an empty one', async () => {
+    mocks.createAutomation.mockResolvedValue({
+      automation: custom({ key: 'flow_newflow000000001' }),
+      revision: 1,
+    });
+    open();
+    fireEvent.click(await page());
+    fireEvent.click(await screen.findByRole('button', { name: 'Start from scratch' }));
+    await waitFor(() => expect(mocks.push).toHaveBeenCalled());
+    expect(mocks.saveAutomationDraft).not.toHaveBeenCalled();
+  });
+
+  it('says why a new one was refused at the limit', async () => {
     mocks.createAutomation.mockRejectedValue(
       new mocks.FakeBackendError('automation_limit_reached'),
     );
-    render(<SiteAutomations workspaceSlug="canadawide" />);
-    await table();
-    fireEvent.click(screen.getByRole('button', { name: 'New flow' }));
-    const dialog = await screen.findByRole('dialog', { name: 'New flow' });
-    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'One more' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
-    expect((await within(dialog).findByRole('alert')).textContent).toBe(
-      'This site already has 50 flows. Archive one first.',
-    );
+    open();
+    fireEvent.click(await page());
+    fireEvent.click(await screen.findByRole('button', { name: 'Start from scratch' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/50 automations/);
     expect(mocks.push).not.toHaveBeenCalled();
   });
 
-  it('opens the archived flows and restores one', async () => {
+  it('opens the archived ones and restores one', async () => {
     mocks.listAutomations.mockImplementation(
       async (_token: string, _workspace: string, query?: { archived?: string }) =>
         query?.archived === '1'
           ? answer({
-              automations: [custom({ key: ARCHIVED, name: 'Old flow', archived: true })],
+              automations: [custom({ key: ARCHIVED, name: 'Old one', archived: true })],
               warnings: [],
             })
           : answer(),
     );
     mocks.restoreAutomation.mockResolvedValue({});
-    render(<SiteAutomations workspaceSlug="canadawide" />);
-    await table();
-    const disclosure = screen.getByRole('button', { name: 'Archived flows' });
-    expect(disclosure.getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(disclosure);
-    expect(disclosure.getAttribute('aria-expanded')).toBe('true');
-    const archived = await screen.findByRole('list', { name: 'Archived flows' });
-    expect(within(archived).getByText('Old flow')).toBeTruthy();
+    open();
+    await page();
+    const fold = screen.getByRole('button', { name: 'Archived' });
+    expect(fold.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(fold);
+    expect(fold.getAttribute('aria-expanded')).toBe('true');
+    const archived = await screen.findByRole('list', { name: 'Archived automations' });
     expect(mocks.listAutomations).toHaveBeenCalledWith('staff-token', WORKSPACE, { archived: '1' });
-
-    fireEvent.click(within(archived).getByRole('button', { name: 'Restore Old flow' }));
+    fireEvent.click(within(archived).getByRole('button', { name: 'Restore Old one' }));
     await waitFor(() =>
       expect(mocks.restoreAutomation).toHaveBeenCalledWith('staff-token', WORKSPACE, ARCHIVED),
     );
   });
 
-  it('shows the no-sender notice and a load error with Try again', async () => {
-    mocks.listAutomations.mockResolvedValueOnce(answer({ hasSender: false, warnings: [] }));
-    const { unmount } = render(<SiteAutomations workspaceSlug="canadawide" />);
-    expect(
-      await screen.findByText('Set up a sender in Settings → Email to send automation emails.'),
-    ).toBeTruthy();
+  it('links the hiring emails to their text, for owners only', async () => {
+    const { unmount } = open();
+    await page();
     const hiring = within(screen.getByRole('region', { name: 'Hiring emails' }));
-    expect(hiring.getAllByText('Sender required')).toHaveLength(2);
+    expect(hiring.getAllByText('Always on')).toHaveLength(2);
+    expect(hiring.getByRole('link', { name: 'Application rejected' }).getAttribute('href')).toBe(
+      '/w/canadawide/settings/email?template=application_rejected',
+    );
+    unmount();
+    mocks.roles = ['orders'];
+    open();
+    await page();
+    expect(screen.queryByRole('region', { name: 'Hiring emails' })).toBeNull();
+  });
+
+  it('says when email cannot be sent yet, and a load error with Try again', async () => {
+    mocks.listAutomations.mockResolvedValueOnce(answer({ hasSender: false, warnings: [] }));
+    const { unmount } = open();
+    expect(await screen.findByText(/Emails can’t be sent yet\./)).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'Set up the sender address' }).getAttribute('href'),
+    ).toBe('/w/canadawide/settings/email');
     unmount();
 
     mocks.listAutomations.mockRejectedValueOnce(new mocks.FakeBackendError('internal_error'));
-    render(<SiteAutomations workspaceSlug="canadawide" />);
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      "The CRM had a problem and couldn't load the automations. Try again in a minute; if it keeps happening, tell your admin.",
+    open();
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      "couldn't load the automations",
     );
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await table()).toBeTruthy();
+    expect(await page()).toBeTruthy();
   });
 });

@@ -186,8 +186,8 @@ Backend paths are under `apps/backend/src/`, admin paths under
   `flow-store.ts`, `site.ts`, `records.ts`, `run.ts`),
   `routes/automations.ts`. Contracts and admin: `automation-keys.ts`,
   `automation-flows.ts`, `automation-api.ts`, `automations.ts`; admin
-  `components/automations/` (`canvas/`, `flow-list-view.tsx`,
-  `flow-words.ts`).
+  `components/automations/` (`flow-page.tsx`, `flow-steps.tsx`,
+  `step-forms.tsx`, `flow-words.ts`).
 - **Dashboard and reports**: `analytics/store.ts`,
   `analytics/web-analytics.ts`, `routes/analytics.ts`, `reports/store.ts`,
   `routes/reports.ts`. Contracts and admin: `analytics.ts`, `reports.ts`;

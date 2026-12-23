@@ -30,6 +30,7 @@ import {
 import { z } from 'zod';
 
 import {
+  flowOutline,
   parsedActiveDefinition,
   type FlowDetail,
   type FlowStore,
@@ -266,9 +267,10 @@ export function createAutomationRoutes(dependencies: AutomationRouteDependencies
         dependencies.customerEmail?.available(scope) ?? false,
       ]);
       const body: FlowListResponse = {
-        automations: result.flows.map((flow) =>
-          flowSummary(flow, result.needsAttention.get(flow.key) ?? null),
-        ),
+        automations: result.flows.map((flow) => ({
+          ...flowSummary(flow, result.needsAttention.get(flow.key) ?? null),
+          outline: flowOutline(flow),
+        })),
         nextBefore: result.nextBefore,
         warnings: result.warnings,
         canManage: canManage(caller.access),

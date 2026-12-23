@@ -1,39 +1,22 @@
 'use client';
 
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type JSX,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import {
   EMPTY_FLOW_DRAFT,
-  leadTypeEntry,
-  statusDestinations,
   automationKeySchema,
   flowDefinitionSchemaFor,
   flowDraftSchemaFor,
   flowIssueSchema,
-  walkDraftSteps,
   type AutomationKey,
   type FlowCatalogResponse,
   type FlowDefinition,
   type FlowDetailResponse,
   type FlowDraft,
-  type FlowDraftStep,
-  type FlowDraftTrigger,
   type FlowIssue,
   type FlowOverlapWarning,
   type FlowRun,
-  type FlowStepKind,
-  type TestFlowResponse,
 } from '@gt-sales/contracts';
 import {
-  Badge,
   Button,
   Dialog,
   DialogContent,
@@ -41,11 +24,29 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
 } from '@gt-sales/ui';
+import {
+  ArchiveIcon,
+  ArrowLeftIcon,
+  EllipsisIcon,
+  HistoryIcon,
+  PencilIcon,
+  PlayIcon,
+  Redo2Icon,
+  RotateCcwIcon,
+  Undo2Icon,
+} from 'lucide-react';
 import Link from 'next/link';
-import { ArrowLeftIcon, LayoutDashboardIcon, ListIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import dynamic from 'next/dynamic';
 
 import {
   BackendError,
@@ -63,57 +64,44 @@ import {
   saveAutomationDraft,
   testAutomation,
   updateAutomation,
+  updateAutomationDetails,
 } from '../../lib/api';
+import { dateTimeLabel } from '../../lib/dates';
 import { describeError } from '../../lib/error-text';
+import { toast } from '../../lib/toast';
 import { useResource } from '../../lib/use-resource';
+import { LoadingSkeleton } from '../crm/loading-skeleton';
 import { useStaffSession } from '../staff-session-provider';
 import { AutomationRuns } from './automation-runs';
-import { FlowSwitch, NEEDS_INTEGRATIONS, StatusChip, changeError } from './automations-list';
+import { NEEDS_INTEGRATIONS, SIGNED_OUT, changeError } from './change-error';
+import { definitionToDraft, findStepById } from './draft-mutations';
+import { FlowStatusBar, type FlowState } from './flow-status-bar';
+import { FlowSteps } from './flow-steps';
+import { FlowTestDialog } from './flow-test-dialog';
 import {
-  definitionToDraft,
-  findStepById,
-  insertStepAt,
-  removeStepById,
-  moveStepById,
-  stepMoveAvailability,
-  updateStepById,
-} from './canvas/draft-mutations';
-const FlowCanvas = dynamic(
-  () => import('./canvas/flow-canvas').then((module) => module.FlowCanvas),
-  {
-    ssr: false,
-  },
-);
-import { StepSidePanel } from './canvas/step-side-panel';
-import { FlowSetup } from './flow-setup';
-import './automation-motion.css';
-import { FlowListView } from './flow-list-view';
-import {
-  namesFromCatalog,
+  customerEmails,
+  describeSteps,
   describeTrigger,
+  flowTitle,
+  namesFromCatalog,
   namesFromCode,
-  reasonText,
-  stepKindLabel,
-  testStepOutcomeText,
+  overlapText,
   type FlowNames,
 } from './flow-words';
-import { LoadingSkeleton } from '../crm/loading-skeleton';
+import { Notice } from './notice';
+import { RenameDialog } from './rename-dialog';
+import { hasStep, problemIds, schemaIssue, siteIssue, type CardIssue } from './step-status';
+import { TurnOnDialog } from './turn-on-dialog';
 
-function subscribeCompactLayout(onChange: () => void) {
-  const media = window.matchMedia?.('(max-width: 639px)');
-  media?.addEventListener?.('change', onChange);
-  return () => media?.removeEventListener?.('change', onChange);
-}
-const compactLayoutSnapshot = () => window.matchMedia?.('(max-width: 639px)').matches ?? false;
-const serverCompactLayout = () => false;
-
-const SIGNED_OUT = 'You are signed out. Sign in again to continue.';
 const AUTOSAVE_DELAY_MS = 600;
 export const NEEDS_LEADS_FOR_ACTIVATION =
-  'Activating a flow that changes leads or creates tasks needs the Leads role (the owner has it).';
-// UI-4: Reload replaces this page's unsaved edits with the saved flow; say so.
+  'It changes leads or creates tasks, so making it live needs the Leads role (the owner has it).';
+// UI-4: Reload replaces this page's unsaved edits with the saved automation; say so.
 export const CONFLICT_RELOAD_MESSAGE =
-  'Someone else changed this flow. Reload to see their changes; your unsaved edits here will be discarded.';
+  'Someone else changed this automation. Reload to see their changes; your unsaved edits here will be lost.';
+/** Problems nothing on the page can fix but making it live again (someone else then stands behind it). */
+const REPUBLISH_FIXES: ReadonlySet<string> = new Set(['activator_unavailable']);
+const BUSY = 'Wait for the current change to finish.';
 
 interface FlowPageData {
   detail: FlowDetailResponse;
@@ -123,27 +111,18 @@ interface FlowPageData {
   warnings: FlowOverlapWarning[];
 }
 
-type SaveStatus = 'idle' | 'unsaved' | 'saving' | 'saved' | 'conflict' | 'error';
+/** `held`: an edit the backend would refuse as it stands (a text too long); it is saved once that is put right. */
+type SaveStatus = 'idle' | 'unsaved' | 'held' | 'saving' | 'saved' | 'conflict' | 'error';
 
-function hasLeadChangingDraftStep(steps: readonly FlowDraftStep[]): boolean {
-  let found = false;
-  walkDraftSteps(steps, (step) => {
-    if (step.kind === 'assign_lead' || step.kind === 'update_lead' || step.kind === 'create_task') {
-      found = true;
-    }
-  });
-  return found;
-}
-
-function hasCustomerEmailDraftStep(steps: readonly FlowDraftStep[]): boolean {
-  let found = false;
-  walkDraftSteps(steps, (step) => {
-    if (step.kind === 'send_email') {
-      found = true;
-    }
-  });
-  return found;
-}
+const SAVE_TEXT: Readonly<Record<SaveStatus, string>> = {
+  idle: '',
+  unsaved: 'Saving…',
+  held: 'Not saved yet',
+  saving: 'Saving…',
+  saved: 'Saved',
+  conflict: 'Not saved',
+  error: 'Not saved',
+};
 
 function initialDraftFromDetail(detail: FlowDetailResponse): FlowDraft {
   if (detail.draft?.definition) return definitionToDraft(detail.draft.definition);
@@ -151,109 +130,14 @@ function initialDraftFromDetail(detail: FlowDetailResponse): FlowDraft {
   return EMPTY_FLOW_DRAFT;
 }
 
-/** What the page shows where the active definition would be, when there is none to show. */
-function NoDefinition({ detail }: { detail: FlowDetailResponse }): JSX.Element {
-  const text =
-    detail.active !== null
-      ? 'This version can no longer be read. Check the flow for what changed.'
-      : detail.draft?.definition?.trigger
-        ? 'Not activated yet.'
-        : 'No trigger yet.';
-  return <p className="text-sm text-muted-foreground">{text}</p>;
-}
-
-/** Archive (or Restore) a custom flow, after asking. */
-function ArchiveControl({
-  detail,
-  onArchive,
-  onRestore,
-}: {
-  detail: FlowDetailResponse;
-  onArchive(): Promise<string | undefined>;
-  onRestore(): Promise<string | undefined>;
-}): JSX.Element {
-  const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string>();
-  const { name, archived } = detail.automation;
-
-  async function run(action: () => Promise<string | undefined>) {
-    setBusy(true);
-    setMessage(undefined);
-    const refusal = await action();
-    setBusy(false);
-    if (refusal !== undefined) setMessage(refusal);
-    else setAsking(false);
-  }
-
-  return (
-    <div className="flex flex-col gap-2">
-      {archived ? (
-        <div>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy}
-            onClick={() => void run(onRestore)}
-          >
-            Restore
-          </Button>
-        </div>
-      ) : (
-        <div>
-          <Button type="button" variant="outline" onClick={() => setAsking(true)}>
-            Archive
-          </Button>
-        </div>
-      )}
-      {message && !asking ? (
-        <p role="alert" className="text-sm text-destructive">
-          {message}
-        </p>
-      ) : null}
-      <Dialog open={asking} onOpenChange={(open) => !open && setAsking(false)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Archive {name}?</DialogTitle>
-            <DialogDescription>
-              The flow is switched off first: its waiting runs are cancelled and it sends nothing
-              more. You can restore it later; it comes back off.
-            </DialogDescription>
-          </DialogHeader>
-          {message ? (
-            <p role="alert" className="text-sm text-destructive">
-              {message}
-            </p>
-          ) : null}
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setAsking(false)}>
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={busy}
-              onClick={() => void run(onArchive)}
-            >
-              {busy ? 'Archiving…' : 'Archive'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
-  );
-}
-
 export function FlowPage(props: { workspaceSlug: string; flowKey: string }): JSX.Element {
   return <FlowPageEditor key={`${props.workspaceSlug}:${props.flowKey}`} {...props} />;
 }
 
 /**
- * One automation flow's page (Step B): its visual canvas editor with a
- * right-hand side panel, an accessible "List view" toggle, version controls
- * (Save draft, Activate, Discard draft, Reset to default for built-ins,
- * historical version viewer), and the Runs tab with expandable step-by-step
- * outcomes.
+ * One automation: its name, one bar that says how it stands and offers the one
+ * next thing to do, and what it does from top to bottom. Every edit is saved
+ * as a draft; what runs changes only with "Turn on" or "Make changes live".
  */
 function FlowPageEditor({
   workspaceSlug,
@@ -270,8 +154,6 @@ function FlowPageEditor({
   const canManageLeads =
     workspace?.roles.some((role) => role === 'owner' || role === 'leads') ?? false;
 
-  const permissionNoteId = useId();
-  const activateReasonId = useId();
   const parsedKey = automationKeySchema.safeParse(flowKey);
   const key: AutomationKey | undefined = parsedKey.success ? parsedKey.data : undefined;
 
@@ -283,9 +165,7 @@ function FlowPageEditor({
               getAutomation(accessToken, workspaceId, key),
               getAutomationCatalog(accessToken, workspaceId).catch(() => undefined),
               listAutomationRuns(accessToken, workspaceId, key),
-              typeof listAutomations === 'function'
-                ? listAutomations(accessToken, workspaceId).catch(() => undefined)
-                : Promise.resolve(undefined),
+              listAutomations(accessToken, workspaceId).catch(() => undefined),
             ]);
             const warnings = (list?.warnings ?? []).filter((warning) =>
               warning.flows.some((flow) => flow.key === key),
@@ -307,24 +187,25 @@ function FlowPageEditor({
     [data?.catalog],
   );
 
-  const sectionTabsId = useId();
-  const [activeTab, setActiveTab] = useState<'flow' | 'runs'>('flow');
-  const [viewMode, setViewMode] = useState<'canvas' | 'list'>();
-  const compactLayout = useSyncExternalStore(
-    subscribeCompactLayout,
-    compactLayoutSnapshot,
-    serverCompactLayout,
-  );
-  const currentViewMode = viewMode ?? (compactLayout ? 'list' : 'canvas');
-  const [selectedNodeId, setSelectedNodeId] = useState<string>();
+  const [tab, setTab] = useState<'steps' | 'history'>('steps');
+  const [openId, setOpenId] = useState<string>();
+  // An automation still being set up opens on the first thing it needs.
+  const openedFirst = useRef(false);
+  useEffect(() => {
+    if (!data || openedFirst.current) return;
+    openedFirst.current = true;
+    const { automation, canManage, draft } = data.detail;
+    if (!canManage || automation.archived || automation.activeVersion !== null) return;
+    setOpenId(problemIds(draft?.definition ?? EMPTY_FLOW_DRAFT, [])[0]);
+  }, [data]);
   const [localDraft, setLocalDraft] = useState<FlowDraft>();
   const [past, setPast] = useState<FlowDraft[]>([]);
   const [future, setFuture] = useState<FlowDraft[]>([]);
   const [isDirty, setIsDirty] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [saveErrorText, setSaveErrorText] = useState<string>();
-  const [infoNotice, setInfoNotice] = useState<string>();
-  const [confirmingActivate, setConfirmingActivate] = useState(false);
+  const [confirmingTurnOn, setConfirmingTurnOn] = useState(false);
+  const [dialog, setDialog] = useState<'rename' | 'archive' | 'versions' | 'test'>();
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string>();
   const [serverIssues, setServerIssues] = useState<FlowIssue[]>([]);
@@ -333,13 +214,6 @@ function FlowPageEditor({
     definition: FlowDefinition | FlowDraft | null;
   }>();
   const [loadingMoreRuns, setLoadingMoreRuns] = useState(false);
-  const [testDialogOpen, setTestDialogOpen] = useState(false);
-  const [sendSample, setSendSample] = useState(false);
-  const [sampleIndex, chooseSample] = useState(0);
-  const [testBusy, setTestBusy] = useState(false);
-  const [testError, setTestError] = useState<string>();
-  const [testResult, setTestResult] = useState<TestFlowResponse>();
-
   const revisionRef = useRef<number>(0);
   // Save requests share a queue: every write uses the revision returned by
   // its predecessor, and a response only marks the edit it saved as clean.
@@ -429,7 +303,7 @@ function FlowPageEditor({
             if (parsed.success) setServerIssues(parsed.data);
           }
           setSaveStatus('error');
-          setSaveErrorText(changeError(caught, 'save the draft'));
+          setSaveErrorText(changeError(caught, 'save your changes'));
           return undefined;
         }
       });
@@ -485,21 +359,20 @@ function FlowPageEditor({
     setSaveStatus('unsaved');
     setSaveErrorText(undefined);
     if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+    if (
+      !flowDraftSchemaFor(data?.detail.automation.origin ?? 'custom').safeParse(nextDraft).success
+    ) {
+      autosaveTimerRef.current = null;
+      pendingDraftRef.current = null;
+      setSaveStatus('held');
+      return;
+    }
     pendingDraftRef.current = nextDraft;
     autosaveTimerRef.current = setTimeout(() => {
       autosaveTimerRef.current = null;
       pendingDraftRef.current = null;
       void persistDraft(nextDraft);
     }, AUTOSAVE_DELAY_MS);
-  }
-
-  function closePanelAndFocusNode(nodeId: string | undefined) {
-    setSelectedNodeId(undefined);
-    if (!nodeId) return;
-    setTimeout(() => {
-      const el = document.querySelector<HTMLElement>(`[data-node-id="${nodeId}"]`);
-      el?.focus();
-    }, 0);
   }
 
   async function refreshWarnings() {
@@ -516,9 +389,9 @@ function FlowPageEditor({
     }
   }
 
-  async function onToggle(_key: AutomationKey, enabled: boolean): Promise<string | undefined> {
+  async function toggle(enabled: boolean): Promise<string | undefined> {
     if (!accessToken || !workspaceId || !key) return SIGNED_OUT;
-    if (!beginAction()) return 'Wait for the current change to finish.';
+    if (!beginAction()) return BUSY;
     try {
       await saveQueueRef.current;
       // ENG-L4: switching on acts on the flow as this page last saw it;
@@ -536,25 +409,26 @@ function FlowPageEditor({
       endAction();
       // The switch acts on the active version independently of draft validity.
       // Resume a cancelled debounce without making the switch depend on it.
-      if (isDirty && localDraft && !saveConflictRef.current) void persistDraft(localDraft);
+      if (isDirty && localDraft && saveStatus !== 'held' && !saveConflictRef.current)
+        void persistDraft(localDraft);
     }
   }
 
   async function onArchive(): Promise<string | undefined> {
     if (!accessToken || !workspaceId || !key) return SIGNED_OUT;
-    if (!beginAction()) return 'Wait for the current change to finish.';
+    if (!beginAction()) return BUSY;
     try {
       await saveQueueRef.current;
       if (isDirty && localDraft) {
         const saved = await persistDraft(localDraft);
-        if (!saved) return 'The draft was not saved. Save or reload it before archiving.';
+        if (!saved) return 'Your last changes were not saved, so it was not archived.';
       }
       replaceDetail(await archiveAutomation(accessToken, workspaceId, key), true);
       // An archived flow is done with: back to the list (Restore lives in its Archived view).
       router.push(`/w/${workspaceSlug}/automations`);
       return undefined;
     } catch (caught) {
-      return changeError(caught, 'archive the flow');
+      return changeError(caught, 'archive the automation');
     } finally {
       endAction();
     }
@@ -566,29 +440,39 @@ function FlowPageEditor({
       replaceDetail(await restoreAutomation(accessToken, workspaceId, key), true);
       return undefined;
     } catch (caught) {
-      return changeError(caught, 'restore the flow');
+      return changeError(caught, 'restore the automation');
     }
   }
 
-  async function handleActivate(): Promise<void> {
+  /** Makes the draft the version that runs, and with `turnOn` starts it: the two calls behind one button. */
+  async function publish(turnOn: boolean): Promise<void> {
     if (!accessToken || !workspaceId || !key || !data) return;
-    const draftToActivate = localDraft ?? initialDraftFromDetail(data.detail);
+    const draftToPublish = localDraft ?? initialDraftFromDetail(data.detail);
     if (!beginAction()) return;
+    let live = false;
     try {
       await saveQueueRef.current;
-      if ((isDirty || data.detail.draft === null) && typeof saveAutomationDraft === 'function') {
-        const saved = await persistDraft(draftToActivate);
-        if (!saved) {
-          return;
-        }
+      if (isDirty || data.detail.draft === null) {
+        const saved = await persistDraft(draftToPublish);
+        if (!saved) return;
       }
       const activated = await activateAutomation(accessToken, workspaceId, key, {
         expectedRevision: revisionRef.current,
       });
+      live = true;
       replaceDetail(activated, true);
+      if (turnOn && !activated.automation.enabled) {
+        const { automation } = await updateAutomation(accessToken, workspaceId, key, {
+          enabled: true,
+          expectedRevision: revisionRef.current,
+        });
+        mutate((current) => ({ ...current, detail: { ...current.detail, automation } }));
+      }
       await refreshWarnings();
-      setSaveStatus('saved');
-      setConfirmingActivate(false);
+      setSaveStatus('idle');
+      setConfirmingTurnOn(false);
+      setOpenId(undefined);
+      toast(turnOn ? 'It’s on.' : 'Your changes are live.');
     } catch (caught) {
       if (caught instanceof BackendError && caught.code === 'revision_conflict') {
         setActionError(CONFLICT_RELOAD_MESSAGE);
@@ -597,10 +481,49 @@ function FlowPageEditor({
           const parsed = flowIssueSchema.array().safeParse(caught.details?.issues);
           if (parsed.success) setServerIssues(parsed.data);
         }
-        setActionError(changeError(caught, 'activate the flow'));
+        setActionError(changeError(caught, live ? 'turn it on' : 'make it live'));
       }
     } finally {
       endAction();
+    }
+  }
+
+  async function turnOn(): Promise<void> {
+    const refusal = await toggle(true);
+    setActionError(refusal);
+    if (refusal === undefined) {
+      setConfirmingTurnOn(false);
+      toast('It’s on.');
+    }
+  }
+
+  async function turnOff(): Promise<void> {
+    const refusal = await toggle(false);
+    setActionError(refusal);
+    if (refusal === undefined) toast('It’s off.');
+  }
+
+  async function rename(name: string, description: string | null): Promise<string | undefined> {
+    if (!accessToken || !workspaceId || !key) return SIGNED_OUT;
+    if (!beginAction()) return BUSY;
+    try {
+      await saveQueueRef.current;
+      const updated = await updateAutomationDetails(accessToken, workspaceId, key, {
+        expectedRevision: revisionRef.current,
+        name,
+        description,
+      });
+      replaceDetail(updated);
+      return undefined;
+    } catch (caught) {
+      if (caught instanceof BackendError && caught.code === 'revision_conflict') {
+        return CONFLICT_RELOAD_MESSAGE;
+      }
+      return changeError(caught, 'rename the automation');
+    } finally {
+      endAction();
+      if (isDirty && localDraft && saveStatus !== 'held' && !saveConflictRef.current)
+        void persistDraft(localDraft);
     }
   }
 
@@ -613,10 +536,7 @@ function FlowPageEditor({
     if (!beginAction()) return;
     try {
       const lastSaved = await saveQueueRef.current;
-      if (
-        (lastSaved?.draft ?? data.detail.draft) !== null &&
-        typeof discardAutomationDraft === 'function'
-      ) {
+      if ((lastSaved?.draft ?? data.detail.draft) !== null) {
         const updated = await discardAutomationDraft(accessToken, workspaceId, key);
         replaceDetail(updated, true);
       } else {
@@ -626,9 +546,9 @@ function FlowPageEditor({
       setPast([]);
       setFuture([]);
       setSaveStatus('idle');
-      setSelectedNodeId(undefined);
+      setOpenId(undefined);
     } catch (caught) {
-      setActionError(changeError(caught, 'discard the draft'));
+      setActionError(changeError(caught, 'discard the changes'));
     } finally {
       endAction();
     }
@@ -646,22 +566,20 @@ function FlowPageEditor({
       const updated = await resetAutomation(accessToken, workspaceId, key);
       replaceDetail(updated, true);
       setSaveStatus('saved');
-      setSelectedNodeId(undefined);
+      setOpenId(undefined);
     } catch (caught) {
-      setActionError(changeError(caught, 'reset the flow'));
+      setActionError(changeError(caught, 'reset the automation'));
     } finally {
       endAction();
     }
   }
 
-  async function handleSelectVersion(value: string): Promise<void> {
+  async function handleSelectVersion(verNum: number | null): Promise<void> {
     const request = ++historyRequestRef.current;
-    if (value === 'editor' || !accessToken || !workspaceId || !key) {
+    if (verNum === null || !accessToken || !workspaceId || !key) {
       setViewingHistoryVersion(undefined);
       return;
     }
-    const verNum = Number(value);
-    if (!Number.isFinite(verNum)) return;
     try {
       const response = await getAutomationVersion(accessToken, workspaceId, key, verNum);
       if (request !== historyRequestRef.current) return;
@@ -670,10 +588,10 @@ function FlowPageEditor({
         version: verNum,
         definition: parsed.success ? parsed.data : null,
       });
-      setSelectedNodeId(undefined);
+      setOpenId(undefined);
     } catch (caught) {
       if (request === historyRequestRef.current) {
-        setActionError(changeError(caught, 'load the version'));
+        setActionError(changeError(caught, 'open that version'));
       }
     }
   }
@@ -705,7 +623,7 @@ function FlowPageEditor({
         runsNextBefore: page.nextBefore,
       }));
     } catch (caught) {
-      setActionError(changeError(caught, 'load more runs'));
+      setActionError(changeError(caught, 'load more history'));
     } finally {
       setLoadingMoreRuns(false);
     }
@@ -713,7 +631,7 @@ function FlowPageEditor({
 
   const back = (
     <Link
-      className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground hover:underline"
+      className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
       href={`/w/${workspaceSlug}/automations`}
     >
       <ArrowLeftIcon className="size-4" aria-hidden="true" />
@@ -726,7 +644,7 @@ function FlowPageEditor({
       <div className="flex flex-col gap-3">
         {back}
         <p role="alert" className="text-sm text-destructive">
-          There is no such automation on this site.
+          There is no such automation on this website.
         </p>
       </div>
     );
@@ -752,8 +670,11 @@ function FlowPageEditor({
 
   const { detail } = data;
   const flow = detail.automation;
-  const canEdit = detail.canManage && !flow.archived && viewingHistoryVersion === undefined;
+  const title = flowTitle(flow);
+  const viewingVersion = viewingHistoryVersion !== undefined;
+  const canEdit = detail.canManage && !flow.archived && !viewingVersion;
   const workingDraft = localDraft ?? initialDraftFromDetail(detail);
+  const hasChanges = detail.draft !== null || isDirty;
 
   function travel(direction: 'undo' | 'redo') {
     const undo = direction === 'undo';
@@ -762,217 +683,178 @@ function FlowPageEditor({
     if (!target || actionBusyRef.current || saveConflictRef.current) return;
     (undo ? setPast : setFuture)(stack.slice(0, -1));
     (undo ? setFuture : setPast)((values) => [...values, workingDraft]);
-    if (
-      selectedNodeId &&
-      selectedNodeId !== 'trigger' &&
-      !findStepById(target.steps, selectedNodeId)
-    )
-      setSelectedNodeId(undefined);
-    setInfoNotice(undefined);
+    if (openId && openId !== 'trigger' && !findStepById(target.steps, openId)) setOpenId(undefined);
     scheduleAutosave(target, false);
   }
-  const displayedDefinition: FlowDefinition | FlowDraft | null = viewingHistoryVersion
+
+  const shown: FlowDefinition | FlowDraft | null = viewingHistoryVersion
     ? viewingHistoryVersion.definition
     : canEdit
       ? workingDraft
       : (detail.draft?.definition ?? detail.active?.definition ?? null);
 
-  const activationCheck = flowDefinitionSchemaFor(flow.origin).safeParse(workingDraft);
-  const localIssues: FlowIssue[] = activationCheck.success
+  const check = flowDefinitionSchemaFor(flow.origin).safeParse(workingDraft);
+  // What the site said about the saved draft holds until the next edit.
+  const siteIssues = isDirty
     ? []
-    : activationCheck.error.issues.map((issue) => ({
-        path: issue.path.join('.'),
-        code: 'definition_invalid',
-        ref: issue.path.join('.'),
-      }));
-  const currentIssues: readonly FlowIssue[] = viewingHistoryVersion
+    : (detail.draft?.issues ?? (flow.needsAttention ? [flow.needsAttention] : []));
+  const issues: CardIssue[] = viewingVersion
     ? []
     : [
-        ...(detail.draft?.issues ?? (flow.needsAttention ? [flow.needsAttention] : [])),
-        ...(canEdit ? localIssues : []),
-        ...serverIssues,
-      ];
+        ...(canEdit && !check.success ? check.error.issues.map(schemaIssue) : []),
+        ...[...siteIssues, ...serverIssues]
+          .filter((issue) => !REPUBLISH_FIXES.has(issue.code))
+          .map(siteIssue),
+        // No steps yet is the status bar's to say; the start's own card is fine.
+      ].filter(({ path }) => path !== 'steps' || workingDraft.steps.length > 0);
+  const problems = problemIds(workingDraft, issues);
+  const ready = check.success && problems.length === 0;
+  const needsLeadsRole =
+    !canManageLeads && hasStep(workingDraft.steps, ['assign_lead', 'update_lead', 'create_task']);
+  const emailsCustomers = hasStep(workingDraft.steps, ['send_email']);
+  const needsRepublish =
+    flow.needsAttention !== null && REPUBLISH_FIXES.has(flow.needsAttention.code);
+  const unreadable =
+    detail.active !== null &&
+    detail.active.definition === null &&
+    detail.draft?.definition == null &&
+    !isDirty;
 
-  const validForActivation = activationCheck.success;
-  const hasEmailStep = hasCustomerEmailDraftStep(workingDraft.steps);
-  const needsLeadsPermission = hasLeadChangingDraftStep(workingDraft.steps) && !canManageLeads;
+  const state: FlowState = flow.archived
+    ? 'archived'
+    : viewingVersion
+      ? 'version'
+      : flow.enabled
+        ? hasChanges || needsRepublish
+          ? 'on-changed'
+          : 'on'
+        : flow.activeVersion === null || hasChanges || needsRepublish
+          ? 'off-changed'
+          : 'off';
 
-  const start = workingDraft.trigger;
-  const samples =
-    start?.kind === 'stage_entered' && start.leadType && start.fromStage !== undefined
-      ? (leadTypeEntry(start.leadType)?.stages ?? [])
-          .filter((s) => start.fromStage === 'any' || s.key === start.fromStage)
-          .flatMap((s) =>
-            statusDestinations(start.leadType ?? '', s.key)
-              .filter((to) => start.stage === 'any' || start.stage === to)
-              .map((to) => ({ from: s.key, to })),
-          )
-      : [];
-  const sample = samples[sampleIndex];
-  async function handleRunTest(): Promise<void> {
-    if (!accessToken || !workspaceId || !key || !activationCheck.success) return;
-    setTestBusy(true);
-    setTestError(undefined);
-    try {
-      // The backend sends test mail only to the signed-in member's own verified
-      // address; the request never names a recipient.
-      const response = await testAutomation(accessToken, workspaceId, key, {
-        ...(hasEmailStep && sendSample ? { sendEmail: true } : {}),
-        ...(sample ? { transition: sample } : {}),
-        definition: activationCheck.data,
-      });
-      setTestResult(response);
-    } catch (caught) {
-      setTestError(changeError(caught, 'run the test'));
-    } finally {
-      setTestBusy(false);
-    }
+  function showMissing() {
+    setTab('steps');
+    // Closed first, so a card that is already open is brought into view again.
+    setOpenId(undefined);
+    setTimeout(() => {
+      const addFirst = document.querySelector<HTMLElement>('[data-first-step]');
+      if (problems.length === 0 && addFirst) addFirst.click();
+      else setOpenId(problems[0] ?? 'trigger');
+    }, 0);
   }
 
-  function handleOpenTestDialog(): void {
-    setSendSample(false);
-    chooseSample(0);
-    setTestError(undefined);
-    setTestResult(undefined);
-    setTestDialogOpen(true);
-  }
-  const hasSiteIssues = (detail.draft?.issues.length ?? 0) > 0 && !isDirty;
-  const activateDisabled =
-    !canEdit ||
-    actionBusy ||
-    saveStatus === 'conflict' ||
-    needsLeadsPermission ||
-    !validForActivation ||
-    hasSiteIssues;
-  const activateDisabledReason = !detail.canManage
-    ? NEEDS_INTEGRATIONS
-    : saveStatus === 'conflict'
-      ? CONFLICT_RELOAD_MESSAGE
-      : needsLeadsPermission
-        ? NEEDS_LEADS_FOR_ACTIVATION
-        : !validForActivation
-          ? 'Complete the trigger and every step before activating.'
-          : hasSiteIssues
-            ? 'Fix the items marked Needs attention before activating.'
-            : undefined;
-
-  const selectedStepInfo =
-    selectedNodeId && selectedNodeId !== 'trigger' && displayedDefinition
-      ? findStepById(displayedDefinition.steps, selectedNodeId)
-      : undefined;
-
-  const selectedIssues: FlowIssue[] = !selectedNodeId
-    ? []
-    : selectedNodeId === 'trigger'
-      ? currentIssues.filter(
-          (issue) =>
-            issue.path === '' ||
-            issue.path === 'steps' ||
-            issue.path === 'trigger' ||
-            issue.path.startsWith('trigger.'),
-        )
-      : selectedStepInfo
-        ? currentIssues.filter(
-            (issue) =>
-              issue.path === selectedStepInfo.path ||
-              issue.path.startsWith(`${selectedStepInfo.path}.`),
-          )
-        : [];
-
-  function addStep(sequencePath: string, index: number, kind: FlowStepKind) {
-    if (!canEdit) return;
-    const inserted = insertStepAt(workingDraft, sequencePath, index, kind);
-    if (inserted.movedToYesCount > 0) {
-      setInfoNotice(
-        `Moved ${inserted.movedToYesCount} following step${
-          inserted.movedToYesCount === 1 ? '' : 's'
-        } into the Yes branch (If/else is always the last step of its path).`,
-      );
-    } else {
-      setInfoNotice(undefined);
-    }
-    scheduleAutosave(inserted.draft);
-    setSelectedNodeId(inserted.stepId);
+  /** Turning on asks first when customers will get email; everything else just starts. */
+  function startOrAsk() {
+    setActionError(undefined);
+    if (emailsCustomers) setConfirmingTurnOn(true);
+    else if (state === 'off') void turnOn();
+    else void publish(true);
   }
 
-  const moveAvailability = selectedStepInfo
-    ? stepMoveAvailability(workingDraft.steps, selectedStepInfo.step.id)
-    : { up: false, down: false };
+  function applyVersion() {
+    const definition = viewingHistoryVersion?.definition;
+    if (!definition) return;
+    setViewingHistoryVersion(undefined);
+    scheduleAutosave(definitionToDraft(definition));
+  }
 
-  const uncorruptedDefinition =
-    detail.active === null ||
-    detail.active.definition !== null ||
-    (detail.draft !== null && detail.draft.definition !== null) ||
-    isDirty;
+  const saveText = canEdit ? SAVE_TEXT[saveStatus] : '';
+  const historyDisabled = actionBusy || saveStatus === 'conflict';
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-5">
       {back}
 
-      {data.warnings.map((warning) => (
-        <p
-          key={`${warning.event.kind}:${warning.event.leadType}:${
-            warning.event.kind === 'stage_entered' ? warning.event.stage : ''
-          }`}
-          role="status"
-          className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100"
-        >
-          {warning.message}
-        </p>
-      ))}
-
-      <header className="flex flex-col gap-2 rounded-xl border bg-card px-4 py-3">
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <h1 className="min-w-0 text-xl font-semibold tracking-tight break-words">
-              {flow.name}
-            </h1>
-            {flow.origin === 'builtin' ? <Badge variant="secondary">Built in</Badge> : null}
-            {flow.archived ? <Badge variant="outline">Archived</Badge> : null}
-            {viewingHistoryVersion ? (
-              <Badge variant="outline">Viewing version {viewingHistoryVersion.version}</Badge>
-            ) : detail.draft !== null || isDirty ? (
-              <Badge variant="outline">Viewing draft</Badge>
-            ) : null}
-            {flow.activeVersion === null ? (
-              <Badge variant="outline">Not activated</Badge>
-            ) : (
-              <Badge variant="outline">Active, version {flow.activeVersion}</Badge>
-            )}
-            <StatusChip flow={flow} hideNotActivated />
-            {saveStatus === 'unsaved' ? (
-              <span role="status" className="text-xs text-muted-foreground">
-                Unsaved changes
-              </span>
-            ) : saveStatus === 'saving' ? (
-              <span role="status" className="text-xs text-muted-foreground">
-                Saving…
-              </span>
-            ) : saveStatus === 'saved' ? (
-              <span role="status" className="text-xs text-muted-foreground">
-                Saved
-              </span>
-            ) : null}
-          </div>
-          <FlowSwitch
-            flow={flow}
-            canManage={detail.canManage}
-            permissionNoteId={permissionNoteId}
-            onToggle={onToggle}
-          />
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight break-words">{title}</h1>
+          {flow.description ? (
+            <p className="text-sm text-muted-foreground">{flow.description}</p>
+          ) : null}
         </div>
-        {flow.description ? (
-          <p className="text-sm text-muted-foreground">{flow.description}</p>
-        ) : null}
-        {detail.canManage ? null : (
-          <p id={permissionNoteId} className="text-sm text-muted-foreground">
-            {NEEDS_INTEGRATIONS}
-          </p>
-        )}
+        <div className="flex items-center gap-1">
+          <span role="status" className="mr-2 text-sm text-muted-foreground empty:mr-0">
+            {saveText}
+          </span>
+          {canEdit ? (
+            <>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                aria-label="Undo"
+                title="Undo"
+                disabled={past.length === 0 || historyDisabled}
+                onClick={() => travel('undo')}
+              >
+                <Undo2Icon aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                aria-label="Redo"
+                title="Redo"
+                disabled={future.length === 0 || historyDisabled}
+                onClick={() => travel('redo')}
+              >
+                <Redo2Icon aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!check.success || actionBusy}
+                title={check.success ? undefined : 'Fill in what is missing first'}
+                onClick={() => setDialog('test')}
+              >
+                <PlayIcon aria-hidden="true" />
+                Test
+              </Button>
+            </>
+          ) : null}
+          {detail.canManage && !flow.archived ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" size="icon" variant="ghost" aria-label="More">
+                  <EllipsisIcon aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-60">
+                <DropdownMenuItem onSelect={() => setDialog('rename')}>
+                  <PencilIcon aria-hidden="true" />
+                  Rename
+                </DropdownMenuItem>
+                {detail.versions.some((version) => version.status !== 'draft') ? (
+                  <DropdownMenuItem onSelect={() => setDialog('versions')}>
+                    <HistoryIcon aria-hidden="true" />
+                    Earlier versions
+                  </DropdownMenuItem>
+                ) : null}
+                {flow.origin === 'builtin' ? (
+                  <DropdownMenuItem
+                    disabled={!canEdit || actionBusy}
+                    onSelect={() => void handleResetBuiltIn()}
+                  >
+                    <RotateCcwIcon aria-hidden="true" />
+                    Go back to the original
+                  </DropdownMenuItem>
+                ) : (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => setDialog('archive')}>
+                      <ArchiveIcon aria-hidden="true" />
+                      Archive
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+        </div>
       </header>
 
       {saveErrorText ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-3">
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-3">
           <p role="alert" className="text-sm text-destructive">
             {saveErrorText}
           </p>
@@ -988,512 +870,271 @@ function FlowPageEditor({
                 setIsDirty(false);
                 setSaveStatus('idle');
                 setSaveErrorText(undefined);
+                setActionError(undefined);
                 void reload();
               }}
             >
               Reload
             </Button>
+          ) : saveStatus === 'error' ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void persistDraft(workingDraft)}
+            >
+              Try again
+            </Button>
           ) : null}
         </div>
       ) : null}
 
-      {actionError ? (
+      <FlowStatusBar
+        state={state}
+        neverLive={flow.activeVersion === null}
+        version={viewingHistoryVersion?.version}
+        problemCount={problems.length}
+        needsStep={problems.length === 0 && workingDraft.steps.length === 0}
+        ready={ready}
+        busy={actionBusy}
+        blockedReason={
+          !detail.canManage
+            ? NEEDS_INTEGRATIONS
+            : needsLeadsRole && (state === 'on-changed' || state === 'off-changed')
+              ? NEEDS_LEADS_FOR_ACTIVATION
+              : saveStatus === 'conflict' && state !== 'on'
+                ? 'Reload first.'
+                : undefined
+        }
+        canManage={detail.canManage}
+        attention={
+          needsRepublish && flow.needsAttention ? siteIssue(flow.needsAttention).text : undefined
+        }
+        canDiscard={hasChanges && flow.activeVersion !== null}
+        canUseVersion={viewingHistoryVersion?.definition != null}
+        onShowMissing={showMissing}
+        onTurnOn={startOrAsk}
+        onTurnOff={() => void turnOff()}
+        onPublish={() => void publish(false)}
+        onDiscard={() => void handleDiscardDraft()}
+        onUseVersion={applyVersion}
+        onLeaveVersion={() => void handleSelectVersion(null)}
+        onRestore={() =>
+          void onRestore().then((refusal) => {
+            setActionError(refusal);
+          })
+        }
+      />
+
+      {actionError && !confirmingTurnOn ? (
         <p role="alert" className="text-sm text-destructive">
           {actionError}
         </p>
       ) : null}
-
-      {infoNotice ? (
-        <p
-          role="status"
-          className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
+      {data.warnings.map((warning) => (
+        <Notice
+          key={`${warning.event.kind}:${warning.event.leadType}:${
+            warning.event.kind === 'stage_entered' ? warning.event.stage : ''
+          }`}
         >
-          {infoNotice}
-        </p>
-      ) : null}
+          {overlapText(warning, names)}
+        </Notice>
+      ))}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-2">
-        <div
-          role="tablist"
-          aria-label="Flow sections"
-          className="flex items-center gap-1"
-          onKeyDown={(event) => {
-            if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
-            event.preventDefault();
-            const next =
-              event.key === 'Home'
-                ? 'flow'
-                : event.key === 'End'
-                  ? 'runs'
-                  : activeTab === 'flow'
-                    ? 'runs'
-                    : 'flow';
-            setActiveTab(next);
-            document.getElementById(`${sectionTabsId}-${next}`)?.focus();
-          }}
-        >
-          <button
-            type="button"
-            role="tab"
-            id={`${sectionTabsId}-flow`}
-            aria-controls={`${sectionTabsId}-flow-panel`}
-            tabIndex={activeTab === 'flow' ? 0 : -1}
-            aria-selected={activeTab === 'flow'}
-            onClick={() => setActiveTab('flow')}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-              activeTab === 'flow'
-                ? 'bg-primary text-primary-foreground'
-                : 'text-muted-foreground hover:bg-muted'
-            }`}
-          >
-            Flow
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id={`${sectionTabsId}-runs`}
-            aria-controls={`${sectionTabsId}-runs-panel`}
-            tabIndex={activeTab === 'runs' ? 0 : -1}
-            aria-selected={activeTab === 'runs'}
-            onClick={() => setActiveTab('runs')}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-              activeTab === 'runs'
-                ? 'bg-primary text-primary-foreground'
-                : 'text-muted-foreground hover:bg-muted'
-            }`}
-          >
-            Runs ({data.runs.length})
-          </button>
-        </div>
-
-        {activeTab === 'flow' ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              role="group"
-              aria-label="Editor view"
-              className="flex items-center rounded-md border p-0.5"
-            >
-              <Button
-                type="button"
-                size="sm"
-                variant={currentViewMode === 'canvas' ? 'secondary' : 'ghost'}
-                aria-pressed={currentViewMode === 'canvas'}
-                onClick={() => setViewMode('canvas')}
-              >
-                <LayoutDashboardIcon className="size-4" aria-hidden="true" />
-                Canvas view
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={currentViewMode === 'list' ? 'secondary' : 'ghost'}
-                aria-pressed={currentViewMode === 'list'}
-                onClick={() => setViewMode('list')}
-              >
-                <ListIcon className="size-4" aria-hidden="true" />
-                List view
-              </Button>
-            </div>
-
-            {canEdit && (
-              <div role="group" aria-label="Draft history" className="flex gap-1">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!past.length || actionBusy || saveStatus === 'conflict'}
-                  onClick={() => travel('undo')}
-                >
-                  Undo
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!future.length || actionBusy || saveStatus === 'conflict'}
-                  onClick={() => travel('redo')}
-                >
-                  Redo
-                </Button>
-              </div>
-            )}
-            {detail.versions.length > 0 ? (
-              <select
-                aria-label="View version"
-                value={viewingHistoryVersion ? String(viewingHistoryVersion.version) : 'editor'}
-                onChange={(event) => void handleSelectVersion(event.target.value)}
-                className="h-8 rounded-md border bg-background px-2 text-xs"
-              >
-                <option value="editor">
-                  {detail.draft !== null || isDirty
-                    ? 'Current draft'
-                    : `Active (v${flow.activeVersion ?? 1})`}
-                </option>
-                {detail.versions.map((ver) => (
-                  <option key={ver.version} value={String(ver.version)}>
-                    Version {ver.version} ({ver.status})
-                  </option>
-                ))}
-              </select>
-            ) : null}
-
-            {!flow.archived && viewingHistoryVersion === undefined ? (
-              <>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={!canEdit || !validForActivation || actionBusy || testBusy}
-                  onClick={handleOpenTestDialog}
-                >
-                  Test run
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={!canEdit || saveStatus === 'saving' || actionBusy}
-                  onClick={() => void persistDraft(workingDraft)}
-                >
-                  Save draft
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={activateDisabled}
-                  aria-describedby={activateDisabledReason ? activateReasonId : undefined}
-                  onClick={() => setConfirmingActivate(true)}
-                >
-                  Activate
-                </Button>
-                {detail.draft !== null || isDirty ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={!canEdit || actionBusy}
-                    onClick={() => void handleDiscardDraft()}
-                  >
-                    Discard draft
-                  </Button>
-                ) : null}
-                {flow.origin === 'builtin' ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={!canEdit || actionBusy}
-                    onClick={() => void handleResetBuiltIn()}
-                  >
-                    Reset to default
-                  </Button>
-                ) : null}
-              </>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-
-      {activeTab === 'flow' && activateDisabledReason ? (
-        <p id={activateReasonId} className="text-xs text-muted-foreground">
-          {activateDisabledReason}
-        </p>
-      ) : null}
-
-      {activeTab === 'flow' ? (
-        <div
-          role="tabpanel"
-          id={`${sectionTabsId}-flow-panel`}
-          aria-labelledby={`${sectionTabsId}-flow`}
-        >
-          <section aria-labelledby="flow-definition-heading" className="flex flex-col gap-3">
-            <h2 id="flow-definition-heading" className="sr-only">
-              What it does
-            </h2>
-            {displayedDefinition && canEdit ? (
-              <FlowSetup
-                definition={displayedDefinition}
+      <Tabs value={tab} onValueChange={(next) => setTab(next === 'history' ? 'history' : 'steps')}>
+        <TabsList>
+          <TabsTrigger value="steps">Steps</TabsTrigger>
+          <TabsTrigger value="history">History</TabsTrigger>
+        </TabsList>
+        <TabsContent value="steps" className="pt-3">
+          {unreadable || shown === null ? (
+            <Notice>
+              {viewingVersion
+                ? 'That version can no longer be read.'
+                : 'This automation can no longer be read, so it cannot run.'}
+            </Notice>
+          ) : (
+            <div className={hasStep(shown.steps, ['if_else']) ? 'max-w-5xl' : 'max-w-2xl'}>
+              <FlowSteps
+                definition={shown}
                 names={names}
-                issues={currentIssues}
-                selectedId={selectedNodeId}
-                onSelect={setSelectedNodeId}
-                onReview={() => setConfirmingActivate(true)}
-                canReview={!activateDisabled}
+                issues={issues}
+                editor={
+                  canEdit && !actionBusy
+                    ? {
+                        draft: workingDraft,
+                        site: { workspaceSlug, catalog: data.catalog, names },
+                        openId,
+                        onOpen: setOpenId,
+                        onChange: (next) => scheduleAutosave(next),
+                      }
+                    : undefined
+                }
               />
-            ) : null}
-            {!uncorruptedDefinition || displayedDefinition === null ? (
-              <NoDefinition detail={detail} />
-            ) : (
-              <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
-                <div className="min-w-0 flex-1">
-                  {displayedDefinition.trigger === null &&
-                  displayedDefinition.steps.length === 0 ? (
-                    <p className="mb-2 text-sm text-muted-foreground">No trigger yet.</p>
-                  ) : null}
-                  {currentViewMode === 'list' ? (
-                    <FlowListView
-                      definition={displayedDefinition}
-                      names={names}
-                      issues={currentIssues}
-                      readOnly={!canEdit || actionBusy}
-                      selectedId={selectedNodeId}
-                      onSelectNode={setSelectedNodeId}
-                      onAddStep={addStep}
-                    />
-                  ) : (
-                    <FlowCanvas
-                      definition={displayedDefinition}
-                      issues={currentIssues}
-                      names={names}
-                      readOnly={!canEdit || actionBusy}
-                      selectedId={selectedNodeId}
-                      onSelectNode={(id) => setSelectedNodeId(id)}
-                      onAddStep={addStep}
-                    />
-                  )}
-                </div>
+            </div>
+          )}
+        </TabsContent>
+        <TabsContent value="history" className="pt-3">
+          <AutomationRuns
+            workspaceSlug={workspaceSlug}
+            runs={data.runs}
+            definition={detail.active?.definition ?? workingDraft}
+            names={names}
+            definitionVersion={detail.active?.version}
+            onLoadRun={handleLoadRun}
+            nextBefore={data.runsNextBefore}
+            loadingMore={loadingMoreRuns}
+            onLoadMore={handleLoadMoreRuns}
+          />
+        </TabsContent>
+      </Tabs>
 
-                {selectedNodeId && (selectedNodeId === 'trigger' || selectedStepInfo) ? (
-                  <StepSidePanel
-                    key={selectedNodeId}
-                    workspaceSlug={workspaceSlug}
-                    selectedId={selectedNodeId}
-                    trigger={displayedDefinition.trigger}
-                    step={selectedStepInfo?.step}
-                    issues={selectedIssues}
-                    catalog={data.catalog}
-                    readOnly={!canEdit || actionBusy}
-                    onUpdateTrigger={(nextTrigger: FlowDraftTrigger) => {
-                      if (!canEdit) return;
-                      scheduleAutosave({ ...workingDraft, trigger: nextTrigger });
-                    }}
-                    onUpdateStep={(stepId, updater) => {
-                      if (!canEdit) return;
-                      scheduleAutosave(updateStepById(workingDraft, stepId, updater));
-                    }}
-                    canMoveUp={moveAvailability.up}
-                    canMoveDown={moveAvailability.down}
-                    onMoveStep={(stepId, direction) => {
-                      if (!canEdit) return;
-                      scheduleAutosave(moveStepById(workingDraft, stepId, direction));
-                    }}
-                    onRemoveStep={(stepId) => {
-                      if (!canEdit) return;
-                      scheduleAutosave(removeStepById(workingDraft, stepId));
-                      closePanelAndFocusNode('trigger');
-                    }}
-                    onClose={() => closePanelAndFocusNode(selectedNodeId)}
-                  />
-                ) : null}
-              </div>
-            )}
-          </section>
-        </div>
-      ) : null}
-
-      {activeTab === 'runs' ? (
-        <div
-          role="tabpanel"
-          id={`${sectionTabsId}-runs-panel`}
-          aria-labelledby={`${sectionTabsId}-runs`}
-        >
-          <section aria-labelledby="flow-runs-heading" className="flex flex-col gap-3">
-            <h2 id="flow-runs-heading" className="text-base font-semibold">
-              Recent runs
-            </h2>
-            <AutomationRuns
-              workspaceSlug={workspaceSlug}
-              runs={data.runs}
-              definition={detail.active?.definition ?? workingDraft}
-              names={names}
-              definitionVersion={detail.active?.version}
-              onLoadRun={handleLoadRun}
-              nextBefore={data.runsNextBefore}
-              loadingMore={loadingMoreRuns}
-              onLoadMore={handleLoadMoreRuns}
-            />
-          </section>
-        </div>
-      ) : null}
-
-      {flow.origin === 'custom' && detail.canManage ? (
-        <ArchiveControl detail={detail} onArchive={onArchive} onRestore={onRestore} />
-      ) : null}
-
-      <Dialog
-        open={confirmingActivate}
-        onOpenChange={(open) => !open && setConfirmingActivate(false)}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Activate {flow.name}?</DialogTitle>
-            <DialogDescription>
-              This publishes your draft as the active version of {flow.name}.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3 rounded-md border bg-muted/20 p-3 text-sm">
-            <p>
-              {workingDraft.trigger
-                ? describeTrigger(workingDraft.trigger, names)
-                : 'No trigger configured'}
-            </p>
-            <p>
-              {flow.enabled
-                ? 'This flow is on. New matching events will use the published version.'
-                : 'This flow is off. Activation publishes the draft; switch it on afterward to start new runs.'}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Review both branches and test with sample data before turning on customer-facing
-              actions. Runs already waiting keep their original version.
-            </p>
-          </div>
-          {actionError ? (
-            <p role="alert" className="text-sm text-destructive">
-              {actionError}
-            </p>
-          ) : null}
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={actionBusy}
-              onClick={() => setConfirmingActivate(false)}
-            >
-              Cancel
-            </Button>
-            <Button type="button" disabled={actionBusy} onClick={() => void handleActivate()}>
-              {actionBusy ? 'Activating…' : 'Activate'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
-        open={testDialogOpen}
-        onOpenChange={(open) => {
-          if (!open && !testBusy) setTestDialogOpen(false);
+      <TurnOnDialog
+        open={confirmingTurnOn}
+        title={title}
+        emails={customerEmails(workingDraft.steps, names)}
+        sentence={
+          workingDraft.trigger
+            ? `${describeTrigger(workingDraft.trigger, names)}: ${lowerFirst(
+                describeSteps(workingDraft.steps, names),
+              )}`
+            : ''
+        }
+        builtIn={flow.origin === 'builtin'}
+        busy={actionBusy}
+        error={actionError}
+        onConfirm={() => void (state === 'off' ? turnOn() : publish(true))}
+        onClose={() => {
+          setConfirmingTurnOn(false);
+          setActionError(undefined);
         }}
-      >
+      />
+      {dialog === 'test' && check.success ? (
+        <FlowTestDialog
+          definition={check.data}
+          names={names}
+          email={staff.email}
+          onRun={async (request) => {
+            if (!accessToken || !workspaceId) throw new Error('signed_out');
+            return testAutomation(accessToken, workspaceId, key, {
+              ...request,
+              definition: check.data,
+            });
+          }}
+          onClose={() => setDialog(undefined)}
+        />
+      ) : null}
+      {dialog === 'rename' ? (
+        <RenameDialog
+          name={title}
+          description={flow.description}
+          onRename={rename}
+          onClose={() => setDialog(undefined)}
+        />
+      ) : null}
+      <ArchiveDialog
+        open={dialog === 'archive'}
+        title={title}
+        onArchive={onArchive}
+        onClose={() => setDialog(undefined)}
+      />
+      <Dialog open={dialog === 'versions'} onOpenChange={(open) => !open && setDialog(undefined)}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Test run {flow.name}</DialogTitle>
+            <DialogTitle>Earlier versions</DialogTitle>
             <DialogDescription>
-              {hasEmailStep
-                ? 'Uses a sample lead. Lead changes, notifications and waits are simulated. Email delivery is optional.'
-                : 'Uses sample lead data and leaves real leads unchanged. Waits are simulated.'}
+              Every time changes are made live, the version before is kept here.
             </DialogDescription>
           </DialogHeader>
-
-          {samples.length > 0 && (
-            <label className="grid gap-2 text-sm">
-              Sample status change
-              <select
-                disabled={testBusy}
-                className="h-9 min-w-0 rounded-md border bg-background px-2"
-                value={sampleIndex}
-                onChange={(e) => {
-                  chooseSample(Number(e.target.value));
-                  setTestResult(undefined);
-                }}
-              >
-                {samples.map((s, i) => (
-                  <option key={i} value={i}>
-                    {names.stage(
-                      start?.kind === 'stage_entered' ? (start.leadType ?? '') : '',
-                      s.from,
-                    )}{' '}
-                    →{' '}
-                    {names.stage(
-                      start?.kind === 'stage_entered' ? (start.leadType ?? '') : '',
-                      s.to,
-                    )}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {hasEmailStep ? (
-            <label className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="mt-1"
-                disabled={testBusy}
-                checked={sendSample}
-                onChange={(e) => {
-                  setSendSample(e.target.checked);
-                  setTestResult(undefined);
-                }}
-              />
-              <span>
-                Send real test emails to{' '}
-                {staff.email ? <strong>{staff.email}</strong> : 'your sign-in address'}.
-              </span>
-            </label>
-          ) : null}
-
-          {testError ? (
-            <p role="alert" className="text-sm text-destructive">
-              {testError}
-            </p>
-          ) : null}
-
-          {testResult ? (
-            <div
-              role="region"
-              aria-label="Test run results"
-              className="flex flex-col gap-2 rounded-md border bg-muted/20 p-3 text-sm"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 font-medium">
-                <span>
-                  {testResult.conditionsMatched === false
-                    ? 'Sample did not meet the trigger conditions'
-                    : testResult.status === 'completed'
-                      ? 'Test run completed'
-                      : `Skipped${
-                          testResult.reason
-                            ? `: ${reasonText(testResult.reason, testResult.detail)}`
-                            : ''
-                        }`}
-                </span>
-                {testResult.emailsQueued > 0 ? (
-                  <Badge variant="secondary">
-                    {testResult.emailsQueued} test email
-                    {testResult.emailsQueued === 1 ? '' : 's'} queued to{' '}
-                    {staff.email || 'your sign-in address'}
-                  </Badge>
-                ) : null}
-              </div>
-              {testResult.steps.length > 0 ? (
-                <ol className="flex flex-col gap-1.5 border-t pt-2 text-xs">
-                  {testResult.steps.map((step, index) => (
-                    <li
-                      key={`${step.stepId}:${index}`}
-                      className="flex items-center justify-between gap-2"
-                    >
-                      <span className="font-medium">{stepKindLabel(step.stepKind)}</span>
-                      <span className="text-muted-foreground">{testStepOutcomeText(step)}</span>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p className="text-xs text-muted-foreground">No steps ran.</p>
-              )}
-            </div>
-          ) : null}
-
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={testBusy}
-              onClick={() => setTestDialogOpen(false)}
-            >
-              Close
-            </Button>
-            <Button type="button" disabled={testBusy} onClick={() => void handleRunTest()}>
-              {testBusy ? 'Running test…' : testResult ? 'Run test again' : 'Run test'}
-            </Button>
-          </DialogFooter>
+          <ul className="divide-y rounded-lg border text-sm">
+            {detail.versions
+              .filter((version) => version.status !== 'draft')
+              .map((version) => (
+                <li key={version.version} className="flex items-center gap-3 px-3 py-2">
+                  <span className="mr-auto">
+                    Version {version.version}
+                    <span className="block text-muted-foreground">
+                      {version.status === 'active' ? 'Live now' : 'Earlier'}
+                      {version.activatedAt ? `, from ${dateTimeLabel(version.activatedAt)}` : ''}
+                    </span>
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    aria-label={`Look at version ${version.version}`}
+                    onClick={() => {
+                      setDialog(undefined);
+                      setTab('steps');
+                      void handleSelectVersion(version.version);
+                    }}
+                  >
+                    Look
+                  </Button>
+                </li>
+              ))}
+          </ul>
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+/** Asks before archiving: it stops everything, and can be undone. */
+function ArchiveDialog({
+  open,
+  title,
+  onArchive,
+  onClose,
+}: {
+  open: boolean;
+  title: string;
+  onArchive(): Promise<string | undefined>;
+  onClose(): void;
+}): JSX.Element {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string>();
+
+  async function archive() {
+    setBusy(true);
+    setMessage(undefined);
+    const refusal = await onArchive();
+    setBusy(false);
+    if (refusal === undefined) onClose();
+    else setMessage(refusal);
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Archive “{title}”?</DialogTitle>
+          <DialogDescription>
+            It is turned off, and anything it is waiting to do is cancelled. You can restore it
+            later from the bottom of the list.
+          </DialogDescription>
+        </DialogHeader>
+        {message ? (
+          <p role="alert" className="text-sm text-destructive">
+            {message}
+          </p>
+        ) : null}
+        <DialogFooter>
+          <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={busy}
+            onClick={() => void archive()}
+          >
+            {busy ? 'Archiving…' : 'Archive'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

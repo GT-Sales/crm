@@ -336,6 +336,8 @@ describe('staff automation flow routes', () => {
       expect(response.status, role).toBe(200);
       const body = flowListResponseSchema.parse(await response.json());
       expect(body.automations.map(({ key }) => key)).toEqual([...BUILT_IN_AUTOMATION_KEYS, FLOW]);
+      // Each says what it does, for the list to put in words.
+      expect(body.automations[0]?.outline?.steps.map(({ kind }) => kind)).toEqual(['send_email']);
       expect(body.canManage, role).toBe(role === 'owner');
       expect(body).toMatchObject({ hasSender: true, limit: 50, nextBefore: null, warnings: [] });
       expect(body.automations[0]).toMatchObject({

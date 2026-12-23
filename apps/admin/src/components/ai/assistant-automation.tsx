@@ -14,35 +14,23 @@ import {
 import { useAssistant, type AutomationCardState } from './assistant-provider';
 import { BackendError } from '../../lib/api';
 import { describeError } from '../../lib/error-text';
-import dynamic from 'next/dynamic';
-const FlowCanvas = dynamic(
-  () => import('../automations/canvas/flow-canvas').then((module) => module.FlowCanvas),
-  { ssr: false },
-);
-import { FlowListView } from '../automations/flow-list-view';
-import { StepSidePanel } from '../automations/canvas/step-side-panel';
-import {
-  insertStepAt,
-  updateStepById,
-  removeStepById,
-  findStepById,
-} from '../automations/canvas/draft-mutations';
+import { FlowSteps } from '../automations/flow-steps';
 import {
   namesFromCatalog,
   issueText,
   stepKindLabel,
   testStepOutcomeText,
 } from '../automations/flow-words';
-import '../automations/automation-motion.css';
 
 function simulationStepText(step: AiAutomationSimulation['steps'][number]): string {
   const parsed = flowStepRunSchema.safeParse(step);
-  if (!parsed.success) return 'Action result unavailable. Check this flow in the builder.';
+  if (!parsed.success)
+    return 'This step’s result can’t be shown. Test it on the automation’s page.';
   const value = parsed.data;
-  if (value.stepKind === 'wait' && value.outcome === 'done') return 'Wait simulated';
+  if (value.stepKind === 'wait' && value.outcome === 'done') return 'Would wait';
   const outcome =
     value.stepKind === 'send_email' && value.outcome === 'done'
-      ? 'Email simulated · no email queued'
+      ? 'Would be sent (nothing was)'
       : testStepOutcomeText(value);
   return `${stepKindLabel(value.stepKind)}: ${outcome}`;
 }
@@ -68,7 +56,6 @@ export function AssistantAutomation({
     [selected, setSelected] = useState<string>();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
-  const [canvas, setCanvas] = useState(false);
   const firstType = proposal.catalog.leadTypes[0]?.key ?? 'sim_order';
   const [scenario, setScenario] = useState<{
     leadType: string;
@@ -105,16 +92,16 @@ export function AssistantAutomation({
   const href = `/w/${encodeURIComponent(workspaceSlug)}/automations/${savedKey ?? proposal.target?.key ?? ''}`;
   function failure(cause: unknown) {
     if (cause instanceof BackendError && cause.code === 'automation_limit_reached')
-      return 'This site already has the most automations it can hold. Archive one before saving this draft.';
+      return 'This website already has the most automations it can hold. Archive one before saving this one.';
     if (
       cause instanceof BackendError &&
       (cause.status === 410 || cause.details?.['reason'] === 'expired')
     )
-      return 'This proposal expired. Ask AI to prepare a fresh one; nothing was saved.';
+      return 'This suggestion expired. Ask AI to prepare a fresh one; nothing was saved.';
     if (cause instanceof BackendError && cause.status === 404)
-      return 'This proposal is no longer available. Ask AI to prepare a fresh one.';
+      return 'This suggestion is no longer available. Ask AI to prepare a fresh one.';
     if (cause instanceof BackendError && cause.code === 'revision_conflict')
-      return 'This automation changed. Ask AI to reload it and prepare a fresh proposal; your edits remain visible.';
+      return 'This automation changed. Ask AI to reload it and prepare a fresh one; your edits remain visible.';
     if (
       cause instanceof BackendError &&
       ['permission_denied', 'membership_revoked', 'missing_session', 'invalid_session'].includes(
@@ -181,21 +168,18 @@ export function AssistantAutomation({
       className="min-w-0 space-y-3 rounded-2xl border bg-card p-4 text-sm shadow-xs"
     >
       <div>
-        <h3 className="font-semibold">
-          {proposal.target ? 'Edit automation' : 'Create automation'}
-        </h3>
+        <h3 className="font-semibold">{proposal.target ? 'Edit automation' : 'New automation'}</h3>
         <p className="text-xs text-muted-foreground">
-          {proposal.siteName} ·{' '}
-          {savedKey ? 'Saved draft' : cancelled ? 'Discarded proposal' : 'Unsaved draft'}
+          {proposal.siteName} · {savedKey ? 'Saved' : cancelled ? 'Discarded' : 'Not saved yet'}
         </p>
       </div>
       <p>
         {proposal.target
-          ? 'Saving updates the draft. Publishing and the On/Off switch stay separate.'
-          : 'Saving creates a draft with the flow Off.'}
+          ? 'Saving keeps these changes on the automation’s page. Nothing changes for leads until you make them live there.'
+          : 'Saving creates it turned off. You turn it on from its own page.'}
       </p>
       <label className="block">
-        Flow name
+        Name
         <Input
           aria-label="Automation draft name"
           disabled={!editing || disabled}
@@ -223,86 +207,58 @@ export function AssistantAutomation({
           {proposal.issues.map((issue, i) => (
             <p key={i}>{issueText(issue)}</p>
           ))}
-          <p>Finish these settings before publishing.</p>
+          <p>Fill these in before you turn it on.</p>
         </div>
       ) : null}
       {proposal.before ? (
         <details>
           <summary>Before this edit</summary>
-          <FlowListView definition={proposal.before.definition} names={names} readOnly />
+          <div className="mt-2">
+            <FlowSteps definition={proposal.before.definition} names={names} />
+          </div>
         </details>
       ) : null}
-      <Button variant="outline" size="sm" onClick={() => setCanvas(!canvas)}>
-        {canvas ? 'Show list' : 'Show canvas'}
-      </Button>
-      {canvas ? (
-        <FlowCanvas
-          definition={draft.definition}
-          names={names}
-          readOnly
-          selectedId={selected}
-          onSelectNode={setSelected}
-          onAddStep={() => {}}
-        />
-      ) : (
-        <FlowListView
-          definition={draft.definition}
-          names={names}
-          readOnly={!editing || disabled}
-          selectedId={selected}
-          onSelectNode={setSelected}
-          onAddStep={(path, index, kind) => {
-            const next = insertStepAt(draft.definition, path, index, kind);
-            setDraft({ ...draft, definition: next.draft });
-            setSelected(next.stepId);
-          }}
-        />
-      )}
-      {editing && selected ? (
-        <StepSidePanel
-          key={selected}
-          workspaceSlug={workspaceSlug}
-          selectedId={selected}
-          trigger={draft.definition.trigger}
-          step={findStepById(draft.definition.steps, selected)?.step}
-          issues={[]}
-          catalog={{ ...proposal.catalog, requestId: 'ai-automation-proposal' }}
-          readOnly={disabled}
-          onUpdateTrigger={(trigger) =>
-            setDraft({ ...draft, definition: { ...draft.definition, trigger } })
-          }
-          onUpdateStep={(id, update) =>
-            setDraft({ ...draft, definition: updateStepById(draft.definition, id, update) })
-          }
-          onRemoveStep={(id) => {
-            setDraft({ ...draft, definition: removeStepById(draft.definition, id) });
-            setSelected(undefined);
-          }}
-          onClose={() => setSelected(undefined)}
-        />
-      ) : null}
+      <FlowSteps
+        definition={draft.definition}
+        names={names}
+        editor={
+          editing && !disabled
+            ? {
+                draft: draft.definition,
+                site: {
+                  workspaceSlug,
+                  catalog: { ...proposal.catalog, requestId: 'ai-automation-proposal' },
+                  names,
+                },
+                openId: selected,
+                onOpen: setSelected,
+                onChange: (definition) => setDraft({ ...draft, definition }),
+              }
+            : undefined
+        }
+      />
       {error ? <p role="alert">{error}</p> : null}
       {savedKey ? (
         <p role="status">
-          Draft saved.{' '}
+          Saved.{' '}
           <Link href={href} className="underline">
-            Open in builder
+            Open it
           </Link>
         </p>
       ) : cancelled ? (
-        <p>Proposal discarded.</p>
+        <p>Discarded.</p>
       ) : (
         <div className="flex flex-wrap gap-2">
           <Button disabled={disabled || dirty || editing} onClick={() => void save()}>
-            {busy ? 'Working…' : 'Save draft'}
+            {busy ? 'Working…' : 'Save'}
           </Button>
           {editing ? (
             <Button variant="outline" disabled={disabled} onClick={() => void review()}>
-              Review edits
+              Done editing
             </Button>
           ) : (
             <Button variant="outline" disabled={disabled} onClick={() => setEditing(true)}>
-              Edit draft
+              Edit
             </Button>
           )}
           <Button variant="ghost" disabled={busy} onClick={() => update({ cancelled: true })}>
@@ -310,19 +266,19 @@ export function AssistantAutomation({
           </Button>
           {proposal.target ? (
             <Link href={href} className="self-center underline">
-              Open builder
+              Open the automation
             </Link>
           ) : null}
         </div>
       )}
-      {expired && !savedKey ? <p>Proposal expired. Ask AI to prepare a fresh one.</p> : null}
+      {expired && !savedKey ? <p>This suggestion expired. Ask AI to prepare a fresh one.</p> : null}
       {!disabled ? (
         <details>
-          <summary className="cursor-pointer">Simulate with sample data</summary>
+          <summary className="cursor-pointer">Try it on a made-up lead</summary>
           <div className="mt-2 space-y-2">
             <p className="text-xs text-muted-foreground">
-              No email is sent or queued. Lead changes and waits are simulated. This does not verify
-              live document requirements or email delivery.
+              No email is sent and no real lead changes. It does not check required documents or
+              whether email arrives.
             </p>
             <label className="block">
               Sample lead type
@@ -352,9 +308,9 @@ export function AssistantAutomation({
               </select>
             </label>
             <label className="block">
-              Sample stage
+              Sample status
               <select
-                aria-label="Sample stage"
+                aria-label="Sample status"
                 className="mt-1 block w-full rounded-lg border bg-background p-2"
                 value={scenario.stage}
                 onChange={(e) => {
@@ -373,13 +329,13 @@ export function AssistantAutomation({
             </label>
             {changing && (
               <label className="block">
-                Previous sample stage
+                Status before
                 <select
                   className="mt-1 block w-full rounded-lg border bg-background p-2"
                   value={previousStage}
                   onChange={(e) => setPreviousStage(e.target.value)}
                 >
-                  <option value="">No previous stage (initial entry)</option>
+                  <option value="">None, it just came in</option>
                   {proposal.catalog.leadTypes
                     .find((t) => t.key === scenario.leadType)
                     ?.stages.filter((s) =>
@@ -428,7 +384,7 @@ export function AssistantAutomation({
               </select>
             </label>
             <details>
-              <summary>Sample properties</summary>
+              <summary>Other details</summary>
               {proposal.catalog.properties
                 .filter((p) => p.condition && p.leadTypes.includes(scenario.leadType))
                 .map((property) => (
@@ -484,7 +440,7 @@ export function AssistantAutomation({
               disabled={busy || dirty || editing}
               onClick={() => void simulate()}
             >
-              Run simulation
+              Try it
             </Button>
           </div>
         </details>
@@ -493,14 +449,20 @@ export function AssistantAutomation({
         <div aria-label="Automation simulation results" className="space-y-1 rounded border p-2">
           <p>
             {simulation.triggerMatched
-              ? 'Trigger conditions match'
-              : 'Trigger conditions do not match'}{' '}
-            · No email queued
+              ? 'It would run for this lead.'
+              : 'It would not run for this lead.'}{' '}
+            No email was sent.
           </p>
           {simulation.steps.map((s) => (
             <p key={s.stepId}>{simulationStepText(s)}</p>
           ))}
-          <p>{simulation.uncoveredBranches.length} branch outcomes remain untested.</p>
+          {simulation.uncoveredBranches.length > 0 ? (
+            <p>
+              {simulation.uncoveredBranches.length === 1
+                ? 'One yes or no answer was not tried.'
+                : `${simulation.uncoveredBranches.length} yes or no answers were not tried.`}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </section>

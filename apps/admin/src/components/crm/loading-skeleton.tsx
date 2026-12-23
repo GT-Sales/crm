@@ -233,37 +233,31 @@ function TaskListLayout() {
 
 function FlowLayout() {
   return (
-    <div aria-hidden="true" className="space-y-4">
+    <div aria-hidden="true" className="space-y-5">
       <Skeleton className="h-5 w-32" />
-      <div className="space-y-2 rounded-xl border bg-card px-4 py-3">
-        <div className="flex items-center gap-3">
-          <Skeleton className="h-7 w-72 max-w-[75%]" />
-          <Skeleton className="ml-auto h-6 w-11 shrink-0 rounded-full" />
+      <div className="flex items-center gap-3">
+        <Skeleton className="h-8 w-72 max-w-[60%]" />
+        <Skeleton className="ml-auto h-9 w-20" />
+      </div>
+      <div className="flex items-center gap-4 rounded-xl border bg-card p-4">
+        <Skeleton className="size-2.5 shrink-0 rounded-full" />
+        <div className="min-w-0 flex-1 space-y-2">
+          <Skeleton className="h-4 w-16" />
+          <Skeleton className="h-3.5 w-64 max-w-full" />
         </div>
-        <Skeleton className="h-4 w-80 max-w-full" />
+        <Skeleton className="h-8 w-20 shrink-0" />
       </div>
-      <div className="flex gap-3 rounded-xl border bg-card p-2">
-        <Skeleton className="h-9 w-32" />
-        <Skeleton className="ml-auto h-9 w-44" />
-      </div>
-      <div className="grid grid-cols-3 divide-x overflow-hidden rounded-xl border bg-card">
+      <Skeleton className="h-8 w-40" />
+      <div className="max-w-2xl space-y-8">
         {[0, 1, 2].map((index) => (
-          <div key={index} className="flex min-w-0 items-center gap-2 p-3">
-            <Skeleton className="size-7 shrink-0" />
-            <Skeleton className="h-4 w-24 min-w-0" />
+          <div key={index} className="flex items-center gap-3 rounded-xl border bg-card p-4">
+            <Skeleton className="size-9 shrink-0" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className="h-3 w-20" />
+              <Skeleton className="h-4 w-3/5" />
+            </div>
           </div>
         ))}
-      </div>
-      <div className="overflow-hidden rounded-xl border bg-card">
-        <div className="flex items-center gap-3 border-b p-3">
-          <Skeleton className="size-8" />
-          <Skeleton className="h-4 w-36" />
-        </div>
-        <div className="flex h-[30rem] flex-col items-center justify-center gap-6 px-4 sm:h-[clamp(25rem,60dvh,44rem)] sm:flex-row">
-          <Skeleton className="h-24 w-56 max-w-[80%] rounded-xl" />
-          <Skeleton className="size-8 shrink-0 rounded-full" />
-          <Skeleton className="h-24 w-56 max-w-[80%] rounded-xl" />
-        </div>
       </div>
     </div>
   );

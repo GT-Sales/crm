@@ -380,7 +380,10 @@ longer usable is skipped whole and marked "Needs attention". R7: an if/else is
 the last step of its sequence. R8: flow moves chain at most 3 deep, never the
 same flow twice. R9: staff notification mail goes to the member's sign-in
 address recorded at sign-in, never shown. R10: the canvas is `@xyflow/react`
-with our own auto-layout plus a list view. Controller ruling (2026-10-31): a
+with our own auto-layout plus a list view. **O7, O11 and R10 are superseded
+(2026-12-23):** Takib asked for the automation screens to be rethought from
+scratch for ease of use; the canvas is gone, and an automation is one list of
+sentences, read and edited from top to bottom. Controller ruling (2026-10-31): a
 rescued checkout moved into a closing stage stays unsubmitted and fires
 nothing; if the customer then submits it, it is submitted afresh at Pending
 (SIM order) or the first stage (other types).

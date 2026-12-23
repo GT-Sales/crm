@@ -579,6 +579,17 @@ export function parsedActiveDefinition(flow: StoredFlow): FlowDefinition | null 
   return parsed.success ? parsed.data : null;
 }
 
+/**
+ * What the flow does, for the list: its active version, or its draft while it
+ * was never activated. Null when that one cannot be read.
+ */
+export function flowOutline(flow: StoredFlow): FlowDraft | null {
+  const stored = flow.activeVersion ?? flow.draft;
+  if (!stored) return null;
+  const parsed = flowDraftSchemaFor(flow.origin).safeParse(stored.definition);
+  return parsed.success ? parsed.data : null;
+}
+
 const DEFINITION_INVALID: FlowIssue = {
   path: 'definition',
   code: 'definition_invalid',
@@ -1681,11 +1692,21 @@ export class DatabaseFlowStore implements FlowStore {
         ];
       });
 
+      const received = new Set(
+        (
+          await tx
+            .selectDistinct({ leadType: leads.leadType })
+            .from(leads)
+            .where(eq(leads.workspaceId, ctx.workspaceId))
+        ).map((row) => row.leadType),
+      );
+
       return {
         leadTypes: Object.entries(leadTypeCatalog).map(([leadType, entry]) => ({
           key: leadType,
           label: entry.label,
           stages: entry.stages.map((stage) => ({ key: stage.key, label: stage.label })),
+          used: received.has(leadType),
         })),
         templates,
         members: members.flatMap((row) =>

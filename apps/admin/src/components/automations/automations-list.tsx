@@ -1,274 +1,303 @@
 'use client';
 
-import { useId, useRef, useState, type FormEvent, type JSX } from 'react';
+import { useId, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import {
   APPLICATION_EMAIL_TEMPLATES,
-  AUTOMATION_MAX_FLOWS,
   CUSTOMER_EMAIL_TEMPLATE_LABELS,
   type ApplicationEmailTemplate,
   type AutomationKey,
+  type FlowCatalogResponse,
+  type FlowDraft,
+  type FlowListItem,
   type FlowListResponse,
   type FlowSummary,
 } from '@gt-sales/contracts';
-import {
-  Badge,
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Input,
-  Label,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  cn,
-} from '@gt-sales/ui';
+import { Button, EmptyState, Input, Switch, cn } from '@gt-sales/ui';
+import { ChevronRightIcon, SearchIcon, WorkflowIcon, ZapIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import {
-  BackendError,
   createAutomation,
+  getAutomationCatalog,
   listAutomations,
   restoreAutomation,
+  saveAutomationDraft,
   updateAutomation,
 } from '../../lib/api';
 import { dateTimeLabel, relativeTime } from '../../lib/dates';
 import { describeError } from '../../lib/error-text';
-import { useStaffSession } from '../staff-session-provider';
-import { describeTrigger, flowStatusChip, namesFromCode } from './flow-words';
-import { useAutomations } from './use-automations';
+import { toast } from '../../lib/toast';
+import { useResource } from '../../lib/use-resource';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
+import { PageHeader } from '../page-header';
+import { useStaffSession } from '../staff-session-provider';
+import { NEEDS_INTEGRATIONS, SIGNED_OUT, changeError } from './change-error';
+import {
+  customerEmails,
+  describeSteps,
+  describeTrigger,
+  flowStatusChip,
+  flowTitle,
+  namesFromCatalog,
+  namesFromCode,
+  overlapText,
+  type FlowNames,
+} from './flow-words';
+import { triggerLeadTypes, usedLeadTypes } from './lead-type-choices';
+import { NewAutomation } from './new-automation';
+import { Notice } from './notice';
+import { STEP_ICONS } from './step-icons';
+import { hasStep } from './step-status';
+import { TurnOnDialog } from './turn-on-dialog';
+import { useAutomations } from './use-automations';
 
-export const NEEDS_INTEGRATIONS = 'This needs the Integrations permission (the owner has it).';
-export const ACTIVATE_FIRST = 'Activate the flow first.';
-const SIGNED_OUT = 'You are signed out. Sign in again to continue.';
-const LIMIT_REACHED = `This site already has ${AUTOMATION_MAX_FLOWS} flows. Archive one first.`;
+type StateFilter = 'all' | 'on' | 'off';
 
-const names = namesFromCode();
-
-/**
- * Why a change did not take, in words staff can act on. `action` is what was
- * being done, as `describeError` takes it ("archive the flow").
- */
-export function changeError(error: unknown, action = 'save the change'): string {
-  if (error instanceof BackendError && error.code === 'permission_denied') {
-    return NEEDS_INTEGRATIONS;
-  }
-  if (error instanceof BackendError && error.code === 'automation_limit_reached') {
-    return LIMIT_REACHED;
-  }
-  if (error instanceof BackendError && error.code === 'no_active_version') return ACTIVATE_FIRST;
-  return describeError(error, action);
+/** The parts of a row that are words, so search looks at what the person reads. */
+function rowText(flow: FlowListItem, names: FlowNames): { when: string; does: string | null } {
+  const trigger = flow.outline?.trigger ?? flow.trigger;
+  return {
+    when: trigger ? describeTrigger(trigger, names) : 'Not set up yet',
+    does:
+      flow.outline && flow.outline.steps.length > 0
+        ? describeSteps(flow.outline.steps, names)
+        : null,
+  };
 }
 
-export function StatusChip({
-  flow,
-  hideNotActivated = false,
-  fallback = false,
-}: {
-  flow: FlowSummary;
-  /** In the list: a muted dash when the flow needs nothing, so the column is not blank. */
-  fallback?: boolean;
-  /** The flow page says "Not activated" beside it already. */
-  hideNotActivated?: boolean;
-}): JSX.Element | null {
-  const chip = flowStatusChip(flow);
-  if (!chip || (hideNotActivated && flow.activeVersion === null && !flow.needsAttention)) {
-    return fallback ? (
-      <span className="text-muted-foreground">
-        <span aria-hidden="true">—</span>
-        <span className="sr-only">Nothing needs attention</span>
-      </span>
-    ) : null;
-  }
-  return (
-    <Badge
-      variant="outline"
-      className={cn(
-        'whitespace-normal text-left',
-        chip.tone === 'warning'
-          ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100'
-          : '',
-      )}
-    >
-      {chip.label}
-    </Badge>
-  );
+/** A ready-made email for leads this website has never received, and not in use. */
+function isForOtherWebsites(flow: FlowListItem, used: readonly string[] | undefined): boolean {
+  if (flow.origin !== 'builtin' || flow.enabled || flow.needsAttention || !used) return false;
+  const types = triggerLeadTypes(flow.outline?.trigger ?? flow.trigger);
+  return types.length > 0 && !types.some((type) => used.includes(type));
 }
 
-/**
- * A flow's labelled on/off switch. It reads the flow as last confirmed and
- * shows the value being saved until the backend answers; without
- * `canManage`, or before the flow has an active version, it is disabled with
- * the note that says why.
- */
-export function FlowSwitch({
+function AutomationRow({
+  workspaceSlug,
   flow,
+  names,
   canManage,
-  permissionNoteId,
   onToggle,
 }: {
-  flow: FlowSummary;
+  workspaceSlug: string;
+  flow: FlowListItem;
+  names: FlowNames;
   canManage: boolean;
-  permissionNoteId: string;
   onToggle(key: AutomationKey, enabled: boolean): Promise<string | undefined>;
 }): JSX.Element {
-  const activateNoteId = useId();
   const [saving, setSaving] = useState<boolean>();
-  const [notice, setNotice] = useState<string>();
-  const pending = saving !== undefined;
-  const enabled = saving ?? flow.enabled;
-  // Switching off is always possible; on needs an active version.
-  const blocked = flow.activeVersion === null && !flow.enabled;
-  const disabled = !canManage || flow.archived || blocked;
+  const [asking, setAsking] = useState(false);
+  const [error, setError] = useState<string>();
+  const href = `/w/${workspaceSlug}/automations/${flow.key}`;
+  const title = flowTitle(flow);
+  const { when, does } = rowText(flow, names);
+  const chip = flowStatusChip(flow);
+  const first = flow.outline?.steps[0];
+  const Icon = first ? STEP_ICONS[first.kind] : ZapIcon;
+  const on = saving ?? flow.enabled;
+  const unfinished = flow.activeVersion === null && !flow.enabled;
 
-  async function toggle() {
-    if (disabled || pending) return;
-    const next = !flow.enabled;
-    setNotice(undefined);
-    setSaving(next);
-    const reason = await onToggle(flow.key, next);
+  async function change(enabled: boolean) {
+    if (saving !== undefined) return;
+    setError(undefined);
+    setSaving(enabled);
+    const refusal = await onToggle(flow.key, enabled);
     setSaving(undefined);
-    if (reason !== undefined) setNotice(reason);
+    setError(refusal);
+    if (refusal === undefined) setAsking(false);
   }
 
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={enabled}
-          aria-label={flow.name}
-          aria-describedby={
-            !canManage ? permissionNoteId : !flow.archived && blocked ? activateNoteId : undefined
-          }
-          aria-disabled={pending || undefined}
-          disabled={disabled}
-          onClick={() => void toggle()}
-          className={cn(
-            'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
-            enabled ? 'bg-primary' : 'bg-input',
-          )}
-        >
-          <span
-            aria-hidden="true"
-            className={cn(
-              'pointer-events-none block size-5 rounded-full bg-background shadow transition-transform',
-              enabled ? 'translate-x-5' : 'translate-x-0',
-            )}
-          />
-        </button>
-        <span aria-hidden="true" className="w-6 text-sm text-muted-foreground">
-          {enabled ? 'On' : 'Off'}
-        </span>
-      </div>
-      {canManage && !flow.archived && blocked ? (
-        <p id={activateNoteId} className="text-xs text-muted-foreground">
-          {ACTIVATE_FIRST}
-        </p>
-      ) : null}
-      {notice ? (
-        <p role="alert" className="text-xs text-destructive">
-          {notice}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-function BuiltInBadge(): JSX.Element {
-  return (
-    <Badge variant="secondary" className="ml-2 max-md:ml-0 max-md:shrink-0">
-      Built in
-    </Badge>
-  );
-}
-
-/** "New flow": a name, then the new flow's page. */
-function NewFlow({
-  onCreate,
-}: {
-  onCreate(name: string): Promise<string | undefined>;
-}): JSX.Element {
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<string>();
-  const fieldId = useId();
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const trimmed = name.trim();
-    if (!trimmed || saving) return;
-    setSaving(true);
-    setMessage(undefined);
-    const refusal = await onCreate(trimmed);
-    setSaving(false);
-    if (refusal !== undefined) setMessage(refusal);
-  }
-
-  return (
-    <>
-      <Button type="button" size="sm" onClick={() => setOpen(true)}>
-        New flow
-      </Button>
-      <Dialog
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (!next) setMessage(undefined);
-        }}
+    <li className="relative flex items-start gap-3 p-4 transition-colors hover:bg-muted/40">
+      <span
+        aria-hidden="true"
+        className={cn(
+          'mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg',
+          on ? 'bg-crm-chip text-crm-chip-foreground' : 'bg-muted text-muted-foreground',
+        )}
       >
-        <DialogContent>
-          <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-            <DialogHeader>
-              <DialogTitle>New flow</DialogTitle>
-              <DialogDescription>
-                Give the flow a name. It starts empty and off until you activate it.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor={fieldId}>Name</Label>
-              <Input
-                id={fieldId}
-                value={name}
-                maxLength={80}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </div>
-            {message ? (
-              <p role="alert" className="text-sm text-destructive">
-                {message}
-              </p>
-            ) : null}
-            <DialogFooter>
-              <Button type="submit" disabled={saving || name.trim() === ''}>
-                {saving ? 'Creating…' : 'Create'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </>
+        <Icon className="size-4" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <Link
+            href={href}
+            className="font-medium break-words outline-none after:absolute after:inset-0 focus-visible:after:rounded-lg focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
+          >
+            {title}
+          </Link>
+          {chip ? (
+            <span
+              className={cn(
+                'rounded-full border px-2 py-0.5 text-xs',
+                chip.tone === 'warning'
+                  ? 'border-(--crm-warning)/30 bg-(--crm-warning-surface) font-medium text-(--crm-warning)'
+                  : 'text-muted-foreground',
+              )}
+            >
+              {chip.label}
+            </span>
+          ) : null}
+        </div>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          {when}
+          {does ? (
+            <>
+              {' '}
+              <span aria-hidden="true">→</span>
+              <span className="sr-only">then:</span> {does}
+            </>
+          ) : null}
+        </p>
+        {flow.lastRunAt === null ? null : (
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Last ran{' '}
+            <time dateTime={flow.lastRunAt} title={dateTimeLabel(flow.lastRunAt)}>
+              {relativeTime(flow.lastRunAt)}
+            </time>
+            , {flow.runCount} {flow.runCount === 1 ? 'time' : 'times'} so far
+          </p>
+        )}
+        {error && !asking ? (
+          <p role="alert" className="mt-1 text-sm text-destructive">
+            {error}
+          </p>
+        ) : null}
+      </div>
+      <div className="relative z-10 flex shrink-0 items-center gap-2 pt-1.5">
+        {unfinished ? (
+          canManage ? (
+            <Button asChild size="sm" variant="outline">
+              <Link href={href} aria-label={`Finish setting up ${title}`}>
+                Finish setup
+              </Link>
+            </Button>
+          ) : null
+        ) : (
+          <>
+            <span aria-hidden="true" className="text-sm text-muted-foreground">
+              {on ? 'On' : 'Off'}
+            </span>
+            <Switch
+              aria-label={title}
+              checked={on}
+              disabled={!canManage || saving !== undefined}
+              onCheckedChange={(enabled) => {
+                const emailsCustomers =
+                  !flow.outline || hasStep(flow.outline.steps, ['send_email']);
+                if (enabled && (emailsCustomers || flow.hasDraft)) {
+                  setError(undefined);
+                  setAsking(true);
+                } else void change(enabled);
+              }}
+            />
+          </>
+        )}
+      </div>
+      <TurnOnDialog
+        open={asking}
+        title={title}
+        sentence={does ? `${when}: ${does.charAt(0).toLowerCase()}${does.slice(1)}` : when}
+        emails={customerEmails(flow.outline?.steps ?? [], names)}
+        emailsCustomers={!flow.outline || hasStep(flow.outline.steps, ['send_email'])}
+        builtIn={flow.origin === 'builtin'}
+        busy={saving !== undefined}
+        error={error}
+        note={
+          flow.hasDraft ? (
+            <>
+              It also has changes that are not live yet. Turning it on here leaves them out.{' '}
+              <Link
+                href={href}
+                className="font-medium text-foreground underline underline-offset-2"
+              >
+                Look at the changes first
+              </Link>
+            </>
+          ) : undefined
+        }
+        onConfirm={() => void change(true)}
+        onClose={() => {
+          setAsking(false);
+          setError(undefined);
+        }}
+      />
+    </li>
   );
 }
 
-type ArchivedState =
-  | { status: 'closed' }
-  | { status: 'loading'; flows: FlowSummary[] }
-  | { status: 'loaded'; flows: FlowSummary[]; nextBefore: AutomationKey | null }
-  | { status: 'failed'; flows: FlowSummary[]; message: string };
+function Group({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  children: ReactNode;
+}): JSX.Element {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-2">
+      <div>
+        <h2 id={id} className="text-sm font-semibold">
+          {title}
+        </h2>
+        {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
+      </div>
+      {children}
+    </section>
+  );
+}
 
-/** "Archived flows": the archived ones, a page at a time, each with Restore. */
-function ArchivedFlows({
+const ROWS = 'divide-y overflow-hidden rounded-xl border bg-card shadow-xs';
+
+/** A quiet row that opens what most people never need: other websites' emails, archived ones. */
+function Disclosure({
+  label,
+  open,
+  onToggle,
+  children,
+}: {
+  label: string;
+  open: boolean;
+  onToggle(): void;
+  children: ReactNode;
+}): JSX.Element {
+  const id = useId();
+  return (
+    <section className="flex flex-col gap-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        className="flex w-fit items-center gap-1.5 rounded-md text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        onClick={onToggle}
+      >
+        <ChevronRightIcon
+          aria-hidden="true"
+          className={cn(
+            'size-4 transition-transform motion-reduce:transition-none',
+            open && 'rotate-90',
+          )}
+        />
+        {label}
+      </button>
+      <div id={id} hidden={!open} className="flex flex-col gap-2">
+        {open ? children : null}
+      </div>
+    </section>
+  );
+}
+
+type ArchivedState = {
+  status: 'loading' | 'loaded' | 'failed';
+  flows: FlowSummary[];
+  nextBefore: AutomationKey | null;
+  message?: string;
+};
+
+function Archived({
   canManage,
   loadPage,
   onRestore,
@@ -277,15 +306,13 @@ function ArchivedFlows({
   loadPage(before?: AutomationKey): Promise<FlowListResponse>;
   onRestore(key: AutomationKey): Promise<string | undefined>;
 }): JSX.Element {
-  const regionId = useId();
-  const [state, setState] = useState<ArchivedState>({ status: 'closed' });
+  const [state, setState] = useState<ArchivedState>();
   const [notice, setNotice] = useState<string>();
   const request = useRef(0);
-  const open = state.status !== 'closed';
 
   async function load(before: AutomationKey | undefined, kept: FlowSummary[]) {
     const current = ++request.current;
-    setState({ status: 'loading', flows: kept });
+    setState({ status: 'loading', flows: kept, nextBefore: null });
     try {
       const page = await loadPage(before);
       if (request.current !== current) return;
@@ -299,156 +326,126 @@ function ArchivedFlows({
       setState({
         status: 'failed',
         flows: kept,
-        message: describeError(caught, 'load the archived flows'),
+        nextBefore: null,
+        message: describeError(caught, 'load the archived automations'),
       });
     }
-  }
-
-  function toggle() {
-    if (open) {
-      request.current += 1;
-      setState({ status: 'closed' });
-      return;
-    }
-    void load(undefined, []);
   }
 
   async function restore(key: AutomationKey) {
     setNotice(undefined);
     const refusal = await onRestore(key);
-    if (refusal !== undefined) {
-      setNotice(refusal);
-      return;
-    }
-    void load(undefined, []);
+    if (refusal === undefined) void load(undefined, []);
+    else setNotice(refusal);
   }
 
+  const failure = notice ?? state?.message;
   return (
-    <section className="flex flex-col gap-2">
-      <div>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          aria-expanded={open}
-          aria-controls={regionId}
-          onClick={toggle}
-        >
-          Archived flows
-        </Button>
-      </div>
-      <div id={regionId} hidden={!open} className="flex flex-col gap-2">
-        {state.status === 'closed' ? null : (
-          <>
-            {notice ? (
-              <p role="alert" className="text-sm text-destructive">
-                {notice}
-              </p>
-            ) : null}
-            {state.flows.length === 0 && state.status === 'loaded' ? (
-              <p className="text-sm text-muted-foreground">No archived flows.</p>
-            ) : (
-              <ul aria-label="Archived flows" className="divide-y rounded-md border text-sm">
-                {state.flows.map((flow) => (
-                  <li key={flow.key} className="flex items-center gap-3 px-3 py-2">
-                    <span className="mr-auto min-w-0 break-words">{flow.name}</span>
-                    {canManage ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="shrink-0"
-                        aria-label={`Restore ${flow.name}`}
-                        onClick={() => void restore(flow.key)}
-                      >
-                        Restore
-                      </Button>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {state.status === 'loading' ? (
-              <LoadingSkeleton label="Loading the archived flows…" variant="list" />
-            ) : null}
-            {state.status === 'failed' ? (
-              <p role="alert" className="text-sm text-destructive">
-                {state.message}
-              </p>
-            ) : null}
-            {state.status === 'loaded' && state.nextBefore ? (
-              <div>
+    <Disclosure
+      label="Archived"
+      open={state !== undefined}
+      onToggle={() => {
+        if (state === undefined) void load(undefined, []);
+        else {
+          request.current += 1;
+          setState(undefined);
+        }
+      }}
+    >
+      {failure ? (
+        <p role="alert" className="text-sm text-destructive">
+          {failure}
+        </p>
+      ) : null}
+      {state && state.flows.length > 0 ? (
+        <ul aria-label="Archived automations" className={cn(ROWS, 'text-sm')}>
+          {state.flows.map((flow) => (
+            <li key={flow.key} className="flex items-center gap-3 px-4 py-2.5">
+              <span className="mr-auto min-w-0 break-words">{flowTitle(flow)}</span>
+              {canManage ? (
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => void load(state.nextBefore ?? undefined, state.flows)}
+                  aria-label={`Restore ${flowTitle(flow)}`}
+                  onClick={() => void restore(flow.key)}
                 >
-                  Show more
+                  Restore
                 </Button>
-              </div>
-            ) : null}
-          </>
-        )}
-      </div>
-    </section>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {state?.status === 'loaded' && state.flows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nothing is archived.</p>
+      ) : null}
+      {state?.status === 'loading' ? (
+        <LoadingSkeleton label="Loading the archived automations…" variant="list" />
+      ) : null}
+      {state?.nextBefore ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="w-fit"
+          onClick={() => void load(state.nextBefore ?? undefined, state.flows)}
+        >
+          Show more
+        </Button>
+      ) : null}
+    </Disclosure>
   );
 }
 
-const HIRING_EMAIL_TRIGGERS: Record<ApplicationEmailTemplate, string> = {
-  application_received: 'When a job application is submitted',
-  application_rejected: 'When staff move an application to Rejected',
+const HIRING_EMAILS: Readonly<Record<ApplicationEmailTemplate, string>> = {
+  application_received: 'When someone applies for a job',
+  application_rejected: 'When an application is moved to Rejected',
 };
 
-function HiringEmailAutomations({
+function HiringEmails({
   workspaceSlug,
   hasSender,
 }: {
   workspaceSlug: string;
   hasSender: boolean;
 }): JSX.Element {
-  const headingId = useId();
-
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h2 id={headingId} className="text-sm font-semibold">
-        Hiring emails
-      </h2>
-      <ul className="divide-y overflow-hidden rounded-xl border text-sm">
+    <Group title="Hiring emails" hint="These are always sent, so they have no switch.">
+      <ul className={ROWS}>
         {APPLICATION_EMAIL_TEMPLATES.map((template) => (
           <li
             key={template}
-            className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-3 py-3 md:grid-cols-[minmax(10rem,1fr)_minmax(0,2fr)_auto]"
+            className="relative flex items-center gap-3 px-4 py-3 text-sm hover:bg-muted/40"
           >
-            <Link
-              href={`/w/${workspaceSlug}/settings/email?template=${template}`}
-              className="w-fit font-medium underline-offset-2 hover:underline"
-            >
-              {CUSTOMER_EMAIL_TEMPLATE_LABELS[template]}
-            </Link>
-            <span className="col-span-2 text-muted-foreground md:col-span-1">
-              {HIRING_EMAIL_TRIGGERS[template]}
+            <div className="min-w-0 flex-1">
+              <Link
+                href={`/w/${workspaceSlug}/settings/email?template=${template}`}
+                className="font-medium outline-none after:absolute after:inset-0 focus-visible:underline"
+              >
+                {CUSTOMER_EMAIL_TEMPLATE_LABELS[template]}
+              </Link>
+              <p className="text-muted-foreground">{HIRING_EMAILS[template]}</p>
+            </div>
+            <span className="shrink-0 text-muted-foreground">
+              {hasSender ? 'Always on' : 'Needs a sender'}
             </span>
-            <Badge variant="outline" className="col-start-2 row-start-1 md:col-start-3">
-              {hasSender ? 'Automatic' : 'Sender required'}
-            </Badge>
           </li>
         ))}
       </ul>
-    </section>
+    </Group>
   );
 }
 
 /**
- * The site's flows as a table (a stack of compact cards below `md`, from the
- * same markup, so each switch exists once): the name (a link to its page, "Built in" for
- * the six), when it runs in words, its switch, when it last ran, how many
- * times, and its status chip. Above it, one notice per overlap warning and the
- * no-sender notice; with `canManage`, "New flow"; below, "Archived flows".
+ * The website's automations as sentences with a switch: the team's own, then
+ * the ready-made customer emails. What this website has no use for, and
+ * what is archived, stays folded away.
  */
 export function AutomationsList({
   workspaceSlug,
   data,
+  catalog,
   showHiringEmails,
   onToggle,
   onCreate,
@@ -457,171 +454,189 @@ export function AutomationsList({
 }: {
   workspaceSlug: string;
   data: FlowListResponse;
+  catalog: FlowCatalogResponse | undefined;
   showHiringEmails: boolean;
   onToggle(key: AutomationKey, enabled: boolean): Promise<string | undefined>;
-  onCreate(name: string): Promise<string | undefined>;
+  onCreate(name: string, draft: FlowDraft | null): Promise<string | undefined>;
   loadArchived(before?: AutomationKey): Promise<FlowListResponse>;
   onRestore(key: AutomationKey): Promise<string | undefined>;
 }): JSX.Element {
-  const permissionNoteId = useId();
   const [query, setQuery] = useState('');
-  const [status, filter] = useState('all');
+  const [filter, setFilter] = useState<StateFilter>('all');
+  const [showOther, setShowOther] = useState(false);
+  const names = useMemo(() => (catalog ? namesFromCatalog(catalog) : namesFromCode()), [catalog]);
+  const used = usedLeadTypes(catalog);
+
   const term = query.trim().toLowerCase();
-  const visible = data.automations.filter((flow) => {
-    if (status === 'on' && !flow.enabled) return false;
-    if (status === 'off' && flow.enabled) return false;
-    if (status === 'draft' && !flow.hasDraft) return false;
-    if (status === 'attention' && !flow.needsAttention) return false;
-    if (
-      status === 'changes' &&
-      !(flow.trigger?.kind === 'stage_entered' && flow.trigger.fromStage !== undefined)
-    )
-      return false;
-    return (
-      !term ||
-      [flow.name, flow.description, flow.trigger ? describeTrigger(flow.trigger, names) : ''].some(
-        (value) => value?.toLowerCase().includes(term),
-      )
+  const filtering = term !== '' || filter !== 'all';
+  const matches = (flow: FlowListItem) => {
+    if (filter !== 'all' && flow.enabled !== (filter === 'on')) return false;
+    if (!term) return true;
+    const { when, does } = rowText(flow, names);
+    return [flowTitle(flow), flow.name, flow.description ?? '', when, does ?? ''].some((text) =>
+      text.toLowerCase().includes(term),
     );
-  });
+  };
+  const other = data.automations.filter((flow) => isForOtherWebsites(flow, used));
+  const main = data.automations.filter((flow) => !other.includes(flow));
+  const onCount = main.filter((flow) => flow.enabled).length;
+  const builtIn = main.filter((flow) => flow.origin === 'builtin' && matches(flow));
+  const custom = main.filter((flow) => flow.origin === 'custom' && matches(flow));
+  const otherShown = other.filter(matches);
+  const nothing = builtIn.length + custom.length + (filtering ? otherShown.length : 0) === 0;
+
+  const rows = (flows: readonly FlowListItem[]) => (
+    <ul className={ROWS}>
+      {flows.map((flow) => (
+        <AutomationRow
+          key={flow.key}
+          workspaceSlug={workspaceSlug}
+          flow={flow}
+          names={names}
+          canManage={data.canManage}
+          onToggle={onToggle}
+        />
+      ))}
+    </ul>
+  );
+  const newAutomation = data.canManage ? (
+    <NewAutomation catalog={catalog} onCreate={onCreate} />
+  ) : null;
+
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Automations"
+        description="Things the CRM does by itself, like emailing a customer or reminding the team."
+        actions={newAutomation}
+      />
+      {data.canManage ? null : (
+        <p className="text-sm text-muted-foreground">{NEEDS_INTEGRATIONS}</p>
+      )}
+      {data.hasSender ? null : (
+        <Notice>
+          Emails can’t be sent yet.{' '}
+          <Link
+            href={`/w/${workspaceSlug}/settings/email`}
+            className="font-medium underline underline-offset-2"
+          >
+            Set up the sender address
+          </Link>
+        </Notice>
+      )}
       {data.warnings.map((warning) => (
-        <p
+        <Notice
           key={`${warning.event.kind}:${warning.event.leadType}:${
             warning.event.kind === 'stage_entered' ? warning.event.stage : ''
           }`}
-          className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100"
         >
-          {warning.message}
-        </p>
+          {overlapText(warning, names)}
+        </Notice>
       ))}
-      {data.hasSender ? null : (
-        <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
-          Set up a sender in Settings → Email to send automation emails.
-        </p>
-      )}
+
       <div className="flex flex-wrap items-center gap-3">
-        <Input
-          aria-label="Search automations"
-          type="search"
-          placeholder="Search flows or triggers"
-          className="min-w-0 flex-1 basis-52 bg-background"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <select
-          aria-label="Filter automations"
-          className="h-9 max-w-full rounded-md border bg-background px-3 text-sm"
-          value={status}
-          onChange={(e) => filter(e.target.value)}
-        >
-          <option value="all">All flows ({data.automations.length})</option>
-          <option value="on">Switched on</option>
-          <option value="off">Switched off</option>
-          <option value="draft">With drafts</option>
-          <option value="attention">Needs attention</option>
-          <option value="changes">Status changes</option>
-        </select>
-        {data.canManage ? (
-          <NewFlow onCreate={onCreate} />
-        ) : (
-          <p id={permissionNoteId} className="text-sm text-muted-foreground">
-            {NEEDS_INTEGRATIONS}
-          </p>
-        )}
-      </div>
-      <Table className="max-md:block">
-        <caption className="sr-only">Automation flows</caption>
-        <TableHeader className="max-md:sr-only">
-          <TableRow>
-            <TableHead scope="col">Name</TableHead>
-            <TableHead scope="col">When</TableHead>
-            <TableHead scope="col">On</TableHead>
-            <TableHead scope="col">Last run</TableHead>
-            <TableHead scope="col">Runs</TableHead>
-            <TableHead scope="col">Status</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody className="max-md:block">
-          {!visible.length && (
-            <TableRow>
-              <TableCell colSpan={6} className="p-5 text-center">
-                {data.automations.length ? (
-                  <>
-                    <span>No flows match.</span>{' '}
-                    <Button
-                      variant="ghost"
-                      onClick={() => {
-                        setQuery('');
-                        filter('all');
-                      }}
-                    >
-                      Clear filters
-                    </Button>
-                  </>
-                ) : (
-                  'No flows yet.'
-                )}
-              </TableCell>
-            </TableRow>
-          )}
-          {visible.map((flow) => (
-            <TableRow
-              key={flow.key}
-              className="max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:gap-y-2 max-md:px-1 max-md:py-3"
+        <p className="mr-auto text-sm text-muted-foreground">
+          <strong className="font-semibold text-foreground">{onCount}</strong> of {main.length}{' '}
+          {main.length === 1 ? 'is' : 'are'} on
+        </p>
+        <div role="group" aria-label="Show" className="flex rounded-lg border bg-card p-0.5">
+          {(
+            [
+              ['all', 'All'],
+              ['on', 'On'],
+              ['off', 'Off'],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={filter === value}
+              className="h-7 rounded-md px-3 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:bg-secondary aria-pressed:font-medium aria-pressed:text-secondary-foreground"
+              onClick={() => setFilter(value)}
             >
-              <TableCell className="max-w-80 whitespace-normal max-md:flex max-md:max-w-none max-md:basis-full max-md:items-start max-md:gap-2 max-md:p-0">
-                <Link
-                  className="min-w-0 font-medium underline-offset-2 hover:underline max-md:break-words"
-                  href={`/w/${workspaceSlug}/automations/${flow.key}`}
-                >
-                  {flow.name}
-                </Link>
-                {flow.origin === 'builtin' ? <BuiltInBadge /> : null}
-              </TableCell>
-              <TableCell className="whitespace-normal max-md:basis-full max-md:p-0 max-md:text-muted-foreground">
-                {flow.trigger ? describeTrigger(flow.trigger, names) : 'No trigger yet'}
-              </TableCell>
-              <TableCell className="max-md:p-0">
-                <FlowSwitch
-                  flow={flow}
-                  canManage={data.canManage}
-                  permissionNoteId={permissionNoteId}
-                  onToggle={onToggle}
-                />
-              </TableCell>
-              <TableCell className="max-md:p-0 max-md:text-muted-foreground max-md:before:content-['Last_run_']">
-                {flow.lastRunAt === null ? (
-                  'Never'
-                ) : (
-                  <time dateTime={flow.lastRunAt} title={dateTimeLabel(flow.lastRunAt)}>
-                    {relativeTime(flow.lastRunAt)}
-                  </time>
-                )}
-              </TableCell>
-              <TableCell
-                data-suffix={flow.runCount === 1 ? ' run' : ' runs'}
-                className="max-md:p-0 max-md:text-muted-foreground max-md:after:content-[attr(data-suffix)]"
-              >
-                {flow.runCount}
-              </TableCell>
-              <TableCell className="whitespace-normal max-md:ml-auto max-md:p-0">
-                <StatusChip flow={flow} fallback />
-              </TableCell>
-            </TableRow>
+              {label}
+            </button>
           ))}
-        </TableBody>
-      </Table>
-      {showHiringEmails ? (
-        <HiringEmailAutomations workspaceSlug={workspaceSlug} hasSender={data.hasSender} />
+        </div>
+        <div className="relative w-full sm:w-60">
+          <SearchIcon
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            type="search"
+            aria-label="Search automations"
+            placeholder="Search"
+            className="h-8 bg-card pl-9"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </div>
+      </div>
+
+      {filtering && nothing ? (
+        <EmptyState
+          className="rounded-xl border bg-card"
+          icon={<SearchIcon />}
+          title="No automation matches"
+          action={
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setQuery('');
+                setFilter('all');
+              }}
+            >
+              Show all
+            </Button>
+          }
+        />
+      ) : (
+        <>
+          {custom.length > 0 ? <Group title="Made by your team">{rows(custom)}</Group> : null}
+          {builtIn.length > 0 ? (
+            <Group
+              title="Ready-made customer emails"
+              hint="Already written for you. Turn on the ones you want."
+            >
+              {rows(builtIn)}
+            </Group>
+          ) : null}
+          {custom.length === 0 && !filtering ? (
+            <Group title="Made by your team">
+              <EmptyState
+                className="rounded-xl border bg-card py-8"
+                icon={<WorkflowIcon />}
+                title="None yet"
+                description="Start from a ready-made idea, like emailing the team about new leads."
+              />
+            </Group>
+          ) : null}
+          {otherShown.length > 0 ? (
+            <Disclosure
+              label={`Not used on this website (${otherShown.length})`}
+              open={showOther || filtering}
+              onToggle={() => setShowOther(!showOther)}
+            >
+              {rows(otherShown)}
+            </Disclosure>
+          ) : null}
+        </>
+      )}
+
+      {showHiringEmails && !filtering ? (
+        <HiringEmails workspaceSlug={workspaceSlug} hasSender={data.hasSender} />
       ) : null}
-      <ArchivedFlows canManage={data.canManage} loadPage={loadArchived} onRestore={onRestore} />
+      {filtering ? null : (
+        <Archived canManage={data.canManage} loadPage={loadArchived} onRestore={onRestore} />
+      )}
     </div>
   );
 }
 
-/** The Automations page's content for one site: its flows, loaded and wired to the backend. */
+/** The Automations page for one website, loaded and wired to the backend. */
 export function SiteAutomations({ workspaceSlug }: { workspaceSlug: string }): JSX.Element {
   const staff = useStaffSession();
   const router = useRouter();
@@ -629,6 +644,14 @@ export function SiteAutomations({ workspaceSlug }: { workspaceSlug: string }): J
   const workspaceId = workspace?.id;
   const accessToken = staff.accessToken;
   const { data, reload, replace, error, failure } = useAutomations(workspaceId);
+  // The list reads without it (keys and all lead types then); it names plans,
+  // people and emails, and says which leads this website gets.
+  const loadCatalog = useMemo(
+    () =>
+      accessToken && workspaceId ? () => getAutomationCatalog(accessToken, workspaceId) : undefined,
+    [accessToken, workspaceId],
+  );
+  const catalog = useResource(loadCatalog);
 
   async function onToggle(key: AutomationKey, enabled: boolean): Promise<string | undefined> {
     if (!accessToken || !workspaceId) return SIGNED_OUT;
@@ -643,14 +666,26 @@ export function SiteAutomations({ workspaceSlug }: { workspaceSlug: string }): J
     }
   }
 
-  async function onCreate(name: string): Promise<string | undefined> {
+  async function onCreate(name: string, draft: FlowDraft | null): Promise<string | undefined> {
     if (!accessToken || !workspaceId) return SIGNED_OUT;
     try {
       const created = await createAutomation(accessToken, workspaceId, { name });
-      router.push(`/w/${workspaceSlug}/automations/${created.automation.key}`);
+      const { key } = created.automation;
+      if (draft) {
+        try {
+          await saveAutomationDraft(accessToken, workspaceId, key, {
+            expectedRevision: created.revision,
+            definition: draft,
+          });
+        } catch {
+          // It exists, so open it rather than making a second one on the next try.
+          toast('It was created, but empty. Fill it in here.', { tone: 'warning' });
+        }
+      }
+      router.push(`/w/${workspaceSlug}/automations/${key}`);
       return undefined;
     } catch (caught) {
-      return changeError(caught, 'create the flow');
+      return changeError(caught, 'create the automation');
     }
   }
 
@@ -669,22 +704,32 @@ export function SiteAutomations({ workspaceSlug }: { workspaceSlug: string }): J
       await reload();
       return undefined;
     } catch (caught) {
-      return changeError(caught, 'restore the flow');
+      return changeError(caught, 'restore the automation');
     }
   }
 
-  if (!data) {
-    return error ? (
-      <div className="flex flex-col items-start gap-2">
-        <p role="alert" className="text-sm text-destructive">
-          {describeError(failure ?? error, 'load the automations')}
-        </p>
-        <Button type="button" size="sm" variant="outline" onClick={() => void reload()}>
-          Try again
-        </Button>
+  // Wait for the catalogue too (or its failure): the groups depend on it, and
+  // a list that regroups itself a moment later is hard to follow.
+  if (!data || (!catalog.data && !catalog.error)) {
+    return (
+      <div className="flex flex-col gap-6">
+        <PageHeader
+          title="Automations"
+          description="Things the CRM does by itself, like emailing a customer or reminding the team."
+        />
+        {error ? (
+          <div className="flex flex-col items-start gap-2">
+            <p role="alert" className="text-sm text-destructive">
+              {describeError(failure ?? error, 'load the automations')}
+            </p>
+            <Button type="button" size="sm" variant="outline" onClick={() => void reload()}>
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <LoadingSkeleton label="Loading the automations…" variant="list" />
+        )}
       </div>
-    ) : (
-      <LoadingSkeleton label="Loading the automations…" variant="list" />
     );
   }
 
@@ -692,6 +737,7 @@ export function SiteAutomations({ workspaceSlug }: { workspaceSlug: string }): J
     <AutomationsList
       workspaceSlug={workspaceSlug}
       data={data}
+      catalog={catalog.data}
       showHiringEmails={workspace?.roles.includes('owner') ?? false}
       onToggle={onToggle}
       onCreate={onCreate}

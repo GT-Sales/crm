@@ -822,18 +822,16 @@ test('a SIM order is approved, dispatched and activated by automations, and a te
   page,
 }) => {
   const errors = trackErrors(page);
-  const dispatchedRule = 'When a SIM order moves to Delivered → send the Dispatched email';
-  const activatedRule = 'When a SIM order moves to Activated → send the Activated email';
-  const flows = page.getByRole('table', { name: 'Automation flows' });
-  const ruleRow = (label: string) =>
-    flows.getByRole('row').filter({ has: page.getByRole('switch', { name: label, exact: true }) });
+  const dispatchedRule = 'Order dispatched email';
+  const activatedRule = 'SIM activated email';
 
-  // Automations: the six built-in flows and the custom one, every one off
-  // until the owner switches it on.
+  // Automations: the ready-made emails and the team's own, every one off until
+  // the owner turns it on. The mobility one is folded away: no such lead ever
+  // came in on this website.
   await page.goto('/w/getcanadasim/automations');
-  const switches = flows.getByRole('switch');
-  await expect(switches).toHaveCount(7);
-  await expect(flows.getByText('Built in', { exact: true })).toHaveCount(6);
+  const switches = page.getByRole('switch');
+  await expect(switches).toHaveCount(6);
+  await expect(page.getByRole('button', { name: 'Not used on this website (1)' })).toBeVisible();
   await expect(page.getByRole('switch', { name: 'Verified follow-up', exact: true })).toBeVisible();
   for (const toggle of await switches.all()) {
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
@@ -841,6 +839,7 @@ test('a SIM order is approved, dispatched and activated by automations, and a te
   for (const rule of [dispatchedRule, activatedRule]) {
     const toggle = page.getByRole('switch', { name: rule, exact: true });
     await toggle.click();
+    await confirmTurnOn(page);
     await expect(toggle).toHaveAttribute('aria-checked', 'true');
   }
   // Saved, not only shown: they are still on after a reload.
@@ -913,21 +912,20 @@ test('a SIM order is approved, dispatched and activated by automations, and a te
   await expect(stage).toHaveValue('activated');
   await expect(timeline).toContainText('Activated email queued by an automation');
 
-  // Automations: each flow ran once; the Dispatched flow's page shows Nadia Khan's run.
+  // Automations: each ran once; the dispatched one's page shows Nadia Khan's run.
   await page.goto('/w/getcanadasim/automations');
   for (const rule of [dispatchedRule, activatedRule]) {
-    // Name, When, On, Last run, Runs, Status.
-    await expect(ruleRow(rule).getByRole('cell').nth(4)).toHaveText('1');
+    await expect(flowRow(page, rule)).toContainText('1 time so far');
   }
-  await ruleRow(dispatchedRule).getByRole('link', { name: dispatchedRule, exact: true }).click();
+  await page.getByRole('link', { name: dispatchedRule, exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: dispatchedRule })).toBeVisible();
   await expect(
     page
-      .getByRole('region', { name: 'What it does' })
-      .getByText('Send the Dispatched email', { exact: true }),
+      .getByRole('list', { name: 'What this automation does' })
+      .getByText('Send the customer the Dispatched email', { exact: true }),
   ).toBeVisible();
-  await page.getByRole('tab', { name: /^Runs/ }).click();
-  const runs = page.getByRole('list', { name: 'Recent runs' }).getByRole('listitem');
+  await page.getByRole('tab', { name: 'History' }).click();
+  const runs = page.getByRole('list', { name: 'History' }).getByRole('listitem');
   await expect(runs).toHaveCount(1);
   await expect(runs.first().getByRole('link', { name: 'Nadia Khan' })).toBeVisible();
   await expect(runs.first()).toContainText('Completed');
@@ -1005,38 +1003,39 @@ test('a customer’s change request is approved on the lead page', async ({ page
 });
 
 const flowRow = (page: Page, name: string) =>
-  page
-    .getByRole('table', { name: 'Automation flows' })
-    .getByRole('row')
-    .filter({ has: page.getByRole('link', { name, exact: true }) });
+  page.getByRole('listitem').filter({ has: page.getByRole('link', { name, exact: true }) });
 
-test('a custom flow with an if/else and a wait is read on its page, switched on and fires on a move', async ({
+/** An automation that emails customers asks once before it starts. */
+const confirmTurnOn = (page: Page) =>
+  page
+    .getByRole('dialog', { name: 'This will email customers' })
+    .getByRole('button', { name: 'Turn on' })
+    .click();
+
+test('an automation with a check and a wait is read on its page, turned on and runs on a move', async ({
   page,
 }) => {
   const errors = trackErrors(page);
   await page.goto('/w/getcanadasim/automations');
   const row = flowRow(page, 'Verified follow-up');
-  await expect(row).toContainText('A SIM order moves to Verified');
-  await expect(row.getByText(/Needs attention|Not activated|Draft changes/)).toHaveCount(0);
+  await expect(row).toContainText('When a SIM order moves to Verified');
+  await expect(row.getByText(/Needs attention|Not finished|Changes not live yet/)).toHaveCount(0);
 
-  // Its page opens on the canvas and toggles to List view reading the flow top to bottom, the branches labelled Yes and No.
+  // Its page reads from top to bottom, both answers of the check labelled.
   await row.getByRole('link', { name: 'Verified follow-up', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Verified follow-up' })).toBeVisible();
-  await expect(page.getByText('Active, version 1')).toBeVisible();
-  const definition = page.getByRole('region', { name: 'What it does' });
-  await expect(definition.getByRole('region', { name: 'Automation flow canvas' })).toBeVisible();
-  await page.getByRole('button', { name: 'List view' }).click();
-  await expect(definition.getByRole('list', { name: 'Yes' })).toBeVisible();
+  const definition = page.getByRole('list', { name: 'What this automation does' });
+  await expect(definition.getByRole('region', { name: 'If yes' })).toBeVisible();
   const text = (await definition.textContent()) ?? '';
   let at = 0;
   for (const words of [
     'When a SIM order moves to Verified',
-    'If the plan is Rogers 60GB',
-    'Yes',
-    'Create the task "Call {first name} about {order number}" due in 1 day for the lead\'s owner',
-    'No',
+    'Check if the plan is Rogers 60GB',
+    'If yes',
+    'Create the task “Call {first name} about {order number}” due in 1 day for the lead’s owner',
+    'If no',
     'Wait 2 days',
-    'Send the Activated email',
+    'Send the customer the Activated email',
   ]) {
     const found = text.indexOf(words, at);
     expect(found, words).toBeGreaterThanOrEqual(0);
@@ -1044,12 +1043,13 @@ test('a custom flow with an if/else and a wait is read on its page, switched on 
   }
   const flowPage = page.url();
 
-  // Back on the list, switched on.
+  // Back on the list, turned on.
   await page.getByRole('link', { name: 'All automations' }).click();
   const toggle = flowRow(page, 'Verified follow-up').getByRole('switch', {
     name: 'Verified follow-up',
   });
   await toggle.click();
+  await confirmTurnOn(page);
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
 
   // Leila Ahmadi's order (Rogers 60GB) moves from Pending to Verified: the yes branch.
@@ -1070,8 +1070,8 @@ test('a custom flow with an if/else and a wait is read on its page, switched on 
 
   // The flow's page shows the run, completed, for Leila Ahmadi.
   await page.goto(flowPage);
-  await page.getByRole('tab', { name: /^Runs/ }).click();
-  const runs = page.getByRole('list', { name: 'Recent runs' }).getByRole('listitem');
+  await page.getByRole('tab', { name: 'History' }).click();
+  const runs = page.getByRole('list', { name: 'History' }).getByRole('listitem');
   await expect(runs).toHaveCount(1);
   await expect(runs.first().getByRole('link', { name: 'Leila Ahmadi' })).toBeVisible();
   await expect(runs.first()).toContainText('Completed');
@@ -1080,13 +1080,14 @@ test('a custom flow with an if/else and a wait is read on its page, switched on 
 
 test('a rescued checkout is submitted and gets the Order received email', async ({ page }) => {
   const errors = trackErrors(page);
-  const orderReceived = 'When an order is submitted on the website → send the Order received email';
+  const orderReceived = 'Order received email';
   await page.goto('/w/getcanadasim/automations');
   const toggle = flowRow(page, orderReceived).getByRole('switch', {
     name: orderReceived,
     exact: true,
   });
   await toggle.click();
+  await confirmTurnOn(page);
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
 
   // Omar Haddad never finished his checkout; staff move it on to Pending.
@@ -1103,87 +1104,79 @@ test('a rescued checkout is submitted and gets the Order received email', async 
   await expect(timeline).toContainText('submitted this checkout for the customer');
   await expect(timeline).toContainText('moved this from Incomplete to Pending');
 
-  // Submitted now: the order received flow ran once for it.
+  // Submitted now: the order received email ran once for it.
   await page.goto('/w/getcanadasim/automations');
-  await expect(flowRow(page, orderReceived).getByRole('cell').nth(4)).toHaveText('1');
+  await expect(flowRow(page, orderReceived)).toContainText('1 time so far');
   expect(errors).toEqual([]);
 });
 
-test('a custom flow is built on the canvas with an if/else, activated, switched on and its run read step by step', async ({
+test('an automation with a check is built from scratch, turned on and its history read step by step', async ({
   page,
 }) => {
   const errors = trackErrors(page);
   await page.goto('/w/getcanadasim/automations');
-  await page.getByRole('button', { name: 'New flow' }).click();
-  const createDialog = page.getByRole('dialog', { name: 'New flow' });
-  await createDialog.getByLabel('Name').fill('Verified branch check');
-  await createDialog.getByRole('button', { name: 'Create' }).click();
+  await page.getByRole('button', { name: 'New automation' }).click();
+  await page.getByRole('button', { name: 'Start from scratch' }).click();
+  const status = page.getByRole('region', { name: 'Status' });
+  await expect(status).toBeVisible();
 
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  const rename = page.getByRole('dialog', { name: 'Rename' });
+  await rename.getByLabel('Name').fill('Verified branch check');
+  await rename.getByRole('button', { name: 'Save' }).click();
   await expect(
     page.getByRole('heading', { level: 1, name: 'Verified branch check' }),
   ).toBeVisible();
-  const canvas = page.getByRole('region', { name: 'Automation flow canvas' });
-  await expect(canvas).toBeVisible();
 
-  // Configure the trigger: when a SIM order enters Verified.
-  await canvas.getByRole('button', { name: 'Trigger: Choose when this flow runs' }).click();
-  const triggerPanel = page.getByRole('complementary', { name: 'Trigger' });
-  await triggerPanel.getByLabel('When', { exact: true }).selectOption('stage_entered');
-  await triggerPanel.getByLabel('Lead type', { exact: true }).selectOption('sim_order');
-  await triggerPanel.getByLabel('Stage').selectOption('verified');
-
-  // Add an If/else step on plan (Rogers 60GB).
-  await canvas.getByRole('button', { name: 'Add first step' }).click();
-  await page
-    .getByRole('menu', { name: 'Add step' })
-    .getByRole('menuitem', { name: 'If/else' })
+  // It starts when a SIM order moves to Verified.
+  const steps = page.getByRole('list', { name: 'What this automation does' });
+  await steps
+    .getByRole('group', { name: 'When should it start?' })
+    .getByRole('button', { name: /^A status changes/ })
     .click();
-  const ifPanel = page.getByRole('complementary', { name: 'If/else' });
-  await ifPanel.getByRole('button', { name: 'Add condition' }).click();
-  await ifPanel.getByLabel('Condition 1 kind').selectOption('plan');
-  await ifPanel.getByRole('checkbox', { name: 'Rogers 60GB' }).check();
+  await steps.getByLabel('Which leads?').selectOption('sim_order');
+  await steps.getByLabel('To', { exact: true }).selectOption('verified');
+  await steps.getByRole('button', { name: 'Done', exact: true }).click();
 
-  // The insertion menu must stay above the existing If/else card. Exercise
-  // insertion before a card, then remove that temporary step through its panel.
-  await canvas.getByRole('button', { name: 'Add first step' }).click();
-  await page
-    .getByRole('menu', { name: 'Add step' })
-    .getByRole('menuitem', { name: 'Wait' })
+  // A check on the plan (Rogers 60GB).
+  const menu = page.getByRole('dialog', { name: 'What should happen?' });
+  const pick = async (name: RegExp) => {
+    // The menu before this one may still be fading out.
+    await expect(menu).toHaveCount(1);
+    await menu.getByRole('button', { name }).click();
+  };
+  await steps.getByRole('button', { name: 'Add a step', exact: true }).click();
+  await pick(/^Yes or no check/);
+  await steps.getByRole('button', { name: 'Add a condition' }).click();
+  await steps.getByLabel('Condition 1: what to check').selectOption('plan');
+  await steps
+    .getByRole('group', { name: 'Condition 1: plans' })
+    .getByText('Rogers 60GB', { exact: true })
     .click();
-  await page
-    .getByRole('complementary', { name: 'Wait' })
-    .getByRole('button', { name: 'Remove step' })
-    .click();
+  await steps.getByRole('button', { name: 'Done', exact: true }).click();
 
-  // In the Yes branch, send the Information needed email.
-  await canvas.getByRole('button', { name: 'Add step to Yes branch' }).click();
-  await page
-    .getByRole('menu', { name: 'Add step' })
-    .getByRole('menuitem', { name: 'Send email' })
-    .click();
-  const emailPanel = page.getByRole('complementary', { name: 'Send email' });
-  await emailPanel.getByLabel('Email template').selectOption('information_needed');
+  // A step can go in before the check, and be deleted again.
+  await steps.getByRole('button', { name: 'Add a step here' }).first().click();
+  await pick(/^Wait/);
+  await steps.getByRole('button', { name: 'Delete step' }).click();
 
-  // In the No branch, create a task for the lead's owner.
-  await canvas.getByRole('button', { name: 'Add step to No branch' }).click();
-  await page
-    .getByRole('menu', { name: 'Add step' })
-    .getByRole('menuitem', { name: 'Create task' })
-    .click();
-  const taskPanel = page.getByRole('complementary', { name: 'Create task' });
-  await taskPanel.getByLabel('Task title').fill('Verify Fido SIM for {first name}');
+  // Yes: the Information needed email. No: a task for the lead's owner.
+  const yes = steps.getByRole('region', { name: 'If yes' });
+  await yes.getByRole('button', { name: 'Add a step', exact: true }).click();
+  await pick(/^Email the customer/);
+  await yes.getByLabel('Which email?').selectOption('information_needed');
+  const no = steps.getByRole('region', { name: 'If no' });
+  await no.getByRole('button', { name: 'Add a step', exact: true }).click();
+  await pick(/^Create a task/);
+  await no.getByLabel('What needs to be done?').fill('Verify Fido SIM for {first name}');
 
-  // Save draft, activate and switch on.
-  await page.getByRole('button', { name: 'Save draft' }).click();
-  await expect(page.getByText('Saved')).toBeVisible();
-  await page.getByRole('button', { name: 'Activate' }).click();
-  const activateDialog = page.getByRole('dialog', { name: 'Activate Verified branch check?' });
-  await activateDialog.getByRole('button', { name: 'Activate' }).click();
-  await expect(page.getByText('Active, version 1')).toBeVisible();
-
-  const toggle = page.getByRole('switch', { name: 'Verified branch check' });
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  // It saves by itself; one button makes it live and starts it.
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await expect(status).toContainText('Everything is filled in.');
+  await status.getByRole('button', { name: 'Turn on' }).click();
+  await confirmTurnOn(page);
+  await expect(status).toContainText('It runs by itself.');
   const flowUrl = page.url();
 
   // Omar Haddad (Fido 75GB plan, now on Pending) moves to Verified: the No branch runs.
@@ -1202,17 +1195,17 @@ test('a custom flow is built on the canvas with an if/else, activated, switched 
     'Verify Fido SIM for Omar',
   );
 
-  // On the Runs tab, the run for Omar Haddad is completed and shows each step's outcome.
+  // The history shows it ran for Omar Haddad, and what each step did.
   await page.goto(flowUrl);
-  await page.getByRole('tab', { name: /^Runs/ }).click();
-  const runs = page.getByRole('list', { name: 'Recent runs' }).getByRole('listitem');
+  await page.getByRole('tab', { name: 'History' }).click();
+  const runs = page.getByRole('list', { name: 'History' }).getByRole('listitem');
   await expect(runs).toHaveCount(1);
   await expect(runs.first().getByRole('link', { name: 'Omar Haddad' })).toBeVisible();
   await expect(runs.first()).toContainText('Completed');
-  await runs.first().getByRole('button', { name: 'Steps for Omar Haddad' }).click();
-  const stepOutcomes = runs.first().getByRole('list', { name: 'Step outcomes for Omar Haddad' });
-  await expect(stepOutcomes).toContainText('Done (No branch)');
-  await expect(stepOutcomes).toContainText('Done');
+  await runs.first().getByRole('button', { name: 'What it did for Omar Haddad' }).click();
+  const did = runs.first().getByRole('list', { name: 'Steps for Omar Haddad' });
+  await expect(did).toContainText('The answer was no');
+  await expect(did.getByText('Done', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

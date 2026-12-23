@@ -53,6 +53,17 @@ export const flowSummarySchema = z.object({
 });
 export type FlowSummary = z.infer<typeof flowSummarySchema>;
 
+/** A flow in the list: its summary and what it does. */
+export const flowListItemSchema = flowSummarySchema.extend({
+  /**
+   * For the list to say in words: the active version, or the draft before the
+   * first activation; null when it cannot be read. Optional, so an admin
+   * released before its backend still reads the list.
+   */
+  outline: flowDraftSchemaFor('builtin').nullable().optional(),
+});
+export type FlowListItem = z.infer<typeof flowListItemSchema>;
+
 /** The archived flows come a page at a time: archiving has no limit. */
 export const AUTOMATION_ARCHIVED_PAGE = 50;
 
@@ -74,7 +85,7 @@ export type FlowListQuery = z.infer<typeof flowListQuerySchema>;
  */
 export const flowListResponseSchema = z.object({
   automations: z
-    .array(flowSummarySchema)
+    .array(flowListItemSchema)
     .max(Math.max(AUTOMATION_MAX_FLOWS, AUTOMATION_ARCHIVED_PAGE)),
   nextBefore: automationKeySchema.nullable(),
   warnings: z.array(flowOverlapWarningSchema).max(100),
@@ -268,6 +279,8 @@ export const flowCatalogResponseSchema = z.object({
         key: leadTypeSchema,
         label: z.string(),
         stages: z.array(z.object({ key: leadStageSchema, label: z.string() })).max(100),
+        /** Whether the site has ever received a lead of this type; absent from an older backend. */
+        used: z.boolean().optional(),
       }),
     )
     .max(50),
