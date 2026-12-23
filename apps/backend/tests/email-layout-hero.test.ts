@@ -229,3 +229,39 @@ describe('hero style', () => {
     expect(mail.text).toBe('Hi <there>\nLine two\n\n--\nCanadaWide Internet\nSaskatoon, SK');
   });
 });
+
+describe('the hero card look ([layout: cards])', () => {
+  const body = [
+    '[layout: cards]',
+    '[badge: Order received]',
+    '# Thanks, {first name}',
+    'We received your order.',
+    '[progress: Ordered | >Call | Sign up]',
+    '**Plan:** {plan}\n**Order number:** {order number}',
+    '1. We call you\nWe check your details.',
+    '[button: Call us: +1 778 555 0100](tel:+17785550100)',
+    'Did not place this order? Reply to this email.',
+  ].join('\n\n');
+
+  it('left-aligns the details, boxes the steps and draws the intro larger', () => {
+    const { html, text } = rendered(body);
+    expect(html).not.toContain('layout: cards');
+    expect(text).not.toContain('layout: cards');
+    expect(band(html)).toContain('font-size:16px;line-height:1.55;font-weight:600');
+    expect(content(html)).toContain('width="84"');
+    expect(content(html)).not.toContain('text-align:right');
+    expect(content(html)).toContain('border-radius:16px;padding:20px 22px;');
+    expect(content(html)).toContain('white-space:nowrap;font-size:11px');
+    expect(content(html)).toContain('href="tel:+17785550100"');
+    expect(text).toContain('Call us: +1 778 555 0100');
+    expect(text).not.toContain('tel:');
+  });
+
+  it('leaves a mail without it as it was', () => {
+    const { html } = rendered(body.replace('[layout: cards]\n\n', ''));
+    expect(band(html)).toContain('font-size:14.5px');
+    expect(content(html)).toContain('text-align:right');
+    expect(content(html)).not.toContain('width="84"');
+    expect(content(html)).not.toContain('border-radius:16px;padding:20px 22px;');
+  });
+});

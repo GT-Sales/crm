@@ -184,6 +184,18 @@ describe('email body markup', () => {
     });
   });
 
+  it('accepts a phone number to tap, and nothing else after tel:', () => {
+    expect(parseEmailBody('[button: Call us](tel:+17785550100)', 'order_received')).toMatchObject({
+      ok: true,
+    });
+    for (const address of ['tel:911', 'tel:+1 778 555 0100', 'tel:+1778;ext=2']) {
+      expect(parseEmailBody(`[x](${address})`, 'order_received')).toMatchObject({
+        ok: false,
+        reason: 'bad_link',
+      });
+    }
+  });
+
   it('accepts {tracking link} as a link or button address', () => {
     expect(parseEmailBody('[x]({tracking link})', 'dispatched')).toEqual({
       ok: true,

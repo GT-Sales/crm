@@ -41,6 +41,11 @@ import {
  *   is not drawn: a band in the brand colour reads the name better than a
  *   logo made for white.
  *
+ *   A `hero` mail whose template holds `[layout: cards]` is drawn with the
+ *   details box's values on one left edge, the steps boxed and joined, the
+ *   band's paragraph larger in solid white and the tracker's labels on one
+ *   line each.
+ *
  * Everything site-specific comes from the branding, so every site gets the
  * same design in its own colour and name. An HTML part and a plain-text part
  * are made from the same blocks (the text is the same in both styles); every
@@ -248,6 +253,8 @@ class Drawing {
     private readonly palette: Palette,
     private readonly style: EmailStyle = 'classic',
     private readonly theme: Theme = CLASSIC_THEME,
+    /** The hero style's card look (`[layout: cards]`). */
+    readonly cards: boolean = false,
   ) {}
 
   private value(key: EmailFillInName): string {
@@ -417,7 +424,11 @@ class Drawing {
         const rows = block.rows
           .map((row, index) => {
             const edge = index > 0 ? `border-top:1px solid ${line};` : '';
-            return `<tr><td style="padding:12px 16px;color:${muted};font-size:13px;line-height:1.45;font-family:${font};${edge}">${this.html(row.label)}</td><td align="right" style="padding:12px 16px;color:${ink};font-size:14px;font-weight:700;line-height:1.45;text-align:right;font-family:${font};${edge}">${this.html(row.value)}</td></tr>`;
+            // The card look gives the labels a column, so the values share a left edge.
+            const [labelCell, valueCell, align, valuePadding] = this.cards
+              ? [' width="84" valign="top"', 'left" valign="top', 'left', '12px 16px 12px 0']
+              : ['', 'right', 'right', '12px 16px'];
+            return `<tr><td${labelCell} style="${this.cards ? 'width:84px;' : ''}padding:12px 16px;color:${muted};font-size:13px;line-height:1.45;font-family:${font};${edge}">${this.html(row.label)}</td><td align="${valueCell}" style="padding:${valuePadding};color:${ink};font-size:14px;font-weight:700;line-height:1.45;text-align:${align};font-family:${font};${edge}">${this.html(row.value)}</td></tr>`;
           })
           .join('');
         return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${brandWash}" style="width:100%;border-collapse:separate;border-spacing:0;background:${brandWash};border:1px solid ${line};border-radius:14px;margin:0 0 24px;">${rows}</table>`;
@@ -432,6 +443,8 @@ class Drawing {
         );
       }
       case 'steps': {
+        // The card look boxes and joins them, as the classic style does.
+        if (this.cards) return undefined;
         // On the card with no box, as the website's "What happens next".
         const rows = block.steps
           .map((step, index) => {
@@ -474,7 +487,7 @@ class Drawing {
         const status = state(index);
         const color =
           status === 'done' ? SUCCESS : status === 'current' ? this.theme.ink : this.theme.faint;
-        const cell = `<td align="center" valign="top" style="padding:8px 2px 0;font-size:11px;line-height:1.35;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:${color};font-family:${this.theme.font};">${escapeHtml(filledText(label, this.values))}</td>`;
+        const cell = `<td align="center" valign="top" style="padding:8px 2px 0;${this.cards && this.style === 'hero' ? 'white-space:nowrap;' : ''}font-size:11px;line-height:1.35;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:${color};font-family:${this.theme.font};">${escapeHtml(filledText(label, this.values))}</td>`;
         return index === steps.length - 1 ? cell : `${cell}<td style="padding:0;"></td>`;
       })
       .join('');
@@ -490,8 +503,13 @@ class Drawing {
         return block.level === 1
           ? this.text(block.inlines)
           : this.text(block.inlines).toUpperCase();
-      case 'button':
-        return `${filledText(block.label, this.values)}: ${this.address(block.href)}`;
+      case 'button': {
+        const label = filledText(block.label, this.values);
+        const address = this.address(block.href);
+        const number = /^tel:(\+\d+)$/i.exec(address)?.[1];
+        if (number === undefined) return `${label}: ${address}`;
+        return label.replace(/[^+\d]/g, '').includes(number) ? label : `${label}: ${number}`;
+      }
       case 'badge':
         return `[${filledText(block.label, this.values)}]`;
       case 'progress':
@@ -608,7 +626,7 @@ function heroShell(
     ? `<h1 style="margin:16px 0 0;font-size:24px;line-height:1.35;font-weight:800;color:${onBrand};letter-spacing:-0.01em;font-family:${font};">${drawing.bandHtml(opening.heading.inlines)}</h1>`
     : '';
   const intro = opening.intro
-    ? `<p style="margin:8px 0 0;font-size:14.5px;line-height:1.6;color:${bandSoft};font-family:${font};">${drawing.bandHtml(opening.intro.inlines)}</p>`
+    ? `<p style="margin:8px 0 0;${drawing.cards ? `font-size:16px;line-height:1.55;font-weight:600;color:${onBrand}` : `font-size:14.5px;line-height:1.6;color:${bandSoft}`};font-family:${font};">${drawing.bandHtml(opening.intro.inlines)}</p>`
     : '';
   const footerLines = footerLinesOf(branding).map(escapeHtml);
   const signOff = [
@@ -782,7 +800,7 @@ export function renderCustomerEmail(input: {
   let drawing: Drawing;
   if (branding.style === 'hero') {
     const palette = paletteFor(branding.brandColor, branding.accentColor);
-    drawing = new Drawing(input.values, palette, 'hero', HERO_THEME);
+    drawing = new Drawing(input.values, palette, 'hero', HERO_THEME, body.cards === true);
     const opening = heroOpening(body.blocks);
     const closing = heroClosing(body.blocks, opening);
     const content = body.blocks

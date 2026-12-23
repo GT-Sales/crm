@@ -99,6 +99,8 @@ export const NON_LEAD_TEMPLATES: readonly CustomerEmailTemplate[] = [
 export const EMAIL_FILL_IN_KEYS = [
   'first name',
   'last name',
+  'full name',
+  'address',
   'site name',
   'plan',
   'price',
@@ -145,6 +147,12 @@ export const emailFillIns: readonly EmailFillIn[] = [
     templates: [...ORDER_TEMPLATES, ...APPLICATION_EMAIL_TEMPLATES],
   },
   { key: 'last name', hint: 'The customer’s last name', templates: ORDER_DETAIL_TEMPLATES },
+  { key: 'full name', hint: 'The customer’s whole name', templates: ORDER_DETAIL_TEMPLATES },
+  {
+    key: 'address',
+    hint: 'The order’s street address, with the apartment, city and postal or ZIP code',
+    templates: ORDER_DETAIL_TEMPLATES,
+  },
   { key: 'site name', hint: 'The site’s name, as its emails sign', templates: ALL_TEMPLATES },
   { key: 'plan', hint: 'The name of the plan ordered', templates: ORDER_DETAIL_TEMPLATES },
   { key: 'price', hint: 'The plan’s price, such as $40.00', templates: ORDER_DETAIL_TEMPLATES },

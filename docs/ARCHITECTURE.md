@@ -557,7 +557,11 @@ are written in a small markup (`email/markup.ts`) with **fill-ins** in braces
 such as `{first name}` (`EMAIL_FILL_IN_KEYS`; site-made templates also take
 `{prop:<key>}` for properties a customer may see); a misspelt or disallowed
 fill-in is refused on save. The backend renders a mail when it queues it, so
-the outbox job only sends it. Three emails are **always sent** when the site
+the outbox job only sends it. A button or link may also be a phone number
+(`tel:+…`). A template that holds `[layout: cards]` on its own line is drawn,
+in the `hero` style, with its card look (values on one left edge, boxed and
+joined steps, a larger opening line); other templates are unchanged. Three
+emails are **always sent** when the site
 has a sender, with no flow controlling them: `tracking_code`,
 `change_approved` and `change_rejected`.
 
