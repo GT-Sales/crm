@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
+import { sql } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { codePropertyCatalog, type CustomerEmailJobPayload } from '@gt-sales/contracts';
@@ -689,6 +691,60 @@ databaseTest('the flow engine', () => {
       { automationKey: key, status: 'completed' },
     ]);
     expect(await jobs(created.lead.id)).toHaveLength(1);
+  });
+
+  it('a submit reads the live flows once and opens a savepoint only for a flow it triggers', async () => {
+    const key = flowKey('8305', 5);
+    await insertActiveFlow(admin, {
+      workspaceId: SUBMIT_SITE,
+      key,
+      name: 'New tourist lead',
+      enabled: true,
+      definition: flow({ kind: 'lead_submitted', leadTypes: ['mobility'], when: null }, [
+        send('s_new', 'order_received'),
+      ]),
+      actorId: STAFF,
+    });
+    const dialect = new PgDialect();
+    let savepoints = 0;
+    let flowReads = 0;
+    const counted: Pick<DatabaseClient, 'withTenantTx'> = {
+      withTenantTx: (context, run) =>
+        database.withTenantTx(context, async (tx) => {
+          const transaction = vi.spyOn(tx, 'transaction');
+          const execute = vi.spyOn(tx, 'execute');
+          const value = await run(tx);
+          savepoints += transaction.mock.calls.length;
+          flowReads += execute.mock.calls.filter(([query]) =>
+            dialect.sqlToQuery(sql`${query}`).sql.includes('join app.automation_versions'),
+          ).length;
+          return value;
+        }),
+    };
+    const store = new DatabaseLeadStore(counted, environment, {
+      run: () => {},
+      drain: async () => {},
+    });
+    const created = await store.createLead({
+      workspaceId: SUBMIT_SITE,
+      actorId: CREDENTIAL,
+      requestId: randomUUID(),
+      leadType: 'mobility',
+      consentVersion: 'ci',
+      contact: { fullName: 'Ada Lin', email: 'engine-trips@example.test' },
+      submit: true,
+    });
+    // Five flows are live here (the tests above) and two events fire: only the
+    // two mobility flows' own event reaches the database.
+    const started = await runs(created.lead.id);
+    expect(started.map((run) => run.status)).toEqual(['waiting', 'waiting']);
+    expect(started.map((run) => run.automationKey)).toContain(key);
+    expect({ savepoints, flowReads }).toEqual({ savepoints: 2, flowReads: 1 });
+    const [counts] = await admin<{ runCount: number; ran: boolean }[]>`
+      select run_count::int as "runCount", last_run_at is not null as ran
+      from app.automations where workspace_id = ${SUBMIT_SITE} and key = ${key}
+    `;
+    expect(counts).toEqual({ runCount: 1, ran: true });
   });
 
   it('after the conversion, replaying an occurrence the old code mailed queues nothing', async () => {

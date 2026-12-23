@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import type { TenantTransaction } from '@gt-sales/db';
 import { timerDueAt, triggerLeadTypes, type FlowTrigger } from '@gt-sales/contracts';
 
-import { readLiveFlows, storedTrigger } from './engine.js';
+import { readLiveFlows, storedTrigger, type LiveFlow } from './engine.js';
 
 /**
  * Time triggers' timers (spec §5 "Waits and time triggers"): written in the
@@ -70,12 +70,24 @@ function timerFor(trigger: FlowTrigger, leadType: string, event: TimerEvent): Ti
 /**
  * For each live flow whose active trigger is the event's time trigger: one
  * pending timer, `on conflict do nothing`. Submitted leads only. Returns the
- * timers written.
+ * timers written. A caller that already read the site's live flows passes them
+ * (`liveFlows`); the lead is read only when a flow has a timer to write.
  */
 export async function writeTimers(
   tx: TenantTransaction,
   input: { workspaceId: string; leadId: string; leadType: string; event: TimerEvent },
+  liveFlows?: readonly LiveFlow[],
 ): Promise<number> {
+  const flows = liveFlows ?? (await readLiveFlows(tx, input.workspaceId));
+  const due = flows.flatMap((flow) => {
+    const trigger = storedTrigger(flow.definition);
+    const timer = trigger && timerFor(trigger, input.leadType, input.event);
+    if (!trigger || !timer) return [];
+    const dueDay = input.event.kind === 'task_due' ? input.event.dueDay : undefined;
+    const dueAt = timerDueAt(trigger, { eventAt: timer.eventAt, ...(dueDay ? { dueDay } : {}) });
+    return dueAt ? [{ flow, timer, dueAt }] : [];
+  });
+  if (due.length === 0) return 0;
   const [lead] = await tx.execute<{ submitted: boolean }>(sql`
     select l.status <> 'incomplete' as submitted
     from app.leads l
@@ -83,16 +95,8 @@ export async function writeTimers(
       and l.deleted_at is null and l.customer_data_restricted_at is null
   `);
   if (!lead?.submitted) return 0;
-  const flows = await readLiveFlows(tx, input.workspaceId);
   let written = 0;
-  for (const flow of flows) {
-    const trigger = storedTrigger(flow.definition);
-    if (!trigger) continue;
-    const timer = timerFor(trigger, input.leadType, input.event);
-    if (!timer) continue;
-    const dueDay = input.event.kind === 'task_due' ? input.event.dueDay : undefined;
-    const dueAt = timerDueAt(trigger, { eventAt: timer.eventAt, ...(dueDay ? { dueDay } : {}) });
-    if (!dueAt) continue;
+  for (const { flow, timer, dueAt } of due) {
     const rows = await tx.execute<{ id: string }>(sql`
       insert into app.automation_timers (
         workspace_id, automation_id, lead_id, trigger_kind, occurrence, subject_id, stage,

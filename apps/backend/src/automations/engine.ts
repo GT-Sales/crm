@@ -2,6 +2,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import {
   automationRuns,
   automationWaits,
+  uuidSql,
   type DatabaseClient,
   type TenantTransaction,
 } from '@gt-sales/db';
@@ -194,7 +195,7 @@ export async function readLiveFlows(
     from app.automations a
     join app.automation_versions v
       on v.workspace_id = a.workspace_id and v.id = a.active_version_id
-    where a.workspace_id = ${workspaceId}
+    where a.workspace_id = ${uuidSql(workspaceId)}
       and a.enabled
       and a.archived_at is null
   `);
@@ -243,35 +244,54 @@ export function storedTrigger(definition: unknown): FlowTrigger | undefined {
  * stage flows of the same write, R4); never throws for a flow's sake. A lead
  * the customer never submitted fires nothing.
  *
- * Each call reads the live flows once; a nested firing (a flow's own move)
- * and `writeTimers` read them again, so under READ COMMITTED a version
- * activated mid-write may be seen by the nested events but not the top
- * ones. Every run still uses exactly one version (R2).
+ * Each call reads the live flows once, unless the caller hands over the ones
+ * it read (`liveFlows`); a nested firing (a flow's own move) and a
+ * `writeTimers` not given them read them again, so under READ COMMITTED a
+ * version activated mid-write may be seen by the nested events but not the
+ * top ones. Every run still uses exactly one version (R2).
  */
 export async function fireFlows(
   tx: TenantTransaction,
   context: FireFlowsContext,
   events: readonly FlowEvent[],
+  liveFlows?: readonly LiveFlow[],
 ): Promise<FireFlowsResult> {
   const result = emptyResult();
   if (events.length === 0) return result;
-  const flows = await readLiveFlows(tx, context.workspaceId);
+  const flows = liveFlows ?? (await readLiveFlows(tx, context.workspaceId));
   if (context.afterFlowsRead) await context.afterFlowsRead();
-  if (flows.length === 0) return result;
+  // Matched before any savepoint or read: a flow the event does not trigger
+  // costs the write no round trip.
+  const matched = events.map((event) => ({
+    event,
+    flows: flows.flatMap((flow) => {
+      const trigger = storedTrigger(flow.definition);
+      return trigger && triggerMatchesEvent(trigger, event) ? [{ flow, trigger }] : [];
+    }),
+  }));
+  if (matched.every((entry) => entry.flows.length === 0)) return result;
   const base: FireFlowsContext = {
     ...context,
     siteHolder: context.siteHolder ?? flowSiteHolder(context.workspaceId, context.catalog),
   };
 
   await countingRuns(tx, base, async (fire) => {
-    for (const event of events) {
-      const lead = await readAutomationLead(tx, context.workspaceId, event.leadId);
-      if (!lead.submitted) continue;
-      for (const flow of flows) {
+    // A submitted lead never goes back to a draft, so one read serves every event of the write.
+    const submitted = new Map<string, boolean>();
+    for (const { event, flows: triggered } of matched) {
+      if (triggered.length === 0) continue;
+      let leadSubmitted = submitted.get(event.leadId);
+      if (leadSubmitted === undefined) {
+        const lead = await readAutomationLead(tx, context.workspaceId, event.leadId);
+        leadSubmitted = lead.submitted;
+        submitted.set(event.leadId, leadSubmitted);
+      }
+      if (!leadSubmitted) continue;
+      for (const { flow, trigger } of triggered) {
         try {
           mergeInto(
             result,
-            await tx.transaction((savepoint) => fireFlow(savepoint, fire, flow, event)),
+            await tx.transaction((savepoint) => fireFlow(savepoint, fire, flow, event, trigger)),
           );
         } catch (error) {
           logFlowFailure(fire, flow.key, error);
@@ -300,9 +320,9 @@ async function countingRuns<T>(
 
 /**
  * `run_count` and `last_run_at` for the runs that started and are still
- * there (a run in a rolled-back savepoint is gone and not counted), one
- * statement locking the flow rows in id order first, so two writes never
- * take them in opposite orders.
+ * there (a run in a rolled-back savepoint is gone and not counted): one
+ * statement locks the flow rows in id order first, so two writes never take
+ * them in opposite orders, and a second counts them.
  */
 async function countStartedRuns(
   tx: TenantTransaction,
@@ -310,38 +330,33 @@ async function countStartedRuns(
   runIds: readonly string[],
 ): Promise<void> {
   if (runIds.length === 0) return;
-  const ids = sql.join(
-    runIds.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  );
-  const started = await tx.execute<{ automationId: string; n: number }>(sql`
-    select r.automation_id as "automationId", count(*)::int as n
-    from app.automation_runs r
-    where r.workspace_id = ${workspaceId} and r.id in (${ids}) and r.automation_id is not null
-    group by r.automation_id
-    order by r.automation_id
-  `);
-  if (started.length === 0) return;
-  const flows = sql.join(
-    started.map((row) => sql`${row.automationId}::uuid`),
-    sql`, `,
-  );
+  // Literals, so each statement is one round trip (`uuidSql`).
+  const site = uuidSql(workspaceId);
+  const ids = sql.join(runIds.map(uuidSql), sql`, `);
   // Locked first, in id order, by a statement of their own; then counted. `no key update`
   // is the lock the update needs: it does not wait on the key-share locks every run
   // insert's foreign key holds on its flow in other writes.
   await tx.execute(sql`
     select a.id from app.automations a
-    where a.workspace_id = ${workspaceId} and a.id in (${flows})
+    where a.workspace_id = ${site}
+      and a.id in (
+        select r.automation_id from app.automation_runs r
+        where r.workspace_id = ${site} and r.id in (${ids})
+      )
     order by a.id
-    for no key update
+    for no key update of a
   `);
-  for (const row of started) {
-    await tx.execute(sql`
-      update app.automations
-      set run_count = run_count + ${row.n}, last_run_at = now()
-      where workspace_id = ${workspaceId} and id = ${row.automationId}
-    `);
-  }
+  await tx.execute(sql`
+    update app.automations a
+    set run_count = a.run_count + started.n, last_run_at = now()
+    from (
+      select r.automation_id, count(*)::int as n
+      from app.automation_runs r
+      where r.workspace_id = ${site} and r.id in (${ids}) and r.automation_id is not null
+      group by r.automation_id
+    ) started
+    where a.workspace_id = ${site} and a.id = started.automation_id
+  `);
 }
 
 interface RunInsert {
@@ -349,20 +364,22 @@ interface RunInsert {
   event: Pick<FlowEvent, 'leadId' | 'occurrence' | 'depth' | 'parentRunId' | 'chain'>;
   triggerKind: FlowTrigger['kind'];
   skipped?: { reason: AutomationReason; detail?: string };
+  /** ENG-5: the run waits for its queued start (`queueStart`) from the outset. */
+  queued?: boolean;
 }
 
 /**
  * The run's row, once per flow, lead and occurrence: `undefined` when the
  * occurrence already ran (`automation_runs_occurrence_unique`). A skipped
- * run is written finished; a run that starts is `completed` until its steps
- * say otherwise.
+ * run is written finished; a queued run `waiting`; a run that starts is
+ * `completed` until its steps say otherwise.
  */
 export async function insertRun(
   tx: TenantTransaction,
   workspaceId: string,
   input: RunInsert,
 ): Promise<string | undefined> {
-  const status = input.skipped ? 'skipped' : 'completed';
+  const status = input.skipped ? 'skipped' : input.queued ? 'waiting' : 'completed';
   const reason = input.skipped?.reason ?? null;
   const detail = input.skipped?.detail === undefined ? null : detailOf([input.skipped.detail]);
   const rows = await tx.execute<{ id: string }>(sql`
@@ -391,15 +408,14 @@ function firstIssue(issues: readonly FlowIssue[], inWhen: boolean): FlowIssue | 
   return issues.find((issue) => issue.path.startsWith('trigger.when') === inWhen);
 }
 
-/** One flow for one event, inside its own savepoint. */
+/** One flow for one event that triggers it, inside its own savepoint. */
 async function fireFlow(
   tx: TenantTransaction,
   fire: FireFlowsContext,
   flow: LiveFlow,
   event: FlowEvent,
+  trigger: FlowTrigger,
 ): Promise<FireFlowsResult> {
-  const trigger = storedTrigger(flow.definition);
-  if (!trigger || !triggerMatchesEvent(trigger, event)) return emptyResult();
   return startFlowRun(tx, fire, flow, {
     leadId: event.leadId,
     leadType: event.leadType,
@@ -438,7 +454,7 @@ export async function startFlowRun(
       flow,
       event: start,
       triggerKind: start.triggerKind,
-      ...(skipped ? { skipped } : {}),
+      ...(skipped ? { skipped } : { queued: fire.queued !== undefined }),
     });
 
   const parsed = flowDefinitionSchemaFor(flow.origin).safeParse(flow.definition);
@@ -670,12 +686,6 @@ async function queueStart(
     stepId: START_STEP_ID,
     resumeAt: now,
   });
-  await tx
-    .update(automationRuns)
-    .set({ status: 'waiting', updatedAt: now })
-    .where(
-      and(eq(automationRuns.workspaceId, context.workspaceId), eq(automationRuns.id, run.runId)),
-    );
 }
 
 /** One action step in its own savepoint; a throw is the step `failed`, recorded outside it. */

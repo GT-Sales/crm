@@ -150,6 +150,12 @@ export const contextWorkspaceId = sql.raw(
   `nullif(current_setting('app.workspace_id', true), '')::uuid`,
 );
 
+/**
+ * A UUID as a literal, for a statement that then needs no bind parameters and
+ * so no describe round trip (see `tenantContextStatement`); throws on anything else.
+ */
+export const uuidSql = (value: string): SQL => sql.raw(`${uuidLiteral(value)}::uuid`);
+
 /** What a rate-limit key may hold to travel as a literal: no quote, no backslash, nothing else. */
 const LITERAL_BUCKET_KEY = /^[A-Za-z0-9:._-]{1,200}$/;
 

@@ -31,7 +31,7 @@ import {
   type RawAttribution,
 } from '@gt-sales/contracts';
 
-import { fireFlows, runQueuedStarts } from '../automations/engine.js';
+import { fireFlows, readLiveFlows, runQueuedStarts } from '../automations/engine.js';
 import type { BackgroundWork } from '../background-work.js';
 import { writeTimers } from '../automations/timers.js';
 import {
@@ -502,30 +502,39 @@ export class DatabaseLeadStore implements LeadStore {
     const occurrence = moved?.id ?? 'submitted:stage';
     // The time triggers' clocks the submission starts: after it, and the stay in its stage.
     const timers = { workspaceId: input.workspaceId, leadId: lead.id, leadType: lead.leadType };
-    await writeTimers(tx, { ...timers, event: { kind: 'submitted', at } });
-    await writeTimers(tx, {
-      ...timers,
-      event: { kind: 'stage_entered', stage: lead.stage, occurrence, at },
-    });
+    // Read once for the timers and the events: each read is a round trip the customer waits for.
+    const flows = await readLiveFlows(tx, input.workspaceId);
+    if (flows.length === 0) return;
+    await writeTimers(tx, { ...timers, event: { kind: 'submitted', at } }, flows);
+    await writeTimers(
+      tx,
+      { ...timers, event: { kind: 'stage_entered', stage: lead.stage, occurrence, at } },
+      flows,
+    );
     // ENG-5: the runs are queued here and run after the submit commits.
-    await fireFlows(tx, { ...input, environment: this.emailEnvironment, queued }, [
-      {
-        ...base,
-        kind: 'lead_submitted',
-        occurrence: 'submitted',
-        chain: [],
-        parentRunId: null,
-        at,
-      },
-      {
-        ...base,
-        kind: 'stage_entered',
-        occurrence,
-        chain: [],
-        parentRunId: null,
-        at,
-      },
-    ]);
+    await fireFlows(
+      tx,
+      { ...input, environment: this.emailEnvironment, queued },
+      [
+        {
+          ...base,
+          kind: 'lead_submitted',
+          occurrence: 'submitted',
+          chain: [],
+          parentRunId: null,
+          at,
+        },
+        {
+          ...base,
+          kind: 'stage_entered',
+          occurrence,
+          chain: [],
+          parentRunId: null,
+          at,
+        },
+      ],
+      flows,
+    );
   }
 
   async readLead(

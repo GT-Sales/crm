@@ -1,6 +1,7 @@
-import { and, eq, like } from 'drizzle-orm';
-import { emailTemplates, memberships, type TenantTransaction } from '@gt-sales/db';
+import { and, eq, sql } from 'drizzle-orm';
+import { emailTemplates, memberships, uuidSql, type TenantTransaction } from '@gt-sales/db';
 import {
+  buildPropertyCatalog,
   CUSTOMER_EMAIL_TEMPLATES,
   isSiteTemplateKey,
   type FlowSite,
@@ -9,7 +10,7 @@ import {
 } from '@gt-sales/contracts';
 
 import { templatePropertyKeys } from '../email/markup.js';
-import { loadPropertyCatalog } from '../properties/catalog.js';
+import { loadPropertyRows } from '../properties/catalog.js';
 import { loadPlanOptions } from '../plans/options.js';
 
 /**
@@ -28,15 +29,31 @@ export async function loadFlowSite(
   const templates = new Map<string, FlowSiteTemplate>(
     CUSTOMER_EMAIL_TEMPLATES.map((key) => [key, { archived: false, propertyKeys: [] }]),
   );
-  const siteMade = await tx
-    .select({
-      key: emailTemplates.key,
-      subject: emailTemplates.subject,
-      body: emailTemplates.body,
-      archivedAt: emailTemplates.archivedAt,
-    })
-    .from(emailTemplates)
-    .where(and(eq(emailTemplates.workspaceId, workspaceId), like(emailTemplates.key, 'tpl\\_%')));
+  // No bind parameters, so the four go out together in about one round trip (`uuidSql`).
+  const site = uuidSql(workspaceId);
+  const [siteMade, members, plans, propertyRows] = await Promise.all([
+    tx
+      .select({
+        key: emailTemplates.key,
+        subject: emailTemplates.subject,
+        body: emailTemplates.body,
+        archivedAt: emailTemplates.archivedAt,
+      })
+      .from(emailTemplates)
+      .where(and(eq(emailTemplates.workspaceId, site), sql`${emailTemplates.key} like 'tpl\\_%'`)),
+    tx
+      .select({ userId: memberships.userId })
+      .from(memberships)
+      .where(
+        and(
+          eq(memberships.workspaceId, site),
+          sql`${memberships.membershipType} = 'staff'`,
+          sql`${memberships.status} = 'active'`,
+        ),
+      ),
+    loadPlanOptions(tx),
+    catalog ? undefined : loadPropertyRows(tx, 'lead'),
+  ]);
   for (const row of siteMade) {
     if (!isSiteTemplateKey(row.key)) continue;
     templates.set(row.key, {
@@ -45,23 +62,12 @@ export async function loadFlowSite(
     });
   }
 
-  const members = await tx
-    .select({ userId: memberships.userId })
-    .from(memberships)
-    .where(
-      and(
-        eq(memberships.workspaceId, workspaceId),
-        eq(memberships.membershipType, 'staff'),
-        eq(memberships.status, 'active'),
-      ),
-    );
   const memberIds = new Set(members.flatMap((row) => (row.userId === null ? [] : [row.userId])));
 
-  const plans = await loadPlanOptions(tx);
   return {
     templates,
     memberIds,
     plans: new Map(plans.map((plan) => [plan.id, { leadType: plan.leadType }])),
-    catalog: catalog ?? (await loadPropertyCatalog(tx, 'lead', { plans })),
+    catalog: catalog ?? buildPropertyCatalog(propertyRows ?? [], 'lead', { plans }),
   };
 }
