@@ -441,7 +441,8 @@ member names; AUTH-11 receipts and expired proposals leave the 100-row cap.
 Engine: ENG-1 a Test run mails only the caller's own address; ENG-2 a flow
 set off by an automation runs at most 3 times per lead in a rolling day; ENG-3 the switch-off advisory lock;
 ENG-4 overdue work on a site the scheduler does not list is logged and
-alerted; ENG-5 flows are matched inside the write and run after it commits;
+alerted; ENG-5 flows are matched inside the write and run after it commits (a website
+submit answers without waiting for them: `background-work.ts`);
 ENG-6 archiving a lead cancels its waits and timers; ENG-7 a stay timer fires
 only while its entry is the latest move (migration 0023); ENG-8 runs act as
 the scheduler once the activator has left; ENG-9 the tick drains in passes and

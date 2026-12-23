@@ -652,6 +652,45 @@ databaseTest('the flow engine', () => {
     ]);
   });
 
+  it('with background work a submit answers before its flows run, and they still run once', async () => {
+    const key = flowKey('8305', 4);
+    await insertActiveFlow(admin, {
+      workspaceId: SUBMIT_SITE,
+      key,
+      name: 'New mobility lead',
+      enabled: true,
+      definition: flow({ kind: 'lead_submitted', leadTypes: ['mobility'], when: null }, [
+        send('s_new', 'order_received'),
+      ]),
+      actorId: STAFF,
+    });
+    const held: (() => Promise<void>)[] = [];
+    const store = new DatabaseLeadStore(database, environment, {
+      run: (work) => held.push(work),
+      drain: async () => {},
+    });
+    const created = await store.createLead({
+      workspaceId: SUBMIT_SITE,
+      actorId: CREDENTIAL,
+      requestId: randomUUID(),
+      leadType: 'mobility',
+      consentVersion: 'ci',
+      contact: { fullName: 'Ada Lin', email: 'engine-background@example.test' },
+      submit: true,
+    });
+    // Answered, with the run durable in the database for the tick, and no mail yet.
+    expect(created.lead.status).toBe('submitted');
+    expect(await runs(created.lead.id)).toMatchObject([{ automationKey: key, status: 'waiting' }]);
+    expect(await jobs(created.lead.id)).toHaveLength(0);
+
+    expect(held).toHaveLength(1);
+    await held[0]?.();
+    expect(await runs(created.lead.id)).toMatchObject([
+      { automationKey: key, status: 'completed' },
+    ]);
+    expect(await jobs(created.lead.id)).toHaveLength(1);
+  });
+
   it('after the conversion, replaying an occurrence the old code mailed queues nothing', async () => {
     const seeded = await seedBuiltInFlow(admin, {
       workspaceId: SUBMIT_SITE,
