@@ -10,6 +10,7 @@ import {
 const centralActions = [
   'central.session',
   'central.sites',
+  'central.overview',
   'settings.read',
   'settings.save',
 ] as const;

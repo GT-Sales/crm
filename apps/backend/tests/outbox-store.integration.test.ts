@@ -502,6 +502,20 @@ databaseTest('database outbox store', () => {
       return job.id;
     };
 
+    // A notification to an address outside the team drops it once sent, and keeps it for a retry.
+    const notice = { leadId, flowName: 'New order', toAddress: 'desk@partner.example' };
+    const queueNotice = (dedupeKey: string) => admin`
+      insert into app.outbox_jobs (workspace_id, job_type, dedupe_key, payload, available_at)
+      values (${MAIL_WORKSPACE}, 'staff_notification_email', ${dedupeKey}, ${admin.json(notice)},
+        now() - interval '1 second')
+    `;
+    await queueNotice('notice:sent');
+    const noticeSent = await finish({ status: 'completed', providerId: 'fake-email:0' });
+    expect((await row(noticeSent))?.payload).toEqual({ leadId, flowName: 'New order' });
+    await queueNotice('notice:failed');
+    const noticeFailed = await finish({ status: 'failed', errorCode: 'provider_not_configured' });
+    expect((await row(noticeFailed))?.payload).toEqual(notice);
+
     // Sent: only what was sent stays, and the dedupe key with it.
     await queue('mail:sent');
     const sentId = await finish({ status: 'completed', providerId: 'fake-email:1' });

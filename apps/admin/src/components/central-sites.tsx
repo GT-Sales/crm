@@ -41,11 +41,11 @@ export function CentralSites({ slug }: { slug?: string }) {
     const site = sites.find((entry) => entry.slug === slug);
     return (
       <>
-        <Link className="text-sm underline" href="/central">
+        <Link className="text-sm underline" href="/central/sites">
           All sites
         </Link>
         {site ? (
-          <article className="mt-5 rounded-xl border bg-background p-6">
+          <article className="mt-5 rounded-xl border bg-card p-6">
             <div className="flex items-center gap-4">
               <SiteMark size="lg" name={site.name} branding={site.branding} />
               <div className="min-w-0">
@@ -90,12 +90,12 @@ export function CentralSites({ slug }: { slug?: string }) {
   return (
     <>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Your sites</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Sites</h1>
         <Input
           type="search"
           aria-label="Search sites"
           placeholder="Search by name or slug"
-          className="max-w-sm bg-background"
+          className="max-w-sm bg-card"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
@@ -105,7 +105,7 @@ export function CentralSites({ slug }: { slug?: string }) {
           {sites.length ? 'No sites match your search.' : 'No sites are assigned to your account.'}
         </p>
       )}
-      <ul className="divide-y rounded-xl border bg-background empty:hidden">
+      <ul className="divide-y rounded-xl border bg-card empty:hidden">
         {results.map((site) => (
           <li key={site.id}>
             <Link

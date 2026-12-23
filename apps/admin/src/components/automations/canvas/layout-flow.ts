@@ -2,6 +2,7 @@ import { MarkerType, type Edge, type Node } from '@xyflow/react';
 import {
   AUTOMATION_MAX_BRANCH_DEPTH,
   AUTOMATION_MAX_STEPS,
+  hasNotifyRecipient,
   type FlowDefinition,
   type FlowDraft,
   type FlowDraftStep,
@@ -133,7 +134,7 @@ export function isStepIncomplete(step: FlowStep | FlowDraftStep): boolean {
     case 'update_lead':
       return step.change === null;
     case 'notify_staff':
-      return !step.toAssignee && step.actorIds.length === 0;
+      return !hasNotifyRecipient(step);
     case 'if_else':
       return step.condition === null;
     case 'wait':
