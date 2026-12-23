@@ -8,6 +8,8 @@ import {
   AUTOMATION_MAX_WAIT_DAYS,
   FLOW_TASK_VARIABLES,
   FLOW_TRIGGER_KINDS,
+  MAX_NOTIFY_EMAILS,
+  notifyEmailsSchema,
   emailTemplateKeySchema,
   leadTypeCatalog,
   statusDestinations,
@@ -802,6 +804,42 @@ export function StepSidePanel({
                 )}
               </fieldset>
 
+              <OtherAddressesField
+                key={step.id}
+                id={`${id}-notify-emails`}
+                emails={step.emails ?? []}
+                disabled={readOnly}
+                onChange={(emails) =>
+                  onUpdateStep(step.id, (current) =>
+                    current.kind === 'notify_staff'
+                      ? { ...current, emails: emails.length > 0 ? emails : undefined }
+                      : current,
+                  )
+                }
+              />
+
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  disabled={readOnly}
+                  checked={step.includeDetails ?? false}
+                  onChange={(event) => {
+                    const includeDetails = event.target.checked || undefined;
+                    onUpdateStep(step.id, (current) =>
+                      current.kind === 'notify_staff' ? { ...current, includeDetails } : current,
+                    );
+                  }}
+                />
+                <span className="flex flex-col">
+                  Include everything the customer submitted
+                  <span className="text-xs text-muted-foreground">
+                    Puts their contact details, address and date of birth in the email. Off, the
+                    email only links to the lead.
+                  </span>
+                </span>
+              </label>
+
               <FormField
                 id={`${id}-notify-note`}
                 label="Note"
@@ -1136,6 +1174,60 @@ function PropertyValueField({
           }}
         />
       )}
+    </FormField>
+  );
+}
+
+/** The addresses outside the team, typed as one line and kept once every one of them is an email address. */
+function OtherAddressesField({
+  id,
+  emails,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  emails: readonly string[];
+  disabled: boolean;
+  onChange: (emails: string[]) => void;
+}): JSX.Element {
+  const [text, setText] = useState(emails.join(', '));
+  const [error, setError] = useState<string>();
+  const commit = () => {
+    const next = [
+      ...new Set(
+        text
+          .split(/[\s,;]+/)
+          .filter(Boolean)
+          .map((email) => email.toLowerCase()),
+      ),
+    ];
+    const parsed = notifyEmailsSchema.safeParse(next);
+    if (!parsed.success) {
+      setError(
+        next.length > MAX_NOTIFY_EMAILS
+          ? `Use ${MAX_NOTIFY_EMAILS} addresses at most.`
+          : 'Check the addresses. Separate them with commas.',
+      );
+      return;
+    }
+    setError(undefined);
+    setText(parsed.data.join(', '));
+    if (parsed.data.join() !== emails.join()) onChange(parsed.data);
+  };
+  return (
+    <FormField
+      id={id}
+      label="Other email addresses"
+      hint="For people with no account here. Separate them with commas."
+      {...(error ? { error } : {})}
+    >
+      <Input
+        disabled={disabled}
+        inputMode="email"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        onBlur={commit}
+      />
     </FormField>
   );
 }

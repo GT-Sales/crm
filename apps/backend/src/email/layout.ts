@@ -129,7 +129,7 @@ function escapeHtml(value: string): string {
 }
 
 /** Settings store a `#rrggbb` colour; anything else never reaches a style attribute. */
-function safeColor(color: string): string {
+export function safeColor(color: string): string {
   return /^#[0-9a-fA-F]{6}$/.test(color) ? color.toLowerCase() : DEFAULT_EMAIL_BRAND_COLOR;
 }
 
@@ -162,7 +162,7 @@ function luminance(color: string): number {
 const whiteReadsOn = (color: string): boolean => 1.05 / (luminance(color) + 0.05) >= 3;
 
 /** White or ink, whichever reads on `color`. */
-function textOn(color: string): string {
+export function textOn(color: string): string {
   return whiteReadsOn(color) ? '#ffffff' : INK;
 }
 

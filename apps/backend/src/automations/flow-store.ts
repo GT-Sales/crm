@@ -30,7 +30,7 @@ import {
   automationVersionStatusSchema,
   emailTemplateLabel,
   fillInsForTemplate,
-  flowHasLeadChangingStep,
+  flowNeedsLeadManage,
   flowDraftSchemaFor,
   isSiteTemplateKey,
   leadTypeCatalog,
@@ -1465,7 +1465,7 @@ export class DatabaseFlowStore implements FlowStore {
       const definition = parsed.data;
       const issues = checkFlowAgainstSite(definition, await loadFlowSite(tx, ctx.workspaceId));
       if (issues.length > 0) return { status: 'invalid', issues };
-      if (flowHasLeadChangingStep(definition.steps) && !input.mayChangeLeads) {
+      if (flowNeedsLeadManage(definition.steps) && !input.mayChangeLeads) {
         return { status: 'needs_lead_manage' };
       }
 

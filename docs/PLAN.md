@@ -389,7 +389,7 @@ nothing; if the customer then submits it, it is submitted afresh at Pending
 `chain_too_deep` while its emails still go. P6: a resumed run's chain comes from
 `parent_run_id`. P7: every bulk change to waits and
 timers claims rows `FOR UPDATE SKIP LOCKED`. P8: a staff notification job
-carries no address. P10: the empty draft. P11: no flow sends `tracking_code`.
+carries no member's address (one the step itself names is dropped once sent). P10: the empty draft. P11: no flow sends `tracking_code`.
 P12: unknown fill-ins refused; unusable properties are a site issue. P13: at
 most 50 site-made templates, counted under a lock. P14: the 50-flow count
 under an advisory lock. P15: changes are audited, draft saves are not. P17:

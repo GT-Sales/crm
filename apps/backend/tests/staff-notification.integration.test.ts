@@ -7,7 +7,10 @@ import { createDatabaseClient, type DatabaseClient } from '@gt-sales/db';
 import { applyMigrations } from '@gt-sales/db/migrations';
 
 import { fireFlows, type FlowEvent } from '../src/automations/engine.js';
-import type { StaffNotificationEnvironment } from '../src/automations/staff-notification.js';
+import {
+  databaseLeadAlerts,
+  type StaffNotificationEnvironment,
+} from '../src/automations/staff-notification.js';
 import { customerEmailEnvironmentFromEnv } from '../src/email/senders.js';
 import { DatabaseStaffStore } from '../src/staff/store.js';
 import { disposableTestDatabaseUrl, flowKey, insertActiveFlow } from './support/flows.js';
@@ -280,6 +283,116 @@ databaseTest('staff notifications and the notification address', () => {
         leadPath: `/w/getcanadasim-8501/leads/${leadId}`,
       }),
     ]);
+  });
+
+  it('a lead alert goes to each outside address once, only while its activator may see the lead', async () => {
+    const byAddress = { ...ready, contactHash: (address: string) => `hash-${address.length}` };
+    await insertActiveFlow(admin, {
+      workspaceId: SITE,
+      key: flowKey('8501', 3),
+      name: 'New order alert',
+      enabled: true,
+      definition: {
+        schemaVersion: 1,
+        trigger: { kind: 'stage_entered', leadType: 'sim_order', stage: 'activated', when: null },
+        steps: [
+          {
+            id: 's_alert',
+            kind: 'notify_staff',
+            toAssignee: false,
+            actorIds: [ADDRESSED],
+            note: '',
+            // The second is the member's own address: they get one mail, not two.
+            emails: ['desk@partner.example', 'Addressed@staff.example'],
+            includeDetails: true,
+          },
+        ],
+      },
+      actorId: OWNER,
+    });
+    const alert = (leadId: string, occurrence: string) =>
+      database.withTenantTx({ workspaceId: SITE, actorId: WEBSITE }, (tx) =>
+        fireFlows(
+          tx,
+          {
+            workspaceId: SITE,
+            actorId: WEBSITE,
+            requestId: randomUUID(),
+            environment,
+            staffNotifications: byAddress,
+          },
+          [
+            {
+              kind: 'stage_entered',
+              leadId,
+              leadType: 'sim_order',
+              stage: 'activated',
+              occurrence,
+              depth: 0,
+              chain: [],
+              parentRunId: null,
+              at: new Date(),
+            },
+          ],
+        ),
+      );
+
+    // The activator holds no role yet: no customer detail leaves.
+    const refused = await insertLead(null);
+    await alert(refused, 'alert-1');
+    expect(await jobs(refused)).toEqual([]);
+    expect(await stepOf(refused)).toMatchObject({
+      outcome: 'skipped',
+      reason: 'activator_not_allowed',
+    });
+
+    await admin`
+      insert into app.roles (workspace_id, name) values (${SITE}, 'owner') on conflict do nothing
+    `;
+    await admin`
+      insert into app.membership_roles (workspace_id, membership_id, role_id)
+      select m.workspace_id, m.id, r.id from app.memberships m
+      join app.roles r on r.workspace_id = m.workspace_id and r.name = 'owner'
+      where m.workspace_id = ${SITE} and m.user_id = ${OWNER}
+    `;
+    const leadId = await insertLead(null);
+    await alert(leadId, 'alert-2');
+    const queued = await jobs(leadId);
+    expect(queued.map((job) => job.payload.actorId ?? job.payload.toAddress).sort()).toEqual(
+      [ADDRESSED, 'desk@partner.example'].sort(),
+    );
+    for (const job of queued) {
+      expect(job.payload.includeDetails).toBe(true);
+      expect(job.dedupeKey).not.toContain('@');
+      expect(JSON.stringify(job.payload)).not.toContain('customer@example.test');
+    }
+  });
+
+  it('the lead alert reads the lead as it is now, and none once it is archived or restricted', async () => {
+    const reader = databaseLeadAlerts(database);
+    const read = (leadId: string) =>
+      reader.readLeadAlert({ workspaceId: SITE, actorId: WEBSITE, leadId });
+    const leadId = await insertLead(null);
+    await admin`
+      update app.leads set phone = '+1 512 555 0100',
+        payload = '{"schemaVersion":1,"payload":{"planLabel":"Fiber 1 Gig"}}'::jsonb
+      where id = ${leadId}
+    `;
+    expect(await read(leadId)).toMatchObject({
+      lead: {
+        fullName: 'Nadia Khan',
+        email: 'customer@example.test',
+        phone: '+1 512 555 0100',
+        form: { planLabel: 'Fiber 1 Gig' },
+      },
+      siteName: null,
+      sender: null,
+    });
+    await admin`update app.leads set customer_data_restricted_at = now() where id = ${leadId}`;
+    expect(await read(leadId)).toBeUndefined();
+    const archived = await insertLead(null);
+    await admin`update app.leads set deleted_at = now() where id = ${archived}`;
+    expect(await read(archived)).toBeUndefined();
   });
 
   it('no deployment sender skips no_staff_sender', async () => {

@@ -2,6 +2,7 @@ import {
   automationModelProposalSchema,
   normalizeAutomationProposal,
   MemberChoiceError,
+  definitionForModel,
 } from './automation-input.js';
 import { tool, type ToolSet } from 'ai';
 import { z } from 'zod';
@@ -175,16 +176,20 @@ export function createAutomationTools(input: {
                 enabled: current.enabled,
                 revision: current.revision,
                 archived: current.archived,
-                draft: current.draft ? { definition: current.draft.definition } : null,
+                draft: current.draft
+                  ? { definition: definitionForModel(current.draft.definition) }
+                  : null,
                 active: current.activeVersion
                   ? {
                       version: current.activeVersion.version,
-                      definition: current.activeVersion.definition,
+                      definition: definitionForModel(current.activeVersion.definition),
                     }
                   : null,
                 ...(args.version
                   ? {
-                      historical: await input.flows.getVersion(input.scope, args.key, args.version),
+                      historical: definitionForModel(
+                        await input.flows.getVersion(input.scope, args.key, args.version),
+                      ),
                     }
                   : {}),
               }

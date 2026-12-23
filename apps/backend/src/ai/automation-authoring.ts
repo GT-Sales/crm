@@ -20,6 +20,7 @@ import {
 } from '@gt-sales/contracts';
 import { DatabaseFlowStore, type FlowStoreOutcome } from '../automations/flow-store.js';
 import { loadFlowSite } from '../automations/site.js';
+import { keepNotifySettings } from './automation-input.js';
 import type { WriteScope, Scope } from '../tenant-scope.js';
 
 const TTL = 10 * 60_000;
@@ -228,8 +229,14 @@ export class AutomationAuthoringStore {
           definition: flowDraftSchemaFor(origin).parse(base.definition),
         };
       }
+      const proposed = normalizedDefinition(
+        parsed.draft.definition,
+        before?.definition,
+        options.keepIds,
+      );
       const definition = flowDraftSchemaFor(origin).parse(
-        normalizedDefinition(parsed.draft.definition, before?.definition, options.keepIds),
+        // The model never sees a notification's outside addresses; a person editing the card does.
+        before && !options.keepIds ? keepNotifySettings(proposed, before.definition) : proposed,
       );
       const draft = { ...parsed.draft, definition };
       const payload = { draft, ...(parsed.target ? { target: parsed.target } : {}) };
