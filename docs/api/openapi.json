@@ -12246,6 +12246,8 @@
                                   "enum": [
                                     "first name",
                                     "last name",
+                                    "full name",
+                                    "address",
                                     "site name",
                                     "plan",
                                     "price",
@@ -13514,6 +13516,8 @@
                             "enum": [
                               "first name",
                               "last name",
+                              "full name",
+                              "address",
                               "site name",
                               "plan",
                               "price",
@@ -14658,6 +14662,8 @@
                             "enum": [
                               "first name",
                               "last name",
+                              "full name",
+                              "address",
                               "site name",
                               "plan",
                               "price",
@@ -62211,6 +62217,8 @@
                                   "enum": [
                                     "first name",
                                     "last name",
+                                    "full name",
+                                    "address",
                                     "site name",
                                     "plan",
                                     "price",
@@ -119722,6 +119730,8 @@
                                                     "enum": [
                                                       "first name",
                                                       "last name",
+                                                      "full name",
+                                                      "address",
                                                       "site name",
                                                       "plan",
                                                       "price",
@@ -130630,6 +130640,8 @@
                                       "enum": [
                                         "first name",
                                         "last name",
+                                        "full name",
+                                        "address",
                                         "site name",
                                         "plan",
                                         "price",

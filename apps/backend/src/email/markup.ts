@@ -14,11 +14,15 @@ import {
  * paragraphs split on blank lines, a single newline is a line break,
  * `**bold**`, `[label](https://…)` links, one `[button: Label](https://…)`
  * alone in its paragraph, and `{fill-ins}` the template may use. A link or
- * button goes to an `http(s)://` address with no braces in it, or to
- * `{tracking link}` as the whole address. A site-made (`tpl_`) template may
+ * button goes to an `http(s)://` address with no braces in it, to a phone
+ * number as `tel:+…` (digits only), or to `{tracking link}` as the whole
+ * address. A site-made (`tpl_`) template may
  * also write a property of the lead, `{prop:<key>}`. What is not markup (an unclosed
  * `**`, a `{` with no `}` on its line, brackets that are not a link) stays
  * literal text. The subject and a button's label take fill-ins only.
+ *
+ * A paragraph that is only `[layout: cards]` draws nothing: it asks the `hero`
+ * style for its card look (see `layout.ts`). The `classic` style ignores it.
  *
  * A paragraph may also be one of these blocks, decided by its shape (else it
  * stays an ordinary paragraph, its markers literal):
@@ -133,6 +137,10 @@ const PROPERTY_FILL_IN = /^prop:(.*)$/is;
 const FILL_IN = /\{([^{}\n]*)\}/y;
 const BUTTON_LABEL = /^button:(.*)$/is;
 const HTTP_URL = /^https?:\/\/\S+$/i;
+/** A phone number to tap, in international form: `tel:+17785550100`. */
+const TEL_URL = /^tel:\+[1-9]\d{6,14}$/i;
+/** `[layout: cards]` alone in its paragraph: how the whole mail is drawn, not a block. */
+const CARDS_LAYOUT = /^\[layout: *cards\]$/i;
 
 const markupError = (reason: 'two_buttons' | 'button_not_alone' | 'bad_link'): Failure => ({
   ok: false,
@@ -180,7 +188,7 @@ function readHref(address: string, reader: Reader): { ok: true; href: EmailHref 
   }
   // A typed address is sent as written: a fill-in inside it would reach the customer as braces.
   if (/[{}]/.test(address)) return markupError('bad_link');
-  return isHttpUrl(address)
+  return isHttpUrl(address) || TEL_URL.test(address)
     ? { ok: true, href: { kind: 'url', url: address } }
     : markupError('bad_link');
 }
@@ -554,11 +562,16 @@ export function parseEmailBody(
   body: string,
   template: EmailTemplateKey,
   options?: MarkupOptions,
-): { ok: true; blocks: EmailBlock[] } | Failure {
+): { ok: true; blocks: EmailBlock[]; cards?: true } | Failure {
   const reader = readerFor(template, 'body', options);
   const blocks: EmailBlock[] = [];
   let hasButton = false;
+  let cards = false;
   for (const paragraph of paragraphsOf(body)) {
+    if (CARDS_LAYOUT.test(paragraph)) {
+      cards = true;
+      continue;
+    }
     const read = readParagraph(paragraph, reader);
     if (!read.ok) return read;
     for (const block of read.blocks) {
@@ -574,7 +587,7 @@ export function parseEmailBody(
       blocks.push(block);
     }
   }
-  return { ok: true, blocks };
+  return cards ? { ok: true, blocks, cards } : { ok: true, blocks };
 }
 
 /** The parts of a template's subject: text and fill-ins, nothing else is markup there. */

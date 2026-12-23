@@ -89,6 +89,24 @@ function text(value: unknown): string | undefined {
   return trimmed === '' ? undefined : trimmed;
 }
 
+/**
+ * `12 Main St, Apt 4, Austin, TX 78701`: the order form's address on one line.
+ * Nothing without a street and a city; the apartment, the province or state and
+ * the postal or ZIP code are left out when the form has none.
+ */
+function formAddress(form: Readonly<Record<string, unknown>>): string | undefined {
+  const street = text(form.streetAddress);
+  const city = text(form.city);
+  if (!street || !city) return undefined;
+  const region = [
+    text(form.state) ?? text(form.province),
+    text(form.zipCode) ?? text(form.postalCode),
+  ]
+    .filter((part) => part !== undefined)
+    .join(' ');
+  return [street, text(form.aptUnit), city, region].filter(Boolean).join(', ');
+}
+
 /** `${siteUrl}/track`, without doubling a trailing slash; nothing for a site with no address. */
 function trackingLink(siteUrl: string | null): string | undefined {
   const base = text(siteUrl)?.replace(/\/+$/, '');
@@ -127,6 +145,11 @@ export function fillInValuesForLead(
   const values = defined({
     'first name': text(lead.form.firstName) ?? firstWord,
     'last name': text(lead.form.lastName) ?? text(otherWords.join(' ')),
+    // A one-word name has no last name; this one is always there when a name is.
+    'full name':
+      text(lead.fullName)?.replace(/\s+/g, ' ') ??
+      text([text(lead.form.firstName), text(lead.form.lastName)].filter(Boolean).join(' ')),
+    address: formAddress(lead.form),
     'site name': text(site.siteName),
     plan: plan ? text(plan.name) : text(lead.form.planLabel),
     price: plan ? formatPlanPrice(plan) : undefined,
@@ -193,6 +216,8 @@ export function sampleFillInValues(
   const values = {
     'first name': 'Nadia',
     'last name': 'Khan',
+    'full name': 'Nadia Khan',
+    address: '123 Sample Street, Toronto, ON M5V 2T6',
     'site name': site.siteName,
     plan: 'Rogers 60GB',
     price: formatPlanPrice({ priceMinor: 4000, billingPeriod: 'month' }),

@@ -500,6 +500,7 @@ describe('fillInValuesForLead', () => {
     ).toEqual({
       'first name': 'Nadia',
       'last name': 'Khan',
+      'full name': 'Nadia Khan',
       'site name': 'Get Canada Sim',
       plan: 'Rogers 60GB',
       price: '$40.00/month',
@@ -526,6 +527,7 @@ describe('fillInValuesForLead', () => {
     ).toEqual({
       'first name': 'Mary',
       'last name': 'Ann Lee',
+      'full name': 'Mary Ann Lee',
       'site name': 'CanadaWide',
       plan: 'Freedom 20GB',
     });
@@ -543,8 +545,38 @@ describe('fillInValuesForLead', () => {
       },
       { siteName: 'CanadaWide', siteUrl: null },
     );
-    expect(values).toEqual({ 'first name': 'Cher', 'site name': 'CanadaWide' });
+    expect(values).toEqual({
+      'first name': 'Cher',
+      'full name': 'Cher',
+      'site name': 'CanadaWide',
+    });
     expect(values).not.toHaveProperty('code');
+  });
+});
+
+describe('the address fill-in', () => {
+  const addressOf = (form: Record<string, unknown>) =>
+    fillInValuesForLead(
+      {
+        leadType: 'internet',
+        externalRef: null,
+        customValues: {},
+        fullName: 'Ann',
+        form,
+        order: null,
+      },
+      site,
+    ).address;
+
+  it('puts the form’s address on one line, the apartment when there is one', () => {
+    const form = { streetAddress: '12 Main St', city: 'Austin', state: 'TX', zipCode: '78701' };
+    expect(addressOf(form)).toBe('12 Main St, Austin, TX 78701');
+    expect(addressOf({ ...form, aptUnit: 'Apt 4' })).toBe('12 Main St, Apt 4, Austin, TX 78701');
+  });
+
+  it('is left out without a street and a city', () => {
+    expect(addressOf({ city: 'Austin', state: 'TX' })).toBeUndefined();
+    expect(addressOf({ streetAddress: '12 Main St' })).toBeUndefined();
   });
 });
 
@@ -553,6 +585,8 @@ describe('sampleFillInValues', () => {
     expect(sampleFillInValues(site)).toEqual({
       'first name': 'Nadia',
       'last name': 'Khan',
+      'full name': 'Nadia Khan',
+      address: '123 Sample Street, Toronto, ON M5V 2T6',
       'site name': 'Get Canada Sim',
       plan: 'Rogers 60GB',
       price: '$40.00/month',
