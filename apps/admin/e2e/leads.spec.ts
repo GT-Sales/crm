@@ -102,7 +102,9 @@ test('a click opens the panel at once, with one loading bar, whatever the page s
   const panel = page.getByRole('complementary', { name: 'Lead', exact: true });
   await expect(panel).toBeVisible({ timeout: 500 });
   await expect(page).toHaveURL(/lead=/);
-  await expect(panel.getByRole('heading', { name: 'Contact', exact: true })).toBeVisible();
+  await expect(
+    panel.getByRole('heading', { name: 'Contact & customer', exact: true }),
+  ).toBeVisible();
   await opened;
   await expect(bar).toHaveAttribute('data-phase', 'idle');
   // Long enough for a second bar to have shown itself.
