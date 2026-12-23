@@ -9,24 +9,20 @@ import {
   type LeadTypeCount,
   type PropertyCatalog,
 } from '@gt-sales/contracts';
-import { Button, NativeSelect, Popover, PopoverContent, PopoverTrigger } from '@gt-sales/ui';
-import { PlusIcon, XIcon } from 'lucide-react';
+import { Button, NativeSelect } from '@gt-sales/ui';
+import { PlusIcon } from 'lucide-react';
 
-import {
-  offeredProperties,
-  propertyFilterParts,
-  propertyOperatorLabel,
-} from '../leads/lead-fields';
+import { offeredProperties, propertyOperatorLabel } from '../leads/lead-fields';
 
 /** The most field filters one view holds, as on Leads. */
 const MAX_FIELD_FILTERS = 10;
 
 /**
- * Filters on any lead field (City, Province, Current provider, a custom
+ * Adds a filter on any lead field (City, Province, Current provider, a custom
  * property…), the same conditions the Leads page offers, for every card of
- * the dashboard. Each active filter is a chip that removes it.
+ * the dashboard. It sits inside the filter panel, which shows what is active.
  */
-export function FieldFilters({
+export function FieldFilterForm({
   catalog,
   leadType,
   types,
@@ -41,7 +37,6 @@ export function FieldFilters({
   onChange(next: LeadPropertyFilter[]): void;
 }) {
   const properties = offeredProperties(catalog, leadType, types);
-  const [open, setOpen] = useState(false);
   const [key, setKey] = useState('');
   const [op, setOp] = useState<LeadPropertyOperator>('eq');
   const [value, setValue] = useState('');
@@ -109,7 +104,6 @@ export function FieldFilters({
     if (!canAdd || !candidate) return;
     onChange([...filters, candidate]);
     setValue('');
-    setOpen(false);
   }
 
   if (properties.length === 0) return null;
@@ -124,103 +118,75 @@ export function FieldFilters({
           : 'text';
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {filters.map((filter, index) => {
-        const { label, condition } = propertyFilterParts(leadType, filter, catalog);
-        return (
-          <span
-            key={`${filter.key}-${index}`}
-            className="inline-flex items-center gap-1 rounded-full border bg-muted/40 py-0.5 pr-1 pl-2.5 text-xs"
-          >
-            <span className="font-medium">{label}</span> {condition}
-            <button
-              type="button"
-              aria-label={`Remove the ${label} filter`}
-              onClick={() => onChange(filters.filter((_, at) => at !== index))}
-              className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <XIcon aria-hidden="true" className="size-3" />
-            </button>
-          </span>
-        );
-      })}
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={filters.length >= MAX_FIELD_FILTERS}
-          >
-            <PlusIcon aria-hidden="true" />
-            Field filter
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-72">
-          <form aria-label="Add a field filter" onSubmit={submit} className="flex flex-col gap-3">
-            <label className="flex flex-col gap-1 text-xs font-medium">
-              Field
-              <NativeSelect
-                value={property?.key ?? ''}
-                onChange={(event) => choose(event.target.value)}
-              >
-                {properties.map((entry) => (
-                  <option key={entry.key} value={entry.key}>
-                    {entry.label}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-medium">
-              Condition
-              <NativeSelect
-                value={activeOp}
-                onChange={(event) => {
-                  const next = operators.find((entry) => entry === event.target.value);
-                  if (next) setOp(next);
-                }}
-              >
-                {operators.map((entry) => (
-                  <option key={entry} value={entry}>
-                    {property ? propertyOperatorLabel(property.kind, entry) : entry}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
-            {needsValue ? (
-              <label className="flex flex-col gap-1 text-xs font-medium">
-                Value
-                {property?.kind === 'yesNo' ? (
-                  <NativeSelect value={value} onChange={(event) => setValue(event.target.value)}>
-                    <option value="">Choose…</option>
-                    <option value="true">Yes</option>
-                    <option value="false">No</option>
-                  </NativeSelect>
-                ) : property?.options && property.options.length > 0 ? (
-                  <NativeSelect value={value} onChange={(event) => setValue(event.target.value)}>
-                    <option value="">Choose…</option>
-                    {property.options.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                ) : (
-                  <input
-                    type={inputType}
-                    value={value}
-                    onChange={(event) => setValue(event.target.value)}
-                    className="h-8 rounded-md border bg-background px-2 text-sm"
-                  />
-                )}
-              </label>
-            ) : null}
-            <Button type="submit" size="sm" disabled={!canAdd}>
-              Add filter
-            </Button>
-          </form>
-        </PopoverContent>
-      </Popover>
-    </div>
+    <form
+      aria-label="Add a field filter"
+      onSubmit={submit}
+      className="grid items-end gap-3 sm:grid-cols-3"
+    >
+      <label className="flex flex-col gap-1 text-xs font-medium">
+        Field
+        <NativeSelect value={property?.key ?? ''} onChange={(event) => choose(event.target.value)}>
+          {properties.map((entry) => (
+            <option key={entry.key} value={entry.key}>
+              {entry.label}
+            </option>
+          ))}
+        </NativeSelect>
+      </label>
+      <label className="flex flex-col gap-1 text-xs font-medium">
+        Condition
+        <NativeSelect
+          value={activeOp}
+          onChange={(event) => {
+            const next = operators.find((entry) => entry === event.target.value);
+            if (next) setOp(next);
+          }}
+        >
+          {operators.map((entry) => (
+            <option key={entry} value={entry}>
+              {property ? propertyOperatorLabel(property.kind, entry) : entry}
+            </option>
+          ))}
+        </NativeSelect>
+      </label>
+      {needsValue ? (
+        <label className="flex flex-col gap-1 text-xs font-medium">
+          Value
+          {property?.kind === 'yesNo' ? (
+            <NativeSelect value={value} onChange={(event) => setValue(event.target.value)}>
+              <option value="">Choose…</option>
+              <option value="true">Yes</option>
+              <option value="false">No</option>
+            </NativeSelect>
+          ) : property?.options && property.options.length > 0 ? (
+            <NativeSelect value={value} onChange={(event) => setValue(event.target.value)}>
+              <option value="">Choose…</option>
+              {property.options.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </NativeSelect>
+          ) : (
+            <input
+              type={inputType}
+              value={value}
+              onChange={(event) => setValue(event.target.value)}
+              className="h-9 w-full min-w-0 rounded-md border bg-card px-2.5 text-sm font-normal"
+            />
+          )}
+        </label>
+      ) : null}
+      <Button
+        type="submit"
+        variant="outline"
+        size="sm"
+        className="sm:col-span-3"
+        disabled={!canAdd}
+      >
+        <PlusIcon aria-hidden="true" />
+        Add filter
+      </Button>
+    </form>
   );
 }

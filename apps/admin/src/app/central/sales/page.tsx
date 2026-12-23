@@ -7,13 +7,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   centralSalesRequestSchema,
   type CentralSalesRequest,
+  type CentralSalesResponse,
   type StaffWorkspace,
 } from '@gt-sales/contracts';
 import { Button, Input } from '@gt-sales/ui';
 import { useCentralSites } from '../../../components/central-sites';
 import { useStaffSession } from '../../../components/staff-session-provider';
-import { useResource } from '../../../lib/use-resource';
+import { useCentralResource, type CentralAnswers } from '../../../components/central-context';
 import { centralSales } from '../../../lib/api';
+
+const salesAnswers: CentralAnswers<CentralSalesResponse> = new WeakMap();
 
 const metrics = [
   ['leads', 'New leads'],
@@ -68,7 +71,7 @@ function Sales({
           From
           <Input
             type="date"
-            className="mt-1 bg-background"
+            className="mt-1 bg-card"
             value={filter.from}
             onChange={(e) => setFilter({ ...filter, from: e.target.value })}
           />
@@ -77,7 +80,7 @@ function Sales({
           Through
           <Input
             type="date"
-            className="mt-1 bg-background"
+            className="mt-1 bg-card"
             value={filter.to}
             onChange={(e) => setFilter({ ...filter, to: e.target.value })}
           />
@@ -85,7 +88,7 @@ function Sales({
         <label>
           Form status
           <select
-            className="mt-1 block h-9 w-full rounded-md border bg-background px-3"
+            className="mt-1 block h-9 w-full rounded-md border bg-card px-3"
             value={filter.status}
             onChange={(e) => {
               const status = e.target.value;
@@ -104,7 +107,7 @@ function Sales({
         {sites.map((site) => (
           <label
             key={site.id}
-            className="flex items-center gap-2 rounded-lg border bg-background px-3 py-2"
+            className="flex items-center gap-2 rounded-lg border bg-card px-3 py-2"
           >
             <input
               type="checkbox"
@@ -180,7 +183,7 @@ function Results({
   token: string;
 }) {
   const load = useMemo(() => () => centralSales(token, filter), [token, filter]);
-  const { data, error, reload } = useResource(load);
+  const { data, error, reload } = useCentralResource(salesAnswers, JSON.stringify(filter), load);
   if (error)
     return (
       <p role="alert">
@@ -195,7 +198,7 @@ function Results({
     <>
       <dl className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
         {metrics.map(([key, label]) => (
-          <div key={key} className="rounded-xl border bg-background p-4">
+          <div key={key} className="rounded-xl border bg-card p-4">
             <dt className="text-sm text-muted-foreground">{label}</dt>
             <dd className="mt-2 text-3xl font-semibold tabular-nums">
               {data.totals[key].toLocaleString()}
@@ -207,7 +210,7 @@ function Results({
         <h2 className="font-semibold">Site report</h2>
         <ExportReport token={token} filter={filter} />
       </div>
-      <div className="overflow-x-auto rounded-xl border bg-background">
+      <div className="overflow-x-auto rounded-xl border bg-card">
         <table
           aria-label="Sales by site"
           className="w-full whitespace-nowrap text-right text-sm tabular-nums"

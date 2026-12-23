@@ -4,11 +4,15 @@ import { useMemo, useState } from 'react';
 import type { CentralSettingsResponse } from '@gt-sales/contracts';
 import { Button } from '@gt-sales/ui';
 import { centralSettings } from '../lib/api';
-import { useResource } from '../lib/use-resource';
+import { useCentralResource, type CentralAnswers } from './central-context';
 import { toastPromise } from '../lib/toast';
 
+const settingsAnswers: CentralAnswers<CentralSettingsResponse> = new WeakMap();
+
 export function useReportSettings(token?: string) {
-  return useResource(
+  return useCentralResource(
+    settingsAnswers,
+    'settings',
     useMemo(
       () => (token ? () => centralSettings(token, { operation: 'read' }) : undefined),
       [token],
@@ -19,11 +23,12 @@ export function useReportSettings(token?: string) {
 export function ReportSettings({ token }: { token: string }) {
   const { data, loading, error, mutate, reload } = useReportSettings(token);
   if (error) return <Button onClick={() => void reload()}>Retry settings</Button>;
-  if (!data || loading) return <p role="status">Loading settings…</p>;
+  if (!data) return <p role="status">Loading settings…</p>;
   return (
     <Defaults
       key={data.revision}
       settings={data}
+      refreshing={loading}
       token={token}
       refresh={reload}
       saved={(result) => mutate(() => result)}
@@ -33,11 +38,13 @@ export function ReportSettings({ token }: { token: string }) {
 
 function Defaults({
   settings,
+  refreshing,
   token,
   refresh,
   saved,
 }: {
   settings: CentralSettingsResponse;
+  refreshing: boolean;
   token: string;
   refresh: () => Promise<void>;
   saved: (result: CentralSettingsResponse) => void;
@@ -65,7 +72,7 @@ function Defaults({
     }
   };
   return (
-    <section className="max-w-xl rounded-xl border bg-background p-6">
+    <section className="max-w-xl rounded-xl border bg-card p-6">
       <h1 className="text-xl font-semibold">Shared report defaults</h1>
       <p className="mt-2 text-sm text-muted-foreground">
         These filters apply to everyone who opens the central sales report. Site dashboards keep
@@ -99,7 +106,7 @@ function Defaults({
         </div>
       </fieldset>
       <Button
-        disabled={busy || (days === settings.days && status === settings.status)}
+        disabled={busy || refreshing || (days === settings.days && status === settings.status)}
         onClick={() => void save()}
       >
         Save shared defaults

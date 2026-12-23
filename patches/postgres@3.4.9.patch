@@ -1,0 +1,44 @@
+diff --git a/cjs/src/connection.js b/cjs/src/connection.js
+index 07f6716702ac888215c86ad6e0071aaf55ae519c..21782413e2ffe995208fb2470d636092fd5f6cad 100644
+--- a/cjs/src/connection.js
++++ b/cjs/src/connection.js
+@@ -170,11 +170,15 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+         : (query = q, query.active = true)
+ 
+       build(q)
+-      return write(toBuffer(q))
++      const ready = write(toBuffer(q))
+         && !q.describeFirst
+         && !q.cursorFn
+         && sent.length < max_pipeline
+-        && (!q.options.onexecute || q.options.onexecute(connection))
++      if (q.options.onexecute) {
++        q.options.onexecute(connection)
++        return false
++      }
++      return ready
+     } catch (error) {
+       sent.length === 0 && write(Sync)
+       errored(error)
+diff --git a/src/connection.js b/src/connection.js
+index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..d1595f04a88477de1b993b0557aa8f80511d04b3 100644
+--- a/src/connection.js
++++ b/src/connection.js
+@@ -170,11 +170,15 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+         : (query = q, query.active = true)
+ 
+       build(q)
+-      return write(toBuffer(q))
++      const ready = write(toBuffer(q))
+         && !q.describeFirst
+         && !q.cursorFn
+         && sent.length < max_pipeline
+-        && (!q.options.onexecute || q.options.onexecute(connection))
++      if (q.options.onexecute) {
++        q.options.onexecute(connection)
++        return false
++      }
++      return ready
+     } catch (error) {
+       sent.length === 0 && write(Sync)
+       errored(error)

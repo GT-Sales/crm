@@ -37,10 +37,11 @@ export interface Resource<T> {
 /**
  * Loads `load()` whenever it changes (memoise it with `useCallback`), keeping
  * only the newest answer: a slow response to an earlier filter can never
- * overwrite a newer one. `undefined` (no session or site yet) loads nothing.
+ * overwrite a newer one. `undefined` (no session or site yet) loads nothing. `initial` is shown
+ * until the first answer arrives.
  */
-export function useResource<T>(load: (() => Promise<T>) | undefined): Resource<T> {
-  const [data, setData] = useState<T>();
+export function useResource<T>(load: (() => Promise<T>) | undefined, initial?: T): Resource<T> {
+  const [data, setData] = useState<T | undefined>(initial);
   const [error, setError] = useState<string>();
   const [failure, setFailure] = useState<unknown>();
   const [loading, setLoading] = useState(false);

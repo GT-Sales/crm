@@ -1,5 +1,5 @@
-import { CentralSites } from '../../components/central-sites';
+import { CentralOverview } from '../../components/central-overview';
 
 export default function CentralHome() {
-  return <CentralSites />;
+  return <CentralOverview />;
 }

@@ -1,7 +1,7 @@
 import { staffWorkspaceSchema } from '@gt-sales/contracts';
 import { parseStaffAccess } from '../staff/store.js';
 import { decideAccess, type StaffAction } from '../staff/authorization.js';
-import { withActorTx, type StaffAccessRow, type TenantTransaction } from '@gt-sales/db';
+import { uuidSql, withActorTx, type StaffAccessRow, type TenantTransaction } from '@gt-sales/db';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 
@@ -15,6 +15,12 @@ const outcomeSchema = z.enum([
   'site_denied',
   'unavailable',
 ]);
+
+/** An action or outcome name as a literal; throws on anything but lower-case dotted words. */
+export function nameSql(value: string) {
+  if (!/^[a-z_.]{1,64}$/.test(value)) throw new Error('central decision names must be plain words');
+  return sql.raw(`'${value}'::text`);
+}
 
 // Read every selected membership in one statement snapshot. Missing memberships
 // produce no row, so require the complete set of unique, validated site IDs.
@@ -103,9 +109,13 @@ export class DatabaseCentralAdminStore implements CentralAdminStore {
     const { actorId, requestId, action, outcome, workspaceId } = event;
     return this.runAsActor(actorId, async (tx) => {
       if (outcome === 'unavailable' && !(await this.schemaReady(tx))) return outcome;
+      // Literals, not bind parameters, so the statement takes one round trip
+      // instead of two (see `tenantContextStatement`). Only UUIDs and plain
+      // dotted names get through.
       const [row] = await tx.execute<{ outcome: string }>(sql`
         select app.record_central_admin_decision(
-          ${requestId}::uuid, ${action}::text, ${outcome}::text, ${workspaceId}::uuid
+          ${uuidSql(requestId)}, ${nameSql(action)}, ${nameSql(outcome)},
+          ${workspaceId === null ? sql.raw('null::uuid') : uuidSql(workspaceId)}
         ) as outcome
       `);
       return outcomeSchema.parse(row?.outcome);

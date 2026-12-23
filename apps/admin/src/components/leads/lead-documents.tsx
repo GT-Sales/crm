@@ -21,6 +21,7 @@ import { dateTimeLabel, relativeTime } from '../../lib/dates';
 import { downloadNavigation } from '../../lib/file-links';
 import { describeError } from '../../lib/error-text';
 import { errorReason } from '../../lib/use-resource';
+import { RecordSection } from './record-section';
 
 /** Names for each document type, in the order the card lists them. */
 const DOCUMENT_LABELS: Readonly<Record<string, string>> = {
@@ -114,6 +115,7 @@ export function LeadDocuments({
   canDownload,
   canReview,
   onReviewed,
+  embedded = false,
 }: {
   accessToken: string;
   workspaceId: string;
@@ -121,34 +123,42 @@ export function LeadDocuments({
   canDownload: boolean;
   canReview: boolean;
   onReviewed(): Promise<void>;
+  /** Inside the lead's details card, as one of its sections rather than a card of its own. */
+  embedded?: boolean;
 }) {
   if (documents.length === 0) return null;
   const ordered = [...documents].sort(
     (a, b) => rank(a.documentType) - rank(b.documentType) || a.createdAt.localeCompare(b.createdAt),
   );
+  const list = (
+    <>
+      <ul className="flex flex-col divide-y" aria-label="Documents">
+        {ordered.map((document) => (
+          <DocumentRow
+            key={document.id}
+            accessToken={accessToken}
+            workspaceId={workspaceId}
+            document={document}
+            canDownload={canDownload}
+            canReview={canReview}
+            inlinePreview
+            onReviewed={onReviewed}
+          />
+        ))}
+      </ul>
+      {canDownload ? null : (
+        <p className="text-xs text-muted-foreground">
+          Opening documents needs the document download permission, which an owner can grant.
+        </p>
+      )}
+    </>
+  );
+  if (embedded) return <RecordSection title="Documents">{list}</RecordSection>;
   return (
     <Card>
       <CardContent className="flex flex-col gap-2">
         <h2 className="text-base font-semibold">Documents</h2>
-        <ul className="flex flex-col divide-y" aria-label="Documents">
-          {ordered.map((document) => (
-            <DocumentRow
-              key={document.id}
-              accessToken={accessToken}
-              workspaceId={workspaceId}
-              document={document}
-              canDownload={canDownload}
-              canReview={canReview}
-              inlinePreview
-              onReviewed={onReviewed}
-            />
-          ))}
-        </ul>
-        {canDownload ? null : (
-          <p className="text-xs text-muted-foreground">
-            Opening documents needs the document download permission, which an owner can grant.
-          </p>
-        )}
+        {list}
       </CardContent>
     </Card>
   );

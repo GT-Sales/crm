@@ -608,6 +608,13 @@ sequence) and `wait`.
   longer usable is skipped whole and marked "Needs attention".
 - A `notify_staff` step mails the member's verified sign-in address
   (`memberships.notification_email`), which is never shown.
+  It may also mail up to five addresses with no account here (`emails`), and
+  with `includeDetails` it sends the **lead alert**: everything the customer
+  submitted, date of birth included, under the site's own name, colour and
+  sender (`automations/lead-alert-email.ts`). Activating a step with the
+  details needs `lead.manage`, the job carries only the lead's id, and a lead
+  archived, restricted or erased before the send is not mailed. Ask AI sees
+  how many outside addresses a step has, never which.
 - A Test run mails only the caller's own address.
 
 ### 6.9 Reports

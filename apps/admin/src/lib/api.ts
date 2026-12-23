@@ -1185,6 +1185,10 @@ export function getCentralSites(token: string) {
   return client(token).staff.centralSites();
 }
 
+export function centralOverview(token: string) {
+  return client(token).staff.centralOverview();
+}
+
 export function centralStaff(token: string, body: Parameters<StaffClient['centralStaff']>[0]) {
   return client(token).staff.centralStaff(body);
 }

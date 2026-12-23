@@ -7,6 +7,8 @@ import {
   analyticsRangeDays,
   leadTypeLabel,
   type AnalyticsCompare,
+  type LeadTypeCount,
+  type PropertyCatalog,
 } from '@gt-sales/contracts';
 import { Button, NativeSelect, Popover, PopoverContent, PopoverTrigger, cn } from '@gt-sales/ui';
 import {
@@ -29,6 +31,9 @@ import {
   type DashboardState,
   type PeriodKey,
 } from './analytics-query';
+import { FieldFilterForm } from './field-filters';
+import { sourceLabel } from './insight-layout';
+import { propertyFilterParts } from '../leads/lead-fields';
 
 export interface FilterOptions {
   types: readonly string[];
@@ -36,6 +41,54 @@ export interface FilterOptions {
   partners: readonly { code: string; name: string | null }[];
   members: readonly { actorId: string; name: string }[];
   plans: readonly { id: string; name: string }[];
+  /** Whether any lead of the period is assigned to somebody. */
+  assignees: boolean;
+  /** Whether any order of the period has a payment recorded. */
+  payments: boolean;
+}
+
+/** The periods one click away; the rest are behind the date button. */
+const QUICK_PERIODS = [
+  { key: 'today', label: 'Today' },
+  { key: '7d', label: '7 days' },
+  { key: '30d', label: '30 days' },
+  { key: 'this_month', label: 'This month' },
+] as const satisfies readonly { key: PeriodKey; label: string }[];
+
+/** One choice of a few, side by side. */
+function Segments<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string | undefined;
+  options: readonly { key: T; label: string }[];
+  onChange(key: T): void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-muted p-0.5"
+    >
+      {options.map((option) => (
+        <button
+          key={option.key}
+          type="button"
+          aria-pressed={option.key === value}
+          onClick={() => onChange(option.key)}
+          className={cn(
+            'h-8 rounded-md px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+            option.key === value && 'bg-card font-medium text-foreground shadow-sm',
+          )}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 const PAYMENT_LABELS: Record<string, string> = {
@@ -263,6 +316,8 @@ export function FilterBar({
   state,
   leadType,
   options,
+  catalog,
+  summaryTypes,
   onChange,
   today = utcToday(),
 }: {
@@ -270,6 +325,10 @@ export function FilterBar({
   /** The type the page settled on (undefined = all types). */
   leadType: string | undefined;
   options: FilterOptions;
+  /** The site's lead fields, for filters on any of them. */
+  catalog: PropertyCatalog;
+  /** The leads summary's types with their properties in use, once loaded. */
+  summaryTypes: readonly LeadTypeCount[] | undefined;
   onChange(next: DashboardState): void;
   today?: string;
 }) {
@@ -281,11 +340,8 @@ export function FilterBar({
     onChange({ ...state, period, ...range, group: defaultGroup(range.from, range.to) });
     setDateOpen(false);
   };
-  const chips: { key: FilterKey | 'type'; label: string }[] = [];
-  if (options.types.length > 1 && state.type && state.type !== 'all' && leadType) {
-    chips.push({ key: 'type', label: `Type: ${leadTypeLabel(leadType)}` });
-  }
-  if (state.source) chips.push({ key: 'source', label: `Source: ${state.source}` });
+  const chips: { key: FilterKey; label: string }[] = [];
+  if (state.source) chips.push({ key: 'source', label: `Source: ${sourceLabel(state.source)}` });
   if (state.partner) {
     const name = options.partners.find((p) => p.code === state.partner)?.name ?? state.partner;
     chips.push({ key: 'partner', label: `Partner: ${name}` });
@@ -311,15 +367,22 @@ export function FilterBar({
       label: `Delivery: ${state.delivery === 'esim' ? 'eSIM' : 'Physical SIM'}`,
     });
   }
-  const filterCount = chips.length;
-  const removeChip = (key: FilterKey | 'type') => {
-    if (key === 'type') {
-      const { delivery: _delivery, plan: _plan, ...rest } = state;
-      onChange({ ...rest, type: 'all' });
-      return;
-    }
-    onChange(withFilter(state, key, ''));
+  const fields = state.where ?? [];
+  const setFields = (where: DashboardState['where']) => {
+    const { where: _where, ...rest } = state;
+    onChange(where && where.length > 0 ? { ...rest, where } : rest);
   };
+  const active = [
+    ...chips.map((chip) => ({ ...chip, remove: () => onChange(withFilter(state, chip.key, '')) })),
+    ...fields.map((filter, index) => {
+      const { label, condition } = propertyFilterParts(leadType, filter, catalog);
+      return {
+        key: `field-${index}`,
+        label: `${label} ${condition}`,
+        remove: () => setFields(fields.filter((_, at) => at !== index)),
+      };
+    }),
+  ];
   const clearAll = () => {
     const {
       source: _s,
@@ -328,220 +391,251 @@ export function FilterBar({
       payment: _pay,
       plan: _plan,
       delivery: _d,
+      where: _w,
       ...rest
     } = state;
-    onChange(options.types.length > 1 ? { ...rest, type: 'all' } : rest);
+    onChange(rest);
+  };
+  const setType = (type: string) => {
+    // A plan and a delivery belong to one type.
+    const { delivery: _delivery, plan: _plan, ...rest } = state;
+    onChange({ ...rest, type });
   };
 
   return (
     <div
       role="search"
       aria-label="Dashboard filters"
-      className="flex min-w-0 flex-col items-end gap-2"
+      className="flex min-w-0 flex-col gap-2.5 rounded-xl border bg-card p-2.5"
     >
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <Popover open={dateOpen} onOpenChange={setDateOpen}>
-          <PopoverTrigger asChild>
-            <Button type="button" variant="outline" size="sm" className="h-9 gap-2 bg-card">
-              <CalendarIcon className="size-4 text-muted-foreground" aria-hidden="true" />
-              <span className="font-medium">{PERIOD_LABELS[state.period]}</span>
-              <span className="hidden text-muted-foreground tabular-nums sm:inline">
-                {rangeLabel(state.from, state.to)}
-              </span>
-              <span className="sr-only">, change the period or choose a custom range</span>
-              <ChevronDownIcon className="size-4 text-muted-foreground" aria-hidden="true" />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-[min(94vw,46rem)] p-0">
-            <div className="flex flex-col sm:flex-row">
-              <div
-                role="group"
-                aria-label="Period"
-                className="flex flex-row flex-wrap gap-1 border-b p-2 sm:w-40 sm:flex-col sm:border-r sm:border-b-0"
-              >
-                {PERIOD_KEYS.filter((key) => key !== 'custom').map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={state.period === key}
-                    onClick={() => setPeriod(key)}
-                    className={cn(
-                      'rounded-md px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-muted',
-                      state.period === key && 'bg-accent font-medium text-accent-foreground',
-                    )}
-                  >
-                    {PERIOD_LABELS[key]}
-                  </button>
-                ))}
-              </div>
-              <div className="flex min-w-0 flex-1 flex-col gap-3 p-3">
-                <RangeCalendar
-                  from={state.from}
-                  to={state.to}
-                  today={today}
-                  onApply={(range) => {
-                    setDateOpen(false);
-                    onChange({
-                      ...state,
-                      period: 'custom',
-                      ...range,
-                      group: defaultGroup(range.from, range.to),
-                    });
-                  }}
-                />
-                <div className="flex items-center gap-2 border-t pt-3 text-sm">
-                  <span className="text-muted-foreground">Compare with</span>
-                  <Select
-                    label="Compare with"
-                    value={state.compare}
-                    onChange={(value) => {
-                      const compare = ANALYTICS_COMPARE_MODES.find((mode) => mode === value);
-                      if (compare)
-                        onChange({ ...state, compare: compare satisfies AnalyticsCompare });
+      <div className="flex flex-wrap items-center gap-2">
+        {options.types.length > 1 ? (
+          <Segments
+            label="Lead type"
+            value={leadType ?? 'all'}
+            options={[
+              ...options.types.map((type) => ({ key: type, label: leadTypeLabel(type) })),
+              { key: 'all', label: 'All' },
+            ]}
+            onChange={setType}
+          />
+        ) : null}
+        <div
+          className={cn(
+            'flex max-w-full flex-wrap items-center gap-2',
+            options.types.length > 1 && 'lg:ml-auto',
+          )}
+        >
+          <Segments
+            label="Quick ranges"
+            value={state.period}
+            options={QUICK_PERIODS}
+            onChange={setPeriod}
+          />
+          <Popover open={dateOpen} onOpenChange={setDateOpen}>
+            <PopoverTrigger asChild>
+              <Button type="button" variant="outline" size="sm" className="h-9 gap-2 bg-card">
+                <CalendarIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+                {QUICK_PERIODS.some((period) => period.key === state.period) ? null : (
+                  <span className="font-medium">{PERIOD_LABELS[state.period]}</span>
+                )}
+                <span className="text-muted-foreground tabular-nums">
+                  {rangeLabel(state.from, state.to)}
+                </span>
+                <span className="sr-only">, change the period or choose a custom range</span>
+                <ChevronDownIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-[min(94vw,46rem)] p-0">
+              <div className="flex flex-col sm:flex-row">
+                <div
+                  role="group"
+                  aria-label="Period"
+                  className="flex flex-row flex-wrap gap-1 border-b p-2 sm:w-40 sm:flex-col sm:border-r sm:border-b-0"
+                >
+                  {PERIOD_KEYS.filter((key) => key !== 'custom').map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={state.period === key}
+                      onClick={() => setPeriod(key)}
+                      className={cn(
+                        'rounded-md px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-muted',
+                        state.period === key && 'bg-accent font-medium text-accent-foreground',
+                      )}
+                    >
+                      {PERIOD_LABELS[key]}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex min-w-0 flex-1 flex-col gap-3 p-3">
+                  <RangeCalendar
+                    from={state.from}
+                    to={state.to}
+                    today={today}
+                    onApply={(range) => {
+                      setDateOpen(false);
+                      onChange({
+                        ...state,
+                        period: 'custom',
+                        ...range,
+                        group: defaultGroup(range.from, range.to),
+                      });
                     }}
-                    className="w-48"
-                  >
-                    {ANALYTICS_COMPARE_MODES.map((mode) => (
-                      <option key={mode} value={mode}>
-                        {COMPARE_LABELS[mode]}
-                      </option>
-                    ))}
-                  </Select>
+                  />
+                  <div className="flex items-center gap-2 border-t pt-3 text-sm">
+                    <span className="text-muted-foreground">Compare with</span>
+                    <Select
+                      label="Compare with"
+                      value={state.compare}
+                      onChange={(value) => {
+                        const compare = ANALYTICS_COMPARE_MODES.find((mode) => mode === value);
+                        if (compare)
+                          onChange({ ...state, compare: compare satisfies AnalyticsCompare });
+                      }}
+                      className="w-48"
+                    >
+                      {ANALYTICS_COMPARE_MODES.map((mode) => (
+                        <option key={mode} value={mode}>
+                          {COMPARE_LABELS[mode]}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
                 </div>
               </div>
-            </div>
-          </PopoverContent>
-        </Popover>
-        <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
-          <PopoverTrigger asChild>
-            <Button type="button" variant="outline" size="sm" className="h-9 gap-2 bg-card">
-              <ListFilterIcon className="size-4 text-muted-foreground" aria-hidden="true" />
-              Filters
-              {filterCount > 0 ? (
-                <span className="rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground tabular-nums">
-                  {filterCount}
-                </span>
-              ) : null}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-[min(92vw,20rem)]">
-            <div className="flex flex-col gap-3">
-              {options.types.length > 1 ? (
-                <FilterField label="Lead type">
-                  <Select
-                    label="Lead type"
-                    value={leadType ?? 'all'}
-                    onChange={(value) => {
-                      const { delivery: _delivery, plan: _plan, ...rest } = state;
-                      onChange({ ...rest, type: value });
-                    }}
-                  >
-                    <option value="all">All types</option>
-                    {options.types.map((type) => (
-                      <option key={type} value={type}>
-                        {leadTypeLabel(type)}
-                      </option>
-                    ))}
-                  </Select>
-                </FilterField>
-              ) : null}
-              <FilterField label="Source">
-                <Select
-                  label="Source"
-                  value={state.source ?? ''}
-                  onChange={(value) => onChange(withFilter(state, 'source', value))}
-                >
-                  <option value="">Any source</option>
-                  {unique([...(state.source ? [state.source] : []), ...options.sources]).map(
-                    (source) => (
-                      <option key={source} value={source}>
-                        {source}
-                      </option>
-                    ),
-                  )}
-                </Select>
-              </FilterField>
-              <FilterField label="Assigned to">
-                <Select
-                  label="Assigned to"
-                  value={state.assignee ?? ''}
-                  onChange={(value) => onChange(withFilter(state, 'assignee', value))}
-                >
-                  <option value="">Anyone</option>
-                  <option value="none">Unassigned</option>
-                  {options.members.map((member) => (
-                    <option key={member.actorId} value={member.actorId}>
-                      {member.name}
-                    </option>
-                  ))}
-                </Select>
-              </FilterField>
-              <FilterField label="Payment status">
-                <Select
-                  label="Payment status"
-                  value={state.payment ?? ''}
-                  onChange={(value) => onChange(withFilter(state, 'payment', value))}
-                >
-                  <option value="">Any payment</option>
-                  {Object.entries(PAYMENT_LABELS).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </Select>
-              </FilterField>
-              {options.plans.length > 0 ? (
-                <FilterField label="Plan">
-                  <Select
-                    label="Plan"
-                    value={state.plan ?? ''}
-                    onChange={(value) => onChange(withFilter(state, 'plan', value))}
-                  >
-                    <option value="">Any plan</option>
-                    {options.plans.map((plan) => (
-                      <option key={plan.id} value={plan.id}>
-                        {plan.name}
-                      </option>
-                    ))}
-                  </Select>
-                </FilterField>
-              ) : null}
-              {leadType === 'sim_order' ? (
-                <FilterField label="Delivery">
-                  <Select
-                    label="Delivery"
-                    value={state.delivery ?? ''}
-                    onChange={(value) => onChange(withFilter(state, 'delivery', value))}
-                  >
-                    <option value="">Any delivery</option>
-                    <option value="esim">eSIM</option>
-                    <option value="pickup">Physical SIM</option>
-                  </Select>
-                </FilterField>
-              ) : null}
-              {filterCount > 0 ? (
-                <Button type="button" variant="ghost" size="sm" onClick={clearAll}>
-                  <XIcon className="size-4" aria-hidden="true" />
-                  Clear filters ({filterCount})
-                </Button>
-              ) : null}
-            </div>
-          </PopoverContent>
-        </Popover>
+            </PopoverContent>
+          </Popover>
+          <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
+            <PopoverTrigger asChild>
+              <Button type="button" variant="outline" size="sm" className="h-9 gap-2 bg-card">
+                <ListFilterIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+                Filters
+                {active.length > 0 ? (
+                  <span className="rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground tabular-nums">
+                    {active.length}
+                  </span>
+                ) : null}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-[min(92vw,30rem)]">
+              <div className="flex flex-col gap-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {options.sources.length > 0 || state.source ? (
+                    <FilterField label="Source">
+                      <Select
+                        label="Source"
+                        value={state.source ?? ''}
+                        onChange={(value) => onChange(withFilter(state, 'source', value))}
+                      >
+                        <option value="">Any source</option>
+                        {unique([...(state.source ? [state.source] : []), ...options.sources]).map(
+                          (source) => (
+                            <option key={source} value={source}>
+                              {sourceLabel(source)}
+                            </option>
+                          ),
+                        )}
+                      </Select>
+                    </FilterField>
+                  ) : null}
+                  {options.assignees || state.assignee ? (
+                    <FilterField label="Assigned to">
+                      <Select
+                        label="Assigned to"
+                        value={state.assignee ?? ''}
+                        onChange={(value) => onChange(withFilter(state, 'assignee', value))}
+                      >
+                        <option value="">Anyone</option>
+                        <option value="none">Unassigned</option>
+                        {options.members.map((member) => (
+                          <option key={member.actorId} value={member.actorId}>
+                            {member.name}
+                          </option>
+                        ))}
+                      </Select>
+                    </FilterField>
+                  ) : null}
+                  {options.payments || state.payment ? (
+                    <FilterField label="Payment status">
+                      <Select
+                        label="Payment status"
+                        value={state.payment ?? ''}
+                        onChange={(value) => onChange(withFilter(state, 'payment', value))}
+                      >
+                        <option value="">Any payment</option>
+                        {Object.entries(PAYMENT_LABELS).map(([key, label]) => (
+                          <option key={key} value={key}>
+                            {label}
+                          </option>
+                        ))}
+                      </Select>
+                    </FilterField>
+                  ) : null}
+                  {options.plans.length > 0 ? (
+                    <FilterField label="Plan">
+                      <Select
+                        label="Plan"
+                        value={state.plan ?? ''}
+                        onChange={(value) => onChange(withFilter(state, 'plan', value))}
+                      >
+                        <option value="">Any plan</option>
+                        {options.plans.map((plan) => (
+                          <option key={plan.id} value={plan.id}>
+                            {plan.name}
+                          </option>
+                        ))}
+                      </Select>
+                    </FilterField>
+                  ) : null}
+                  {leadType === 'sim_order' ? (
+                    <FilterField label="Delivery">
+                      <Select
+                        label="Delivery"
+                        value={state.delivery ?? ''}
+                        onChange={(value) => onChange(withFilter(state, 'delivery', value))}
+                      >
+                        <option value="">Any delivery</option>
+                        <option value="esim">eSIM</option>
+                        <option value="pickup">Physical SIM</option>
+                      </Select>
+                    </FilterField>
+                  ) : null}
+                </div>
+                <fieldset className="flex flex-col gap-2 border-t pt-3">
+                  <legend className="sr-only">Any other field</legend>
+                  <p aria-hidden="true" className="text-xs font-medium text-muted-foreground">
+                    Or filter by any other field
+                  </p>
+                  <FieldFilterForm
+                    catalog={catalog}
+                    leadType={leadType}
+                    types={summaryTypes}
+                    filters={fields}
+                    onChange={setFields}
+                  />
+                </fieldset>
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
       </div>
-      {chips.length > 0 ? (
-        <ul aria-label="Active filters" className="flex flex-wrap items-center justify-end gap-1.5">
-          {chips.map((chip) => (
+      {active.length > 0 ? (
+        <ul
+          aria-label="Active filters"
+          className="flex flex-wrap items-center gap-1.5 border-t pt-2.5"
+        >
+          {active.map((chip) => (
             <li
               key={chip.key}
-              className="flex items-center gap-1 rounded-full border bg-card py-0.5 pr-1 pl-2.5 text-xs"
+              className="flex items-center gap-1 rounded-full border border-crm-chip-border bg-crm-chip py-0.5 pr-1 pl-2.5 text-xs text-crm-chip-foreground"
             >
               {chip.label}
               <button
                 type="button"
                 aria-label={`Remove ${chip.label}`}
-                onClick={() => removeChip(chip.key)}
-                className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                onClick={chip.remove}
+                className="rounded-full p-0.5 hover:bg-card"
               >
                 <XIcon className="size-3" aria-hidden="true" />
               </button>

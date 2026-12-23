@@ -37,6 +37,11 @@ function trackErrors(page: Page): string[] {
   return errors;
 }
 
+/** Opens a dropdown section of the lead record, which starts closed. */
+async function openSection(section: Locator) {
+  await section.getByRole('button', { expanded: false }).click();
+}
+
 /** Icon menus retain their contents while a setting changes. */
 async function openInboxMenu(page: Page, name: 'Filters' | 'View options' | 'Saved views') {
   // The Filters button says how many filters are applied: "Filters, 2 applied".
@@ -73,7 +78,9 @@ test('a delayed saved view list does not block rows or the lead panel', async ({
     const clicked = Date.now();
     await row.click();
     const panel = page.getByRole('complementary', { name: 'Lead', exact: true });
-    await expect(panel.getByRole('heading', { name: 'Contact', exact: true })).toBeVisible();
+    await expect(
+      panel.getByRole('heading', { name: 'Contact & customer', exact: true }),
+    ).toBeVisible();
     const panelMs = Date.now() - clicked;
     await panel.getByRole('button', { name: 'Close panel' }).click();
     await expect(panel).toBeHidden();
@@ -133,7 +140,7 @@ test('the dashboard lists the follow-ups due, and Leads filters to them', async 
   await expect(page.getByRole('heading', { level: 2, name: 'Follow-ups due' })).toBeVisible();
   // The site's busiest type over the last 30 days: CanadaWide's internet leads.
   await expect(page.getByRole('heading', { name: 'New leads', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Funnel by stage' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Where leads end up' })).toBeVisible();
   // The period lives in the URL, so the view can be shared.
   await page.getByRole('button', { name: /change the period/ }).click();
   await page
@@ -179,7 +186,7 @@ test("the source report counts CanadaWide's internet leads per source and opens 
     'aria-pressed',
     'true',
   );
-  const leadType = page.getByLabel('Lead type');
+  const leadType = page.getByRole('combobox', { name: 'Lead type' });
   await expect(leadType.locator('option:checked')).toHaveText('Internet');
 
   const table = page.getByRole('table', { name: 'Leads per source, all time' });
@@ -241,7 +248,9 @@ test('a lead is assigned, noted and given a task, which then shows in My tasks',
   await page.getByRole('link', { name: 'Avery Example' }).click();
   await page.getByRole('link', { name: 'Open full page' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Avery Example' })).toBeVisible();
-  await expect(page.getByText('12 Example Street')).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Service address' }).getByText('12 Example Street'),
+  ).toBeVisible();
   const timeline = page.getByRole('region', { name: 'Timeline' });
   await expect(timeline).toContainText('moved this from New to Qualified');
 
@@ -603,7 +612,8 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
   expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
   await expect(page.getByRole('heading', { level: 1, name: 'Leads' })).toBeInViewport();
   await expect(page.getByRole('tablist', { name: 'Lead types' })).toBeInViewport();
-  const custom = panel.getByRole('region', { name: 'Custom' });
+  const custom = panel.getByRole('region', { name: 'Custom', exact: true });
+  await openSection(custom);
   await custom.getByRole('button', { name: 'Edit' }).click();
   await custom.getByLabel('Referral code').fill('R-100');
   await custom.getByRole('button', { name: 'Save' }).click();
@@ -692,7 +702,8 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
   await expect(page.getByRole('dialog', { name: 'Delete view' })).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Drew Testcase' }).click();
-  const cleanup = panel.getByRole('region', { name: 'Custom' });
+  const cleanup = panel.getByRole('region', { name: 'Custom', exact: true });
+  await openSection(cleanup);
   await cleanup.getByRole('button', { name: 'Edit' }).click();
   await cleanup.getByLabel('Referral code').fill('');
   await cleanup.getByRole('button', { name: 'Save' }).click();
@@ -746,6 +757,7 @@ test('a plan is added, an order is marked paid, filtered on, archived and restor
   const panel = page.getByRole('complementary', { name: 'Lead' });
   await expect(panel.getByRole('heading', { name: 'Nadia Khan' })).toBeVisible();
   const order = panel.getByRole('region', { name: 'Order' });
+  await openSection(order);
   const orderValue = (label: string) => order.locator(`dt:text-is("${label}") + dd`);
   await expect(orderValue('Plan')).toContainText('Rogers 60GB');
   await expect(order.getByText(/^Frozen /)).toHaveText(
@@ -800,6 +812,7 @@ test('a plan is added, an order is marked paid, filtered on, archived and restor
   await expect(stage.locator('option', { hasText: /Paid|Invoiced/ })).toHaveCount(0);
 
   // Clean up: payment back to pending, the new plan no longer sold (plans are never deleted).
+  await openSection(order);
   await order.getByRole('button', { name: 'Edit' }).click();
   await order.getByLabel('Payment status').selectOption({ label: 'Pending' });
   await order.getByRole('button', { name: 'Save' }).click();
@@ -1259,7 +1272,7 @@ test('the redesigned workspace supports page finding, persistent themes and narr
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/w/getcanadasim/dashboard');
   await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Funnel by stage' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Where leads end up' })).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(391);
@@ -1280,6 +1293,10 @@ test('lead panel tabs preserve drafts and work on desktop and mobile', async ({
 }, testInfo) => {
   const errors = trackErrors(page);
   async function checkScrolledTabs(surface: Locator) {
+    // With every dropdown closed Home fits the window, so open two to have a page to scroll.
+    for (const name of ['Order', 'Request']) {
+      await openSection(surface.getByRole('region', { name, exact: true }));
+    }
     const tabs = surface.getByRole('tablist', { name: 'Lead sections' });
     const scroller = surface.locator('[data-slot="tabs"]').locator('..');
     await scroller.evaluate((element) => {
@@ -1409,7 +1426,9 @@ test('lead panel tabs preserve drafts and work on desktop and mobile', async ({
     'aria-selected',
     'true',
   );
-  await expect(panel.getByRole('heading', { name: 'Contact', exact: true })).toBeVisible();
+  await expect(
+    panel.getByRole('heading', { name: 'Contact & customer', exact: true }),
+  ).toBeVisible();
   // The name and actions head the panel; Home opens on one list of properties.
   const recordHeader = panel.locator('[data-slot="lead-record-header"]');
   const properties = panel.getByRole('group', { name: 'Properties', exact: true });

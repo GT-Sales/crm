@@ -24,7 +24,7 @@ export default function CentralStaff() {
   const sites = useMemo(() => data?.workspaces.filter((s) => s.roles.includes('owner')), [data]);
   return (
     <>
-      <h1 className="text-2xl font-semibold">Staff access</h1>
+      <h1 className="text-2xl font-semibold">People</h1>
       <p className="mb-5 mt-1 text-sm text-muted-foreground">
         Use a sign-in email to invite someone or change their roles on individual sites.
       </p>
@@ -44,7 +44,7 @@ export default function CentralStaff() {
             }}
           >
             <Input
-              className="min-w-44 flex-1 bg-background"
+              className="min-w-44 flex-1 bg-card"
               aria-label="Staff email"
               type="email"
               placeholder="Staff email"
@@ -96,7 +96,7 @@ function Assignment({
   );
   const { data, error, reload, loading, mutate } = useResource(load);
   return (
-    <section className="rounded-xl border bg-background p-5" aria-label={site.name}>
+    <section className="rounded-xl border bg-card p-5" aria-label={site.name}>
       <h2 className="mb-3 font-semibold">{site.name}</h2>
       {error ? (
         <Button variant="outline" onClick={() => void reload()}>

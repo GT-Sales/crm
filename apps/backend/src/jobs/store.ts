@@ -9,6 +9,7 @@ import {
 import {
   CUSTOMER_EMAIL_JOB_TYPE,
   STAFF_INVITATION_JOB_TYPE,
+  STAFF_NOTIFICATION_JOB_TYPE,
   TRACKING_CODE_JOB_TYPE,
 } from '@gt-sales/contracts';
 import type { ClaimedJob, JobOutcome, OutboxStore } from '@gt-sales/jobs';
@@ -82,7 +83,8 @@ function adminJobStatus(value: string): AdminJob['status'] {
  * `leadId`, `template` and `templateVersion`, which say what was sent; what
  * dedupes a mail is the row's own `dedupe_key`, which stays. A failed or
  * uncertain mail keeps everything, because staff Retry it or confirm it by
- * hand and both need the mail (audit L-3).
+ * hand and both need the mail (audit L-3). A staff notification to an address
+ * outside the team drops that address by the same rule.
  */
 function endedPayload(completed = false): SQL {
   if (!completed) {
@@ -93,7 +95,7 @@ function endedPayload(completed = false): SQL {
   }
   return sql`case
     when ${outboxJobs.jobType} = ${TRACKING_CODE_JOB_TYPE} then jsonb_build_object('challengeId', ${outboxJobs.payload}->>'challengeId')
-    when ${outboxJobs.jobType} = ${STAFF_INVITATION_JOB_TYPE} then ${outboxJobs.payload} - 'toAddress'
+    when ${outboxJobs.jobType} in (${STAFF_INVITATION_JOB_TYPE}, ${STAFF_NOTIFICATION_JOB_TYPE}) then ${outboxJobs.payload} - 'toAddress'
     when ${outboxJobs.jobType} = ${CUSTOMER_EMAIL_JOB_TYPE} then jsonb_strip_nulls(jsonb_build_object(
       'leadId', ${outboxJobs.payload}->'leadId',
       'template', ${outboxJobs.payload}->'template',
