@@ -18,6 +18,8 @@ FROM base AS build
 # Every workspace manifest is copied so pnpm can read the lockfile; only the
 # admin and its workspace dependencies are installed.
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc ./
+# pnpm needs the dependency patches at install time.
+COPY patches patches
 COPY apps/backend/package.json       apps/backend/
 COPY apps/admin/package.json         apps/admin/
 COPY jobs/package.json               jobs/
