@@ -32,6 +32,7 @@ import {
 } from '@gt-sales/contracts';
 
 import { fireFlows, runQueuedStarts } from '../automations/engine.js';
+import type { BackgroundWork } from '../background-work.js';
 import { writeTimers } from '../automations/timers.js';
 import {
   customerEmailEnvironmentFromEnv,
@@ -474,6 +475,11 @@ export class DatabaseLeadStore implements LeadStore {
     private readonly database: LeadDatabase = defaultLeadDatabase,
     /** What customer mail needs from the deployment: the provider, the hash secret, fallback senders. */
     private readonly emailEnvironment: CustomerEmailEnvironment = customerEmailEnvironmentFromEnv(),
+    /**
+     * Where a submit's flows run. Given, the submit answers without waiting for
+     * them (the website's customer is waiting); absent, it waits.
+     */
+    private readonly background?: BackgroundWork,
   ) {}
 
   /**
@@ -592,22 +598,29 @@ export class DatabaseLeadStore implements LeadStore {
     }
   }
 
-  /** ENG-5: the submit's flows, after it committed; the tick runs any left behind. */
+  /**
+   * ENG-5: the submit's flows, after it committed; the tick runs any left
+   * behind. With `background` the submit does not wait for them.
+   */
   private async runSubmitFlows(
     input: { workspaceId: string; actorId: string; requestId: string },
     queued: readonly string[],
   ): Promise<void> {
     if (queued.length === 0) return;
-    await runQueuedStarts(
-      this.database,
-      {
-        workspaceId: input.workspaceId,
-        actorId: input.actorId,
-        requestId: input.requestId,
-        environment: this.emailEnvironment,
-      },
-      queued,
-    );
+    const run = async (): Promise<void> => {
+      await runQueuedStarts(
+        this.database,
+        {
+          workspaceId: input.workspaceId,
+          actorId: input.actorId,
+          requestId: input.requestId,
+          environment: this.emailEnvironment,
+        },
+        queued,
+      );
+    };
+    if (this.background) this.background.run(run);
+    else await run();
   }
 
   private async createLeadInTransaction(input: CreateLeadInput): Promise<CreateLeadResult> {

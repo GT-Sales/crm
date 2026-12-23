@@ -27,6 +27,8 @@ export interface ShutdownDependencies {
   server: ShutdownServer;
   scheduler?: ShutdownScheduler | undefined;
   closeDatabase: () => Promise<void>;
+  /** Waits for work requests started and did not wait for; it uses the database. */
+  drainBackground?: (() => Promise<void>) | undefined;
   /**
    * Cancels in-flight long-running work (the assistant's answer streams) before
    * the server starts draining, so those sockets close instead of holding the
@@ -71,6 +73,8 @@ export function createShutdownHandler(dependencies: ShutdownDependencies): () =>
         new Promise<void>((resolve) => dependencies.server.close(() => resolve())),
         dependencies.scheduler ? dependencies.scheduler.stop() : Promise.resolve(),
       ]);
+      // After the server closed, so no request can start more of it.
+      await dependencies.drainBackground?.();
       await dependencies.closeDatabase();
     } finally {
       clearTimeout(timer);
