@@ -123,7 +123,8 @@ function stagePairs(table: Record<string, readonly string[]>, type: SQL, stage: 
     : sql`(${type}, ${stage}) in (${sql.join(pairs, sql`, `)})`;
 }
 
-const EXCLUDED_FROM_NEW: Record<string, readonly string[]> = Object.fromEntries(
+/** Stages a lead of each type is not counted as new in. */
+export const EXCLUDED_FROM_NEW: Record<string, readonly string[]> = Object.fromEntries(
   Object.keys(leadTypeCatalog).map((leadType) => [leadType, analyticsExcludedFromNew(leadType)]),
 );
 

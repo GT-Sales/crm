@@ -110,3 +110,9 @@ The backend and the database are about 64 ms apart, so a central request costs w
 - `recordDecision` locks and checks the live grant before it records an allow, so `createCentralAuthorize` reads the grant separately only to explain a refusal. A refused or failed decision still returns nothing. If the decision itself cannot be recorded the request fails closed with no `unavailable` event.
 - The sales report works on four sites at a time, half of the default connection pool.
 - Browser preflights are cached for two hours (`access-control-max-age`) for every staff route.
+
+## Layout and overview
+
+`/central` uses the site shell's sidebar, top bar and content area (`components/central-sidebar.tsx`); `components/central-nav.ts` holds the menu, only with pages that exist. `/central` is the overview and `/central/sites` the site directory.
+
+GET `/api/v1/staff/central/overview` returns counts per assigned site: new leads of the last 30 UTC days (the sales report's rule, all form statuses), active staff, pending and expired invitations, unsettled background jobs, active plans priced at zero and whether the site saved its own AI models. The decision is recorded once as `central.overview` with no site ID. Each site is one statement in its own tenant transaction (`central-admin/overview.ts`) that also reads the live grant and the actor's membership, so a site lost meanwhile is left out. Invitation counts need `staff.invite` and the AI models flag `integration.manage`; otherwise they are null. A failed job counts until staff settle it: `staff_confirmed_not_delivered` is settled. No names, addresses or amounts are returned. No migration.

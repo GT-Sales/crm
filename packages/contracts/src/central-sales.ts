@@ -47,3 +47,33 @@ export const centralSettingsRequestSchema = z.discriminatedUnion('operation', [
 export const centralSettingsResponseSchema = reportPreferences.extend({ requestId: z.uuid() });
 export type CentralSettingsRequest = z.infer<typeof centralSettingsRequestSchema>;
 export type CentralSettingsResponse = z.infer<typeof centralSettingsResponseSchema>;
+
+/** Days the overview counts new leads over, today included (UTC days, as the sales report). */
+export const CENTRAL_OVERVIEW_DAYS = 30;
+/**
+ * One assigned site on the central overview, counts only. A figure this person
+ * may not see on the site itself is null: invitations need `staff.invite`, the
+ * AI models `integration.manage`.
+ */
+export const centralOverviewSiteSchema = z.strictObject({
+  workspaceId: z.uuid(),
+  leads: count,
+  staff: count,
+  /** Sent and still claimable. */
+  pendingInvites: count.nullable(),
+  /** Never accepted and too old to claim. */
+  expiredInvites: count.nullable(),
+  /** Failed or unconfirmed background jobs nobody has settled yet. */
+  jobProblems: count,
+  /** Active plans whose price is zero. */
+  unpricedPlans: count,
+  /** Whether the site saved its own Ask AI models. */
+  ownModels: z.boolean().nullable(),
+});
+export const centralOverviewResponseSchema = z.strictObject({
+  sites: z.array(centralOverviewSiteSchema),
+  days: z.literal(CENTRAL_OVERVIEW_DAYS),
+  requestId: z.uuid(),
+});
+export type CentralOverviewSite = z.infer<typeof centralOverviewSiteSchema>;
+export type CentralOverviewResponse = z.infer<typeof centralOverviewResponseSchema>;

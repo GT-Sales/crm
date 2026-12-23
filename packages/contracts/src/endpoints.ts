@@ -1,3 +1,4 @@
+import { centralOverviewResponseSchema } from './central-sales';
 import { centralSettingsRequestSchema, centralSettingsResponseSchema } from './central-sales';
 import { centralSalesRequestSchema, centralSalesResponseSchema } from './central-sales';
 import {
@@ -364,6 +365,16 @@ export const endpoints: readonly EndpointDef[] = [
     auth: 'staff',
     successStatus: 200,
     response: staffWorkspacesResponseSchema,
+  },
+  {
+    operationId: 'centralOverview',
+    method: 'GET',
+    path: '/api/v1/staff/central/overview',
+    summary:
+      'Per assigned site: new leads of the last 30 UTC days, staff, invitations, unsettled background jobs, unpriced plans and whether it saved its own AI models. Counts only; null where the site role does not allow the figure.',
+    auth: 'staff',
+    successStatus: 200,
+    response: centralOverviewResponseSchema,
   },
   {
     operationId: 'centralStaff',

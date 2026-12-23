@@ -76,14 +76,14 @@ export function Directory({ sites, token }: { sites: StaffWorkspace[]; token: st
       <div className="flex flex-wrap gap-2">
         <Input
           type="search"
-          className="min-w-40 flex-1 bg-background"
+          className="min-w-40 flex-1 bg-card"
           aria-label="Search directory"
           placeholder="Search names, sites or roles"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
         <select
-          className="max-w-full rounded-md border bg-background px-3 py-2 text-sm"
+          className="max-w-full rounded-md border bg-card px-3 py-2 text-sm"
           aria-label="Filter by site"
           value={siteId}
           onChange={(e) => setSite(e.target.value)}
@@ -96,7 +96,7 @@ export function Directory({ sites, token }: { sites: StaffWorkspace[]; token: st
           ))}
         </select>
         <select
-          className="rounded-md border bg-background px-3 py-2 text-sm capitalize"
+          className="rounded-md border bg-card px-3 py-2 text-sm capitalize"
           aria-label="Filter by role"
           value={role}
           onChange={(e) => setRole(e.target.value)}
@@ -111,7 +111,7 @@ export function Directory({ sites, token }: { sites: StaffWorkspace[]; token: st
         <p role="alert">Couldn’t load staff for {failed.join(', ')}. Refresh to retry.</p>
       )}
       {data && (
-        <div className="divide-y rounded-xl border bg-background">
+        <div className="divide-y rounded-xl border bg-card">
           {rows.length > 0 && (
             <div
               aria-hidden="true"

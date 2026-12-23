@@ -17,7 +17,7 @@ const outcomeSchema = z.enum([
 ]);
 
 /** An action or outcome name as a literal; throws on anything but lower-case dotted words. */
-function nameSql(value: string) {
+export function nameSql(value: string) {
   if (!/^[a-z_.]{1,64}$/.test(value)) throw new Error('central decision names must be plain words');
   return sql.raw(`'${value}'::text`);
 }

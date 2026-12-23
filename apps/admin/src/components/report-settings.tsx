@@ -72,7 +72,7 @@ function Defaults({
     }
   };
   return (
-    <section className="max-w-xl rounded-xl border bg-background p-6">
+    <section className="max-w-xl rounded-xl border bg-card p-6">
       <h1 className="text-xl font-semibold">Shared report defaults</h1>
       <p className="mt-2 text-sm text-muted-foreground">
         These filters apply to everyone who opens the central sales report. Site dashboards keep

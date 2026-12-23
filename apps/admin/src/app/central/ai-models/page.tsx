@@ -112,7 +112,7 @@ function ModelSites({ sites, token }: { sites: StaffWorkspace[]; token: string }
   }
   return (
     <>
-      <section className="overflow-hidden rounded-xl border bg-background">
+      <section className="overflow-hidden rounded-xl border bg-card">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b p-4">
           <h2 className="font-semibold">Sites · {targets.length} selected</h2>
           {!editing && (
@@ -214,7 +214,7 @@ function ModelSites({ sites, token }: { sites: StaffWorkspace[]; token: string }
         </Button>
       ) : (
         template && (
-          <div className="space-y-4 rounded-xl border bg-background p-5">
+          <div className="space-y-4 rounded-xl border bg-card p-5">
             {!draft ? (
               <>
                 <p className="text-sm">

@@ -14,6 +14,17 @@ for (const width of [1440, 390]) {
         width,
       );
     }
+    // On a phone the menu is a drawer, which a chosen page closes again.
+    async function menu() {
+      if (width < 768) await page.getByRole('button', { name: 'Toggle Sidebar' }).click();
+    }
+    async function open(name: string) {
+      await menu();
+      await page
+        .getByRole('navigation', { name: 'Central navigation' })
+        .getByRole('link', { name, exact: true })
+        .click();
+    }
     const denied = page.getByText('Your account doesn’t have central admin access.');
     await grant(false);
     await page.goto('/central');
@@ -21,10 +32,16 @@ for (const width of [1440, 390]) {
     try {
       await grant(true);
       await page.reload();
+      await expect(page.getByRole('region', { name: 'Needs attention' })).toBeVisible();
+      await expect(page.getByRole('table', { name: 'Sites' })).toContainText('Get Canada Sim');
+      await fits();
+      await open('Sites');
+      await expect(page).toHaveURL(/\/central\/sites$/);
       await page.getByRole('searchbox').fill('CanadaWide');
       await expect(page.getByRole('main')).toContainText('CanadaWide');
       await expect(page.getByRole('main')).not.toContainText('Get Canada Sim');
       await fits();
+      await menu();
       await page.getByRole('button', { name: 'Switch site' }).click();
       await expect(page.getByRole('menuitem', { name: /CanadaWide/ })).toHaveAttribute(
         'href',
@@ -32,23 +49,28 @@ for (const width of [1440, 390]) {
       );
       await expect(page.getByRole('menuitem', { name: /Get Canada Sim/ })).toBeVisible();
       await page.keyboard.press('Escape');
-      await page.getByRole('link', { name: 'Staff' }).click();
+      await expect(page.getByRole('menu')).toHaveCount(0);
+      if (width < 768) {
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog', { name: 'Sidebar' })).toHaveCount(0);
+      }
+      await open('People');
       await expect(page.getByRole('region', { name: 'Active staff' })).toContainText('(you)');
       await fits();
       await page.getByRole('textbox', { name: 'Staff email' }).fill('owner@example.test');
       await page.getByRole('button', { name: 'Find staff' }).click();
       await expect(page.getByRole('heading', { name: 'CanadaWide' })).toBeVisible();
       await fits();
-      await page.getByRole('link', { name: 'AI models' }).click();
+      await open('AI models');
       await expect(page.getByRole('main')).toContainText('CanadaWide');
       await fits();
-      await page.getByRole('link', { name: 'Sales' }).click();
+      await open('Sales');
       await expect(page.getByRole('table', { name: 'Sales by site' })).toContainText('CanadaWide');
       await fits();
       const download = page.waitForEvent('download');
       await page.getByRole('button', { name: 'Export CSV' }).click();
       expect((await download).suggestedFilename()).toMatch(/\.csv$/);
-      await page.getByRole('link', { name: 'Settings' }).click();
+      await open('Report defaults');
       const settings = page.getByRole('heading', { name: 'Shared report defaults' });
       await expect(settings).toBeVisible();
       await fits();

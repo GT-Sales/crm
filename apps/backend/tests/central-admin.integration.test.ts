@@ -10,7 +10,7 @@ import {
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
-import { centralSalesResponseSchema } from '@gt-sales/contracts';
+import { centralOverviewResponseSchema, centralSalesResponseSchema } from '@gt-sales/contracts';
 import { DatabaseAiModelSettingsStore } from '../src/ai/model-settings-store.js';
 import { DatabaseAnalyticsStore } from '../src/analytics/store.js';
 import { createApp } from '../src/app.js';
@@ -293,6 +293,74 @@ databaseTest('central admin authorization with the runtime database role', () =>
       expect(await notifications()).toEqual(prior);
     } finally {
       await setGrant(false);
+    }
+  });
+
+  test('counts each assigned site for the overview and hides what the site role does not allow', async () => {
+    const denied = await request('/central/overview', 'operator');
+    expect(denied.status).toBe(403);
+    expect(await audit((await denied.json()).error.requestId)).toMatchObject([
+      { action: 'central.overview', outcome: 'grant_revoked', workspace_id: null },
+    ]);
+    await setGrant(true);
+    try {
+      await admin`
+        insert into app.memberships
+          (workspace_id, invited_email, membership_type, status, created_at)
+        values
+          (${ownerSite}, 'waiting@example.test', 'staff', 'pending', now()),
+          (${ownerSite}, 'late@example.test', 'staff', 'pending', now() - interval '20 days'),
+          (${viewerSite}, 'waiting@example.test', 'staff', 'pending', now())
+      `;
+      await admin`
+        insert into app.plans (workspace_id, lead_type, name, price_minor, active, created_by, updated_by)
+        values (${ownerSite}, 'sim_order', 'Free', 0, true, ${operator}, ${operator}),
+          (${ownerSite}, 'sim_order', 'Retired', 0, false, ${operator}, ${operator}),
+          (${ownerSite}, 'sim_order', 'Priced', 1000, true, ${operator}, ${operator})
+      `;
+      await admin`
+        insert into app.outbox_jobs
+          (workspace_id, job_type, dedupe_key, payload_version, payload, status, last_error_code)
+        values (${ownerSite}, 'fixture', 'open', 1, '{}', 'failed', 'provider_rejected'),
+          (${ownerSite}, 'fixture', 'settled', 1, '{}', 'failed', 'staff_confirmed_not_delivered'),
+          (${ownerSite}, 'fixture', 'done', 1, '{}', 'completed', null)
+      `;
+      const response = await request('/central/overview', 'operator');
+      expect(response.status).toBe(200);
+      const text = await response.text();
+      expect(text).not.toContain('@');
+      const { sites, days } = centralOverviewResponseSchema.parse(JSON.parse(text));
+      expect(days).toBe(30);
+      expect(sites).toHaveLength(2);
+      expect(sites).toEqual(
+        expect.arrayContaining([
+          {
+            workspaceId: ownerSite,
+            leads: 0,
+            staff: 1,
+            pendingInvites: 1,
+            expiredInvites: 1,
+            jobProblems: 1,
+            unpricedPlans: 1,
+            ownModels: false,
+          },
+          {
+            workspaceId: viewerSite,
+            leads: 0,
+            staff: 1,
+            pendingInvites: null,
+            expiredInvites: null,
+            jobProblems: 0,
+            unpricedPlans: 0,
+            ownModels: null,
+          },
+        ]),
+      );
+    } finally {
+      await setGrant(false);
+      await admin`delete from app.outbox_jobs where workspace_id = ${ownerSite} and job_type = 'fixture'`;
+      await admin`delete from app.plans where workspace_id = ${ownerSite}`;
+      await admin`delete from app.memberships where workspace_id in ${admin(siteIds)} and status = 'pending'`;
     }
   });
 
