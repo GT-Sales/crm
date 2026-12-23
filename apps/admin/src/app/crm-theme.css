@@ -10,7 +10,6 @@
   --color-crm-chip: var(--crm-chip);
   --color-crm-chip-border: var(--crm-chip-border);
   --color-crm-chip-foreground: var(--crm-chip-foreground);
-  --color-crm-panel: var(--crm-panel);
 }
 
 /* Admin-only palette: the shared storefront tokens remain independent. */
@@ -32,9 +31,6 @@
   --sidebar-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --crm-header: var(--card);
-  /* The lead side panel: a soft gray beside the white table, with white sections. */
-  --crm-panel: oklch(0.955 0.006 255);
-  --crm-panel-surface: oklch(1 0 0);
   /* Cards and tables: a hairline shadow under a soft wider one. */
   --crm-shadow-card: 0 1px 2px rgb(15 23 42 / 0.05), 0 2px 8px -2px rgb(15 23 42 / 0.06);
   --crm-shadow-raised: 0 1px 2px rgb(15 23 42 / 0.06), 0 8px 24px -8px rgb(15 23 42 / 0.12);
@@ -63,9 +59,6 @@
   --border: oklch(1 0 0 / 9%);
   --input: oklch(1 0 0 / 12%);
   --sidebar: oklch(0.172 0.006 255);
-  /* A lighter gray than the page and table, with sections a step lighter again. */
-  --crm-panel: oklch(0.21 0.006 255);
-  --crm-panel-surface: oklch(0.24 0.007 255);
   --crm-shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.03);
   --crm-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -12px rgb(0 0 0 / 0.6);
   --chart-2: #5eead4;
@@ -321,8 +314,8 @@
 /* Docked (the leads inbox): the panel runs from under the top bar to the
    bottom of the window, flush with its right edge, in its own lighter gray.
    The slot stays in the page as a spacer, so the list moves over rather than
-   sitting under the panel. Inside, cards and the page background take the
-   panel's palette. */
+   sitting under the panel. It has the page's own background and cards, so
+   it matches every other screen. */
 .crm-lead-panel-slot[data-docked='true'] {
   --crm-panel-width: min(600px, 50vw);
   /* The panel covers the page's 1.5rem right padding and keeps 1rem from the list. */
@@ -331,8 +324,6 @@
   overflow: visible;
 }
 .crm-lead-panel[data-docked='true'] {
-  --background: var(--crm-panel);
-  --card: var(--crm-panel-surface);
   position: fixed;
   top: var(--crm-panel-top, 3.5rem);
   right: 0;
@@ -341,7 +332,7 @@
   width: var(--crm-panel-width);
   border-width: 0 0 0 1px;
   border-radius: 0;
-  background: var(--crm-panel);
+  background: var(--background);
   box-shadow: -12px 0 32px -20px rgb(15 23 42 / 0.35);
 }
 .crm-ui.dark .crm-lead-panel[data-docked='true'] {

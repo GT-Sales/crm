@@ -150,7 +150,8 @@ Backend paths are under `apps/backend/src/`, admin paths under
   `staff-leads.ts`, `staff-site.ts` (team, keys, jobs) and `staff-files.ts`
   over the shared `staff-context.ts`. Contracts and admin:
   `workspace-leads.ts`, `lead-work.ts`; admin `components/leads/`
-  (`stage-move-dialog.tsx`, `change-request-card.tsx`),
+  (`record-section.tsx` the details list and its closed dropdowns,
+  `stage-move-dialog.tsx`, `change-request-card.tsx`),
   `components/tasks/task-composer.tsx`.
 - **Export to Excel**: `leads/export/` (`store.ts`, `cells.ts` with the
   formula-injection guard, `workbook.ts`), `routes/lead-export.ts`. Contracts
