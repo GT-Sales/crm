@@ -353,13 +353,13 @@ databaseTest('the analytics dashboard (analytics store)', () => {
     );
     expect(internet.timeToWin.won).toBe(2);
     expect(internet.timeToWin.buckets.reduce((sum, entry) => sum + entry.total, 0)).toBe(2);
-    // Both were moved by a person right away (the seeds' stage changes).
+    // Neither has an entry by a person: not worked, which is not "answered at once".
     expect(internet.firstResponse).toEqual({
       leads: 2,
-      medianHours: 0,
-      withinHour: 2,
-      withinDay: 2,
-      never: 0,
+      medianHours: null,
+      withinHour: 0,
+      withinDay: 0,
+      never: 2,
     });
     expect(internet.commission?.earnedMinor.current).toBe(2500);
     expect(internet.statuses.payment).toEqual(expect.arrayContaining([{ key: 'paid', total: 1 }]));
@@ -378,6 +378,14 @@ databaseTest('the analytics dashboard (analytics store)', () => {
     expect(pickup.kpis.newLeads.current).toBe(1);
 
     const sim = await analytics({ leadType: 'sim_order' });
+    // L1 was moved a day after it arrived (noon to 13:00 the next day); L4 by nobody.
+    expect(sim.firstResponse).toEqual({
+      leads: 2,
+      medianHours: 25,
+      withinHour: 0,
+      withinDay: 0,
+      never: 1,
+    });
     expect(sim.mix.delivery).toEqual(
       expect.arrayContaining([
         { key: 'esim', total: 1 },
@@ -393,6 +401,31 @@ databaseTest('the analytics dashboard (analytics store)', () => {
     );
     expect(sim.sources).toEqual([{ key: 'google', total: 2 }]);
     expect(sim.partners).toEqual([{ code: 'PT-7', name: null, total: 1 }]);
+  });
+
+  test('counts arrivals by weekday and hour, and open leads by how long they waited', async () => {
+    const figures = await analytics();
+    // The five created in the range, the cancelled order aside: noon UTC is morning in Toronto.
+    expect(figures.arrivals.reduce((sum, entry) => sum + entry.total, 0)).toBe(4);
+    expect(figures.arrivals.every((entry) => entry.hour === 7 || entry.hour === 8)).toBe(true);
+    expect(figures.arrivals.every((entry) => entry.weekday >= 1 && entry.weekday <= 7)).toBe(true);
+    // Only L4 is neither won nor closed; it is about a day old.
+    expect(figures.openAge.map((entry) => entry.key)).toEqual([
+      'under_1',
+      '1_2',
+      '3_6',
+      '7_13',
+      '14_29',
+      'over_30',
+    ]);
+    const recent = figures.openAge.slice(0, 2).reduce((sum, entry) => sum + entry.total, 0);
+    expect(recent).toBe(1);
+    expect(figures.openAge.reduce((sum, entry) => sum + entry.total, 0)).toBe(1);
+    // The range does not narrow the open leads; a filter does.
+    const today = await analytics({ from: TO, to: TO });
+    expect(today.openAge).toEqual(figures.openAge);
+    const internet = await analytics({ leadType: 'internet' });
+    expect(internet.openAge.every((entry) => entry.total === 0)).toBe(true);
   });
 
   test('reports the team, the comparison modes and a type with no plan commission', async () => {

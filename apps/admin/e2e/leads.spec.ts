@@ -140,7 +140,7 @@ test('the dashboard lists the follow-ups due, and Leads filters to them', async 
   await expect(page.getByRole('heading', { level: 2, name: 'Follow-ups due' })).toBeVisible();
   // The site's busiest type over the last 30 days: CanadaWide's internet leads.
   await expect(page.getByRole('heading', { name: 'New leads', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Funnel by stage' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Where leads end up' })).toBeVisible();
   // The period lives in the URL, so the view can be shared.
   await page.getByRole('button', { name: /change the period/ }).click();
   await page
@@ -186,7 +186,7 @@ test("the source report counts CanadaWide's internet leads per source and opens 
     'aria-pressed',
     'true',
   );
-  const leadType = page.getByLabel('Lead type');
+  const leadType = page.getByRole('combobox', { name: 'Lead type' });
   await expect(leadType.locator('option:checked')).toHaveText('Internet');
 
   const table = page.getByRole('table', { name: 'Leads per source, all time' });
@@ -1272,7 +1272,7 @@ test('the redesigned workspace supports page finding, persistent themes and narr
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/w/getcanadasim/dashboard');
   await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Funnel by stage' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Where leads end up' })).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(391);

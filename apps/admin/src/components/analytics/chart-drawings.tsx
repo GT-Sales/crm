@@ -149,7 +149,11 @@ export function MoneyBars({
 }
 
 /** The donut itself; `Donut` in `charts.tsx` puts its legend beside it. */
-export function DonutDrawing({ data }: { data: readonly { label: string; total: number }[] }) {
+export function DonutDrawing({
+  data,
+}: {
+  data: readonly { label: string; total: number; color?: string }[];
+}) {
   return (
     <PieChart accessibilityLayer={false} width={160} height={160}>
       <Pie
@@ -162,7 +166,7 @@ export function DonutDrawing({ data }: { data: readonly { label: string; total: 
         isAnimationActive={false}
       >
         {data.map((entry, index) => (
-          <Cell key={entry.label} fill={color(index)} />
+          <Cell key={entry.label} fill={entry.color ?? color(index)} />
         ))}
       </Pie>
       <Tooltip contentStyle={tooltipStyle} />

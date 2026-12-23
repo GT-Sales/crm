@@ -228,6 +228,19 @@ export function dashboardSearch(state: DashboardState): string {
   return search ? `?${search}` : '';
 }
 
+/** Whether anything beyond the period and the lead type narrows the page. */
+export function hasFilters(state: DashboardState): boolean {
+  return Boolean(
+    state.source ||
+    state.partner ||
+    state.assignee ||
+    state.payment ||
+    state.plan ||
+    state.delivery ||
+    state.where?.length,
+  );
+}
+
 /** The backend query of a state, with the lead type the dashboard settled on. */
 export function analyticsQueryOf(
   state: DashboardState,

@@ -99,6 +99,8 @@ const figures: AnalyticsFigures = {
   sourceSales: [],
   timeToWin: { won: 0, medianDays: null, buckets: [] },
   firstResponse: { leads: 0, medianHours: null, withinHour: 0, withinDay: 0, never: 0 },
+  arrivals: [],
+  openAge: [],
   partners: [{ code: 'PT-7', name: null, total: 1 }],
   mix: {
     plans: [{ planId: null, name: 'No plan matched', total: 4 }],
