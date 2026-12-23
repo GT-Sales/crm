@@ -1972,6 +1972,16 @@ describe('LeadRecord details list', () => {
     expect(within(screen.getByRole('region', { name: 'Request' })).getByText('1Gbps')).toBeTruthy();
   });
 
+  it('keeps the country out of the contact, in the Source dropdown', async () => {
+    mocks.getStaffLead.mockResolvedValue(
+      response({ lead: { ...full, contact: { ...full.contact, countryCode: 'CA' } } }),
+    );
+    render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} variant="panel" />);
+    const contact = await screen.findByRole('region', { name: 'Contact & customer' });
+    expect(within(contact).queryByText('Canada')).toBeNull();
+    expect(within(screen.getByRole('region', { name: 'Source' })).getByText('Canada')).toBeTruthy();
+  });
+
   it('copies one value from its row', async () => {
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
@@ -2334,8 +2344,10 @@ describe('LeadRecord header', () => {
     const properties = screen.getByRole('group', { name: 'Properties' });
     expect(properties.contains(stage)).toBe(true);
     expect(properties.contains(assignee)).toBe(true);
-    expect(within(properties).getByText('Next task')).toBeTruthy();
-    expect(within(properties).getByText('Source')).toBeTruthy();
+    // What a dropdown or a tab already holds is not repeated here.
+    for (const label of ['Payment', 'Next task', 'Source']) {
+      expect(within(properties).queryByText(label)).toBeNull();
+    }
     // No second strip of key facts under it.
     expect(screen.queryByRole('group', { name: 'Key facts' })).toBeNull();
     // The name and actions come first, then the section tabs.

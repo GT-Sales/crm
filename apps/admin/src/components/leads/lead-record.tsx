@@ -46,7 +46,6 @@ import {
   RotateCcwIcon,
   CalendarIcon,
   CircleDotIcon,
-  CreditCardIcon,
   FileCheckIcon,
   FlagIcon,
   GlobeIcon,
@@ -138,6 +137,8 @@ const DETAILS_SIDEBAR = 'flex min-w-0 flex-col gap-6 rounded-xl border bg-card p
 
 export interface KeyFact {
   icon?: LucideIcon;
+  /** Only in the full page's strip: the panel has it in a dropdown or a tab. */
+  pageOnly?: boolean;
   label: string;
   value: ReactNode;
 }
@@ -675,7 +676,7 @@ export function LeadRecordContent({
             ]
           : []),
         ...(lead.order
-          ? [{ icon: CreditCardIcon, label: 'Payment', value: words(lead.order.paymentStatus) }]
+          ? [{ pageOnly: true, label: 'Payment', value: words(lead.order.paymentStatus) }]
           : []),
         ...(documents.length > 0
           ? [
@@ -687,7 +688,7 @@ export function LeadRecordContent({
             ]
           : []),
         {
-          icon: ListTodoIcon,
+          pageOnly: true,
           label: 'Next task',
           value: nextTask?.dueAt
             ? followUpLabel(nextTask.dueAt)
@@ -695,7 +696,7 @@ export function LeadRecordContent({
               ? `${String(openTaskCount)} open, no due date`
               : 'None',
         },
-        { icon: GlobeIcon, label: 'Source', value: readableSource(lead.source) },
+        { pageOnly: true, label: 'Source', value: readableSource(lead.source) },
       ]
     : [];
   const keyFactsRow = keyFacts.length > 1 ? <KeyFacts facts={keyFacts} /> : null;
@@ -823,11 +824,13 @@ export function LeadRecordContent({
             ) : null}
           </>
         )}
-        {keyFacts.map((fact) => (
-          <PropertyRow key={fact.label} icon={fact.icon ?? InfoIcon} label={fact.label}>
-            {fact.value}
-          </PropertyRow>
-        ))}
+        {keyFacts
+          .filter((fact) => !fact.pageOnly)
+          .map((fact) => (
+            <PropertyRow key={fact.label} icon={fact.icon ?? InfoIcon} label={fact.label}>
+              {fact.value}
+            </PropertyRow>
+          ))}
       </div>
     </div>
   ) : canWrite ? (
@@ -1070,11 +1073,6 @@ export function LeadRecordContent({
               {essentials.dateOfBirth.value}
             </RecordRow>
           ) : null}
-          {lead.contact.countryCode ? (
-            <RecordRow icon={FlagIcon} label="Country">
-              <span title={lead.contact.countryCode}>{countryName(lead.contact.countryCode)}</span>
-            </RecordRow>
-          ) : null}
         </dl>
       )}
     </RecordSection>
@@ -1226,6 +1224,11 @@ export function LeadRecordContent({
         {lead.consentVersion ? (
           <RecordRow icon={FileCheckIcon} label="Consent">
             {lead.consentVersion}
+          </RecordRow>
+        ) : null}
+        {access.contacts && lead.contact.countryCode ? (
+          <RecordRow icon={FlagIcon} label="Country">
+            <span title={lead.contact.countryCode}>{countryName(lead.contact.countryCode)}</span>
           </RecordRow>
         ) : null}
         <RecordRow icon={ClockIcon} label="Received">
