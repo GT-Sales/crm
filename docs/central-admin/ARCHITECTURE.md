@@ -89,7 +89,7 @@ The browser harness can toggle only its seeded owner’s grant. No production AP
 
 ## Revocation during central requests
 
-The central switcher loads the current directory each time it opens. The sign-in snapshot supplies branding only. After aggregating the selected sites, the server rechecks every membership and action in one statement using the existing staff snapshot function and decision rules. It rechecks the grant through the audit function before returning totals or CSV. The final decision uses `central.report` or `central.export` with no site ID. Earlier per-site decisions alone do not establish that the report was delivered.
+The central switcher lists the sites of the latest access check. The sign-in snapshot supplies branding only. After aggregating the selected sites, the server rechecks every membership and action in one statement using the existing staff snapshot function and decision rules. It rechecks the grant through the audit function before returning totals or CSV. The final decision uses `central.report` or `central.export` with no site ID. Earlier per-site decisions alone do not establish that the report was delivered.
 
 Staff commands lock current owners in membership order and read the requesting actor's permissions again after acquiring those locks. A concurrent role edit can change the role assignments without updating the locked membership row. The final `central.staff.check` records the decision and holds the grant through commit. These checks do not recall responses already delivered or files saved by the user.
 
@@ -100,3 +100,13 @@ See the [admin review](ADMIN-REVIEW.md) for the operator flows and design refere
 Under `/api/v1/staff/central/workspaces/{workspaceId}`, GET `/members` requires the central grant and staff.invite. It reuses the active assignee projection without email. GET and PUT `/ai/model-settings` use the existing AI owner action and Gateway catalogue validation. The model save locks owners and rechecks the site permission and central grant in its tenant transaction. The central decision is recorded as `central.models.save` and the site change as `ai.models_updated`.
 
 The browser submits one confirmed model list to each selected site sequentially. Each site commits independently. Partial failure leaves successful writes in place. No new migrations or provider credentials are required. Deploy the API before the admin. Rolling back the UI leaves saved models in place and site owners can still change them in site settings.
+
+## Speed
+
+The backend and the database are about 64 ms apart, so a central request costs what its round trips cost.
+
+- `central/sites` is both the layout's access check and its site list (`apps/admin/src/components/central-context.tsx`). It still runs on every route change, focus and page restoration, behind what is on screen. Pages read the list from there instead of asking again. `central/session` remains for the site switcher's menu.
+- A page opens with its last answer and refreshes it in the background (`useCentralResource`). Answers live in memory, belong to one token's access and go when the token changes or access is refused.
+- `recordDecision` locks and checks the live grant before it records an allow, so `createCentralAuthorize` reads the grant separately only to explain a refusal. A refused or failed decision still returns nothing. If the decision itself cannot be recorded the request fails closed with no `unavailable` event.
+- The sales report works on four sites at a time, half of the default connection pool.
+- Browser preflights are cached for two hours (`access-control-max-age`) for every staff route.

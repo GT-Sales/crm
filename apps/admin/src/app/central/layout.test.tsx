@@ -1,5 +1,7 @@
-import { CentralSites } from '../../components/central-sites';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { useCentralResource, type CentralAnswers } from '../../components/central-context';
+import { CentralSites, useCentralSites } from '../../components/central-sites';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import CentralLayout from './layout';
 import CentralHome from './page';
@@ -13,10 +15,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('next/navigation', () => ({ usePathname: () => mocks.route }));
 vi.mock('../../lib/api', () => ({
-  getCentralSession: mocks.check,
-  getCentralSites: async () => ({
-    workspaces: [{ name: 'North', id: '1', slug: 'north', roles: ['owner'] }],
-  }),
+  getCentralSites: mocks.check,
   BackendError: class extends Error {
     constructor(
       code: string,
@@ -33,7 +32,9 @@ vi.mock('../../components/staff-session-provider', () => ({
     workspaces: [{ name: 'Former site', id: '2', slug: 'former', roles: ['owner'] }],
   }),
 }));
-const allowed = { capabilities: { centralAccess: true } };
+const allowed = {
+  workspaces: [{ name: 'North', id: '1', slug: 'north', roles: ['owner'] }],
+};
 const view = () => (
   <CentralLayout>
     <CentralHome />
@@ -123,14 +124,20 @@ it('filters assigned sites by name and clears an empty search', async () => {
 });
 
 it('links only to the assigned workspace and its management screens', async () => {
-  const ui = render(<CentralSites slug="north" />);
+  mocks.check.mockResolvedValue(allowed);
+  const site = (slug: string) => (
+    <CentralLayout>
+      <CentralSites slug={slug} />
+    </CentralLayout>
+  );
+  const ui = render(site('north'));
   expect((await screen.findByText('Open workspace')).closest('a')?.getAttribute('href')).toBe(
     '/w/north/dashboard',
   );
   expect(screen.getByText('Manage team').closest('a')?.getAttribute('href')).toBe(
     '/w/north/settings/team',
   );
-  ui.rerender(<CentralSites slug="foreign" />);
+  ui.rerender(site('foreign'));
   expect(screen.getByText('This site is unavailable.')).toBeTruthy();
   expect(screen.queryByText('Manage team')).toBeNull();
 });
@@ -139,8 +146,8 @@ it('keeps navigation mounted while checking the next route and removes it on den
   let deny = () => {};
   mocks.check.mockResolvedValueOnce(allowed).mockImplementationOnce(
     () =>
-      new Promise((resolve) => {
-        deny = () => resolve({ capabilities: { centralAccess: false } });
+      new Promise((_resolve, reject) => {
+        deny = () => reject(new BackendError('permission_denied', 403, 'id'));
       }),
   );
   const ui = render(view());
@@ -153,4 +160,45 @@ it('keeps navigation mounted while checking the next route and removes it on den
   deny();
   await screen.findByRole('alert');
   expect(screen.queryByRole('navigation')).toBeNull();
+});
+
+it('opens a page again with its last answer and refreshes it behind', async () => {
+  mocks.check.mockResolvedValue(allowed);
+  const load = vi.fn().mockResolvedValueOnce('first answer').mockResolvedValue('second answer');
+  const answers: CentralAnswers<string> = new WeakMap();
+  function Page() {
+    const { data } = useCentralResource(answers, 'page', load);
+    return <p>{data ?? 'Loading page'}</p>;
+  }
+  const at = (page: ReactNode) => <CentralLayout>{page}</CentralLayout>;
+  const ui = render(at(<Page />));
+  await screen.findByText('first answer');
+  ui.rerender(at(<p>Elsewhere</p>));
+  ui.rerender(at(<Page />));
+  expect(screen.getByText('first answer')).toBeTruthy();
+  expect(await screen.findByText('second answer')).toBeTruthy();
+  // Another sign-in starts empty.
+  load.mockReturnValue(new Promise(() => {}));
+  mocks.token = 'b';
+  ui.rerender(at(<Page />));
+  expect(await screen.findByText('Loading page')).toBeTruthy();
+});
+
+it('does not load a page again when a recheck returns the same sites', async () => {
+  mocks.check.mockImplementation(async () => structuredClone(allowed));
+  const seen = new Set<unknown>();
+  function Page() {
+    seen.add(useCentralSites().data?.workspaces);
+    return <p>Page</p>;
+  }
+  render(
+    <CentralLayout>
+      <Page />
+    </CentralLayout>,
+  );
+  await screen.findByText('Page');
+  fireEvent.focus(window);
+  await waitFor(() => expect(mocks.check).toHaveBeenCalledTimes(2));
+  await act(async () => {});
+  expect(seen.size).toBe(1);
 });
