@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   DEFAULT_LEAD_VIEW_STATE,
@@ -49,8 +49,9 @@ import {
   TableIcon,
   XIcon,
 } from 'lucide-react';
-import { getLeadsSummary, setLeadArchived } from '../../lib/api';
+import { getLeadsSummary, prefetchStaffLead, setLeadArchived } from '../../lib/api';
 import { todayDay } from '../../lib/dates';
+import { replaceAddress } from '../../lib/shallow-url';
 import { memberName } from '../../lib/people';
 import { describeError } from '../../lib/error-text';
 import { useResource } from '../../lib/use-resource';
@@ -137,7 +138,6 @@ const BULK_ARCHIVE_MAX = 100;
 const soleTypeBySite = new Map<string, string | undefined>();
 
 export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
-  const router = useRouter();
   const pathname = usePathname();
   const workspace = useLeadWorkspace(workspaceSlug);
   const { workspaceId, accessToken, members } = workspace;
@@ -203,7 +203,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   function openQuery(next: InboxQuery, search: string) {
     latestQuery.current = next;
     latestUrl.current = search.slice(1);
-    router.replace(`${pathname}${search}`, { scroll: false });
+    replaceAddress(`${pathname}${search}`);
   }
   function update(patch: Partial<InboxQuery>) {
     const base = latestQuery.current;
@@ -233,6 +233,12 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
         ? keepUnreadProperties(inboxSearch(next), latestUrl.current, {})
         : inboxSearch(next),
     );
+  }
+  /** Reads the lead the pointer rests on, so the panel opens filled in. */
+  function prefetchPanelLead(lead: string) {
+    if (accessToken && workspaceId && lead !== latestQuery.current.lead) {
+      prefetchStaffLead(accessToken, workspaceId, lead);
+    }
   }
   // Closing the panel hands focus back to the lead's row in the list, and
   // asks for the list and the counts again when something was saved in the
@@ -338,8 +344,8 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     const rest = params.toString();
     const search = archivedFirst ? `?archived=1${rest ? `&${rest}` : ''}` : rest ? `?${rest}` : '';
     latestUrl.current = search.slice(1);
-    router.replace(`${pathname}${search}`, { scroll: false });
-  }, [urlKey, workspaceId, workspaceSlug, pathname, router, setSearchTerm]);
+    replaceAddress(`${pathname}${search}`);
+  }, [urlKey, workspaceId, workspaceSlug, pathname, setSearchTerm]);
 
   // The property columns wait for the site's catalogue: the backend refuses a
   // list that asks for one the site has hidden (City on a site without it).
@@ -1608,6 +1614,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
                 openId: query.lead,
                 href: (leadId) => `${pathname}${inboxSearch({ ...query, lead: leadId })}`,
                 onOpen: setPanelLead,
+                onHover: prefetchPanelLead,
               }}
             />
           ) : (
@@ -1633,6 +1640,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
                 openId: query.lead,
                 href: (leadId) => `${pathname}${inboxSearch({ ...query, lead: leadId })}`,
                 onOpen: setPanelLead,
+                onHover: prefetchPanelLead,
               }}
             />
           )}

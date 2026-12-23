@@ -7,6 +7,11 @@ import { beginActivity, isBusy, subscribeActivity } from '../lib/activity';
 
 /** Work shorter than this never shows the bar, so quick saves don't flicker. */
 const SHOW_AFTER_MS = 150;
+/**
+ * A pause shorter than this is not the end: what loads next because of the
+ * last answer (a page, then its data) continues the same bar.
+ */
+const SETTLE_MS = 150;
 /** Longest a navigation may hold the bar if the new page never reports in. */
 const NAVIGATION_GIVE_UP_MS = 15_000;
 
@@ -66,8 +71,10 @@ export function TopLoadingBar() {
     let showTimer: number | undefined;
     let creepTimer: number | undefined;
     let hideTimer: number | undefined;
+    let settleTimer: number | undefined;
 
     function start() {
+      window.clearTimeout(settleTimer);
       window.clearTimeout(hideTimer);
       if (showTimer !== undefined || creepTimer !== undefined) return;
       showTimer = window.setTimeout(() => {
@@ -89,6 +96,11 @@ export function TopLoadingBar() {
         return;
       }
       if (creepTimer === undefined) return;
+      window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(complete, SETTLE_MS);
+    }
+
+    function complete() {
       window.clearInterval(creepTimer);
       creepTimer = undefined;
       setPhase('finishing');
@@ -109,6 +121,7 @@ export function TopLoadingBar() {
       window.clearTimeout(showTimer);
       window.clearInterval(creepTimer);
       window.clearTimeout(hideTimer);
+      window.clearTimeout(settleTimer);
     };
   }, []);
 

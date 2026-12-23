@@ -363,20 +363,28 @@ export function createStaffLeadRoutes(context: StaffRouteContext): Router {
       }
       const store = leadWork(req, res);
       if (!store) return;
-      // Whether the site can send mail and its catalogue are independent
-      // reads, each its own transaction: asked together, before the lead.
+      // Whether the site can send mail and the lead are independent reads,
+      // each its own transaction: asked together, as the database is far away.
       const mayEmail = decideAccess(decision.access, 'lead.manage').allowed;
-      const [emailAvailable, catalog] = await Promise.all([
+      const leadAccess = leadAccessOf(decision.access);
+      const [emailAvailable, result] = await Promise.all([
         mayEmail
           ? (dependencies.customerEmail?.available({
               workspaceId: params.workspaceId,
               actorId: actor.actorId,
             }) ?? false)
           : false,
-        siteCatalog(req, params.workspaceId, actor.actorId),
+        // Form details, notes and tasks carry personal details as freely as
+        // the contact fields do, so they travel only with contact visibility.
+        store.getLead({
+          workspaceId: params.workspaceId,
+          actorId: actor.actorId,
+          leadId: params.id,
+          includeWork: leadAccess.contacts,
+        }),
       ]);
       const access = {
-        ...leadAccessOf(decision.access),
+        ...leadAccess,
         emailCustomer: mayEmail && emailAvailable,
         emailReplies: replyAddressing?.enabledFor(params.workspaceId) ?? false,
         downloadDocuments: decideAccess(decision.access, 'document.download').allowed,
@@ -384,15 +392,6 @@ export function createStaffLeadRoutes(context: StaffRouteContext): Router {
         overrideDocuments: decideAccess(decision.access, 'order.override').allowed,
         decideChanges: decideAccess(decision.access, 'lead.manage').allowed,
       };
-      // Form details, notes and tasks carry personal details as freely as
-      // the contact fields do, so they travel only with contact visibility.
-      const result = await store.getLead({
-        workspaceId: params.workspaceId,
-        actorId: actor.actorId,
-        leadId: params.id,
-        includeWork: access.contacts,
-        catalog,
-      });
       if (!result) {
         sendDomainError(res, req.id, 'lead_not_found', 404);
         return;

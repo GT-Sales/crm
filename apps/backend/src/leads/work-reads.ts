@@ -7,6 +7,7 @@ import {
   type PropertyCatalog,
 } from '@gt-sales/contracts';
 import type { Scope } from '../tenant-scope.js';
+import { loadPropertyCatalog } from '../properties/catalog.js';
 import type { LeadFilters } from './lead-filters.js';
 import { selectLeadWithWork } from './lead-work-queries.js';
 import {
@@ -67,12 +68,15 @@ export class LeadReads {
     return this.database.withTenantTx(input, (tx) => selectLeadBoard(tx, filters, perStage));
   }
 
-  getLead(input: Scope & { leadId: string; includeWork: boolean; catalog: PropertyCatalog }) {
+  getLead(input: Scope & { leadId: string; includeWork: boolean; catalog?: PropertyCatalog }) {
     return this.database.withTenantTx(input, async (tx) => {
+      // In this transaction rather than one of its own before it, which costs
+      // three more round trips to the database (begin, context, commit).
+      const catalog = input.catalog ?? (await loadPropertyCatalog(tx));
       if (input.includeWork) {
-        return selectLeadWithWork(tx, input.workspaceId, input.leadId, input.catalog);
+        return selectLeadWithWork(tx, input.workspaceId, input.leadId, catalog);
       }
-      const detail = await selectLeadDetail(tx, input.workspaceId, input.leadId, input.catalog);
+      const detail = await selectLeadDetail(tx, input.workspaceId, input.leadId, catalog);
       if (!detail) return undefined;
       // Custom values and the order travel with contact visibility, as the form does.
       const { customValues: _customValues, order: _order, ...rest } = detail;
