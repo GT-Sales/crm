@@ -669,10 +669,9 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('Drew Testcase');
   await expect(leadHeader).toHaveAttribute('aria-sort', 'ascending');
-  // The roomy rows: the email sits on its own line under the name.
-  const nameBox = await rows.first().getByRole('link', { name: 'Drew Testcase' }).boundingBox();
-  const emailBox = await rows.first().getByText('drew@example.test').boundingBox();
-  expect(nameBox && emailBox && emailBox.y >= nameBox.y + nameBox.height - 1).toBe(true);
+  // When it came in leads the row, and the name stands without the email.
+  await expect(page.getByRole('columnheader').nth(1)).toContainText('Submitted');
+  await expect(rows.first().getByText('drew@example.test')).toHaveCount(0);
   const rowHeight = await rows.first().evaluate((row) => row.getBoundingClientRect().height);
   expect(rowHeight).toBeGreaterThan(36);
   await switcher.click();

@@ -30,7 +30,7 @@ const TABLE_COLUMN_LABELS: Record<TableColumnKey, string> = {
   plan: 'Plan',
   documents: 'Documents',
   source: 'Source',
-  created: 'Created',
+  created: 'Submitted',
   activity: 'Last activity',
 };
 
@@ -38,8 +38,8 @@ export const TABLE_COLUMNS: readonly { key: TableColumnKey; label: string }[] =
   LEAD_TABLE_COLUMNS.map((key) => ({ key, label: TABLE_COLUMN_LABELS[key] }));
 
 /**
- * The table's row padding: comfortable (about 61px rows) or compact (about
- * 44px). A personal choice kept in this browser (`useStoredChoice`), like the
+ * The table's row padding: comfortable (about 49px rows) or compact (about
+ * 37px). A personal choice kept in this browser (`useStoredChoice`), like the
  * Tasks page's List or Board.
  */
 export const TABLE_DENSITIES = ['comfortable', 'compact'] as const;
