@@ -1,11 +1,16 @@
 import { centralStaffRequestSchema } from '@gt-sales/contracts';
 import { centralStaffAction, manageCentralStaff } from '../central-admin/staff.js';
 import { centralSalesRequestSchema, centralSalesResponseSchema } from '@gt-sales/contracts';
+import { readSiteOverview } from '../central-admin/overview.js';
 import { readSiteCounts } from '../analytics/store.js';
 import { centralSettingsRequestSchema } from '@gt-sales/contracts';
 import { reportDefaults } from '../central-admin/settings.js';
 import { Router, type Request } from 'express';
-import type { CentralAdminSessionResponse } from '@gt-sales/contracts';
+import {
+  CENTRAL_OVERVIEW_DAYS,
+  type CentralAdminSessionResponse,
+  type CentralOverviewResponse,
+} from '@gt-sales/contracts';
 
 import { createCentralAuthorize, type CentralAdminStore } from '../central-admin/authorization.js';
 import { sendStaffAuthError } from '../http/staff-errors.js';
@@ -14,7 +19,8 @@ import { z } from 'zod';
 import { createAiModelRoutes } from './ai-models.js';
 import { session } from './staff-context.js';
 
-const SALES_SITES_AT_ONCE = 4;
+/** Half the shared connection pool. */
+const SITES_AT_ONCE = 4;
 
 /** Mount only after the shared staff session middleware. */
 export function createCentralAdminRouter(options: {
@@ -102,8 +108,8 @@ export function createCentralAdminRouter(options: {
       const totals = { leads: 0, orders: 0, won: 0, sales: 0 };
       // At most four sites in flight, half the shared connection pool. Fail the entire request on any denied scope.
       const ids = body.data.workspaceIds;
-      for (let i = 0; i < ids.length; i += SALES_SITES_AT_ONCE) {
-        const batch = ids.slice(i, i + SALES_SITES_AT_ONCE);
+      for (let i = 0; i < ids.length; i += SITES_AT_ONCE) {
+        const batch = ids.slice(i, i + SITES_AT_ONCE);
         const allowed = await Promise.all(
           batch.map((workspaceId) =>
             authorize(actorId, req.id, { workspaceId, action: 'workspace.read' }),
@@ -219,6 +225,36 @@ export function createCentralAdminRouter(options: {
         return;
       }
       res.json({ workspaces, requestId: req.id });
+    } catch (error) {
+      options.reportFailure(req, error);
+      sendStaffAuthError(res, req.id, 'internal_error', 500);
+    }
+  });
+
+  router.get('/overview', async (req, res) => {
+    try {
+      const { actorId } = session(req);
+      const [allowed, workspaces] = await Promise.all([
+        authorize(actorId, req.id, { action: 'central.overview' }),
+        options.grants.listSites(actorId),
+      ]);
+      if (!allowed) {
+        sendStaffAuthError(res, req.id, 'permission_denied', 403);
+        return;
+      }
+      const sites: CentralOverviewResponse['sites'] = [];
+      for (let i = 0; i < workspaces.length; i += SITES_AT_ONCE) {
+        const batch = workspaces.slice(i, i + SITES_AT_ONCE);
+        const rows = await Promise.all(batch.map((site) => readSiteOverview(actorId, site.id)));
+        // A site lost since the list was read is left out, as the list would.
+        for (const row of rows) if (row) sites.push(row);
+      }
+      const body: CentralOverviewResponse = {
+        sites,
+        days: CENTRAL_OVERVIEW_DAYS,
+        requestId: req.id,
+      };
+      res.json(body);
     } catch (error) {
       options.reportFailure(req, error);
       sendStaffAuthError(res, req.id, 'internal_error', 500);
