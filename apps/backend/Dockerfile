@@ -12,6 +12,8 @@ FROM base AS build
 # Copy every workspace manifest first so the install layer caches well.
 # `.npmrc` carries engine-strict, so it belongs in this layer too.
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc ./
+# pnpm needs the dependency patches at install time.
+COPY patches patches
 COPY apps/backend/package.json       apps/backend/
 COPY apps/admin/package.json         apps/admin/
 COPY jobs/package.json               jobs/
