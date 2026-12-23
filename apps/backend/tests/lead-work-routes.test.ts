@@ -657,7 +657,7 @@ describe('staff lead work routes', () => {
     expect(work.board).not.toHaveBeenCalled();
   });
 
-  it('loads the site catalogue once per request for the list, board, detail and edit', async () => {
+  it('loads the site catalogue once per request for the list, board and edit; the lead page reads it with the lead', async () => {
     const catalog = buildPropertyCatalog([propertyRow({ key: 'custom_ref' })]);
     properties.current = catalog;
     expect((await call(leadsUrl())).status).toBe(200);
@@ -668,16 +668,16 @@ describe('staff lead work routes', () => {
       body: { stage: 'contacted' },
     });
     expect(edit.status).toBe(200);
-    expect(properties.catalog).toHaveBeenCalledTimes(4);
+    expect(properties.catalog).toHaveBeenCalledTimes(3);
     expect(leadStore.listCalls[0]?.catalog).toBe(catalog);
     expect(work.board.mock.calls[0]?.[0].catalog).toBe(catalog);
-    expect(work.getLead.mock.calls[0]?.[0].catalog).toBe(catalog);
+    expect(work.getLead.mock.calls[0]?.[0].catalog).toBeUndefined();
     expect(work.updateLead.mock.calls[0]?.[0].catalog).toBe(catalog);
 
     // A caller who may not read the site never costs a catalogue read.
     store.access = { ...store.access, status: 'revoked' };
     expect((await call(`${leadsUrl()}?columns=city`)).status).toBe(403);
-    expect(properties.catalog).toHaveBeenCalledTimes(4);
+    expect(properties.catalog).toHaveBeenCalledTimes(3);
   });
 
   it('enforces contact access on where, property sort and columns while allowing built-in sort and stripping properties', async () => {

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { type TenantTransaction } from '@gt-sales/db';
+import { uuidSql, type TenantTransaction } from '@gt-sales/db';
 import {
   RELATED_LEADS_LIMIT,
   leadActivitySchema,
@@ -212,6 +212,7 @@ export async function selectLeadWithWork(
   leadId: string,
   catalog: PropertyCatalog,
 ): Promise<LeadWithWork | undefined> {
+  // The ids as literals: with no bind parameters it is one round trip, not two.
   const [row] = await tx.execute<
     LeadRow & {
       payload: unknown;
@@ -322,8 +323,8 @@ export async function selectLeadWithWork(
       ${PENDING_REQUEST_JSON} as "changeRequest"
     from app.leads l
     ${OPEN_TASK_SUMMARY}
-    where l.workspace_id = ${workspaceId}
-      and l.id = ${leadId}
+    where l.workspace_id = ${uuidSql(workspaceId)}
+      and l.id = ${uuidSql(leadId)}
       and l.customer_data_restricted_at is null
   `);
   if (!row) return undefined;

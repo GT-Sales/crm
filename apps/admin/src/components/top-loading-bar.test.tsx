@@ -44,6 +44,7 @@ it('shows while work runs, then fills and hides', () => {
   act(() => vi.advanceTimersByTime(200));
   expect(bar().dataset.phase).toBe('loading');
   act(() => end());
+  act(() => vi.advanceTimersByTime(150));
   expect(bar().dataset.phase).toBe('finishing');
   act(() => vi.advanceTimersByTime(600));
   expect(bar().dataset.phase).toBe('idle');
@@ -63,6 +64,7 @@ it('stays on until the last of several requests ends', () => {
   act(() => first());
   expect(bar().dataset.phase).toBe('loading');
   act(() => second());
+  act(() => vi.advanceTimersByTime(150));
   expect(bar().dataset.phase).toBe('finishing');
 });
 
@@ -80,6 +82,7 @@ it('counts a backend request until its response arrives, even when it fails', as
     fail(new TypeError('offline'));
     await request;
   });
+  act(() => vi.advanceTimersByTime(150));
   expect(bar().dataset.phase).toBe('finishing');
 });
 
@@ -96,4 +99,21 @@ it('starts on a click to another CRM page', () => {
   act(() => screen.getByText('Dashboard').click());
   act(() => vi.advanceTimersByTime(200));
   expect(bar().dataset.phase).toBe('loading');
+});
+
+it('stays one bar when an answer starts the next request', () => {
+  render(<TopLoadingBar />);
+  let end = beginActivity();
+  act(() => vi.advanceTimersByTime(400));
+  act(() => end());
+  act(() => vi.advanceTimersByTime(100));
+  expect(bar().dataset.phase).toBe('loading');
+  act(() => {
+    end = beginActivity();
+  });
+  act(() => vi.advanceTimersByTime(1_000));
+  expect(bar().dataset.phase).toBe('loading');
+  act(() => end());
+  act(() => vi.advanceTimersByTime(150));
+  expect(bar().dataset.phase).toBe('finishing');
 });

@@ -228,10 +228,10 @@ export interface LeadWorkStore {
   ): Promise<LeadBoardColumn[]>;
   /**
    * `includeWork: false` skips the timeline, tasks, related requests, identities, documents and custom values for a caller who may not see them.
-   * `catalog` is the site's property catalogue, loaded once for the request.
+   * `catalog` is the site's property catalogue, read with the lead when absent.
    */
   getLead(
-    input: Scope & { leadId: string; includeWork: boolean; catalog: PropertyCatalog },
+    input: Scope & { leadId: string; includeWork: boolean; catalog?: PropertyCatalog },
   ): Promise<LeadWorkResult | undefined>;
   previewAiLeadUpdate?(
     input: Scope & { leadId: string; field: AiLeadUpdateDraft['field'] },

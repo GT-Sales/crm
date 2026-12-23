@@ -55,6 +55,7 @@ import {
   PersonChip,
   stageDotClass,
 } from './lead-display';
+import { useRowPress } from './use-row-press';
 import { DUE_TONE_CLASS } from './leads-table';
 import { emailSkippedText, stageMoveRefusal } from './stage-move-dialog';
 import { useStoredList } from './view-preferences';
@@ -202,8 +203,11 @@ export function LeadsBoard({
     openId?: string;
     href(leadId: string): string;
     onOpen(leadId: string): void;
+    /** The pointer rests on a lead: likely the next one opened. */
+    onHover?(leadId: string): void;
   };
 }) {
+  const press = useRowPress(panel?.onHover);
   const load = useMemo(
     () =>
       waiting
@@ -601,6 +605,7 @@ export function LeadsBoard({
                         <li
                           key={lead.id}
                           data-flip-id={`lead:${lead.id}`}
+                          {...press.rowProps(lead.id)}
                           aria-current={panel?.openId === lead.id ? 'true' : undefined}
                           onClick={(event) => {
                             if (!panel || activeDragLead || event.defaultPrevented) return;
@@ -611,7 +616,7 @@ export function LeadsBoard({
                               event.target.closest('a, button, [role="menuitem"]')
                             )
                               return;
-                            if (window.getSelection()?.toString()) return;
+                            if (press.selectedText(event)) return;
                             panel.onOpen(lead.id);
                           }}
                           draggable={canMove}
@@ -668,6 +673,7 @@ export function LeadsBoard({
                             <Link
                               href={panel?.href(lead.id) ?? `/w/${workspaceSlug}/leads/${lead.id}`}
                               data-lead-id={lead.id}
+                              prefetch={panel ? false : undefined}
                               draggable={false}
                               onClick={(event) => {
                                 if (!panel || event.button !== 0) return;
