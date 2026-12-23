@@ -39,7 +39,7 @@ repository.
    commission), configured per business.
 4. Websites are outside the product, each in its own repository, calling the
    API with a site key.
-5. Multi-factor sign-in is per deployment (`STAFF_MFA_REQUIRED`), on for GT Sales once staff have set it up.
+5. Multi-factor sign-in is per deployment (`STAFF_MFA_REQUIRED`), off for GT Sales (2026-12-23).
 6. The same person on several sites of one business is merged by email;
    businesses never share customers.
 7. Only GT Sales' data is live.
@@ -121,6 +121,7 @@ package names.
 | 7 Dec 2026  | Order links expire after 30 days or when the order completes or is cancelled. Each click grants a 30-minute session.                      |
 | 2026-12-22  | Staff sign-in asks for an authenticator code (`STAFF_MFA_REQUIRED`), replacing 2026-10-25.                                                |
 | 2026-12-22  | No SIN is kept in plain text: the old admin's copy stops and is removed once its sealed copy is proven (0065).                            |
+| 2026-12-23  | Authenticator codes are not needed: `STAFF_MFA_REQUIRED` stays unset and joining no longer sets one up.                                   |
 
 ## 2. Sources
 

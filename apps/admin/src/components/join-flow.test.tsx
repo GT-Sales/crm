@@ -11,8 +11,6 @@ const mocks = vi.hoisted(() => ({
   signInWithOtp: vi.fn(),
   verifyOtp: vi.fn(),
   updateUser: vi.fn(),
-  listFactors: vi.fn(),
-  challengeAndVerify: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: mocks.replace }) }));
@@ -28,7 +26,6 @@ vi.mock('../lib/supabase-auth', () => ({
     signInWithOtp: mocks.signInWithOtp,
     verifyOtp: mocks.verifyOtp,
     updateUser: mocks.updateUser,
-    mfa: { listFactors: mocks.listFactors, challengeAndVerify: mocks.challengeAndVerify },
   }),
 }));
 
@@ -48,16 +45,11 @@ async function reachCode() {
 async function reachProfile() {
   await reachCode();
   mocks.verifyOtp.mockResolvedValue({
-    data: { session: { access_token: 'first-token' } },
+    data: { session: { access_token: 'new-token' } },
     error: null,
   });
-  mocks.listFactors.mockResolvedValue({ data: { all: [], totp: [{ id: 'app' }] }, error: null });
-  mocks.challengeAndVerify.mockResolvedValue({ data: { access_token: 'new-token' }, error: null });
   type('6-digit code', '123456');
   click('Verify');
-  await screen.findByLabelText('6-digit code from your app');
-  type('6-digit code from your app', '654321');
-  click('Confirm');
   await screen.findByLabelText('Your name');
 }
 

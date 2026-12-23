@@ -281,7 +281,8 @@ With `STAFF_MFA_REQUIRED=1`, `requireStaffSession` also refuses
 (owner decision, 2026-12-22, replacing 2026-10-25's "no multi-factor step").
 A privileged action still needs only the role or permission that grants it.
 The admin's `/login/verify` sets up the authenticator app the first time and
-asks for its code after that; `/join` and a password recovery include it.
+asks for its code after that. The switch is off for GT Sales (owner decision,
+2026-12-23) and `/join` has no such step.
 
 **Staff sign-in.** The admin signs the user in with Supabase Auth in the
 browser (email and password, or [Google](RUNBOOKS/google-sign-in.md) when enabled). An owner's invitation queues a
