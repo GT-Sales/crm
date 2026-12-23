@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { contextWorkspaceId, properties, type TenantTransaction } from '@gt-sales/db';
 import {
   buildPropertyCatalog,
@@ -50,7 +50,8 @@ export async function loadPropertyRows(
     .where(
       and(
         eq(properties.workspaceId, contextWorkspaceId),
-        eq(properties.object, object),
+        // A literal, not a bind parameter: one round trip instead of two.
+        object === 'lead' ? sql`${properties.object} = 'lead'` : eq(properties.object, object),
         isNull(properties.deletedAt),
       ),
     )
