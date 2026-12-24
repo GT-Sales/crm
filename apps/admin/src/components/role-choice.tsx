@@ -27,7 +27,7 @@ export function RoleChoice({
             name={id}
             aria-label={ROLE_LABELS[role]}
             aria-describedby={`${id}-${role}`}
-            className="mt-0.5 size-4 accent-primary"
+            className="mt-0.5 size-4 shrink-0 accent-primary"
             checked={value === role}
             onChange={() => onChange(role)}
           />
