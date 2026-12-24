@@ -151,6 +151,32 @@ describe('LeadsTable', () => {
     expect(name.closest('tr')?.className).toContain('border-b');
   });
 
+  it('cuts a long stage, so one lead does not widen the column, and keeps its name in the tooltip', async () => {
+    const page = await mocks.getStaffLeads();
+    mocks.getStaffLeads.mockResolvedValue({
+      ...page,
+      leads: [{ ...page.leads[0], stage: 'non_serviceable_address' }],
+    });
+    render(
+      <LeadsTable
+        workspaceSlug="canadawide"
+        workspaceId={WORKSPACE}
+        accessToken="staff-token"
+        members={[]}
+        query={query}
+        catalog={catalog}
+        canUseProperties
+        onPage={vi.fn()}
+      />,
+    );
+    const name = await screen.findByRole('link', { name: 'Avery Example' });
+    const row = name.closest('tr');
+    const badge = row?.querySelectorAll('td')[2]?.querySelector('[title]');
+    expect(badge?.getAttribute('title')).toBe('Non-serviceable address');
+    expect(badge?.className).toContain('max-w-');
+    expect(badge?.querySelector('.truncate')?.textContent).toBe('Non-serviceable address');
+  });
+
   it('marks the row whose lead is open in the side panel', async () => {
     const onOpen = vi.fn();
     render(

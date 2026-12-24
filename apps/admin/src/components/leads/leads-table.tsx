@@ -82,6 +82,12 @@ const CELL_Y = { comfortable: 'py-2.5', compact: 'py-1' } as const;
  * assignee, source and last activity); the other columns are for wider screens.
  */
 const WIDE = 'hidden md:table-cell';
+/**
+ * One long value sets its whole column's width, which leaves a gap beside every
+ * other row: a long stage ("Non-serviceable address") is cut, its name in the
+ * tooltip, as a long lead name is.
+ */
+const STAGE_CAP = 'max-w-[8rem]';
 
 export const DUE_TONE_CLASS = {
   overdue: 'text-rose-700 dark:text-rose-300',
@@ -111,11 +117,14 @@ export const NO_LEAD_SELECTION: LeadSelection = { selected: new Set(), allMatchi
 const countFormat = new Intl.NumberFormat('en-CA');
 /** A menu renders in a portal, but its clicks still bubble to the row in React: stop them there. */
 const stopRowClick = (event: { stopPropagation(): void }) => event.stopPropagation();
-/** A cell's value as a quiet menu button: the arrow shows on hover and focus. */
+/**
+ * A cell's value as a quiet menu button: the arrow shows on hover and focus,
+ * over the cell's padding, so it takes no width from the columns at rest.
+ */
 const QUICK_TRIGGER =
-  'group/quick -mx-1.5 inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60';
+  'group/quick relative -mx-1.5 inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60';
 const QUICK_CHEVRON =
-  'size-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/quick:opacity-100 group-focus-visible/quick:opacity-100 group-data-[state=open]/quick:opacity-100';
+  'absolute left-full size-3 text-muted-foreground opacity-0 transition-opacity group-hover/quick:opacity-100 group-focus-visible/quick:opacity-100 group-data-[state=open]/quick:opacity-100';
 
 export function cycleLeadSort(currentSort: string | undefined, field: string): string | undefined {
   if (currentSort === `${field}:asc`) return `${field}:desc`;
@@ -722,11 +731,12 @@ export function LeadsTable({
                         {recentOrDate(lead.createdAt)}
                       </td>
                     ) : null}
-                    <td className={cn(cell, 'w-full max-w-0 md:w-auto md:max-w-[260px]')}>
+                    <td className={cn(cell, 'w-full max-w-0 md:w-auto md:max-w-[210px]')}>
                       <span className="flex min-w-0 items-center gap-1.5">
                         <Link
                           href={leadHref(lead)}
                           data-lead-id={lead.id}
+                          title={leadDisplayName(lead.contact)}
                           // The panel opens in the browser: a page read ahead per row is wasted.
                           prefetch={panel ? false : undefined}
                           className={cn(
@@ -767,7 +777,13 @@ export function LeadsTable({
                       </span>
                     </td>
                     {query.type || !showCol('type') ? null : (
-                      <td className={cn(cell, WIDE, 'whitespace-nowrap text-muted-foreground')}>
+                      <td
+                        className={cn(
+                          cell,
+                          WIDE,
+                          'min-w-[120px] whitespace-nowrap text-muted-foreground',
+                        )}
+                      >
                         {leadTypeLabel(lead.leadType)}
                       </td>
                     )}
@@ -783,7 +799,11 @@ export function LeadsTable({
                               aria-label={`Change stage of ${leadDisplayName(lead.contact)}, now ${leadStageLabel(lead.leadType, lead.stage)}`}
                               className={QUICK_TRIGGER}
                             >
-                              <StageBadge leadType={lead.leadType} stage={lead.stage} />
+                              <StageBadge
+                                leadType={lead.leadType}
+                                stage={lead.stage}
+                                className={STAGE_CAP}
+                              />
                               <ChevronDownIcon aria-hidden="true" className={QUICK_CHEVRON} />
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="start" onClick={stopRowClick}>
@@ -801,7 +821,11 @@ export function LeadsTable({
                             </DropdownMenuContent>
                           </DropdownMenu>
                         ) : (
-                          <StageBadge leadType={lead.leadType} stage={lead.stage} />
+                          <StageBadge
+                            leadType={lead.leadType}
+                            stage={lead.stage}
+                            className={STAGE_CAP}
+                          />
                         )}
                       </td>
                     ) : null}
