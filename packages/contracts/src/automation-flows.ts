@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { BUILT_IN_AUTOMATIONS } from './automations';
+import { SEND_DATA_MAX_FIELDS, SEND_DATA_NOTE_MAX } from './automation-connections';
 import {
   AUTOMATION_MAX_FLOWS,
   automationKeySchema,
@@ -56,6 +57,7 @@ export const FLOW_STEP_KINDS = [
   'assign_lead',
   'update_lead',
   'notify_staff',
+  'send_data',
   'if_else',
   'wait',
 ] as const;
@@ -141,6 +143,8 @@ export const AUTOMATION_REASONS = [
   // A wait or time trigger of the flow is two ticks past due: the scheduler
   // is behind or does not run this site.
   'work_overdue',
+  // The app a `send_data` step names was removed from the site.
+  'connection_unavailable',
 ] as const;
 export const automationReasonSchema = z.enum(AUTOMATION_REASONS);
 export type AutomationReason = z.infer<typeof automationReasonSchema>;
@@ -403,6 +407,22 @@ export interface NotifyStaffStep {
   includeDetails?: boolean | undefined;
 }
 
+const sendDataFields = {
+  // Absent: everything the customer submitted. A sensitive property is never sent.
+  fields: z.array(propertyKeySchema).min(1).max(SEND_DATA_MAX_FIELDS).optional(),
+  note: z.string().max(SEND_DATA_NOTE_MAX),
+};
+
+export interface SendDataStep {
+  id: string;
+  kind: 'send_data';
+  connectionId: string;
+  /** The details to send (`name`, `email`, `phone` or a property's key); absent, everything. */
+  fields?: string[] | undefined;
+  /** Goes along with the details: what the app, or Claude, should do with them. */
+  note: string;
+}
+
 export type FlowStep =
   | { id: string; kind: 'send_email'; template: EmailTemplateKey }
   | {
@@ -415,6 +435,7 @@ export type FlowStep =
   | { id: string; kind: 'assign_lead'; actorId: string; reassign: boolean }
   | { id: string; kind: 'update_lead'; change: FlowLeadChange }
   | NotifyStaffStep
+  | SendDataStep
   | { id: string; kind: 'if_else'; condition: ConditionGroup; then: FlowStep[]; else: FlowStep[] }
   | { id: string; kind: 'wait'; for: Duration };
 
@@ -431,6 +452,7 @@ export type FlowDraftStep =
   | { id: string; kind: 'assign_lead'; actorId: string | null; reassign: boolean }
   | { id: string; kind: 'update_lead'; change: FlowLeadChange | null }
   | NotifyStaffStep
+  | (Omit<SendDataStep, 'connectionId'> & { connectionId: string | null })
   | {
       id: string;
       kind: 'if_else';
@@ -466,6 +488,14 @@ export const flowStepSchema: z.ZodType<FlowStep> = z.lazy(() =>
       .object({ id: stepIdSchema, kind: z.literal('update_lead'), change: leadChangeSchema })
       .strict(),
     z.object({ id: stepIdSchema, kind: z.literal('notify_staff'), ...notifyFields }).strict(),
+    z
+      .object({
+        id: stepIdSchema,
+        kind: z.literal('send_data'),
+        connectionId: z.uuid(),
+        ...sendDataFields,
+      })
+      .strict(),
     z
       .object({
         id: stepIdSchema,
@@ -513,6 +543,14 @@ export const flowDraftStepSchema: z.ZodType<FlowDraftStep> = z.lazy(() =>
       })
       .strict(),
     z.object({ id: stepIdSchema, kind: z.literal('notify_staff'), ...notifyFields }).strict(),
+    z
+      .object({
+        id: stepIdSchema,
+        kind: z.literal('send_data'),
+        connectionId: z.uuid().nullable(),
+        ...sendDataFields,
+      })
+      .strict(),
     z
       .object({
         id: stepIdSchema,
@@ -597,6 +635,7 @@ export const FLOW_ISSUE_CODES = [
   'definition_invalid',
   'activator_unavailable',
   'work_overdue',
+  'connection_unavailable',
 ] as const;
 export const flowIssueCodeSchema = z.enum(FLOW_ISSUE_CODES);
 export type FlowIssueCode = z.infer<typeof flowIssueCodeSchema>;
@@ -772,7 +811,7 @@ export function hasNotifyRecipient(
 
 /**
  * Whether activating the steps needs `lead.manage` (R5): one changes the lead,
- * makes work for staff (assign, update, task), or mails out the customer's details.
+ * makes work for staff (assign, update, task), or sends out the customer's details.
  */
 export function flowNeedsLeadManage(steps: readonly FlowStep[]): boolean {
   let found = false;
@@ -781,6 +820,7 @@ export function flowNeedsLeadManage(steps: readonly FlowStep[]): boolean {
       found = true;
     }
     if (step.kind === 'notify_staff' && step.includeDetails) found = true;
+    if (step.kind === 'send_data') found = true;
   });
   return found;
 }
@@ -1094,6 +1134,11 @@ function checkStructure(
             issue('a member twice', [...at, 'actorIds']);
           }
           break;
+        case 'send_data':
+          if (new Set(step.fields).size !== (step.fields ?? []).length) {
+            issue('a detail twice', [...at, 'fields']);
+          }
+          break;
         case 'wait':
           waits += 1;
           if (step.for && !isWithin(step.for, AUTOMATION_MAX_WAIT_DAYS)) {
@@ -1150,6 +1195,8 @@ export interface FlowSite {
   /** Every plan of the site (inactive ones included), by id. */
   readonly plans: ReadonlyMap<string, { readonly leadType: string }>;
   readonly catalog: PropertyCatalog;
+  /** The ids of the apps it can send to; absent, it has none. */
+  readonly connectionIds?: ReadonlySet<string>;
 }
 
 /**
@@ -1158,7 +1205,7 @@ export interface FlowSite {
  * does not list, a template that is gone or archived (or one of its `{prop:…}`
  * a customer may not see for a trigger type), a property a condition, a
  * lead update or a task title may not use, a plan of another site or type,
- * a member who is not active. Settings a draft has not set yet are skipped.
+ * a member who is not active, an app that was removed. Settings a draft has not set yet are skipped.
  * `ref` is the key or id at fault, never a value.
  */
 export function checkFlowAgainstSite(
@@ -1310,6 +1357,12 @@ export function checkFlowAgainstSite(
         break;
       case 'notify_staff':
         step.actorIds.forEach((actorId, index) => member(`${path}.actorIds.${index}`, actorId));
+        break;
+      case 'send_data':
+        if (step.connectionId !== null && !site.connectionIds?.has(step.connectionId)) {
+          add(`${path}.connectionId`, 'connection_unavailable', step.connectionId);
+        }
+        // A detail that is gone or may not be shown is left out when it sends.
         break;
       case 'if_else':
         if (step.condition) visitGroup(step.condition, `${path}.condition`);

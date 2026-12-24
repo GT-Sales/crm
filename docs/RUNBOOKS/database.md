@@ -104,6 +104,7 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0065         | SINs leave the old admin's table: the mirror skips them, and the backend seals then removes the plain ones                                                      | 2026-12-23              |
 | 0066, 0067   | `staff_sign_ins` (each staff sign-in, once per Auth session), its record and read functions, and a backfill of the sign-ins Supabase Auth still knows           | 2026-12-24              |
 | 0068, 0069   | `staff_photos` (one photo per staff member), its save and list functions, and `staff_profile()`, which the admin asks before it opens                           | **Not applied**         |
+| 0070, 0071   | `automation_connections` (the apps automations send leads to, keys sealed), its runtime privileges and FORCE RLS; the `send_data` step kind                     | **Not applied**         |
 
 "By 2026-11-19" means the migration was found applied when the whole
 database was checked that day. What each migration contains is its SQL file

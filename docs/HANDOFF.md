@@ -154,6 +154,11 @@ ENV.md and set on Railway, Coolify or GitHub.
   applied to the hosted database. Apply both after 0048 and 0049 before
   enabling confirmation links on Get Canada Sim.
   [RUNBOOKS/database.md](RUNBOOKS/database.md#0050-and-0051-not-applied-yet).
+- **Migrations 0070 and 0071** (the apps automations send leads to). Not
+  applied. Until they are, the **Send to another app** step says it is not set
+  up; nothing else depends on them, so they may go before or after the
+  release. _How:_ apply 0070, then 0071, each with its tracker row, as the
+  [database runbook](RUNBOOKS/database.md) describes.
 - **Careers: deploy, open the job, switch the website on**. Migrations 0052
   and 0053 were applied and the Cold Callers job pre-loaded as a draft on
   2026-12-09. Left: deploy the CRM, open the job under Hiring, check Settings

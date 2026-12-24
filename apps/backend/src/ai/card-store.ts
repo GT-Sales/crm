@@ -160,6 +160,8 @@ function stepWords(
         : `${verb('changes', 'change')} a lead property`;
     case 'notify_staff':
       return `${verb('emails', 'email')} staff`;
+    case 'send_data':
+      return `${verb('sends', 'send')} the lead’s details to another app`;
     case 'wait':
       return `${verb('waits, then continues', 'wait, then continue')}`;
   }

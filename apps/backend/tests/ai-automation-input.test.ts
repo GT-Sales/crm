@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { FlowDraft } from '@gt-sales/contracts';
 import {
   definitionForModel,
-  keepNotifySettings,
+  keepStaffSettings,
   MemberChoiceError,
   normalizeAutomationProposal,
 } from '../src/ai/automation-input.js';
@@ -245,8 +245,34 @@ describe('model automation proposal normalization', () => {
       ME,
       members,
     );
-    expect(keepNotifySettings(edited.draft.definition, stored).steps).toEqual([
+    expect(keepStaffSettings(edited.draft.definition, stored).steps).toEqual([
       { ...stored.steps[0], note: 'New note' },
     ]);
+  });
+
+  it('leaves which app a lead is sent to for a person, and keeps the one chosen', () => {
+    const APP = '48000000-0000-4000-8000-000000009401';
+    const added = normalizeAutomationProposal(
+      proposal([{ kind: 'send_data', connectionId: APP, fields: ['email'], note: 'Check it.' }]),
+      ME,
+      members,
+    ).draft.definition;
+    expect(added.steps).toEqual([
+      { id: added.steps[0]?.id, kind: 'send_data', connectionId: null, note: 'Check it.' },
+    ]);
+    const before: FlowDraft = {
+      schemaVersion: 1,
+      trigger: null,
+      steps: [
+        { id: 's_send', kind: 'send_data', connectionId: APP, fields: ['email'], note: 'Mine.' },
+      ],
+    };
+    const edited: FlowDraft = {
+      ...before,
+      steps: [
+        { id: 's_send', kind: 'send_data', connectionId: null, note: 'Changed by the model.' },
+      ],
+    };
+    expect(keepStaffSettings(edited, before)).toEqual(before);
   });
 });

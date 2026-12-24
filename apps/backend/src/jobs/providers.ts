@@ -15,11 +15,13 @@ import {
 } from '@gt-sales/jobs';
 import {
   STAFF_INVITATION_JOB_TYPE,
+  SEND_DATA_JOB_TYPE,
   STAFF_NOTIFICATION_JOB_TYPE,
   TRACKING_CODE_JOB_TYPE,
 } from '@gt-sales/contracts';
 import { z } from 'zod';
 
+import { createSendDataHandler } from '../automations/send-data.js';
 import {
   createStaffNotificationHandler,
   staffNotificationEnvironmentFromEnv,
@@ -227,6 +229,10 @@ export function createOutboxJobHandlers(
       delivery,
       environment: staffNotificationEnvironmentFromEnv(env),
     }),
+  );
+  handlers.set(
+    SEND_DATA_JOB_TYPE,
+    createSendDataHandler({ adminOrigin: staffNotificationEnvironmentFromEnv(env).adminOrigin }),
   );
   handlers.set(
     STAFF_INVITATION_JOB_TYPE,

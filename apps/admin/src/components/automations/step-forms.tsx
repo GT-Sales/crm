@@ -18,17 +18,21 @@ import {
   type FlowLeadChange,
   type FlowTriggerKind,
 } from '@gt-sales/contracts';
-import { FormField, Input, Label, NativeSelect, Textarea } from '@gt-sales/ui';
+import { Button, FormField, Input, Label, NativeSelect, Textarea } from '@gt-sales/ui';
 import {
   ArrowRightLeftIcon,
   CalendarClockIcon,
   HourglassIcon,
   InboxIcon,
   ListTodoIcon,
+  PencilIcon,
+  PlusIcon,
   type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
 
+import { AutomationEmailDialog } from './automation-email-dialog';
+import { SendDataForm } from './send-data-form';
 import { ChoiceChips } from './choice-chips';
 import { ConditionBuilder } from './condition-builder';
 import { leadTypePlural, type FlowNames } from './flow-words';
@@ -39,6 +43,12 @@ export interface FormSite {
   readonly workspaceSlug: string;
   readonly catalog: FlowCatalogResponse | undefined;
   readonly names: FlowNames;
+  /**
+   * Reads the website's choices again after an email was written or an app
+   * connected here. Absent where that cannot be done in place; the email step
+   * then links to the emails.
+   */
+  readonly onChoicesChanged?: () => Promise<void>;
 }
 
 const OWNER = 'owner';
@@ -560,6 +570,8 @@ function EmailForm({
       template.key === step.template,
   );
   const settings = `/w/${site.workspaceSlug}/settings/email`;
+  const { onChoicesChanged } = site;
+  const [writing, setWriting] = useState<'new' | 'chosen'>();
   return (
     <div className="flex flex-col gap-2">
       <Label htmlFor={id}>Which email?</Label>
@@ -583,12 +595,41 @@ function EmailForm({
           <option value={step.template}>{site.names.template(step.template)}</option>
         ) : null}
       </NativeSelect>
-      <Link
-        className="w-fit text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground"
-        href={step.template ? `${settings}?template=${step.template}` : settings}
-      >
-        {step.template ? 'See or change this email' : 'See or write emails'}
-      </Link>
+      {onChoicesChanged ? (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant="outline" onClick={() => setWriting('new')}>
+            <PlusIcon aria-hidden="true" />
+            Write a new email
+          </Button>
+          {step.template ? (
+            <Button type="button" size="sm" variant="outline" onClick={() => setWriting('chosen')}>
+              <PencilIcon aria-hidden="true" />
+              See or change this email
+            </Button>
+          ) : null}
+        </div>
+      ) : (
+        <Link
+          className="w-fit text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground"
+          href={step.template ? `${settings}?template=${step.template}` : settings}
+        >
+          {step.template ? 'See or change this email' : 'See or write emails'}
+        </Link>
+      )}
+      {writing && onChoicesChanged ? (
+        <AutomationEmailDialog
+          workspaceSlug={site.workspaceSlug}
+          template={writing === 'chosen' ? step.template : null}
+          properties={(site.catalog?.properties ?? []).filter((entry) => entry.emailVariable)}
+          onCreated={async (template) => {
+            // The list first, so the step shows the new email by its name.
+            await onChoicesChanged();
+            onChange({ ...step, template });
+            setWriting(undefined);
+          }}
+          onClose={() => setWriting(undefined)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -1045,6 +1086,8 @@ export function StepForm({
       return <AssignForm step={step} site={site} onChange={onChange} />;
     case 'notify_staff':
       return <NotifyForm step={step} site={site} onChange={onChange} />;
+    case 'send_data':
+      return <SendDataForm step={step} site={site} leadTypes={leadTypes} onChange={onChange} />;
     case 'update_lead':
       return <UpdateForm step={step} site={site} leadTypes={leadTypes} onChange={onChange} />;
     case 'wait':

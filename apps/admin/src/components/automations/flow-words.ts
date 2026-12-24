@@ -39,6 +39,8 @@ export interface FlowNames {
   template(key: string): string;
   member(actorId: string): string;
   plan(id: string): string;
+  /** An app leads are sent to. */
+  connection(id: string): string;
   property(key: string): string;
   /** A choice property's option label, else the value. */
   option(key: string, value: string): string;
@@ -58,13 +60,14 @@ const TYPE_NOUNS: Readonly<Record<string, string>> = {
 export function namesFromCatalog(
   catalog: Pick<
     FlowCatalogResponse,
-    'leadTypes' | 'templates' | 'members' | 'plans' | 'properties'
+    'leadTypes' | 'templates' | 'members' | 'plans' | 'properties' | 'connections'
   >,
 ): FlowNames {
   const types = new Map(catalog.leadTypes.map((type) => [type.key, type]));
   const templates = new Map(catalog.templates.map((template) => [template.key, template.name]));
   const members = new Map(catalog.members.map((member) => [member.actorId, member.displayName]));
   const plans = new Map(catalog.plans.map((plan) => [plan.id, plan.name]));
+  const connections = new Map((catalog.connections ?? []).map((app) => [app.id, app.name]));
   const properties = new Map(catalog.properties.map((property) => [property.key, property]));
   return {
     leadType: (key) => types.get(key)?.label ?? key,
@@ -80,6 +83,7 @@ export function namesFromCatalog(
     template: (key) => templates.get(key) ?? emailTemplateLabel(key),
     member: (actorId) => members.get(actorId) ?? 'a former teammate',
     plan: (id) => plans.get(id) ?? 'a plan no longer on this site',
+    connection: (id) => connections.get(id) ?? 'an app no longer connected',
     property: (key) => properties.get(key)?.label ?? key,
     option: (key, value) =>
       properties.get(key)?.options?.find((option) => option.value === value)?.label ?? value,
@@ -318,6 +322,10 @@ export function describeStep(step: FlowStep | FlowDraftStep, names: FlowNames): 
         ? `Email the lead’s details to ${joined(people, 'and')}`
         : `Email ${joined(people, 'and')}`;
     }
+    case 'send_data':
+      return step.connectionId === null
+        ? 'Send the lead to another app'
+        : `Send the lead to ${names.connection(step.connectionId)}`;
   }
 }
 
@@ -328,6 +336,7 @@ const STEP_KIND_NAMES: Readonly<Record<FlowStepKind, string>> = {
   create_task: 'Create a task',
   assign_lead: 'Assign the lead',
   update_lead: 'Update the lead',
+  send_data: 'Send to another app',
   wait: 'Wait',
   if_else: 'Yes or no check',
 };
@@ -349,6 +358,7 @@ const REASONS: Readonly<Record<AutomationReason, string>> = {
   property_unavailable: 'uses a lead detail it may not use',
   plan_unavailable: 'uses a plan this website does not have',
   member_unavailable: 'uses a teammate who is no longer on this website',
+  connection_unavailable: 'sends to an app that is no longer connected',
   lead_type_unavailable: 'uses a lead type that no longer exists',
   invalid_variable: 'has a word in {brackets} the CRM does not know',
   chain_too_deep: 'too many automations ran one after another',

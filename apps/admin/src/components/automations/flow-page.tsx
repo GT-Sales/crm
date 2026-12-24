@@ -187,6 +187,13 @@ function FlowPageEditor({
     [data?.catalog],
   );
 
+  const onChoicesChanged = useCallback(async () => {
+    if (!accessToken || !workspaceId) return;
+    // Without it a new email or app still works; only its name waits for the next load.
+    const catalog = await getAutomationCatalog(accessToken, workspaceId).catch(() => undefined);
+    if (catalog) mutate((current) => ({ ...current, catalog }));
+  }, [accessToken, workspaceId, mutate]);
+
   const [tab, setTab] = useState<'steps' | 'history'>('steps');
   const [openId, setOpenId] = useState<string>();
   // An automation still being set up opens on the first thing it needs.
@@ -710,7 +717,8 @@ function FlowPageEditor({
   const problems = problemIds(workingDraft, issues);
   const ready = check.success && problems.length === 0;
   const needsLeadsRole =
-    !canManageLeads && hasStep(workingDraft.steps, ['assign_lead', 'update_lead', 'create_task']);
+    !canManageLeads &&
+    hasStep(workingDraft.steps, ['assign_lead', 'update_lead', 'create_task', 'send_data']);
   const emailsCustomers = hasStep(workingDraft.steps, ['send_email']);
   const needsRepublish =
     flow.needsAttention !== null && REPUBLISH_FIXES.has(flow.needsAttention.code);
@@ -963,7 +971,7 @@ function FlowPageEditor({
                   canEdit && !actionBusy
                     ? {
                         draft: workingDraft,
-                        site: { workspaceSlug, catalog: data.catalog, names },
+                        site: { workspaceSlug, catalog: data.catalog, names, onChoicesChanged },
                         openId,
                         onOpen: setOpenId,
                         onChange: (next) => scheduleAutosave(next),

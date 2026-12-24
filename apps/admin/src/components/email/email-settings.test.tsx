@@ -301,7 +301,7 @@ describe('EmailSettingsScreen', () => {
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Subject' }), {
       target: { value: 'Checking in, {first name}' },
     });
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Body' }), {
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Message' }), {
       target: { value: 'Hi {first name}, how is your {plan}?' },
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create template' }));
@@ -417,7 +417,7 @@ describe('EmailSettingsScreen', () => {
       .mockResolvedValueOnce({ template: template('dispatched', 6), requestId: 'req_test' });
     render(<EmailSettingsScreen workspaceSlug="canadawide" initialTemplate="dispatched" />);
     const dialog = await screen.findByRole('dialog');
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Body' }), {
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Message' }), {
       target: { value: 'Your SIM is on its way.' },
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -428,7 +428,7 @@ describe('EmailSettingsScreen', () => {
       ),
     ).toBeTruthy();
     await waitFor(() => expect(mocks.listEmailTemplates).toHaveBeenCalledTimes(2));
-    expect(within(dialog).getByRole('textbox', { name: 'Body' })).toHaveProperty(
+    expect(within(dialog).getByRole('textbox', { name: 'Message' })).toHaveProperty(
       'value',
       'Your SIM is on its way.',
     );

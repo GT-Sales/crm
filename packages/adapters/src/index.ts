@@ -91,6 +91,15 @@ export {
 export { logEvent, buildLogRecord, scrubValue, type LogFields, type LogRecord } from './logging.js';
 
 export {
+  OutgoingRequestError,
+  isPublicAddress,
+  postJson,
+  type OutgoingRequest,
+  type OutgoingRequestOptions,
+  type OutgoingResponse,
+} from './outgoing-request.js';
+
+export {
   createOwnerAlertChannelFromEnv,
   EmailOwnerAlertChannel,
   FakeOwnerAlertChannel,

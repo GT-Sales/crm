@@ -12,12 +12,13 @@ import {
 import { templatePropertyKeys } from '../email/markup.js';
 import { loadPropertyRows } from '../properties/catalog.js';
 import { loadPlanOptions } from '../plans/options.js';
+import { connectionChoices } from './connection-store.js';
 
 /**
  * What a site has now, for `checkFlowAgainstSite` (spec §3): every template
  * it can send (the nine built-ins, never archived and with no `{prop:…}`, and
  * its own `tpl_` ones with whether they are archived and the properties they
- * show), the actor ids of its active staff, every plan (inactive ones
+ * show), the actor ids of its active staff, the apps it may send leads to, every plan (inactive ones
  * included) with its type, and its property catalogue. Read in the caller's
  * tenant transaction; writes nothing.
  */
@@ -29,9 +30,9 @@ export async function loadFlowSite(
   const templates = new Map<string, FlowSiteTemplate>(
     CUSTOMER_EMAIL_TEMPLATES.map((key) => [key, { archived: false, propertyKeys: [] }]),
   );
-  // No bind parameters, so the four go out together in about one round trip (`uuidSql`).
+  // No bind parameters, so the five go out together in about one round trip (`uuidSql`).
   const site = uuidSql(workspaceId);
-  const [siteMade, members, plans, propertyRows] = await Promise.all([
+  const [siteMade, members, plans, propertyRows, connections] = await Promise.all([
     tx
       .select({
         key: emailTemplates.key,
@@ -53,6 +54,7 @@ export async function loadFlowSite(
       ),
     loadPlanOptions(tx),
     catalog ? undefined : loadPropertyRows(tx, 'lead'),
+    connectionChoices(tx, workspaceId),
   ]);
   for (const row of siteMade) {
     if (!isSiteTemplateKey(row.key)) continue;
@@ -67,6 +69,7 @@ export async function loadFlowSite(
   return {
     templates,
     memberIds,
+    connectionIds: new Set(connections.map((connection) => connection.id)),
     plans: new Map(plans.map((plan) => [plan.id, { leadType: plan.leadType }])),
     catalog: catalog ?? buildPropertyCatalog(propertyRows ?? [], 'lead', { plans }),
   };

@@ -491,6 +491,20 @@
       "when": 1798081389768,
       "tag": "0069_staff_photos_runtime",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1798094909426,
+      "tag": "0070_automation_connections",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1798094910953,
+      "tag": "0071_automation_connections_runtime",
+      "breakpoints": true
     }
   ]
 }

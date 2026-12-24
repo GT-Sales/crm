@@ -96,7 +96,7 @@ export function openTrackingEmail(
 export interface SensitiveFieldBinding {
   workspaceId: string;
   recordId: string;
-  field: 'sin';
+  field: 'sin' | 'connection_secret';
 }
 
 const SENSITIVE_FIELD_LABEL = 'gt-sales-crm:sensitive-field:v1';

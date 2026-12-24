@@ -677,6 +677,18 @@ export async function runFlowTest(
           });
           break;
         }
+        case 'send_data':
+          // A test sends nothing out; the connection has its own test.
+          steps.push({
+            stepId: step.id,
+            stepKind: 'send_data',
+            outcome: 'done',
+            branch: null,
+            reason: null,
+            detail: null,
+            at,
+          });
+          break;
         case 'notify_staff': {
           const sender = customerEmailEnvironment?.providerReady
             ? await resolveSiteSender(tx, scope.workspaceId)

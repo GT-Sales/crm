@@ -117,8 +117,9 @@ line gives the routes and the action needed.
 - **Automations** (`/automations[/:key]`,
   `…/{draft,activate,reset,archive,restore,test,runs,versions}`,
   `/automations/catalog`; `workspace.read` to read, `integration.manage` to
-  change; activating a flow that changes leads also needs `lead.manage`).
-  §6.8.
+  change; activating a flow that changes leads, or sends them to another app,
+  also needs `lead.manage`), and `/automation-connections[/:id[/archive|/test]]`
+  (`integration.manage`; keys go in, never out). §6.8.
 - **Documents** (`POST /files/:fileId/review`, `/files/:fileId/download-link`,
   `/leads/:leadId/identities/:id/reveal`; `order.manage`, `document.download`,
   `sensitive.reveal` (owner)). Downloads are short-lived signed URLs, audited.
@@ -221,7 +222,7 @@ Schema `app`. Every table carries `workspace_id` except `contacts` and
 | Properties   | `properties` (built-in overrides and custom properties; tombstones keep keys reserved), `property_layouts`, `saved_views`, `plans`                                                                                                                                                |
 | Documents    | `files`, `file_revisions`, `file_review_events`, `file_object_deletions`                                                                                                                                                                                                          |
 | Email        | `workspace_email_settings`, `email_templates`, `email_template_versions` (append-only), `email_messages`, `email_provider_events`, `email_suppressions`, `marketing_consents`, `follow_up_schedules`, `deleted_email_messages`                                                    |
-| Automations  | `automations`, `automation_versions`, `automation_runs`, `automation_step_runs` (append-only), `automation_waits`, `automation_timers`                                                                                                                                            |
+| Automations  | `automations`, `automation_versions`, `automation_runs`, `automation_step_runs` (append-only), `automation_waits`, `automation_timers`, `automation_connections` (sealed keys)                                                                                                    |
 | Ask AI       | `ai_turns` (counts per turn, no text, 90 days), `ai_automation_proposals`, `ai_conversations`, `ai_messages` (written once), `ai_attachments` (rows only; bytes in the `documents` bucket), `ai_model_settings`                                                                   |
 | Operations   | `outbox_jobs`, `outbox_job_alerts`, `audit_events` (redaction-only updates), `rate_limit_buckets`                                                                                                                                                                                 |
 

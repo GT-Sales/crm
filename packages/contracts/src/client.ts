@@ -184,6 +184,18 @@ import {
   type UpdateEmailTemplateRequest,
 } from './customer-email';
 import {
+  archiveConnectionResponseSchema,
+  connectionResponseSchema,
+  listConnectionsResponseSchema,
+  saveConnectionRequestSchema,
+  testConnectionResponseSchema,
+  type ArchiveConnectionResponse,
+  type ConnectionResponse,
+  type ListConnectionsResponse,
+  type SaveConnectionRequest,
+  type TestConnectionResponse,
+} from './automation-connections';
+import {
   siteBrandingResponseSchema,
   updateSiteBrandingRequestSchema,
   type SiteBrandingResponse,
@@ -905,6 +917,24 @@ export interface BackendClient {
     ): Promise<ListFlowRunsResponse>;
     createAutomation(workspaceId: string, body: CreateFlowRequest): Promise<FlowDetailResponse>;
     getAutomationCatalog(workspaceId: string): Promise<FlowCatalogResponse>;
+    listAutomationConnections(workspaceId: string): Promise<ListConnectionsResponse>;
+    createAutomationConnection(
+      workspaceId: string,
+      body: SaveConnectionRequest,
+    ): Promise<ConnectionResponse>;
+    updateAutomationConnection(
+      workspaceId: string,
+      connectionId: string,
+      body: SaveConnectionRequest,
+    ): Promise<ConnectionResponse>;
+    archiveAutomationConnection(
+      workspaceId: string,
+      connectionId: string,
+    ): Promise<ArchiveConnectionResponse>;
+    testAutomationConnection(
+      workspaceId: string,
+      connectionId: string,
+    ): Promise<TestConnectionResponse>;
     getAutomation(workspaceId: string, key: AutomationKey): Promise<FlowDetailResponse>;
     updateAutomationDetails(
       workspaceId: string,
@@ -2096,6 +2126,38 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           method: 'GET',
           path: `/api/v1/staff/workspaces/${encode(workspaceId)}/automations/catalog`,
           responseSchema: flowCatalogResponseSchema,
+        }),
+      listAutomationConnections: (workspaceId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/automation-connections`,
+          responseSchema: listConnectionsResponseSchema,
+        }),
+      createAutomationConnection: (workspaceId, body) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/automation-connections`,
+          body: saveConnectionRequestSchema.parse(body),
+          responseSchema: connectionResponseSchema,
+        }),
+      updateAutomationConnection: (workspaceId, connectionId, body) =>
+        call({
+          method: 'PUT',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/automation-connections/${encode(connectionId)}`,
+          body: saveConnectionRequestSchema.parse(body),
+          responseSchema: connectionResponseSchema,
+        }),
+      archiveAutomationConnection: (workspaceId, connectionId) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/automation-connections/${encode(connectionId)}/archive`,
+          responseSchema: archiveConnectionResponseSchema,
+        }),
+      testAutomationConnection: (workspaceId, connectionId) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/automation-connections/${encode(connectionId)}/test`,
+          responseSchema: testConnectionResponseSchema,
         }),
       getAutomation: (workspaceId, key) =>
         call({
