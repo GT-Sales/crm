@@ -1,6 +1,6 @@
 .crm-flow-canvas {
-  --flow-line: color-mix(in oklch, var(--muted-foreground) 36%, var(--border));
-  background-color: color-mix(in oklch, var(--muted) 45%, var(--background));
+  --flow-line: color-mix(in srgb, var(--muted-foreground) 36%, var(--border));
+  background-color: color-mix(in srgb, var(--muted) 45%, var(--background));
   background-image: radial-gradient(var(--border) 0.8px, transparent 0.8px);
   background-size: 13px 13px;
 }
@@ -24,7 +24,7 @@
 
 .crm-flow-branch {
   position: relative;
-  background: color-mix(in oklch, var(--muted) 55%, var(--card));
+  background: var(--crm-section);
 }
 
 .crm-flow-branch::before {
@@ -46,7 +46,7 @@
 }
 
 .crm-automation-toolbar {
-  background: color-mix(in oklch, var(--muted) 32%, var(--card));
+  background: var(--crm-section);
   box-shadow: var(--crm-shadow-card);
 }
 

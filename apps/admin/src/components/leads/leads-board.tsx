@@ -454,7 +454,7 @@ export function LeadsBoard({
         id={boardId}
         // Columns reach down to the scroll bar pinned at the bottom of the window, so a
         // whole column is a drop target however few cards it holds.
-        className="flex min-h-[max(22rem,calc(100dvh-19rem-var(--crm-preview-height,0px)))] snap-x gap-3 overflow-x-auto pb-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        className="relative flex min-h-[max(22rem,calc(100dvh-19rem-var(--crm-preview-height,0px)))] snap-x gap-3 overflow-x-auto pb-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         tabIndex={0}
         aria-label={`${query.type} board`}
         role="region"

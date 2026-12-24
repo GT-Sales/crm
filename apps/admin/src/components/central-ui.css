@@ -2,10 +2,6 @@
   overflow: hidden;
 }
 
-.crm-central-table thead {
-  background: color-mix(in oklch, var(--muted) 65%, var(--card));
-}
-
 .crm-central-table thead th {
   color: var(--muted-foreground);
   font-size: 0.8125rem;

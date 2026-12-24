@@ -525,6 +525,7 @@
 
 .crm-preview {
   --crm-preview-height: 2rem;
+  scroll-padding-top: var(--crm-preview-height);
 }
 
 .crm-preview-banner {
@@ -540,9 +541,13 @@
 }
 
 .dark .crm-preview-banner {
-  border-bottom-color: #715424;
-  background: #3d2b14;
-  color: #ffe0a6;
+  border-bottom-color: #384c6c;
+  background: #1a2a42;
+  color: #d2e4ff;
+}
+
+.dark .crm-preview-label svg {
+  color: var(--crm-warning);
 }
 
 .crm-preview-label {

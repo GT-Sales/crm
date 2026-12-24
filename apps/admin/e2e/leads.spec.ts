@@ -1291,6 +1291,32 @@ async function changeAppearance(page: Page, choice: 'Light' | 'Dark' | 'System')
   await page.getByRole('menuitemradio', { name: choice }).click();
 }
 
+test('dashboard keeps filters and chart titles in the same cool palette on mobile', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/w/canadawide/dashboard');
+  const filters = page.getByRole('search', { name: 'Dashboard filters' });
+  const heading = page.locator('[data-insight-heading]').first();
+  await expect(filters).toHaveCSS('background-color', 'rgb(30, 37, 49)');
+  await expect(heading).toHaveCSS('background-color', 'rgb(30, 37, 49)');
+
+  const week = filters.getByRole('button', { name: '7 days', exact: true });
+  const month = filters.getByRole('button', { name: '30 days', exact: true });
+  await week.click();
+  await expect(week).toHaveAttribute('aria-pressed', 'true');
+  await expect(month).toHaveAttribute('aria-pressed', 'false');
+  const inactive = await month.evaluate((button) => getComputedStyle(button).backgroundColor);
+  await expect(week).not.toHaveCSS('background-color', inactive);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+
+  await changeAppearance(page, 'Light');
+  await expect(filters).toHaveCSS('background-color', 'rgb(250, 251, 252)');
+  await expect(heading).toHaveCSS('background-color', 'rgb(250, 251, 252)');
+  await expect(week).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('the redesigned workspace supports page finding, persistent themes and narrow screens', async ({
   page,
 }, testInfo) => {
@@ -1742,6 +1768,8 @@ test('board horizontal navigation stays at the bottom of the viewport', async ({
   const left = page.getByRole('button', { name: 'Scroll board left' });
   const right = page.getByRole('button', { name: 'Scroll board right' });
   await expect(controls).toBeVisible();
+  // The columns scroll within the board, never the entire page.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1100);
   await expect(left).toBeDisabled();
   await right.click();
   await expect.poll(() => board.evaluate((element) => element.scrollLeft)).toBeGreaterThan(200);

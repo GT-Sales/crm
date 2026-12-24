@@ -4,7 +4,7 @@
 
 .crm-chat-history,
 .crm-chat-header {
-  background: color-mix(in oklch, var(--muted) 56%, var(--card));
+  background: var(--crm-section);
 }
 
 .crm-chat-history a[aria-current='page'] {
@@ -34,7 +34,7 @@
 }
 
 .crm-chat-suggestion {
-  background: color-mix(in oklch, var(--muted) 40%, var(--card));
+  background: var(--crm-section);
   box-shadow: var(--crm-shadow-card);
 }
 

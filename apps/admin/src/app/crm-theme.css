@@ -25,6 +25,10 @@
   --sidebar-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --crm-header: var(--card);
+  /* Shared fills for filter bars, section titles and table headings. Keep
+     neutral surfaces independent of hue interpolation and site branding. */
+  --crm-section: #fafbfc;
+  --crm-table-head: #f5f6f8;
   /* Cards and tables: a hairline shadow under a soft wider one. */
   --crm-shadow-card: 0 1px 2px rgb(18 22 33 / 4%), 0 4px 10px -5px rgb(18 22 33 / 5%);
   --crm-shadow-raised: 0 1px 2px rgb(15 23 42 / 0.06), 0 8px 24px -8px rgb(15 23 42 / 0.12);
@@ -43,16 +47,18 @@
 .crm-ui.dark {
   color-scheme: dark;
   /* Layered as in the light theme: page, sidebar, then cards a step lighter. */
-  --background: #101113;
+  --background: #101319;
   --foreground: #f3f4f6;
-  --card: #191b1e;
+  --card: #1b1d22;
+  --crm-section: #1e2531;
+  --crm-table-head: var(--crm-section);
   --card-foreground: var(--foreground);
-  --popover: #212328;
-  --muted: #25272c;
-  --muted-foreground: #acb1bc;
-  --border: #303238;
-  --input: #42454c;
-  --sidebar: #151619;
+  --popover: #222935;
+  --muted: #282f3b;
+  --muted-foreground: #b3bdcd;
+  --border: #343c4a;
+  --input: #485366;
+  --sidebar: #151922;
   --crm-shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.03);
   --crm-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -12px rgb(0 0 0 / 0.6);
   --chart-2: #5eead4;
@@ -104,14 +110,14 @@
     --brand-foreground-dark,
     color-mix(in oklch, var(--crm-brand) 40%, black)
   );
-  --accent: color-mix(in oklch, var(--crm-brand) 28%, #191b1e);
+  --accent: color-mix(in srgb, var(--crm-brand) 22%, var(--card));
   --accent-foreground: color-mix(in oklch, var(--crm-brand) 30%, white);
   --ring: var(--primary);
   --sidebar-accent: var(--accent);
   --sidebar-accent-foreground: var(--accent-foreground);
   --chart-1: color-mix(in oklch, var(--crm-brand) 70%, white);
   --crm-chip: var(--accent);
-  --crm-chip-border: color-mix(in oklch, var(--crm-brand) 55%, #191b1e);
+  --crm-chip-border: color-mix(in srgb, var(--crm-brand) 55%, var(--card));
   --crm-chip-foreground: var(--accent-foreground);
 }
 
@@ -236,7 +242,7 @@
   border-radius: 0.75rem;
 }
 .crm-content :where(thead) {
-  background: color-mix(in oklch, var(--muted) 70%, var(--card));
+  background: var(--crm-table-head);
 }
 .crm-content :where(th) {
   font-size: 0.75rem;
