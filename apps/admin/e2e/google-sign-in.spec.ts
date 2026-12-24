@@ -81,7 +81,7 @@ for (const scenario of ['cancel', 'no membership', 'staff', 'password']) {
     await page.goto(scenario === 'staff' ? '/join' : '/login');
     if (password) {
       await page.getByLabel('Email').fill(user.email);
-      await page.getByLabel('Password').fill('synthetic-password');
+      await page.getByLabel('Password', { exact: true }).fill('synthetic-password');
       await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     } else {
       await page.getByRole('button', { name: 'Continue with Google' }).click();
@@ -140,7 +140,7 @@ test('only the recovery URL accepts recovery session fragments', async ({ page }
       Object.values(localStorage).some((value) => value.includes('synthetic-recovery')),
     );
   await page.goto('/login' + fragment);
-  await expect(page.getByLabel('Password')).toBeVisible();
+  await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
   expect(await stored()).toBe(false);
   await page.goto('/recovery?mode=update' + fragment);
   await expect(page.getByLabel('New password')).toBeVisible();

@@ -9,8 +9,8 @@ import { cn, Sheet, SheetContent, SheetTitle, useIsMobile } from '@gt-sales/ui';
 const EDITING_SELECTOR =
   'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
-const OPEN_MS = 240;
-const CLOSE_MS = 200;
+const OPEN_MS = 420;
+const CLOSE_MS = 360;
 
 function isEditingTarget(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(EDITING_SELECTOR) !== null;

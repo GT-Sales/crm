@@ -78,3 +78,17 @@ and the live Git branch alone.
   unattended exploratory testing without affecting customers.
 - Approval history and rollback for automation and template versions would
   require an API and an audit model. They are outside this visual update.
+
+## Review evidence
+
+- Local browser runs covered 98 distinct journeys across reruns. These include
+  72 staff workflows against the disposable backend, 16 public shell checks
+  and 10 sign-in and recovery scenarios with intercepted synthetic services.
+- The first repository test run had timeouts, outdated assertions, incomplete
+  fixtures and local database configuration failures. All failed cases passed
+  on targeted reruns. The local Postgres 17 cluster used UTC and password
+  authentication. No production migrations or write tests were run.
+- Live preview smoke checks covered the sign-in form at 390 and 1440 pixels,
+  the live-data warning, the signed-out redirect, the health endpoint and a
+  401 for an unauthenticated workspace request. Authenticated journeys were
+  exercised with synthetic accounts locally.
