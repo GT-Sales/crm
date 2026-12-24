@@ -5,6 +5,8 @@ import { useSearchParams } from 'next/navigation';
 import type { CentralActivityKind } from '@gt-sales/contracts';
 
 import { centralPeople } from '../lib/api';
+import { CentralHeading, CentralNotice } from './central-ui';
+import { Button } from '@gt-sales/ui';
 import { ActivityEntries } from './central-activity';
 import { useCentralResource } from './central-context';
 import { peopleAnswers, peopleOf, PeopleTabs } from './central-people';
@@ -26,7 +28,7 @@ export function CentralStaffActivity() {
     () => (accessToken ? () => centralPeople(accessToken) : undefined),
     [accessToken],
   );
-  const people = useCentralResource(peopleAnswers, 'people', load).data;
+  const { data: people, error, reload } = useCentralResource(peopleAnswers, 'people', load);
   const asked = useSearchParams().get('person') ?? '';
   const [personId, setPersonId] = useState(asked);
   const [kind, setKind] = useState<CentralActivityKind>('staff');
@@ -43,9 +45,23 @@ export function CentralStaffActivity() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1>People</h1>
+      <CentralHeading
+        title="People"
+        description="Review staff sign-ins and changes across the sites you own."
+      />
       <PeopleTabs current="activity" />
-      {!owned || (personId && !people) ? (
+      {error && !people ? (
+        <CentralNotice
+          error
+          action={
+            <Button variant="outline" size="sm" onClick={() => void reload()}>
+              Try again
+            </Button>
+          }
+        >
+          Couldn’t load the staff list.
+        </CentralNotice>
+      ) : !owned || (personId && !people) ? (
         <LoadingSkeleton label="Loading staff activity" variant="table" />
       ) : owned.length === 0 ? (
         <p role="status" className="text-sm text-muted-foreground">
@@ -54,10 +70,9 @@ export function CentralStaffActivity() {
       ) : (
         <>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            When people logged in, and what they added or changed. Only looking at something is not
-            listed. Someone who stays logged in shows one login.
+            Each sign-in appears once. Activity includes additions and changes.
           </p>
-          <div className="flex flex-wrap gap-3">
+          <div className="crm-insight-surface crm-insight-filter flex flex-wrap gap-2 p-2.5">
             <select
               aria-label="Filter by person"
               className={centralSelectClass}

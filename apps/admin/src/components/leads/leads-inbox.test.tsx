@@ -364,7 +364,7 @@ describe('LeadsInbox', () => {
     expect(navigation.replace).toHaveBeenLastCalledWith('/w/canadawide/leads?archived=1');
   });
 
-  it('keeps search and icon menus in one header row without a second toolbar', async () => {
+  it('groups search and view actions below the lead types', async () => {
     navigation.search = 'type=internet';
     render(<LeadsInbox workspaceSlug="canadawide" />);
     const tabs = await screen.findByRole('tablist', { name: 'Lead types' });
@@ -403,6 +403,46 @@ describe('LeadsInbox', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'View options' }));
     expect(await screen.findByText('Display properties')).toBeTruthy();
     expect(screen.queryByLabelText('Sort by')).toBeNull();
+  });
+
+  it('keeps board filters and the private search when opening a stage in the table', async () => {
+    navigation.search = 'type=internet&layout=board&assignee=me';
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    mocks.getLeadBoard.mockResolvedValue({
+      leadType: 'internet',
+      columns: [{ stage: 'new', total: 4, leads: [] }],
+      access: { contacts: true, manage: true },
+    });
+    const view = render(<LeadsInbox workspaceSlug="canadawide" />);
+    const link = await screen.findByRole('link', { name: '4 more in the table' });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search leads' }), {
+      target: { value: 'avery' },
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(350);
+    });
+    await waitFor(() =>
+      expect(mocks.getLeadBoard).toHaveBeenLastCalledWith(
+        'staff-token',
+        WORKSPACE,
+        expect.objectContaining({ q: 'avery', assignee: 'me' }),
+      ),
+    );
+
+    expect(link.getAttribute('href')).toBe(
+      '/w/canadawide/leads?type=internet&stage=new&assignee=me',
+    );
+    fireEvent.click(link);
+    expect(navigation.search).toBe('type=internet&stage=new&assignee=me');
+    view.rerender(<LeadsInbox workspaceSlug="canadawide" />);
+    await waitFor(() =>
+      expect(mocks.getStaffLeads).toHaveBeenLastCalledWith(
+        'staff-token',
+        WORKSPACE,
+        expect.objectContaining({ q: 'avery', type: 'internet', stage: 'new', assignee: 'me' }),
+      ),
+    );
+    expect(navigation.search).not.toContain('avery');
   });
 
   it('opens the archive from ?archived=1, with no board and no trash in its words', async () => {
@@ -2151,7 +2191,7 @@ describe('LeadsInbox export', () => {
       expect.stringContaining('lead='),
       expect.anything(),
     );
-    // The toolbar's export icon grows into the selection's actions; no bar pushes the table down.
+    // The selection's actions sit together above the table.
     const bar = screen.getByRole('group', { name: 'Selected leads' });
     expect(within(bar).getByText('2 selected')).toBeTruthy();
     expect(screen.queryByRole('status', { name: 'Selected leads' })).toBeNull();

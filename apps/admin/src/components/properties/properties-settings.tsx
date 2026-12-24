@@ -299,7 +299,7 @@ export function PropertiesSettings({
       <div
         role="tablist"
         aria-label="Property settings"
-        className="flex gap-1 border-b border-border/70"
+        className="crm-settings-tabs flex gap-1 border-b border-border/70"
       >
         {tabs.map((entry, index) => (
           <button
@@ -310,7 +310,7 @@ export function PropertiesSettings({
             aria-selected={tab === entry.id}
             aria-controls={`properties-panel-${entry.id}`}
             tabIndex={tab === entry.id ? 0 : -1}
-            className="-mb-px border-b-2 border-transparent px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground aria-selected:border-foreground aria-selected:text-foreground"
+            className="crm-settings-tab focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => setTab(entry.id)}
             onKeyDown={(event) => onTabKey(event, index)}
           >
@@ -334,9 +334,9 @@ export function PropertiesSettings({
 
           <section
             aria-labelledby="custom-heading"
-            className="overflow-hidden rounded-xl border border-border/80 bg-card/30"
+            className="crm-settings-surface overflow-hidden rounded-xl border border-border/80 bg-card/30"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
+            <div className="crm-settings-section-header flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
               <div>
                 <div className="flex items-center gap-2">
                   <h2 id="custom-heading" className="text-sm font-medium text-foreground">
@@ -463,9 +463,9 @@ export function PropertiesSettings({
           {isPlan ? null : (
             <section
               aria-labelledby="builtin-heading"
-              className="overflow-hidden rounded-xl border border-border/80 bg-card/30"
+              className="crm-settings-surface overflow-hidden rounded-xl border border-border/80 bg-card/30"
             >
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
+              <div className="crm-settings-section-header flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 id="builtin-heading" className="text-sm font-medium text-foreground">
@@ -572,8 +572,8 @@ export function PropertiesSettings({
           aria-labelledby="properties-tab-layouts"
           className="flex flex-col gap-5"
         >
-          <div className="overflow-hidden rounded-xl border border-border/80 bg-card/30">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
+          <div className="crm-settings-surface overflow-hidden rounded-xl border border-border/80 bg-card/30">
+            <div className="crm-settings-section-header flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
               <div>
                 <h2 className="text-sm font-medium text-foreground">Record layout</h2>
                 <p className="text-xs text-muted-foreground">

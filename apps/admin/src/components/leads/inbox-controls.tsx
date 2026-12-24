@@ -9,6 +9,7 @@ import {
 import { cn } from '@gt-sales/ui';
 import { XIcon } from 'lucide-react';
 import { memberName } from '../../lib/people';
+import { Badge } from '../affect/badge-clean';
 
 /**
  * The small controls the leads inbox's toolbar and menus are made of: the
@@ -17,10 +18,10 @@ import { memberName } from '../../lib/people';
  */
 
 /** Compact icon controls in the inbox header; their panels hold all view settings. */
-// An icon on narrow screens; from `xl` the button says what it is.
+// Icon-only at phone widths to keep search and filters together.
 export const TOOLBAR_BUTTON =
-  'relative h-8 w-8 shrink-0 gap-1.5 rounded-full p-0 xl:w-auto xl:px-3';
-export const TOOLBAR_LABEL = 'hidden text-xs font-normal xl:inline';
+  'relative h-8 w-8 shrink-0 gap-1.5 rounded-md p-0 sm:w-auto sm:px-2.5';
+export const TOOLBAR_LABEL = 'hidden text-[13px] font-medium sm:inline';
 export const TOOLBAR_ICON = 'size-3.5 text-muted-foreground';
 
 export function TabButton({
@@ -39,7 +40,7 @@ export function TabButton({
       aria-selected={active}
       onClick={onClick}
       className={cn(
-        'inline-flex items-center gap-2 border-b-2 px-3 py-2 text-sm whitespace-nowrap transition-colors',
+        'inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-[13px] whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
         active
           ? 'border-primary font-medium text-foreground'
           : 'border-transparent text-muted-foreground hover:text-foreground',
@@ -52,11 +53,7 @@ export function TabButton({
 
 export function Count({ value }: { value: number | undefined }) {
   if (value === undefined) return null;
-  return (
-    <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs text-muted-foreground tabular-nums">
-      {value}
-    </span>
-  );
+  return <Badge count={value} max={Number.MAX_SAFE_INTEGER} />;
 }
 
 /** A choice option the site no longer offers for new values (it still finds old leads). */

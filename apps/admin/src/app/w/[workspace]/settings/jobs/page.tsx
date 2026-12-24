@@ -1,5 +1,4 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@gt-sales/ui';
-
+import { PageHeader } from '../../../../../components/page-header';
 import { JobsStatus } from '../../../../../components/jobs-status';
 
 export default async function JobsSettingsPage({
@@ -9,19 +8,12 @@ export default async function JobsSettingsPage({
 }) {
   const { workspace } = await params;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle asChild>
-          <h1>Background jobs</h1>
-        </CardTitle>
-        <CardDescription>
-          Pending deliveries and failures for this workspace. Uncertain deliveries require
-          reconciliation.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <JobsStatus workspaceSlug={workspace} />
-      </CardContent>
-    </Card>
+    <div className="crm-settings-page">
+      <PageHeader
+        title="Background jobs"
+        description="Monitor pending deliveries and resolve delivery failures for this site."
+      />
+      <JobsStatus workspaceSlug={workspace} />
+    </div>
   );
 }

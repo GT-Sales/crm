@@ -164,7 +164,11 @@ import {
 } from './reference-reads';
 
 const API_BASE_URL =
-  process.env['NEXT_PUBLIC_API_BASE_URL'] ?? process.env['API_BASE_URL'] ?? 'http://localhost:4000';
+  process.env.NEXT_PUBLIC_DEPLOYMENT_ENV === 'preview' && typeof window !== 'undefined'
+    ? window.location.origin
+    : (process.env['NEXT_PUBLIC_API_BASE_URL'] ??
+      process.env['API_BASE_URL'] ??
+      'http://localhost:4000');
 
 /**
  * Admin's staff-facing calls. Every request goes through the one typed client

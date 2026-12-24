@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   Area,
   Bar,
@@ -29,7 +29,7 @@ function useWidth(fallback = 640) {
   useEffect(() => {
     const node = ref.current;
     if (!node || typeof ResizeObserver === 'undefined') return;
-    const measure = () => setWidth(Math.max(240, Math.floor(node.getBoundingClientRect().width)));
+    const measure = () => setWidth(Math.max(1, Math.floor(node.getBoundingClientRect().width)));
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(node);
@@ -43,6 +43,7 @@ const tooltipStyle = {
   background: 'var(--popover)',
   border: '1px solid var(--border)',
   borderRadius: 8,
+  boxShadow: 'var(--crm-shadow-raised)',
   color: 'var(--popover-foreground)',
   fontSize: 12,
 };
@@ -58,6 +59,7 @@ export function TrendChart({
   comparing: boolean;
 }) {
   const { ref, width } = useWidth();
+  const gradientId = useId();
   const rows = data.map((entry) => ({ ...entry, label: bucketLabel(entry.bucket, group) }));
   return (
     <div ref={ref} className="w-full">
@@ -68,7 +70,13 @@ export function TrendChart({
         data={rows}
         margin={{ top: 8, right: 8, left: -16 }}
       >
-        <CartesianGrid vertical={false} stroke="var(--border)" />
+        <defs>
+          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.23} />
+            <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0.02} />
+          </linearGradient>
+        </defs>
+        <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 4" />
         <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} minTickGap={24} />
         <YAxis allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} width={48} />
         <Tooltip contentStyle={tooltipStyle} />
@@ -78,7 +86,7 @@ export function TrendChart({
             dataKey="previous"
             name="Comparison"
             stroke="var(--muted-foreground)"
-            strokeOpacity={0.45}
+            strokeOpacity={0.65}
             strokeDasharray="4 4"
             fill="none"
             dot={false}
@@ -89,11 +97,10 @@ export function TrendChart({
           type="monotone"
           dataKey="current"
           name="This period"
-          stroke="var(--foreground)"
-          fill="var(--foreground)"
-          fillOpacity={0.07}
+          stroke="var(--chart-1)"
+          fill={`url(#${gradientId})`}
           strokeWidth={2}
-          dot={false}
+          dot={data.length === 1}
           isAnimationActive={false}
         />
       </ComposedChart>

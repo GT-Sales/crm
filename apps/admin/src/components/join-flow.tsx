@@ -152,6 +152,7 @@ export function JoinFlow() {
     }, 'We could not finish setting up your account. Try again.');
   }
 
+  const progress: Record<Step, number> = { email: 1, code: 2, profile: 3 };
   const descriptions: Record<Step, string> = {
     email: 'Enter the email address your admin invited.',
     code: `We sent a 6-digit code to ${email}. It expires in 1 hour.`,
@@ -161,6 +162,7 @@ export function JoinFlow() {
   return (
     <Card className="w-full max-w-sm">
       <CardHeader>
+        <p className="auth-progress">Step {progress[step]} of 3</p>
         <CardTitle asChild>
           <h1>Create your staff account</h1>
         </CardTitle>

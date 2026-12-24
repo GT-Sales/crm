@@ -63,6 +63,18 @@ describe('Returning staff', () => {
     expect(screen.getByLabelText('Password')).toBeTruthy();
     expect(mocks.router.replace).not.toHaveBeenCalled();
   });
+  it('can check the typed password without submitting the sign-in form', () => {
+    render(<LoginPage />);
+    const field = screen.getByLabelText('Password');
+    fireEvent.change(field, { target: { value: 'example only' } });
+    expect(field.getAttribute('type')).toBe('password');
+    fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(field.getAttribute('type')).toBe('text');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(field.getAttribute('type')).toBe('password');
+    expect(field).toHaveProperty('value', 'example only');
+    expect(mocks.signInWithPassword).not.toHaveBeenCalled();
+  });
   it('does not persist a password login without membership', async () => {
     mocks.signInWithPassword.mockResolvedValue({
       data: { session: { access_token: 'test', refresh_token: 'refresh' } },

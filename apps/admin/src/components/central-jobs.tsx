@@ -13,7 +13,6 @@ import {
 import {
   Badge,
   Button,
-  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -21,6 +20,7 @@ import {
   TableRow,
 } from '@gt-sales/ui';
 
+import { CentralTable } from './central-ui';
 import { listWorkspaceJobs, resolveUncertainWorkspaceJob, retryWorkspaceJob } from '../lib/api';
 import { dateTimeLabel, recentOrDate } from '../lib/dates';
 import { describeError } from '../lib/error-text';
@@ -165,7 +165,7 @@ export function CentralJobs() {
         </div>
         <Problems list={problem ? [problem] : []} />
         {shown.length ? (
-          <Table aria-label="Jobs that went wrong" className="bg-card">
+          <CentralTable aria-label="Jobs that went wrong" className="bg-card">
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-4">Job</TableHead>
@@ -251,7 +251,7 @@ export function CentralJobs() {
                 );
               })}
             </TableBody>
-          </Table>
+          </CentralTable>
         ) : (
           <p role="status" className="text-sm text-muted-foreground">
             Nothing has gone wrong{siteId ? ' on this site' : ''}.

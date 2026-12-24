@@ -1876,8 +1876,10 @@ describe('LeadRecord from the site layout', () => {
       },
       requestId: NOW,
     });
-    render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} variant="panel" />);
-    await screen.findByRole('tablist', { name: 'Lead sections' });
+    await act(async () => {
+      render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} variant="panel" />);
+    });
+    expect(screen.getByRole('tablist', { name: 'Lead sections' })).toBeTruthy();
     const contact = screen.getByRole('heading', { name: 'Contact & customer' }).parentElement;
     if (!contact) throw new Error('The contact section is missing');
     fireEvent.click(within(contact).getByRole('button', { name: 'Edit' }));

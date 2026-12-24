@@ -14,7 +14,6 @@ import {
   Badge,
   Button,
   Input,
-  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -22,6 +21,7 @@ import {
   TableRow,
 } from '@gt-sales/ui';
 
+import { CentralHeading, CentralTable } from './central-ui';
 import { centralPeople, centralStaff, resendInvitation, revokeStaff } from '../lib/api';
 import { describeError } from '../lib/error-text';
 import { currentRole, memberName, ROLE_LABELS } from '../lib/people';
@@ -194,13 +194,16 @@ export function CentralPeople() {
     'h-9 rounded-md border border-input bg-card px-3 text-sm max-sm:min-w-0 max-sm:flex-1';
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1>People</h1>
-        <Button disabled={!managed.length} onClick={() => setInviting({})}>
-          <UserPlusIcon aria-hidden="true" />
-          Invite person
-        </Button>
-      </div>
+      <CentralHeading
+        title="People"
+        description="Manage site access, roles and invitations."
+        actions={
+          <Button disabled={!managed.length} onClick={() => setInviting({})}>
+            <UserPlusIcon aria-hidden="true" />
+            Invite person
+          </Button>
+        }
+      />
       <PeopleTabs current="people" />
       {managed.length === 0 ? (
         <p role="status" className="text-sm text-muted-foreground">
@@ -208,7 +211,7 @@ export function CentralPeople() {
         </p>
       ) : (
         <>
-          <div className="flex flex-wrap gap-2">
+          <div className="crm-insight-surface crm-insight-filter flex flex-wrap gap-2 p-2.5">
             <Input
               type="search"
               aria-label="Search people"
@@ -250,7 +253,7 @@ export function CentralPeople() {
               Active people ({shownPeople.length})
             </h2>
             {shownPeople.length ? (
-              <Table aria-label="Active people" className="bg-card">
+              <CentralTable aria-label="Active people" className="bg-card">
                 <TableHeader>
                   <TableRow>
                     <TableHead className="pl-4">Person</TableHead>
@@ -316,7 +319,7 @@ export function CentralPeople() {
                     </TableRow>
                   ))}
                 </TableBody>
-              </Table>
+              </CentralTable>
             ) : (
               <p role="status" className="text-sm text-muted-foreground">
                 No active people match.
@@ -324,7 +327,7 @@ export function CentralPeople() {
             )}
           </section>
 
-          <section aria-labelledby="central-invites" className="rounded-xl border bg-card">
+          <section aria-labelledby="central-invites" className="crm-insight-surface">
             <h2 id="central-invites" className="px-4 py-3 text-sm font-semibold">
               Invites not accepted yet ({shownInvitations.length})
             </h2>

@@ -7,7 +7,7 @@ import type {
   AiSavedModelSettings,
 } from '@gt-sales/contracts';
 import { BotIcon, InfoIcon, SearchIcon } from 'lucide-react';
-import { Badge, Button, Card, CardContent, Checkbox, Input, cn } from '@gt-sales/ui';
+import { Button, Card, CardContent, Checkbox, Input, cn } from '@gt-sales/ui';
 
 import { BackendError, getAiModelSettings, updateAiModelSettings } from '../../lib/api';
 import { dateTimeLabel } from '../../lib/dates';
@@ -15,6 +15,7 @@ import { describeError, errorKind } from '../../lib/error-text';
 import { useResource } from '../../lib/use-resource';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
 import { useStaffSession } from '../staff-session-provider';
+import { Badge } from '../affect/badge-clean';
 import { toast } from '../../lib/toast';
 
 /**
@@ -161,7 +162,7 @@ function ModelId({ id }: { id: string }) {
 function InUse({ data }: { data: AiModelSettingsResponse }) {
   const saved: AiSavedModelSettings | null = data.saved;
   return (
-    <Card className="min-w-0 gap-0 py-0">
+    <Card className="crm-settings-surface min-w-0 gap-0 py-0">
       <section aria-labelledby="ai-models-in-use-title" className="flex flex-col">
         <div className="crm-card-heading">
           <BotIcon aria-hidden="true" />
@@ -183,7 +184,9 @@ function InUse({ data }: { data: AiModelSettingsResponse }) {
                 <li key={model.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="text-sm font-medium">{model.label}</span>
                   {model.id === saved.defaultModel ? (
-                    <Badge variant="secondary">Default</Badge>
+                    <Badge tone="info" dot>
+                      Default
+                    </Badge>
                   ) : null}
                   <ModelId id={model.id} />
                 </li>
@@ -360,7 +363,7 @@ export function ModelEditor({
         </p>
       ) : null}
 
-      <fieldset className="m-0 flex min-w-0 flex-col gap-2 rounded-lg border p-4">
+      <fieldset className="crm-settings-surface m-0 flex min-w-0 flex-col gap-2 rounded-lg border p-4">
         <legend className="px-1 text-sm font-medium">Default model</legend>
         {chosen.length === 0 ? (
           <p className="text-sm text-muted-foreground">Tick at least one model below.</p>

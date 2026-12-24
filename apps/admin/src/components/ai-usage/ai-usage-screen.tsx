@@ -16,6 +16,8 @@ import { useResource } from '../../lib/use-resource';
 import { percentFormat } from '../analytics/charts';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
 import { useStaffSession } from '../staff-session-provider';
+import { EmptyState } from '../affect/empty-state-clean';
+import { UsersRoundIcon } from 'lucide-react';
 import { ScrollEdge } from './scroll-edge';
 import { CostByModel, CostUnavailable, costShown, costTile, MemberCost } from './usage-cost';
 import { UsageDaily } from './usage-daily';
@@ -234,7 +236,7 @@ function Usage({ usage, busy }: { usage: AiUsageResponse; busy: boolean }) {
           <div
             key={index}
             className={cn(
-              'crm-kpi-strip grid rounded-xl border bg-card sm:grid-cols-2',
+              'crm-settings-metric-strip crm-kpi-strip grid rounded-xl border bg-card sm:grid-cols-2',
               perRow === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4',
             )}
           >
@@ -278,7 +280,11 @@ function Usage({ usage, busy }: { usage: AiUsageResponse; busy: boolean }) {
           </h2>
         ) : null}
         {members.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nobody has used Ask AI in this period.</p>
+          <EmptyState
+            bare
+            icon={<UsersRoundIcon />}
+            title="Nobody has used Ask AI in this period."
+          />
         ) : (
           <ScrollEdge>
             <table className="w-full min-w-[640px] text-sm">

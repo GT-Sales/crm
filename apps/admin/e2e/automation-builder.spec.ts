@@ -31,8 +31,13 @@ test('an automation reads from top to bottom and is turned on and off in one pla
   const steps = page.getByRole('list', { name: 'What this automation does' });
   const yes = steps.getByRole('region', { name: 'If yes' });
   const no = steps.getByRole('region', { name: 'If no' });
-  const [left, right] = [await yes.boundingBox(), await no.boundingBox()];
-  expect(left && right && left.y === right.y && left.x < right.x).toBe(true);
+  // Wait for the status confirmation to collapse before measuring both branches.
+  await expect
+    .poll(async () => {
+      const [left, right] = await Promise.all([yes.boundingBox(), no.boundingBox()]);
+      return left && right && left.y === right.y && left.x < right.x;
+    })
+    .toBe(true);
   await no.getByRole('button', { name: /^Wait/ }).click();
   await expect(no.getByLabel('How long?', { exact: false }).first()).toBeVisible();
   await page.keyboard.press('Escape');

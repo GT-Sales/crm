@@ -322,12 +322,11 @@ export function ConversationList({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-col gap-1 p-2 pb-1">
-        <p className="px-2.5 pt-1 pb-1 text-xs font-medium text-muted-foreground">Actions</p>
+      <div className="flex flex-col gap-2.5 border-b p-3">
         <Button
           asChild
-          variant="ghost"
-          className="h-9 w-full justify-start gap-2.5 rounded-lg px-2.5 text-[13px] font-medium"
+          variant="outline"
+          className="h-9 w-full justify-start gap-2.5 rounded-lg bg-card px-3 text-[13px] font-medium"
         >
           <Link
             ref={newChatRef}
@@ -342,9 +341,7 @@ export function ConversationList({
             New chat
           </Link>
         </Button>
-        {/* The section label and the title search share a line, as the reference's Chats row does. */}
-        <div className="mt-2 flex items-center gap-2 px-2.5">
-          <p className="text-xs font-medium text-muted-foreground">Chats</p>
+        <div className="flex items-center gap-2">
           <div className="relative min-w-0 flex-1">
             <label htmlFor={searchId} className="sr-only">
               Search conversations
@@ -358,7 +355,7 @@ export function ConversationList({
               type="search"
               value={query}
               maxLength={AI_CHAT_LIMITS.maxTitleChars}
-              placeholder="Search titles"
+              placeholder="Search conversations"
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === 'Escape' && query.length > 0) {
@@ -367,7 +364,7 @@ export function ConversationList({
                   setQuery('');
                 }
               }}
-              className="h-7 rounded-md border-transparent bg-transparent pr-7 pl-7 text-xs shadow-none hover:bg-accent/50 focus-visible:bg-background md:text-xs [&::-webkit-search-cancel-button]:hidden"
+              className="h-8 rounded-lg bg-card pr-7 pl-7 text-xs shadow-none md:text-xs [&::-webkit-search-cancel-button]:hidden"
             />
             {query.length > 0 ? (
               <button

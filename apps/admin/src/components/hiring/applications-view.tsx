@@ -14,7 +14,6 @@ import {
 import {
   Badge,
   Button,
-  EmptyState,
   NativeSelect,
   Table,
   TableBody,
@@ -28,6 +27,8 @@ import { BackendError, listJobApplications, updateJobApplicationStage } from '..
 import { describeError } from '../../lib/error-text';
 import { useResource } from '../../lib/use-resource';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
+import { EmptyState } from '../affect/empty-state-clean';
+import { Count } from '../leads/inbox-controls';
 import { useStaffSession } from '../staff-session-provider';
 import { ApplicationDetail } from './application-detail';
 import { oneOf } from './job-editor';
@@ -62,15 +63,18 @@ export function ApplicationsView({
   workspaceSlug,
   filters,
   view,
+  onClearFilters,
 }: {
   workspaceId: string;
   workspaceSlug: string;
   filters: ApplicationFilters;
   view: ApplicationView;
+  onClearFilters(): void;
 }): JSX.Element {
   const { accessToken } = useStaffSession();
   const { job, flagged } = filters;
   const stage = view === 'table' ? filters.stage : undefined;
+  const filtered = Boolean(job || stage || flagged);
   const opener = useRef<HTMLElement | null>(null);
   function openRecord(id: string, trigger: HTMLElement) {
     opener.current = trigger;
@@ -205,14 +209,21 @@ export function ApplicationsView({
             </p>
           ) : !applications.data ? (
             <LoadingSkeleton label="Loading applications…" />
-          ) : rows.length === 0 && view === 'table' ? (
+          ) : rows.length === 0 && (view === 'table' || filtered) ? (
             <EmptyState
               icon={<InboxIcon />}
-              title={job || stage || flagged ? 'No matching applications' : 'No applications yet'}
-              description={
-                job || stage || flagged
+              title={filtered ? 'No matching applications' : 'No applications yet'}
+              text={
+                filtered
                   ? 'Try another job or stage, or clear the screening filter.'
                   : 'Applications sent from the careers page show up here.'
+              }
+              action={
+                filtered ? (
+                  <Button type="button" size="sm" variant="outline" onClick={onClearFilters}>
+                    Reset filters
+                  </Button>
+                ) : null
               }
             />
           ) : view === 'table' ? (
@@ -240,7 +251,7 @@ export function ApplicationsView({
           ) : null}
         </div>
         <div
-          className={`sticky top-6 flex self-start overflow-hidden ${openId ? 'md:h-[calc(100dvh-3rem)]' : ''}`}
+          className={`sticky top-[calc(1.5rem+var(--crm-preview-height,0px))] flex self-start overflow-hidden ${openId ? 'md:h-[calc(100dvh-3rem-var(--crm-preview-height,0px))]' : ''}`}
         >
           <SidePanel
             open={Boolean(openId)}
@@ -303,13 +314,13 @@ function ApplicationsTable({
   onOpen(id: string, trigger: HTMLElement): void;
 }): JSX.Element {
   return (
-    <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
-      <Table>
-        <TableHeader>
+    <div className="overflow-hidden rounded-xl border bg-card [&_[data-slot=table-container]]:max-h-[max(16rem,calc(100dvh-17rem-var(--crm-preview-height,0px)))] [&_[data-slot=table-container]]:overflow-auto [&_[data-slot=table-container]]:rounded-none [&_[data-slot=table-container]]:border-0">
+      <Table aria-label="Applications" className="text-[13px]">
+        <TableHeader className="sticky top-0 z-10 bg-muted">
           <TableRow>
             <TableHead>Name</TableHead>
-            <TableHead>Job</TableHead>
-            <TableHead>Applied</TableHead>
+            <TableHead className="hidden md:table-cell">Job</TableHead>
+            <TableHead className="hidden sm:table-cell">Applied</TableHead>
             <TableHead>Stage</TableHead>
             <TableHead>
               <span className="sr-only">Markers</span>
@@ -338,9 +349,18 @@ function ApplicationsTable({
                 <div className="max-w-44 truncate text-xs text-muted-foreground" title={row.email}>
                   {row.email}
                 </div>
+                <div className="mt-0.5 text-xs text-muted-foreground md:hidden">{row.jobTitle}</div>
+                <time
+                  dateTime={row.submittedAt}
+                  className="text-xs text-muted-foreground sm:hidden"
+                >
+                  {dateFormat.format(new Date(row.submittedAt))}
+                </time>
               </TableCell>
-              <TableCell className="wrap-anywhere whitespace-normal">{row.jobTitle}</TableCell>
-              <TableCell className="whitespace-normal">
+              <TableCell className="hidden wrap-anywhere whitespace-normal md:table-cell">
+                {row.jobTitle}
+              </TableCell>
+              <TableCell className="hidden whitespace-normal sm:table-cell">
                 {dateFormat.format(new Date(row.submittedAt))}
               </TableCell>
               <TableCell>
@@ -386,14 +406,19 @@ function ApplicationsBoard({
   };
 
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3">
+    <div
+      role="region"
+      aria-label="Applicant stages"
+      tabIndex={0}
+      className="flex snap-x gap-3 overflow-x-auto pb-3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+    >
       {JOB_APPLICATION_STAGES.map((stage) => {
         const cards = rows.filter((row) => row.stage === stage);
         return (
           <section
             key={stage}
             aria-label={JOB_APPLICATION_STAGE_LABELS[stage]}
-            className={`flex min-h-40 flex-col gap-2 rounded-lg border bg-muted/30 p-2 ${
+            className={`flex min-h-48 w-[min(15rem,80vw)] shrink-0 snap-start flex-col gap-2 rounded-xl border bg-muted/35 p-2.5 ${
               over === stage ? 'ring-2 ring-ring' : ''
             }`}
             onDragOver={(event) => {
@@ -403,9 +428,9 @@ function ApplicationsBoard({
             onDragLeave={() => setOver(undefined)}
             onDrop={drop(stage)}
           >
-            <h2 className="flex items-center justify-between px-1 text-sm font-medium">
+            <h2 className="flex items-center justify-between border-b px-1 pb-2 text-[13px] font-medium">
               {JOB_APPLICATION_STAGE_LABELS[stage]}
-              <span className="text-muted-foreground">{cards.length}</span>
+              <Count value={cards.length} />
             </h2>
             {cards.map((row) => (
               <article
@@ -421,7 +446,7 @@ function ApplicationsBoard({
                 }}
                 draggable
                 onDragStart={(event) => event.dataTransfer.setData('text/plain', row.id)}
-                className="flex cursor-pointer flex-col gap-1 rounded-md border bg-background p-2 text-sm shadow-xs"
+                className="flex cursor-pointer flex-col gap-1 rounded-lg border bg-card p-2.5 text-[13px] shadow-xs hover:border-primary/40"
               >
                 <button
                   type="button"

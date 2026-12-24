@@ -102,11 +102,13 @@ export function SecondStep({
           <img
             src={factor.setup.qrCode}
             alt="QR code for your authenticator app"
-            className="mx-auto size-44 rounded-md bg-white p-2"
+            className="mx-auto size-44 rounded-lg border border-border bg-white p-2 shadow-xs"
           />
           <p className="text-sm text-muted-foreground">
             Can’t scan it? Type this key into the app:{' '}
-            <code className="font-mono break-all text-foreground">{factor.setup.secret}</code>
+            <code className="rounded border bg-muted px-1.5 font-mono break-all text-foreground">
+              {factor.setup.secret}
+            </code>
           </p>
         </>
       ) : null}

@@ -127,11 +127,11 @@ export function StaffInviteForm({ workspaceSlug }: { workspaceSlug: string }) {
         onSubmit={submit}
         aria-labelledby="invite-heading"
         className={cn(
-          'overflow-hidden rounded-xl border border-border/80 bg-card/30',
+          'crm-settings-surface overflow-hidden rounded-xl border border-border/80 bg-card/30',
           !expanded && 'max-md:hidden',
         )}
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
+        <div className="crm-settings-section-header flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
           <div>
             <h2 id="invite-heading" className="text-sm font-medium text-foreground">
               Invite new members by email address

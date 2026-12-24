@@ -9,8 +9,8 @@ import { cn, Sheet, SheetContent, SheetTitle, useIsMobile } from '@gt-sales/ui';
 const EDITING_SELECTOR =
   'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
-const OPEN_MS = 420;
-const CLOSE_MS = 360;
+const OPEN_MS = 240;
+const CLOSE_MS = 200;
 
 function isEditingTarget(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(EDITING_SELECTOR) !== null;
@@ -157,19 +157,14 @@ export function SidePanel({
   if (!open) return null;
 
   const header = (
-    <div
-      className={cn(
-        'flex h-12 shrink-0 items-center gap-1 border-b border-border px-3',
-        docked && !isMobile ? 'bg-background' : 'bg-crm-header',
-      )}
-    >
+    <div className="flex min-h-11 shrink-0 items-center gap-1 border-b border-border bg-card px-3">
       <h2 className="min-w-0 flex-1 truncate text-[13px] font-semibold">{title}</h2>
       {actions}
       {isMobile ? <AssistantTrigger /> : null}
       <button
         type="button"
         aria-label="Close panel"
-        className="grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        className="grid size-8 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         onClick={requestClose}
         disabled={closing}
       >
@@ -184,7 +179,7 @@ export function SidePanel({
         <SheetContent
           side="right"
           showCloseButton={false}
-          className="w-full gap-0 p-0 sm:max-w-full"
+          className="w-full gap-0 border-0 bg-background p-0 pb-[env(safe-area-inset-bottom)] sm:max-w-full"
           style={{ animationDuration: `${closing ? CLOSE_MS : OPEN_MS}ms` }}
           inert={closing}
           onAnimationEnd={(event) => {
@@ -226,7 +221,7 @@ export function SidePanel({
           if (event.target === event.currentTarget) finishClose();
         }}
         className={cn(
-          'crm-lead-panel flex shrink-0 flex-col overflow-hidden border border-border outline-none',
+          'crm-lead-panel flex shrink-0 flex-col overflow-hidden border border-border outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset',
           docked
             ? 'text-foreground'
             : 'absolute inset-y-0 right-0 w-[560px] max-w-[50vw] rounded-2xl bg-background',

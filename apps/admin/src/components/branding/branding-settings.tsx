@@ -134,20 +134,19 @@ export function BrandingForm({
     <form
       noValidate
       aria-labelledby={`${id}-heading`}
-      className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-xs"
+      className="crm-settings-surface overflow-hidden rounded-xl border border-border/80 bg-card shadow-xs"
       onSubmit={(event) => {
         event.preventDefault();
         void save();
       }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
+      <div className="crm-settings-section-header flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
         <div>
           <h2 id={`${id}-heading`} className="text-sm font-medium text-foreground">
             Look of this site
           </h2>
           <p className="text-xs text-muted-foreground">
-            Shown to everyone who works on {siteName} in the CRM. Customer emails keep their own
-            look (Settings → Email).
+            Changes apply to the CRM workspace for {siteName}.
           </p>
         </div>
         <div className="flex items-center gap-2">

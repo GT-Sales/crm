@@ -18,13 +18,13 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  EmptyState,
 } from '@gt-sales/ui';
 
 import { BackendError, createJobPosting, listJobPostings, updateJobPosting } from '../../lib/api';
 import { describeError } from '../../lib/error-text';
 import { useResource } from '../../lib/use-resource';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
+import { EmptyState } from '../affect/empty-state-clean';
 import { useStaffSession } from '../staff-session-provider';
 import { JobEditor } from './job-editor';
 
@@ -149,18 +149,18 @@ export function JobsView({
         <EmptyState
           icon={<BriefcaseBusinessIcon />}
           title="No job posts yet"
-          description="Write a job post, then open it to show it on the careers page."
+          text="Write a job post, then open it to show it on the careers page."
         />
       ) : (
         <ul className="flex flex-col gap-3">
           {list.map((job) => (
             <li
               key={job.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 shadow-sm"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3 sm:px-4"
             >
               <div className="flex min-w-0 flex-col gap-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">{job.title}</span>
+                  <span className="text-[13px] font-semibold">{job.title}</span>
                   <Badge variant={job.status === 'open' ? 'default' : 'outline'}>
                     {STATUS_LABELS[job.status]}
                   </Badge>

@@ -2,7 +2,15 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
 import {
   DEFAULT_LEAD_VIEW_STATE,
   isValidLeadListFilter,
@@ -48,7 +56,6 @@ import {
   KanbanSquareIcon,
   RotateCcwIcon,
   SearchIcon,
-  SlidersHorizontalIcon,
   TableIcon,
   XIcon,
 } from 'lucide-react';
@@ -170,11 +177,9 @@ const countFormat = new Intl.NumberFormat('en-CA');
 const BULK_ARCHIVE_MAX = 100;
 
 /**
- * The leads inbox: a tab per lead type the site has and the archive, with the
- * search and compact Filters, View options and Saved views menus at the end
- * of that row; the active filters as chips under it while
- * there are any; and a table or (for one type) a board. Every choice but the search text (page state, #83) is in
- * the URL.
+ * The leads inbox: a tab per lead type, the archive, and a toolbar for search,
+ * filters and saved views. A table or (for one lead type) a board follows.
+ * The URL holds the view and filters. Search text stays in page state (#83).
  */
 /** Each site's one lead type (or none), as last seen this session: see `soleType`. */
 const soleTypeBySite = new Map<string, string | undefined>();
@@ -1100,9 +1105,13 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
           title="View options"
           className={TOOLBAR_BUTTON}
         >
-          <SlidersHorizontalIcon aria-hidden="true" className={TOOLBAR_ICON} />
+          {onBoard ? (
+            <KanbanSquareIcon aria-hidden="true" className={TOOLBAR_ICON} />
+          ) : (
+            <TableIcon aria-hidden="true" className={TOOLBAR_ICON} />
+          )}
           <span aria-hidden="true" className={TOOLBAR_LABEL}>
-            View
+            {onBoard ? 'Board' : 'Table'}
           </span>
         </Button>
       </PopoverTrigger>
@@ -1115,14 +1124,14 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
         <div
           role="group"
           aria-label="Layout"
-          className="flex w-full rounded-full border bg-muted/40 p-1 text-sm"
+          className="flex w-full rounded-lg border bg-muted/40 p-1 text-[13px]"
         >
           <button
             type="button"
             aria-pressed={query.layout === 'table'}
             onClick={() => update({ layout: 'table' })}
             className={cn(
-              'inline-flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 py-1',
+              'inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 py-1',
               query.layout === 'table' ? 'bg-muted text-foreground' : 'text-muted-foreground',
             )}
           >
@@ -1144,7 +1153,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
               })
             }
             className={cn(
-              'inline-flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 py-1 disabled:opacity-50',
+              'inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 py-1 disabled:opacity-50',
               query.layout === 'board' ? 'bg-muted text-foreground' : 'text-muted-foreground',
             )}
           >
@@ -1452,16 +1461,17 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
       void summary.reload();
     }
   }
-  // With nothing ticked: the round export icon. Ticking a row grows it in place into
-  // the selection's actions, so the table below never moves.
-  const exportButton =
+  const selectedActions =
     canSelect && tickedCount > 0 && !onBoard ? (
       <div
         role="group"
         aria-label="Selected leads"
-        className="flex h-8 shrink-0 items-center gap-0.5 rounded-full border bg-background pr-1 pl-3 text-xs shadow-xs"
+        className="sticky top-0 z-20 flex min-h-10 flex-wrap items-center gap-1 rounded-lg border border-primary/20 bg-card px-2.5 py-1 text-[13px] shadow-xs"
       >
-        <span className="mr-1 font-medium whitespace-nowrap tabular-nums" aria-live="polite">
+        <span
+          className="mr-auto pr-1 font-medium whitespace-nowrap tabular-nums"
+          aria-live="polite"
+        >
           {selection.allMatching
             ? `All ${countFormat.format(tickedCount)}`
             : `${countFormat.format(tickedCount)} selected`}
@@ -1469,7 +1479,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
         {canTakeAllMatching ? (
           <button
             type="button"
-            className="h-6 rounded-full px-2 whitespace-nowrap text-primary outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-7 rounded-md px-2 whitespace-nowrap text-primary outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => setSelection({ selected: new Set(), allMatching: true })}
           >
             Select all {countFormat.format(tableTotal ?? 0)}
@@ -1480,7 +1490,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
             type="button"
             variant="ghost"
             size="sm"
-            className="h-6 gap-1 rounded-full px-2 text-xs"
+            className="h-7 gap-1 rounded-md px-2 text-xs"
             onClick={() => setExportOpen(true)}
           >
             <DownloadIcon aria-hidden="true" className="size-3.5" /> Export
@@ -1491,7 +1501,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
             type="button"
             variant="ghost"
             size="sm"
-            className="h-6 gap-1 rounded-full px-2 text-xs"
+            className="h-7 gap-1 rounded-md px-2 text-xs"
             disabled={selection.allMatching}
             title={
               selection.allMatching
@@ -1512,40 +1522,64 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
           type="button"
           aria-label="Clear selection"
           title="Clear selection"
-          className="grid size-6 place-items-center rounded-full text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           onClick={() => setSelection(NO_LEAD_SELECTION)}
         >
           <XIcon aria-hidden="true" className="size-3.5" />
         </button>
       </div>
-    ) : canExport ? (
-      <Button
-        type="button"
-        variant="outline"
-        size="icon"
-        aria-label="Export"
-        title="Export to Excel"
-        className={TOOLBAR_BUTTON}
-        onClick={() => setExportOpen(true)}
-      >
-        <DownloadIcon aria-hidden="true" className={TOOLBAR_ICON} />
-        <span aria-hidden="true" className={TOOLBAR_LABEL}>
-          Export
-        </span>
-      </Button>
     ) : null;
+
+  const exportButton = canExport ? (
+    <Button
+      type="button"
+      variant="outline"
+      size="icon"
+      aria-label="Export"
+      title="Export to Excel"
+      className={TOOLBAR_BUTTON}
+      onClick={() => setExportOpen(true)}
+    >
+      <DownloadIcon aria-hidden="true" className={TOOLBAR_ICON} />
+      <span aria-hidden="true" className={TOOLBAR_LABEL}>
+        Export
+      </span>
+    </Button>
+  ) : null;
+
+  function moveTypeTab(event: KeyboardEvent<HTMLDivElement>) {
+    const tabs = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+    );
+    const current = tabs.findIndex((tab) => tab === event.target);
+    if (current < 0) return;
+    const direction = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+    const next =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? tabs.length - 1
+          : direction
+            ? (current + direction + tabs.length) % tabs.length
+            : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    tabs[next]?.focus();
+    tabs[next]?.click();
+  }
 
   const panelOpen = query.lead !== undefined;
   return (
     // The panel sits beside the whole inbox, tabs included, so it can run the
     // window's full height; the column on the left narrows to make room.
     <div className="flex min-w-0 items-start">
-      <div className="flex min-w-0 flex-1 flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 lg:flex-nowrap">
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className="flex min-w-0 flex-col gap-2.5">
           <div
             role="tablist"
             aria-label="Lead types"
-            className="flex w-full min-w-0 overflow-x-auto overflow-y-hidden lg:w-auto lg:flex-1"
+            onKeyDown={moveTypeTab}
+            className="flex w-full min-w-0 overflow-x-auto overflow-y-hidden border-b empty:hidden"
           >
             {decidingType ? (
               <Skeleton aria-hidden="true" className="my-1 h-8 w-28" />
@@ -1607,11 +1641,11 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
           <div
             data-slot="inbox-toolbar"
             className={cn(
-              'ml-auto flex w-full min-w-0 items-center gap-2 pb-2 lg:w-auto lg:shrink-0 lg:pb-0',
+              'flex w-full min-w-0 flex-wrap items-center gap-1.5 sm:gap-2',
               panelOpen && 'md:hidden',
             )}
           >
-            <label className="relative min-w-0 flex-1 lg:w-64 lg:flex-none">
+            <label className="relative min-w-0 flex-[1_1_12rem] sm:max-w-72">
               <span className="sr-only">Search leads</span>
               <SearchIcon
                 aria-hidden="true"
@@ -1627,13 +1661,13 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
                     : 'Search name, email, phone…'
                 }
                 disabled={access ? !access.contacts : false}
-                className="pl-8"
+                className="h-8 pl-8 text-base sm:text-[13px]"
                 maxLength={100}
               />
             </label>
             {filterMenu}
             {viewMenu}
-            {exportButton}
+            {selectedActions ? null : exportButton}
             <SavedViewSwitcher
               compact
               views={views}
@@ -1694,6 +1728,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
           </p>
         ) : null}
 
+        {selectedActions}
         <div data-slot="lead-list" className="min-w-0">
           {!accessToken || !workspaceId ? null : decidingType ? (
             <div role="status" aria-busy="true" aria-label="Loading leads…">
@@ -1711,6 +1746,11 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
               query={{ ...query, type: query.type }}
               waiting={waitingForCatalog}
               onReady={restorePanelFocus}
+              stageTable={{
+                href: (stage) =>
+                  `${pathname}${inboxSearch({ ...query, stage, layout: 'table', page: 1, lead: undefined })}`,
+                onOpen: (stage) => update({ stage, layout: 'table', lead: undefined }),
+              }}
               panel={{
                 openId: query.lead,
                 href: (leadId) => `${pathname}${inboxSearch({ ...query, lead: leadId })}`,

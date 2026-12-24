@@ -8,7 +8,7 @@ import {
   type SourceReportRow,
 } from '@gt-sales/contracts';
 import { Button, NativeSelect, cn } from '@gt-sales/ui';
-import { ChevronRightIcon } from 'lucide-react';
+import { ChartNoAxesColumnIcon, ChevronRightIcon } from 'lucide-react';
 
 import { getLeadsSummary, getSourceReport } from '../../lib/api';
 import { WINDOWS, busiest, type StatsWindow } from '../../lib/stats-windows';
@@ -17,6 +17,8 @@ import { useResource } from '../../lib/use-resource';
 import { useStaffSession } from '../staff-session-provider';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
 import { PageHeader } from '../page-header';
+import { EmptyState } from '../affect/empty-state-clean';
+import '../analytics/insights.css';
 
 const HEAD_CELL = 'px-3 py-2 font-medium';
 const CELL = 'px-3 py-2.5';
@@ -103,23 +105,14 @@ export function SourceReport({ workspaceSlug }: { workspaceSlug: string }) {
       />
 
       {leadType ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <div
-            role="group"
-            aria-label="Period"
-            className="flex overflow-hidden rounded-full border border-input"
-          >
-            {WINDOWS.map((entry, index) => (
+        <div className="crm-insight-surface crm-insight-filter flex flex-wrap items-center gap-3 p-2.5">
+          <div role="group" aria-label="Period" className="crm-insight-segments">
+            {WINDOWS.map((entry) => (
               <button
                 key={entry.label}
                 type="button"
                 aria-pressed={entry.days === days}
                 onClick={() => setDays(entry.days)}
-                className={cn(
-                  'h-8 px-3 text-xs font-medium transition-colors hover:bg-muted/50',
-                  entry.days === days ? 'bg-muted text-foreground' : 'text-muted-foreground',
-                  index > 0 && 'border-l border-input',
-                )}
               >
                 {entry.label}
               </button>
@@ -148,7 +141,7 @@ function Loading() {
 }
 
 function NoLeads() {
-  return <p className="text-sm text-muted-foreground">No leads in this period</p>;
+  return <EmptyState icon={<ChartNoAxesColumnIcon />} title="No leads in this period" />;
 }
 
 function LoadFailed({ failure, onRetry }: { failure: unknown; onRetry: () => void }) {
@@ -167,12 +160,12 @@ function ReportTable({ report, period }: { report: SourceReportResponse; period:
   return (
     <div className="flex flex-col gap-3">
       {report.withSourceData === 0 ? (
-        <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+        <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
           No source data yet. Your websites don&apos;t send UTM tags or referrers to the CRM yet, so
           every lead counts as direct.
         </p>
       ) : null}
-      <div className="overflow-x-auto rounded-lg border">
+      <div className="crm-insight-surface overflow-x-auto">
         <table className="w-full min-w-[640px] text-sm">
           <caption className="sr-only">{`Leads per source, ${period}`}</caption>
           <thead>

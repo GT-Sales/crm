@@ -122,8 +122,10 @@ describe('TeamList', () => {
     render(<TeamList workspaceSlug="canadawide" />);
     const list = await screen.findByRole('list', { name: 'Team' });
     const second = within(list).getAllByRole('listitem')[1] ?? list;
-    expect(within(second).getByText('Agent').className).toContain('max-md:rounded-md');
-    expect(within(second).getByText('Agent').className).toContain('max-md:border');
+    expect(within(second).getByText('Agent').className).toContain(
+      '@max-[640px]/settings:rounded-md',
+    );
+    expect(within(second).getByText('Agent').className).toContain('@max-[640px]/settings:border');
   });
 
   it('lines the Access header up with its cells', async () => {
@@ -131,7 +133,9 @@ describe('TeamList', () => {
     const list = await screen.findByRole('list', { name: 'Team' });
     const header = screen.getByText('Access');
     const columns = (element: Element) =>
-      element.className.split(' ').find((name) => name.startsWith('md:grid-cols-'));
+      element.className
+        .split(' ')
+        .find((name) => name.startsWith('@min-[640px]/settings:grid-cols-'));
     const headerRow = header.parentElement ?? header;
     const row = within(list).getAllByRole('listitem')[1] ?? list;
     // Fixed track widths, so every row and the header share the same columns.

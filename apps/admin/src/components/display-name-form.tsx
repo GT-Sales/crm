@@ -76,7 +76,7 @@ export function DisplayNameForm({ workspaceSlug }: { workspaceSlug: string }) {
     <div className="flex flex-col gap-6">
       <section
         aria-labelledby="display-name-heading"
-        className="overflow-hidden rounded-xl border border-border/80 bg-card/30"
+        className="crm-settings-surface overflow-hidden rounded-xl border border-border/80 bg-card/30"
       >
         <form onSubmit={(event) => void submit(event)}>
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-4">
@@ -178,9 +178,9 @@ export function DisplayNameForm({ workspaceSlug }: { workspaceSlug: string }) {
 
       <section
         aria-labelledby="site-access-heading"
-        className="overflow-hidden rounded-xl border border-border/80 bg-card/30"
+        className="crm-settings-surface overflow-hidden rounded-xl border border-border/80 bg-card/30"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
+        <div className="crm-settings-section-header flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <ShieldCheck className="size-4 text-muted-foreground" aria-hidden="true" />
             <div>

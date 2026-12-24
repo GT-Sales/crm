@@ -17,7 +17,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -25,13 +24,14 @@ import {
   TableRow,
 } from '@gt-sales/ui';
 
+import { CentralTable } from './central-ui';
 import { getEmailSettings, updateEmailSettings } from '../lib/api';
 import { describeError } from '../lib/error-text';
 import { toast } from '../lib/toast';
 import type { CentralAnswers } from './central-context';
 import {
   CentralSettingPage,
-  Problems,
+  CopyOutcome,
   SiteChoices,
   SiteName,
   UnreadSites,
@@ -81,7 +81,7 @@ export function CentralEmail() {
       denied="You need the owner role on a site to change its emails."
     >
       <UnreadSites rows={rows ?? []} reload={reload} />
-      <Table aria-label="Email by site" className="bg-card">
+      <CentralTable aria-label="Email by site">
         <TableHeader>
           <TableRow>
             <TableHead className="pl-4">Site</TableHead>
@@ -157,7 +157,7 @@ export function CentralEmail() {
               );
             })}
         </TableBody>
-      </Table>
+      </CentralTable>
       {source && token ? (
         <CopyLookDialog
           source={source}
@@ -188,6 +188,7 @@ function CopyLookDialog({
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<readonly string[]>([]);
+  const [completed, setCompleted] = useState<readonly string[]>([]);
 
   async function submit() {
     setBusy(true);
@@ -209,6 +210,10 @@ function CopyLookDialog({
       onClose();
       return;
     }
+    setCompleted((previous) => [
+      ...previous,
+      ...sites.filter((site) => !failed.some(({ id }) => id === site.id)).map(({ name }) => name),
+    ]);
     setChosen(failed.map((entry) => entry.id));
     setProblems(failed.map((entry) => entry.text));
     setBusy(false);
@@ -251,8 +256,18 @@ function CopyLookDialog({
               </label>
             ))}
           </fieldset>
+          <div className="crm-insight-surface crm-insight-filter p-3 text-[13px]">
+            <p className="font-medium">Copy preview</p>
+            <p className="mt-1 text-muted-foreground">
+              {parts.length
+                ? PARTS.filter(({ key }) => parts.includes(key))
+                    .map(({ label }) => label)
+                    .join(' · ')
+                : 'Choose which parts of the email look to copy.'}
+            </p>
+          </div>
           <SiteChoices sites={targets} chosen={chosen} disabled={busy} onChange={setChosen} />
-          <Problems list={problems} />
+          <CopyOutcome completed={completed} problems={problems} />
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
               Close

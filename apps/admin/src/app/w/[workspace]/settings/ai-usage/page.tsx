@@ -1,5 +1,4 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@gt-sales/ui';
-
+import { PageHeader } from '../../../../../components/page-header';
 import { AiUsageScreen } from '../../../../../components/ai-usage/ai-usage-screen';
 
 export default async function AiUsageSettingsPage({
@@ -9,19 +8,12 @@ export default async function AiUsageSettingsPage({
 }) {
   const { workspace } = await params;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle asChild>
-          <h1>AI usage</h1>
-        </CardTitle>
-        <CardDescription>
-          Conversations with Ask AI are private to each person. This page shows only how much each
-          person has used it.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <AiUsageScreen workspaceSlug={workspace} />
-      </CardContent>
-    </Card>
+    <div className="crm-settings-page">
+      <PageHeader
+        title="AI usage"
+        description="Track Ask AI activity and cost across this site. Conversations stay private."
+      />
+      <AiUsageScreen workspaceSlug={workspace} />
+    </div>
   );
 }

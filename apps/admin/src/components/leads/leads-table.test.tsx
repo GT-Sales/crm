@@ -144,10 +144,10 @@ describe('LeadsTable', () => {
     // When the lead came in is the first column, dated once it is over two days old.
     expect(screen.getAllByRole('columnheader')[0]?.textContent).toContain('Submitted');
     expect(name.closest('tr')?.querySelector('td')?.textContent).toMatch(/Oct.*20.*2026/);
-    // No pinned name column and no cell grid.
+    // The header sticks during scrolling without pinning the name column.
     expect(cell?.className).not.toContain('sticky');
     expect(cell?.className).toContain('py-2.5');
-    expect(name.closest('table')?.className).not.toContain('border-separate');
+    expect(name.closest('table')?.querySelector('thead')?.className).toContain('sticky');
     expect(name.closest('tr')?.className).toContain('border-b');
   });
 
@@ -199,7 +199,7 @@ describe('LeadsTable', () => {
     const name = await screen.findByRole('link', { name: 'Avery Example' });
     const tr = name.closest('tr');
     expect(tr?.getAttribute('aria-current')).toBe('true');
-    expect(tr?.className).toContain('aria-[current=true]:bg-muted/60');
+    expect(tr?.className).toContain('aria-[current=true]:bg-primary/10');
     expect(name.getAttribute('href')).toBe(
       '/w/canadawide/leads?lead=90000000-0000-4000-8000-000000000001',
     );
@@ -266,13 +266,19 @@ describe('LeadsTable', () => {
           recentOrDate('2026-10-21T10:00:00.000Z'),
         ].join(' · '),
       );
-      // Every other column is for wider screens; the table fits a phone.
+      // Extra fields stay off phones, while row actions remain available.
       const row = leadCell.closest('tr');
-      const others = [...(row?.querySelectorAll('td') ?? [])].filter((td) => td !== leadCell);
+      if (!row) throw new Error('expected the lead row');
+      const action = within(row).getByRole('button', { name: 'Actions for Avery Example' });
+      const actionCell = action.closest('td');
+      expect(actionCell?.className).not.toContain('hidden');
+      const others = [...(row?.querySelectorAll('td') ?? [])].filter(
+        (td) => td !== leadCell && td !== actionCell,
+      );
       expect(others.length).toBeGreaterThan(5);
       for (const td of others) expect(td.className).toContain('hidden md:table-cell');
       const table = name.closest('table');
-      expect(table?.className).toContain('md:min-w-[880px]');
+      expect(table?.className).toContain('md:min-w-[760px]');
       expect(table?.className).not.toMatch(/(^| )min-w-/);
       // The whole row still opens the lead.
       if (meta) fireEvent.click(meta);

@@ -578,7 +578,7 @@ describe('Dashboard KPI comparison chips', () => {
   it('lays the four tiles out two by two on phones', async () => {
     const view = render(<Dashboard workspaceSlug="getcanadasim" />);
     await screen.findByRole('heading', { name: 'New orders' });
-    const strip = view.container.querySelector('.crm-kpi-strip-compact');
+    const strip = view.container.querySelector('[data-slot="key-figures-grid"]');
     expect(strip?.className).toContain('grid-cols-2');
     expect(strip?.className).toContain('lg:grid-cols-4');
     expect(strip?.querySelectorAll('.crm-stat')).toHaveLength(4);

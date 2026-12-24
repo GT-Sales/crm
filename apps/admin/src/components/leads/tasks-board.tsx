@@ -28,6 +28,7 @@ import { describeError } from '../../lib/error-text';
 import { assigneeName } from '../../lib/people';
 import { leadDisplayName, PersonChip } from './lead-display';
 import { TASK_STATUS_LABELS, TaskStatusBadge } from './lead-tasks';
+import { Count } from './inbox-controls';
 
 /**
  * The Tasks page's board. Two layouts, one card:
@@ -403,7 +404,8 @@ export function TasksBoard({
     <div
       role="region"
       aria-label={groupBy === 'status' ? 'Tasks board by status' : 'Tasks board by date'}
-      className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-4 md:-mx-6 md:scroll-px-6 md:px-6"
+      tabIndex={0}
+      className="flex snap-x gap-3 overflow-x-auto pb-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
       {BOARD_COLUMNS[groupBy].map((column) => {
         const entries = columnTasks(tasks, column, today);
@@ -419,7 +421,7 @@ export function TasksBoard({
             aria-label={`${label}, ${entries.length} task${entries.length === 1 ? '' : 's'}`}
             data-column={column}
             className={cn(
-              'flex w-[17.5rem] shrink-0 snap-start flex-col gap-3 self-start rounded-2xl border bg-sidebar p-3 transition-colors sm:w-80',
+              'flex w-[min(18rem,83vw)] shrink-0 snap-start flex-col gap-2 self-start rounded-xl border bg-muted/35 p-2.5 transition-colors',
               dropTarget === column && wouldChange && 'border-primary/40 bg-muted/30',
             )}
             onDragOver={(event) => {
@@ -434,7 +436,7 @@ export function TasksBoard({
             }}
             onDrop={(event) => (droppable ? onDrop(event, column) : undefined)}
           >
-            <header className="flex items-center gap-2 px-1 py-1 text-sm font-medium">
+            <header className="flex items-center gap-2 border-b px-1 pb-2 text-[13px] font-medium">
               <span aria-hidden="true" className={cn('size-2 rounded-full', columnDot(column))} />
               <h2
                 className={cn(
@@ -444,9 +446,7 @@ export function TasksBoard({
               >
                 {label}
               </h2>
-              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                {entries.length}
-              </span>
+              <Count value={entries.length} />
               {isDone ? (
                 <span className="ml-auto text-xs text-muted-foreground">
                   Last {DONE_WINDOW_DAYS} days
@@ -475,7 +475,9 @@ export function TasksBoard({
               </div>
             ) : entries.length === 0 ? (
               addColumn === column ? null : (
-                <p className="px-1 py-4 text-center text-xs text-muted-foreground">No tasks</p>
+                <p className="rounded-lg border border-dashed px-2 py-4 text-center text-xs text-muted-foreground">
+                  No tasks
+                </p>
               )
             ) : groupBy === 'status' && !isDone ? (
               DATE_GROUPS.map((group) => {

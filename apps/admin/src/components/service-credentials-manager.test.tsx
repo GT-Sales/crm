@@ -42,6 +42,26 @@ describe('ServiceCredentialsManager scopes', () => {
     expect(screen.getByRole('checkbox', { name: /uploads:customer/ })).toBeTruthy();
   });
 
+  it('copies the one-time secret only when asked', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      mocks.createServiceCredential.mockResolvedValue({ secret: 'gtsk_example' });
+      render(<ServiceCredentialsManager workspaceSlug="site-1" />);
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'SIM order' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Issue credential' }));
+      const copy = await screen.findByRole('button', { name: 'Copy credential' });
+      expect(document.activeElement).toBe(copy);
+      expect(writeText).not.toHaveBeenCalled();
+      fireEvent.click(copy);
+      expect(writeText).toHaveBeenCalledExactlyOnceWith('gtsk_example');
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it('issues a credential with the tracking scope when it is ticked', async () => {
     mocks.createServiceCredential.mockResolvedValue({ secret: 'gtsk_example' });
     render(<ServiceCredentialsManager workspaceSlug="site-1" />);

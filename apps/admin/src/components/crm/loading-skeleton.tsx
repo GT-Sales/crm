@@ -132,7 +132,7 @@ function BoardLayout() {
             <Skeleton className="h-4 w-6" />
           </div>
           {Array.from({ length: column % 2 ? 3 : 5 }, (_, row) => (
-            <div key={row} className="space-y-3 rounded-md border bg-background p-3">
+            <div key={row} className="space-y-3 rounded-xl border bg-card p-3 shadow-xs">
               <Skeleton className="h-4 w-3/5" />
               <Skeleton className="h-3 w-2/5" />
               <div className="flex justify-between">
@@ -152,14 +152,14 @@ function Metrics({ website = false }: { website?: boolean }) {
     <div
       aria-hidden="true"
       className={cn(
-        'grid rounded-xl border bg-card',
+        'grid gap-3',
         website
-          ? 'crm-stat-grid min-[480px]:grid-cols-2 lg:grid-cols-3'
-          : 'crm-kpi-strip crm-kpi-strip-compact grid-cols-2 lg:grid-cols-4',
+          ? 'grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-3'
+          : 'grid-cols-2 lg:grid-cols-4',
       )}
     >
       {Array.from({ length: website ? 6 : 4 }, (_, index) => (
-        <div key={index} className="crm-stat space-y-3 px-5 py-3">
+        <div key={index} className="min-w-0 space-y-3 rounded-xl border bg-card p-3.5 shadow-xs">
           <Skeleton className="h-3.5 w-24 max-w-full" />
           <Skeleton className="h-9 w-16" />
           <Skeleton className="h-3 w-4/5" />

@@ -60,6 +60,7 @@ import { DUE_TONE_CLASS } from './leads-table';
 import { emailSkippedText, stageMoveRefusal } from './stage-move-dialog';
 import { useStoredList } from './view-preferences';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
+import { Count } from './inbox-controls';
 
 const PER_STAGE = 50;
 const DRAG_TYPE = 'application/x-gt-lead';
@@ -189,6 +190,7 @@ export function LeadsBoard({
   waiting,
   panel,
   onReady,
+  stageTable,
 }: {
   workspaceSlug: string;
   workspaceId: string;
@@ -199,6 +201,10 @@ export function LeadsBoard({
   waiting?: boolean;
   /** A freshly loaded board can restore focus to the card that opened a panel. */
   onReady?(): void;
+  stageTable?: {
+    href(stage: string): string;
+    onOpen(stage: string): void;
+  };
   panel?: {
     openId?: string;
     href(leadId: string): string;
@@ -448,7 +454,8 @@ export function LeadsBoard({
         id={boardId}
         // Columns reach down to the scroll bar pinned at the bottom of the window, so a
         // whole column is a drop target however few cards it holds.
-        className="-mx-4 flex min-h-[calc(100dvh-13.5rem)] snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-4 md:-mx-6 md:scroll-px-6 md:px-6"
+        className="flex min-h-[max(22rem,calc(100dvh-19rem-var(--crm-preview-height,0px)))] snap-x gap-3 overflow-x-auto pb-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        tabIndex={0}
         aria-label={`${query.type} board`}
         role="region"
       >
@@ -461,8 +468,8 @@ export function LeadsBoard({
               data-flip-id={`col:${column.stage}`}
               aria-label={`${leadStageLabel(query.type, column.stage)}, ${column.total} leads`}
               className={cn(
-                'flex shrink-0 snap-start flex-col gap-3 rounded-2xl border bg-sidebar p-3 transition-[width,background-color,border-color] duration-300 ease-out',
-                isCollapsed ? 'w-12 items-center self-start' : 'w-80',
+                'flex shrink-0 snap-start flex-col gap-2 rounded-xl border bg-muted/35 p-2.5 transition-[width,background-color,border-color] duration-300 ease-out',
+                isCollapsed ? 'w-11 items-center self-start' : 'w-[min(18rem,83vw)]',
                 'group/col',
                 dropTarget === column.stage && 'border-primary/40 bg-muted/30',
                 columnDropTarget === column.stage && 'border-primary/60 border-dashed',
@@ -521,15 +528,15 @@ export function LeadsBoard({
                       event.dataTransfer.effectAllowed = 'move';
                     }}
                     onDragEnd={() => setColumnDropTarget(undefined)}
-                    className="flex cursor-grab items-center gap-2 px-1 py-1 text-sm font-medium active:cursor-grabbing"
+                    className="flex cursor-grab items-center gap-2 border-b px-1 pb-2 text-[13px] font-medium active:cursor-grabbing"
                   >
                     <span
                       aria-hidden="true"
                       className={cn('size-2 rounded-full', stageDotClass(column.stage))}
                     />
                     <h2 className="truncate">{leadStageLabel(query.type, column.stage)}</h2>
-                    <span className="shrink-0 text-xs text-muted-foreground">{column.total}</span>
-                    <div className="pointer-events-none ml-auto flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within/col:pointer-events-auto group-focus-within/col:opacity-100 group-hover/col:pointer-events-auto group-hover/col:opacity-100">
+                    <Count value={column.total} />
+                    <div className="ml-auto flex shrink-0 items-center gap-0.5">
                       <Button
                         type="button"
                         variant="ghost"
@@ -659,7 +666,7 @@ export function LeadsBoard({
                             isDraggingThis ? { minHeight: `${activeDragLead.height}px` } : undefined
                           }
                           className={cn(
-                            'group rounded-md border bg-card p-3 text-sm shadow-xs transition-colors hover:border-primary/40 aria-[current=true]:border-primary/50 dark:bg-background',
+                            'group rounded-lg border bg-card px-3 py-2.5 text-[13px] shadow-xs transition-colors focus-within:border-ring hover:border-primary/40 aria-[current=true]:border-primary/50 aria-[current=true]:bg-primary/5',
                             panel && 'cursor-pointer',
                             canMove && 'cursor-grab active:cursor-grabbing',
                             isDraggingThis &&
@@ -756,7 +763,7 @@ export function LeadsBoard({
                           ) : null}
                           {!hiddenFields.includes('assignee') ||
                           !hiddenFields.includes('timestamp') ? (
-                            <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+                            <div className="mt-2 flex items-center gap-2 border-t pt-2 text-xs text-muted-foreground">
                               {!hiddenFields.includes('assignee') ? (
                                 assignee ? (
                                   <PersonChip
@@ -788,13 +795,31 @@ export function LeadsBoard({
                   </ol>
                   {column.total > column.leads.length ? (
                     <Link
-                      href={`/w/${workspaceSlug}/leads?type=${query.type}&stage=${column.stage}`}
-                      className="px-1 text-xs text-muted-foreground hover:underline"
+                      href={
+                        stageTable?.href(column.stage) ??
+                        `/w/${workspaceSlug}/leads?type=${query.type}&stage=${column.stage}`
+                      }
+                      onClick={(event) => {
+                        if (
+                          !stageTable ||
+                          event.button !== 0 ||
+                          event.metaKey ||
+                          event.ctrlKey ||
+                          event.shiftKey ||
+                          event.altKey
+                        )
+                          return;
+                        event.preventDefault();
+                        stageTable.onOpen(column.stage);
+                      }}
+                      className="rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
                     >
                       {column.total - column.leads.length} more in the table
                     </Link>
                   ) : column.leads.length === 0 ? (
-                    <p className="px-1 py-4 text-center text-xs text-muted-foreground">No leads</p>
+                    <p className="rounded-lg border border-dashed px-2 py-5 text-center text-xs text-muted-foreground">
+                      No leads
+                    </p>
                   ) : null}
                 </>
               )}
@@ -833,7 +858,7 @@ export function LeadsBoard({
         <div
           role="group"
           aria-label="Board horizontal navigation"
-          className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 flex items-center gap-3 rounded-xl border bg-background/95 p-2 shadow-lg backdrop-blur-sm"
+          className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 flex items-center gap-2 rounded-lg border bg-card/95 p-1 shadow-sm backdrop-blur-sm"
           style={{ left: scrollPosition.left, width: scrollPosition.width }}
         >
           <Button

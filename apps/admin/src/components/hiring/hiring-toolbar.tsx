@@ -195,12 +195,12 @@ export function HiringToolbar({
             <div
               role="group"
               aria-label="Application view"
-              className="flex items-center gap-0.5 rounded-full border bg-muted/40 p-0.5"
+              className="flex items-center gap-0.5 rounded-lg border bg-muted/40 p-0.5"
             >
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-[26px] rounded-full px-2.5 text-xs aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+                className="h-7 rounded-md px-2.5 text-[13px] aria-pressed:bg-accent aria-pressed:text-accent-foreground"
                 aria-pressed={view === 'table'}
                 onClick={() => onViewChange('table')}
               >
@@ -210,7 +210,7 @@ export function HiringToolbar({
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-[26px] rounded-full px-2.5 text-xs aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+                className="h-7 rounded-md px-2.5 text-[13px] aria-pressed:bg-accent aria-pressed:text-accent-foreground"
                 aria-pressed={view === 'board'}
                 onClick={() => onViewChange('board')}
               >

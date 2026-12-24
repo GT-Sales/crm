@@ -350,6 +350,43 @@ describe('SiteAutomations', () => {
     );
   });
 
+  it('retries the same archived page without dropping already loaded rows', async () => {
+    let failNext = true;
+    mocks.listAutomations.mockImplementation(
+      async (
+        _token: string,
+        _workspace: string,
+        query?: { archived?: string; before?: string },
+      ) => {
+        if (!query?.archived) return answer();
+        if (!query.before)
+          return answer({
+            automations: [custom({ key: ARCHIVED, name: 'Old one', archived: true })],
+            nextBefore: ARCHIVED,
+          });
+        if (failNext) {
+          failNext = false;
+          throw new Error('offline');
+        }
+        return answer({ automations: [], nextBefore: null });
+      },
+    );
+    open();
+    await page();
+    fireEvent.click(screen.getByRole('button', { name: 'Archived' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Show more' }));
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.getByText('Old one')).toBeTruthy();
+    fireEvent.click(retry);
+    await waitFor(() =>
+      expect(mocks.listAutomations).toHaveBeenLastCalledWith('staff-token', WORKSPACE, {
+        archived: '1',
+        before: ARCHIVED,
+      }),
+    );
+    expect(screen.getByText('Old one')).toBeTruthy();
+  });
+
   it('links the hiring emails to their text, for owners only', async () => {
     const { unmount } = open();
     await page();

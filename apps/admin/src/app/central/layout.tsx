@@ -72,9 +72,9 @@ function CentralShell({ path, children }: { path: string; children: ReactNode })
   }
   return (
     <ProfileGate>
-      <SidebarProvider>
+      <SidebarProvider className="crm-shell crm-shell-central">
         <CentralSidebar path={path} />
-        <div className="crm-workspace flex min-w-0 flex-1 flex-col bg-background">
+        <div className="crm-workspace">
           <CentralTopBar path={path} />
           <SidebarInset
             id="main-content"

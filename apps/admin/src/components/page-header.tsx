@@ -18,11 +18,13 @@ export function PageHeader({ title, description, actions, className }: PageHeade
   return (
     <div
       data-slot="page-header"
-      className={cn('flex flex-wrap items-end justify-between gap-3', className)}
+      className={cn('flex flex-wrap items-end justify-between gap-x-5 gap-y-3', className)}
     >
       <div className="min-w-0">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
+        <h1 className="text-[1.5rem] leading-8 font-semibold tracking-tight">{title}</h1>
+        {description ? (
+          <p className="mt-1 text-[13px] leading-5 text-muted-foreground">{description}</p>
+        ) : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>

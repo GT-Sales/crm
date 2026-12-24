@@ -3,16 +3,9 @@
 import { useCallback, useState } from 'react';
 import Link from 'next/link';
 import type { AiUsagePeriod, AiUsageResponse } from '@gt-sales/contracts';
-import {
-  Button,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@gt-sales/ui';
+import { Button, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@gt-sales/ui';
 
+import { CentralTable } from './central-ui';
 import { getAiUsage } from '../lib/api';
 import { costShown } from './ai-usage/usage-cost';
 import { count, lastUsed, usd } from './ai-usage/usage-format';
@@ -139,7 +132,7 @@ function Usage({
         <h2 id="central-usage-sites" className="text-sm font-semibold">
           By site
         </h2>
-        <Table aria-label="AI usage by site" className="bg-card">
+        <CentralTable aria-label="AI usage by site" className="bg-card">
           <TableHeader>
             <TableRow>
               <TableHead className="pl-4">Site</TableHead>
@@ -192,14 +185,14 @@ function Usage({
               );
             })}
           </TableBody>
-        </Table>
+        </CentralTable>
       </section>
       <section aria-labelledby="central-usage-people" className="flex flex-col gap-3">
         <h2 id="central-usage-people" className="text-sm font-semibold">
           By person
         </h2>
         {people.length ? (
-          <Table aria-label="AI usage by person" className="bg-card">
+          <CentralTable aria-label="AI usage by person" className="bg-card">
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-4">Person</TableHead>
@@ -230,7 +223,7 @@ function Usage({
                 </TableRow>
               ))}
             </TableBody>
-          </Table>
+          </CentralTable>
         ) : (
           <p role="status" className="text-sm text-muted-foreground">
             Nobody used Ask AI in this period.

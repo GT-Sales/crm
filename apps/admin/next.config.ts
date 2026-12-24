@@ -20,7 +20,10 @@ const deploymentEnv = process.env.NEXT_PUBLIC_DEPLOYMENT_ENV;
 
 // With connect-src pinned to these origins, a production deployment missing
 // either would silently block the API or sign-in at runtime: fail the build.
-if (deploymentEnv === 'production' && (!apiOrigin || !supabaseOrigin)) {
+if (
+  (deploymentEnv === 'production' || deploymentEnv === 'preview') &&
+  (!apiOrigin || !supabaseOrigin)
+) {
   throw new Error(
     'NEXT_PUBLIC_API_BASE_URL and NEXT_PUBLIC_SUPABASE_URL must be set for the production CSP',
   );
