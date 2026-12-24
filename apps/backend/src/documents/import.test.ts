@@ -163,6 +163,28 @@ describe('legacy_document_import job', () => {
     });
   });
 
+  it('copies an ID photo from the old admin’s own bucket, leaving the original', async () => {
+    const { store, r2, service } = setup();
+    const key = `${LEAD}/${FILE}.pdf`;
+    r2.putObject(`mobility-ids:${key}`, PDF);
+    const photo = {
+      ...payload,
+      documentType: 'provincial_id',
+      sourceKey: key,
+      sourceBucket: 'mobility-ids',
+    };
+    expect(await createLegacyDocumentImportHandler(service)(job(photo))).toEqual({
+      status: 'completed',
+      providerId: `file:${FILE}`,
+    });
+    expect(store.snapshot(FILE)).toMatchObject({
+      documentType: 'provincial_id',
+      status: 'available',
+      checksumSha256: sha256Hex(PDF),
+    });
+    expect(r2.getObject(`mobility-ids:${key}`)).toEqual(PDF);
+  });
+
   it('completes as skipped when the lead or the source is gone', async () => {
     const gone = setup(false);
     expect(await createLegacyDocumentImportHandler(gone.service)(job(payload))).toEqual({
@@ -189,6 +211,9 @@ describe('legacy_document_import job', () => {
     ['another lead’s folder', { sourceKey: `orders/${FILE}/passport.pdf` }],
     ['a workspace object', { sourceKey: `workspaces/${WORKSPACE}/candidate/x` }],
     ['a path that climbs out', { sourceKey: `orders/${LEAD}/../x.pdf` }],
+    ['another lead’s ID photo', { sourceKey: `${FILE}/a.jpg`, sourceBucket: 'mobility-ids' }],
+    ['an ID photo path in the documents bucket', { sourceKey: `${LEAD}/a.jpg` }],
+    ['any other bucket', { sourceKey: `${LEAD}/a.jpg`, sourceBucket: 'backups' }],
     ['an unknown document type', { documentType: 'selfie' }],
     ['an extra field', { note: 'hello' }],
   ])('refuses %s without reading storage', async (_label, change) => {

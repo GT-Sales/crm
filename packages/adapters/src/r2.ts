@@ -352,6 +352,8 @@ export interface ImportObjectInput {
   workspaceId: string;
   /** A website's own object in the bucket (`isWebsiteObjectKey`); only ever read. */
   sourceKey: string;
+  /** Another bucket the source is in (the old admin's ID photos); unset is the store's own. */
+  sourceBucket?: string;
   /** Backend-generated key for the workspace's private copy. */
   candidateKey: string;
   maxBytes: number;
@@ -577,7 +579,9 @@ export class InMemoryR2DocumentStore implements R2DocumentStore {
 
   async importObject(input: ImportObjectInput): Promise<ImportObjectResult> {
     if (!isWebsiteObjectKey(input.sourceKey)) throw new Error('r2_import_key_invalid');
-    const source = this.objects.get(input.sourceKey);
+    const source = this.objects.get(
+      input.sourceBucket ? `${input.sourceBucket}:${input.sourceKey}` : input.sourceKey,
+    );
     if (!source) return { status: 'rejected', reason: 'source_missing' };
 
     // Copy first, as `verifyUpload` does; only the candidate is inspected.

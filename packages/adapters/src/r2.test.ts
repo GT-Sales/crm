@@ -222,6 +222,29 @@ describe('S3R2DocumentStore imports a website object', () => {
     ).toBe(true);
   });
 
+  it('reads a source in another bucket, writing only to its own', async () => {
+    const calls: { url: string; copySource: string | null }[] = [];
+    const fetchImpl: typeof fetch = async (url, init) => {
+      calls.push({
+        url: String(url),
+        copySource: new Headers(init?.headers).get('x-amz-copy-source'),
+      });
+      if (init?.method === 'PUT') return new Response(null);
+      if (init?.method === 'HEAD')
+        return new Response(null, { headers: { 'content-length': String(PDF.byteLength) } });
+      return new Response(PDF);
+    };
+    expect(
+      await new S3R2DocumentStore(config, fetchImpl).importObject({
+        ...input,
+        sourceKey: 'lead-1/photo.jpg',
+        sourceBucket: 'mobility-ids',
+      }),
+    ).toMatchObject({ status: 'verified' });
+    expect(calls[0]?.copySource).toBe('/mobility-ids/lead-1/photo.jpg');
+    expect(calls.every((call) => call.url.includes('/docs/workspaces/w1/'))).toBe(true);
+  });
+
   it('reports a missing source, an oversized copy and a foreign signature', async () => {
     const missing: typeof fetch = async () => new Response(null, { status: 404 });
     expect(await new S3R2DocumentStore(config, missing).importObject(input)).toEqual({

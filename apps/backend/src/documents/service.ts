@@ -109,6 +109,8 @@ export interface ImportWebsiteDocumentInput {
   documentType: string;
   /** The website's own object (`orders/<lead id>/passport.pdf`), only ever read. */
   sourceKey: string;
+  /** The bucket it is in, when not the documents bucket. */
+  sourceBucket?: string;
   /** When the customer gave it, as the website's storage recorded it. */
   uploadedAt?: Date;
 }
@@ -397,6 +399,7 @@ export class DocumentService {
     const copied = await this.r2.importObject({
       workspaceId: input.workspaceId,
       sourceKey: input.sourceKey,
+      sourceBucket: input.sourceBucket,
       candidateKey: objectKey,
       maxBytes: this.maxBytes,
     });
