@@ -49,7 +49,7 @@ function firstShade(hex: string, toward: string, from: number, passes: (c: strin
 }
 
 /** The dark theme's card, which accent text sits on. */
-const DARK_SURFACE = '#1b1d22';
+const DARK_SURFACE = '#1c1c1c';
 const AA = 4.5;
 
 /**

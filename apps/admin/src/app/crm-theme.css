@@ -46,19 +46,19 @@
 
 .crm-ui.dark {
   color-scheme: dark;
-  /* Layered as in the light theme: page, sidebar, then cards a step lighter. */
-  --background: #101319;
-  --foreground: #f3f4f6;
-  --card: #1b1d22;
-  --crm-section: #1e2531;
+  /* Use equal RGB channels for dark surfaces. Reserve colour for accents and status. */
+  --background: #111111;
+  --foreground: #f5f5f5;
+  --card: #1c1c1c;
+  --crm-section: #232323;
   --crm-table-head: var(--crm-section);
   --card-foreground: var(--foreground);
-  --popover: #222935;
-  --muted: #282f3b;
-  --muted-foreground: #b3bdcd;
-  --border: #343c4a;
-  --input: #485366;
-  --sidebar: #151922;
+  --popover: #262626;
+  --muted: #2c2c2c;
+  --muted-foreground: #bdbdbd;
+  --border: #383838;
+  --input: #555555;
+  --sidebar: #161616;
   --crm-shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.03);
   --crm-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -12px rgb(0 0 0 / 0.6);
   --chart-2: #5eead4;

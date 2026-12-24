@@ -1291,16 +1291,14 @@ async function changeAppearance(page: Page, choice: 'Light' | 'Dark' | 'System')
   await page.getByRole('menuitemradio', { name: choice }).click();
 }
 
-test('dashboard keeps filters and chart titles in the same cool palette on mobile', async ({
-  page,
-}) => {
+test('dashboard keeps dark filters and chart titles neutral on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/w/canadawide/dashboard');
   const filters = page.getByRole('search', { name: 'Dashboard filters' });
   const heading = page.locator('[data-insight-heading]').first();
-  await expect(filters).toHaveCSS('background-color', 'rgb(30, 37, 49)');
-  await expect(heading).toHaveCSS('background-color', 'rgb(30, 37, 49)');
+  await expect(filters).toHaveCSS('background-color', 'rgb(35, 35, 35)');
+  await expect(heading).toHaveCSS('background-color', 'rgb(35, 35, 35)');
 
   const week = filters.getByRole('button', { name: '7 days', exact: true });
   const month = filters.getByRole('button', { name: '30 days', exact: true });

@@ -193,6 +193,7 @@
 }
 
 .auth-frame {
+  --auth-shadow: 29 49 90;
   --auth-paper: #fefeff;
   --auth-paper-edge: #dbe4f0;
   --auth-line: #dbe5f5;
@@ -204,10 +205,11 @@
 }
 
 .dark .auth-frame {
-  --auth-paper: #242b3b;
-  --auth-paper-edge: #3a4760;
-  --auth-line: #3e5071;
-  --auth-motif-ink: #b4caff;
+  --auth-shadow: 0 0 0;
+  --auth-paper: var(--popover);
+  --auth-paper-edge: var(--border);
+  --auth-line: var(--input);
+  --auth-motif-ink: var(--primary);
 }
 
 .auth-brand-panel {
@@ -321,7 +323,7 @@
   border: 1px solid var(--auth-paper-edge);
   border-radius: 0.875rem;
   background: var(--auth-paper);
-  box-shadow: 0 12px 24px -14px rgb(29 49 90 / 0.4);
+  box-shadow: 0 12px 24px -14px rgb(var(--auth-shadow) / 0.4);
 }
 
 .auth-paper-back {
@@ -338,7 +340,7 @@
   justify-content: space-between;
   transform: rotate(-4deg);
   padding: clamp(0.5rem, 1.4vw, 1rem);
-  box-shadow: 0 12px 34px -16px rgb(29 49 90 / 0.45);
+  box-shadow: 0 12px 34px -16px rgb(var(--auth-shadow) / 0.45);
 }
 
 .auth-paper-toolbar,
@@ -414,7 +416,7 @@
   border: 1px solid var(--auth-paper-edge);
   border-radius: 0.75rem;
   background: var(--auth-paper);
-  box-shadow: 0 6px 17px -8px rgb(29 49 90 / 0.35);
+  box-shadow: 0 6px 17px -8px rgb(var(--auth-shadow) / 0.35);
   color: var(--auth-motif-ink);
   transform: rotate(7deg);
 }
@@ -541,9 +543,9 @@
 }
 
 .dark .crm-preview-banner {
-  border-bottom-color: #384c6c;
-  background: #1a2a42;
-  color: #d2e4ff;
+  border-bottom-color: var(--border);
+  background: var(--crm-section);
+  color: var(--foreground);
 }
 
 .dark .crm-preview-label svg {
