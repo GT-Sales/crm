@@ -114,7 +114,7 @@ function Usage({
       <UnreadSites rows={rows ?? []} reload={reload} />
       <select
         aria-label="Period"
-        className={`${centralSelectClass} w-fit`}
+        className={`${centralSelectClass} w-fit max-sm:flex-none`}
         value={period}
         onChange={(event) => {
           const chosen = PERIODS.find((days) => String(days) === event.target.value);
@@ -206,7 +206,7 @@ function Usage({
                 <TableHead className="max-md:hidden">Sites</TableHead>
                 <TableHead className="text-right">Questions</TableHead>
                 <TableHead className="text-right">Cost</TableHead>
-                <TableHead className="max-sm:hidden">Last used</TableHead>
+                <TableHead className="pl-6 max-sm:hidden">Last used</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -224,7 +224,7 @@ function Usage({
                   <TableCell className="text-right tabular-nums">
                     {person.cost === undefined ? '—' : usd(person.cost)}
                   </TableCell>
-                  <TableCell className="text-muted-foreground max-sm:hidden">
+                  <TableCell className="pl-6 text-muted-foreground max-sm:hidden">
                     {lastUsed(person.lastUsedAt)}
                   </TableCell>
                 </TableRow>
