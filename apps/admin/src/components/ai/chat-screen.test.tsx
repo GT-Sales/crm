@@ -388,7 +388,8 @@ describe('Ask AI full page: availability', () => {
   it('keeps the header trigger away on the page, so the panel never covers it', async () => {
     render(<Screen />);
     await screen.findByRole('heading', { name: 'What would you like to know?' });
-    expect(screen.queryByRole('button', { name: 'Ask AI' })).toBeNull();
+    // The page registers itself in an effect, so the trigger leaves just after the heading shows.
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Ask AI' })).toBeNull());
   });
 });
 
@@ -806,7 +807,9 @@ describe('Ask AI full page: a new chat', () => {
     expect(request?.conversationId).toMatch(UUID);
     expect(request?.history).toEqual([]);
     expect(request?.attachmentIds).toBeUndefined();
-    expect(window.location.pathname).toBe(`${BASE}/${request?.conversationId}`);
+    await waitFor(() =>
+      expect(window.location.pathname).toBe(`${BASE}/${request?.conversationId}`),
+    );
     // Same thread element: the address moved without a remount or a flash.
     expect(screen.getByRole('log', { name: 'Conversation' })).toBe(thread);
     expect(screen.getByRole('heading', { name: 'Lead count for CanadaWide' })).toBeTruthy();
