@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { UserPlusIcon } from 'lucide-react';
 import type {
   AssignableMember,
@@ -32,7 +33,7 @@ import { LoadingSkeleton } from './crm/loading-skeleton';
 import { SiteMark } from './site-mark';
 import { useStaffSession } from './staff-session-provider';
 
-const peopleAnswers: CentralAnswers<CentralPeopleResponse> = new WeakMap();
+export const peopleAnswers: CentralAnswers<CentralPeopleResponse> = new WeakMap();
 const dateFormat = new Intl.DateTimeFormat('en-CA', { dateStyle: 'medium' });
 
 interface Invitation {
@@ -41,7 +42,9 @@ interface Invitation {
 }
 
 /** Each person once, by account, with every site they are active on. */
-function peopleOf(entries: { site: StaffWorkspace; members: AssignableMember[] }[]): Person[] {
+export function peopleOf(
+  entries: { site: StaffWorkspace; members: AssignableMember[] }[],
+): Person[] {
   const people = new Map<string, Person>();
   for (const { site, members } of entries)
     for (const member of members) {
@@ -57,6 +60,33 @@ function peopleOf(entries: { site: StaffWorkspace; members: AssignableMember[] }
       people.set(member.actorId, person);
     }
   return [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+const TABS = [
+  { id: 'people', href: '/central/staff', label: 'People' },
+  { id: 'activity', href: '/central/staff/activity', label: 'Staff activity' },
+] as const;
+
+/** The two pages of the People section. */
+export function PeopleTabs({ current }: { current: (typeof TABS)[number]['id'] }) {
+  return (
+    <nav aria-label="People pages" className="flex gap-5 border-b text-sm">
+      {TABS.map((tab) => (
+        <Link
+          key={tab.id}
+          href={tab.href}
+          aria-current={tab.id === current ? 'page' : undefined}
+          className={
+            tab.id === current
+              ? '-mb-px border-b-2 border-primary pb-2 font-medium'
+              : '-mb-px border-b-2 border-transparent pb-2 text-muted-foreground hover:text-foreground'
+          }
+        >
+          {tab.label}
+        </Link>
+      ))}
+    </nav>
+  );
 }
 
 export function CentralPeople() {
@@ -169,6 +199,7 @@ export function CentralPeople() {
           Invite person
         </Button>
       </div>
+      <PeopleTabs current="people" />
       {managed.length === 0 ? (
         <p role="status" className="text-sm text-muted-foreground">
           You need the owner role on a site to manage its people.
@@ -259,17 +290,27 @@ export function CentralPeople() {
                           ))}
                         </ul>
                       </TableCell>
-                      <TableCell className="text-right align-top">
-                        {person.isSelf ? null : (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            aria-label={`Manage ${person.name}`}
-                            onClick={() => setManagedId(person.actorId)}
-                          >
-                            Manage
+                      <TableCell className="align-top">
+                        <div className="flex justify-end gap-2 max-sm:flex-col max-sm:items-end">
+                          <Button asChild variant="ghost" size="sm">
+                            <Link
+                              href={`/central/staff/activity?person=${person.actorId}`}
+                              aria-label={`Activity of ${person.name}`}
+                            >
+                              Activity
+                            </Link>
                           </Button>
-                        )}
+                          {person.isSelf ? null : (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              aria-label={`Manage ${person.name}`}
+                              onClick={() => setManagedId(person.actorId)}
+                            >
+                              Manage
+                            </Button>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}

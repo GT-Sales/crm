@@ -153,6 +153,27 @@ export const centralReportSettings = appSchema
   )
   .enableRLS();
 
+/**
+ * Each time a staff member signed in to the CRM, once per Supabase Auth session.
+ * Global: a sign-in belongs to the person, not to a site. Written and read only
+ * through `app.record_staff_sign_in` and `app.central_staff_sign_ins`.
+ */
+export const staffSignIns = appSchema
+  .table(
+    'staff_sign_ins',
+    {
+      id: uuid('id').defaultRandom().primaryKey(),
+      sessionId: uuid('session_id').notNull().unique(),
+      actorId: uuid('actor_id').notNull(),
+      createdAt: createdAt(),
+    },
+    (table) => [
+      index('staff_sign_ins_created_idx').on(table.createdAt, table.id),
+      backupReadPolicy('staff_sign_ins'),
+    ],
+  )
+  .enableRLS();
+
 /** Global authority is explicitly provisioned by Supabase user UUID. */
 export const centralAdminGrants = appSchema
   .table(
@@ -3310,6 +3331,7 @@ export const schema = {
   rateLimitBuckets,
   auditEvents,
   centralReportSettings,
+  staffSignIns,
   centralAdminGrants,
   centralAdminAuditEvents,
   files,

@@ -62,6 +62,11 @@ for (const width of [1440, 390]) {
       await fits();
       await page.getByRole('button', { name: 'Close' }).first().click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
+      await page.getByRole('link', { name: 'Staff activity' }).click();
+      await expect(page).toHaveURL(/\/central\/staff\/activity$/);
+      await expect(page.getByRole('combobox', { name: 'Filter by person' })).toBeVisible();
+      await expect(page.getByRole('combobox', { name: 'What to show' })).toBeVisible();
+      await fits();
       await open('AI models');
       await expect(page.getByRole('main')).toContainText('CanadaWide');
       await fits();

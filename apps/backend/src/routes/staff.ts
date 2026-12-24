@@ -76,6 +76,7 @@ import { loadAiAssistantConfig, type AiAssistantConfig } from '../ai/config.js';
 import { createGatewayEngine, type AssistantEngine } from '../ai/engine.js';
 import { DatabaseAiReadService, type AiReadService } from '../ai/read-service.js';
 import { DatabaseAiSiteContextStore, type AiSiteContextStore } from '../ai/site-context.js';
+import { recordStaffSignIn } from '../staff/sign-ins.js';
 import { canSeeContacts, session, type StaffRouteContext } from './staff-context.js';
 import { createStaffFileRoutes } from './staff-files.js';
 import { createStaffLeadRoutes } from './staff-leads.js';
@@ -384,6 +385,12 @@ export function createStaffRouter(dependencies: StaffRouteDependencies): Router 
         requestId: req.id,
       });
       res.json({ workspaces, requestId: req.id });
+      // The admin asks for this list first after every sign-in. Not awaited:
+      // a sign-in that could not be recorded must not keep anyone out.
+      if (actor.sessionId && workspaces.length > 0)
+        recordStaffSignIn(actor.actorId, actor.sessionId).catch((error: unknown) =>
+          reportFailure(req, error),
+        );
     } catch (error) {
       reportFailure(req, error);
       sendStaffAuthError(res, req.id, 'internal_error', 500);

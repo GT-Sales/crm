@@ -463,6 +463,20 @@
       "when": 1797966337089,
       "tag": "0065_legacy_plain_sins",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1798080309575,
+      "tag": "0066_staff_sign_ins",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1798080310565,
+      "tag": "0067_staff_sign_ins_runtime",
+      "breakpoints": true
     }
   ]
 }

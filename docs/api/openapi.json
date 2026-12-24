@@ -1559,11 +1559,21 @@
             "schema": {
               "default": "settings",
               "type": "string",
-              "enum": ["settings", "people", "records"]
+              "enum": ["settings", "people", "records", "staff", "sign_ins"]
             }
           },
           {
             "name": "workspaceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "actorId",
             "in": "query",
             "required": false,
             "schema": {
@@ -1602,9 +1612,14 @@
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                           },
                           "workspaceId": {
-                            "type": "string",
-                            "format": "uuid",
-                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              { "type": "null" }
+                            ]
                           },
                           "at": {
                             "type": "string",
@@ -1616,6 +1631,7 @@
                           "actorLabel": { "type": "string" },
                           "subject": { "type": ["string", "null"] },
                           "switchedOn": { "type": ["boolean", "null"] },
+                          "stage": { "type": ["string", "null"] },
                           "leadId": {
                             "anyOf": [
                               {
@@ -1636,6 +1652,7 @@
                           "actorLabel",
                           "subject",
                           "switchedOn",
+                          "stage",
                           "leadId"
                         ],
                         "additionalProperties": false

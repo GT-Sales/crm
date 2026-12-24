@@ -102,6 +102,7 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0062, 0063   | Shared central report settings history and restricted defaults function                                                                                         | 2026-12-21              |
 | 0064         | The CanadaWide mirror also copies the Rogers/Fido answer; needs Get Canada Sim migration 0047 first                                                             | 2026-12-22              |
 | 0065         | SINs leave the old admin's table: the mirror skips them, and the backend seals then removes the plain ones                                                      | 2026-12-23              |
+| 0066, 0067   | `staff_sign_ins` (each staff sign-in, once per Auth session), its record and read functions, and a backfill of the sign-ins Supabase Auth still knows           | **Not applied**         |
 
 "By 2026-11-19" means the migration was found applied when the whole
 database was checked that day. What each migration contains is its SQL file
@@ -474,6 +475,10 @@ DB_SEED_ALLOW_SYNTHETIC=1 MIGRATION_DATABASE_URL=postgres://postgres@localhost:5
 Integration suites need `TEST_MIGRATION_DATABASE_URL` (same URL) and
 `DB_TEST_ALLOW_DESTRUCTIVE=1`; they set `app_runtime`'s password to a fixed
 CI value on that database, which is why the name must end in `_test`.
+
+## 0066 and 0067 staff sign-ins
+
+Apply both files in order, in one transaction, as the migration owner. Additive: the running backend does not use them, and a newer backend without them records nothing and shows no logins (`staff/sign-ins.ts` asks the catalogue, again every five minutes while absent). 0067 ends with a one-time backfill from `auth.sessions`; Supabase Auth drops a session at sign-out, so older history is partial. Verify FORCE RLS, `backup_reader` SELECT, no `app_runtime` table privileges, and execute only on `app.record_staff_sign_in(uuid)` and `app.central_staff_sign_ins(uuid, bigint, uuid, integer)`.
 
 ## 0060 and 0061 central admin authorization
 

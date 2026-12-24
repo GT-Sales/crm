@@ -4,9 +4,11 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { CentralActivity } from './central-activity';
 import { CentralAiUsage } from './central-ai-usage';
 import { CentralJobs } from './central-jobs';
+import { CentralStaffActivity } from './central-staff-activity';
 
 const api = vi.hoisted(() => ({
   centralActivity: vi.fn(),
+  centralPeople: vi.fn(),
   getAiUsage: vi.fn(),
   listWorkspaceJobs: vi.fn(),
   retryWorkspaceJob: vi.fn(),
@@ -22,6 +24,9 @@ const workspaces = vi.hoisted(() =>
 );
 vi.mock('./staff-session-provider', () => ({
   useStaffSession: () => ({ accessToken: 'token', workspaces }),
+}));
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams('person=p1'),
 }));
 vi.mock('./central-sites', () => {
   const answer = { data: { workspaces } };
@@ -189,4 +194,60 @@ it('says who changed what, and carries on from the last row', async () => {
   });
   const link = await screen.findByRole('link', { name: 'Open lead' });
   expect(link.getAttribute('href')).toBe('/w/north/leads/lead-1');
+});
+
+it('shows one person’s logins and changes, then only the logins', async () => {
+  const member = (actorId: string, displayName: string) => ({
+    membershipId: `m-${actorId}`,
+    actorId,
+    displayName,
+    roles: ['leads'],
+    isSelf: false,
+  });
+  api.centralPeople.mockResolvedValue({
+    sites: [
+      { workspaceId: 'north', members: [member('p1', 'Rana'), member('p2', 'Omar')] },
+      { workspaceId: 'east', members: [member('p3', 'Not mine')] },
+    ],
+  });
+  const row = (id: string, extra: object) => ({
+    id,
+    workspaceId: 'north',
+    at: '2026-12-01T00:00:00.000Z',
+    actorName: 'Rana',
+    actorLabel: 'staff',
+    subject: null,
+    switchedOn: null,
+    stage: null,
+    leadId: null,
+    ...extra,
+  });
+  const login = row('s', { workspaceId: null, action: 'staff.signed_in' });
+  api.centralActivity.mockImplementation(async (_token: string, query: { kind: string }) => ({
+    entries:
+      query.kind === 'sign_ins'
+        ? [login]
+        : [row('l', { action: 'lead.updated', stage: 'Won', leadId: 'lead-1' }), login],
+    nextCursor: null,
+  }));
+  render(<CentralStaffActivity />);
+  const table = await screen.findByRole('table', { name: 'Activity' });
+  expect(table.textContent).toContain('Moved a lead to Won');
+  expect(table.textContent).toContain('Logged in');
+  expect(api.centralActivity).toHaveBeenLastCalledWith('token', { kind: 'staff', actorId: 'p1' });
+  const people = screen.getByRole('combobox', { name: 'Filter by person' });
+  expect(
+    within(people)
+      .getAllByRole('option')
+      .map((option) => option.textContent),
+  ).toEqual(['Everyone', 'Omar', 'Rana']);
+
+  fireEvent.change(screen.getByRole('combobox', { name: 'What to show' }), {
+    target: { value: 'sign_ins' },
+  });
+  await waitFor(() => expect(screen.getByRole('table').textContent).not.toContain('Moved a lead'));
+  fireEvent.change(people, { target: { value: '' } });
+  await waitFor(() =>
+    expect(api.centralActivity).toHaveBeenLastCalledWith('token', { kind: 'sign_ins' }),
+  );
 });

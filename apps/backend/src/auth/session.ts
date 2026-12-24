@@ -12,6 +12,8 @@ export interface VerifiedStaffSession {
   verifiedEmail: string;
   /** The token passed the authenticator-code step (Supabase's `aal2`). */
   secondFactor?: boolean;
+  /** The Auth session the token belongs to: one per sign-in, kept across refreshes. */
+  sessionId?: string;
 }
 
 export interface StaffSessionVerifier {
@@ -60,8 +62,9 @@ export class SupabaseStaffSessionVerifier implements StaffSessionVerifier {
     if (!isJwtShaped(accessToken)) return undefined;
     // A fresh stateless client is created for each request. Identity comes
     // from a Supabase Auth server call for this exact bearer token, never
-    // from the token's own claims. Only `aal` is read from them, and only once
-    // that call has accepted the token: `getUser` does not return it.
+    // from the token's own claims. Only `aal` and `session_id` are read from
+    // them, and only once that call has accepted the token: `getUser` does not
+    // return them.
     const auth = authClient();
     const userResult = await auth.getUser(accessToken);
     const user = userResult.data.user;
@@ -69,10 +72,12 @@ export class SupabaseStaffSessionVerifier implements StaffSessionVerifier {
       return undefined;
     }
 
+    const claims = tokenClaims(accessToken);
     return {
       actorId: user.id,
       verifiedEmail: user.email,
-      secondFactor: tokenClaims(accessToken)?.aal === 'aal2',
+      secondFactor: claims?.aal === 'aal2',
+      ...(claims?.session_id ? { sessionId: claims.session_id } : {}),
     };
   }
 }
@@ -87,7 +92,11 @@ interface CachedSession {
   expiresAt: number;
 }
 
-const claimsSchema = z.object({ exp: z.number().optional(), aal: z.string().optional() });
+const claimsSchema = z.object({
+  exp: z.number().optional(),
+  aal: z.string().optional(),
+  session_id: z.uuid().optional().catch(undefined),
+});
 
 /** The token's claims, unverified: only for a token Supabase Auth has accepted, or to cap the cache. */
 function tokenClaims(accessToken: string): z.infer<typeof claimsSchema> | undefined {
