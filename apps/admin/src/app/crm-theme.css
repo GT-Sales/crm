@@ -48,18 +48,18 @@
   color-scheme: dark;
   /* Use equal RGB channels for dark surfaces. Reserve colour for accents and status.
      Each layer is a step lighter: frame, page, card, section title, menu, hover. */
-  --background: #111111;
+  --background: #080808;
   --foreground: #ededed;
-  --card: #181818;
-  --crm-section: #1d1d1d;
+  --card: #101010;
+  --crm-section: #151515;
   --crm-table-head: var(--crm-section);
   --card-foreground: var(--foreground);
-  --popover: #1f1f1f;
-  --muted: #262626;
+  --popover: #171717;
+  --muted: #1e1e1e;
   --muted-foreground: #a8a8a8;
-  --border: #2c2c2c;
-  --input: #4a4a4a;
-  --sidebar: #0c0c0c;
+  --border: #262626;
+  --input: #424242;
+  --sidebar: #000000;
   --crm-shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.03);
   --crm-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -12px rgb(0 0 0 / 0.6);
   --chart-2: #2dd4bf;
@@ -67,11 +67,11 @@
   --chart-4: #a78bfa;
   --chart-5: #94a3b8;
   --crm-success: #6ee7b7;
-  --crm-success-surface: #07281f;
+  --crm-success-surface: #06211a;
   --crm-warning: #fcd34d;
-  --crm-warning-surface: #2f210b;
+  --crm-warning-surface: #271b09;
   --crm-danger: #fda4af;
-  --crm-danger-surface: #33121e;
+  --crm-danger-surface: #2b0f19;
 }
 
 /*

@@ -215,7 +215,7 @@
   --auth-shadow: 0 0 0;
   --auth-paper: var(--popover);
   --auth-paper-edge: var(--border);
-  --auth-line: #383838;
+  --auth-line: #303030;
   --auth-motif-ink: var(--primary);
   background: var(--background);
 }
