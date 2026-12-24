@@ -153,6 +153,50 @@ export const centralReportSettings = appSchema
   )
   .enableRLS();
 
+/**
+ * Each time a staff member signed in to the CRM, once per Supabase Auth session.
+ * Global: a sign-in belongs to the person, not to a site. Written and read only
+ * through `app.record_staff_sign_in` and `app.central_staff_sign_ins`.
+ */
+export const staffSignIns = appSchema
+  .table(
+    'staff_sign_ins',
+    {
+      id: uuid('id').defaultRandom().primaryKey(),
+      sessionId: uuid('session_id').notNull().unique(),
+      actorId: uuid('actor_id').notNull(),
+      createdAt: createdAt(),
+    },
+    (table) => [
+      index('staff_sign_ins_created_idx').on(table.createdAt, table.id),
+      backupReadPolicy('staff_sign_ins'),
+    ],
+  )
+  .enableRLS();
+
+/**
+ * A staff member's own photo, one per person for every site. A small raster
+ * data URL the browser made, as a site's logo is. Written and read only through
+ * `app.set_staff_photo` and `app.list_staff_photos`.
+ */
+export const staffPhotos = appSchema
+  .table(
+    'staff_photos',
+    {
+      actorId: uuid('actor_id').primaryKey(),
+      photoData: text('photo_data').notNull(),
+      updatedAt: updatedAt(),
+    },
+    (table) => [
+      check(
+        'staff_photos_photo_data_check',
+        sql`char_length(${table.photoData}) <= 40000 and ${table.photoData} ~ '^data:image/(png|jpeg|webp)\\u003bbase64,[A-Za-z0-9+/]+={0,2}$'`,
+      ),
+      backupReadPolicy('staff_photos'),
+    ],
+  )
+  .enableRLS();
+
 /** Global authority is explicitly provisioned by Supabase user UUID. */
 export const centralAdminGrants = appSchema
   .table(
@@ -3376,6 +3420,8 @@ export const schema = {
   rateLimitBuckets,
   auditEvents,
   centralReportSettings,
+  staffSignIns,
+  staffPhotos,
   centralAdminGrants,
   centralAdminAuditEvents,
   files,

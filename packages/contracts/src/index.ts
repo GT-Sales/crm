@@ -1,5 +1,6 @@
 export {
   CENTRAL_ACTIVITY_PAGE,
+  STAFF_SIGNED_IN,
   CENTRAL_OVERVIEW_DAYS,
   centralActivityEntrySchema,
   centralActivityQuerySchema,
@@ -133,6 +134,7 @@ export {
   type CentralStaffRequest,
   type CentralStaffResponse,
   type CentralAdminSessionResponse,
+  type StaffProfile,
   type StaffWorkspacesResponse,
   joinCheckRequestSchema,
   joinCheckResponseSchema,
@@ -149,11 +151,15 @@ export {
 export {
   assignableMemberSchema,
   listAssignableMembersResponseSchema,
+  listStaffPhotosResponseSchema,
+  STAFF_PHOTO_MAX_CHARS,
   staffDisplayNameSchema,
+  staffPhotoSchema,
   updateStaffProfileRequestSchema,
   updateStaffProfileResponseSchema,
   type AssignableMember,
   type ListAssignableMembersResponse,
+  type ListStaffPhotosResponse,
   type UpdateStaffProfileRequest,
   type UpdateStaffProfileResponse,
 } from './members';

@@ -1,8 +1,8 @@
 import { leadCountdownField, leadStageLabel, type LeadContact } from '@gt-sales/contracts';
-import { Avatar, AvatarFallback, cn } from '@gt-sales/ui';
+import { cn } from '@gt-sales/ui';
 
 import { countdown, dayLabel } from '../../lib/dates';
-import { initials } from '../../lib/people';
+import { StaffAvatar } from '../staff-photos';
 
 /**
  * Small pieces every lead screen shares: the stage badge (the colours of
@@ -145,25 +145,27 @@ export function StageBadge({
 
 export function PersonChip({
   name,
+  actorId,
   size = 'sm',
   className,
 }: {
   name: string;
+  /** Whose photo to show; without it, initials. */
+  actorId?: string | null;
   size?: 'sm' | 'xs';
   className?: string;
 }) {
   return (
     <span className={cn('inline-flex min-w-0 items-center gap-2', className)}>
-      <Avatar className={size === 'xs' ? 'size-5' : 'size-6'}>
-        <AvatarFallback
-          className={cn(
-            'bg-accent font-semibold text-accent-foreground',
-            size === 'xs' ? 'text-[9px]' : 'text-[10px]',
-          )}
-        >
-          {initials(name)}
-        </AvatarFallback>
-      </Avatar>
+      <StaffAvatar
+        name={name}
+        actorId={actorId}
+        className={size === 'xs' ? 'size-5' : 'size-6'}
+        fallbackClassName={cn(
+          'bg-accent font-semibold text-accent-foreground',
+          size === 'xs' ? 'text-[9px]' : 'text-[10px]',
+        )}
+      />
       <span className="truncate">{name}</span>
     </span>
   );

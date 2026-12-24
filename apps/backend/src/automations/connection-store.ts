@@ -30,7 +30,7 @@ const READY_RECHECK_MS = 5 * 60_000;
 let state: { ready: boolean; at: number } | undefined;
 
 /**
- * Whether migrations 0066 and 0067 are applied. They are applied by hand, so
+ * Whether migrations 0070 and 0071 are applied. They are applied by hand, so
  * this backend may run before them; a site then has no connections and
  * everything else works as before. As `branding/schema-probe.ts`: present
  * stays present, absent is asked again after five minutes.

@@ -20,10 +20,11 @@ import {
 } from '@gt-sales/ui';
 
 import { getLeadsSummary } from '../lib/api';
-import { STAFF_DISPLAY_NAME_CHANGED, initials } from '../lib/people';
+import { STAFF_DISPLAY_NAME_CHANGED } from '../lib/people';
 import { useLeadWorkspace } from './leads/use-lead-workspace';
 import { useAskAiPageAvailable } from './ai/chat-nav';
 import { mainNavGroups, navAccess } from './nav-items';
+import { StaffAvatar, useStaffPhotos } from './staff-photos';
 import { useStaffSession } from './staff-session-provider';
 import { WorkspaceSwitcher } from './workspace-switcher';
 
@@ -60,6 +61,7 @@ export function AppSidebar({ workspace }: { workspace: string }) {
   const { members, reloadMembers } = useLeadWorkspace(workspace);
   const displayName = members.find((member) => member.isSelf)?.displayName;
   const name = displayName || 'Staff account';
+  const { own: ownPhoto } = useStaffPhotos();
   useEffect(() => {
     const refresh = () => void reloadMembers();
     window.addEventListener(STAFF_DISPLAY_NAME_CHANGED, refresh);
@@ -157,12 +159,12 @@ export function AppSidebar({ workspace }: { workspace: string }) {
       </SidebarContent>
       <SidebarFooter className="p-3 group-data-[collapsible=icon]:p-2">
         <div className="flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
-          <span
-            aria-hidden="true"
-            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium group-data-[collapsible=icon]:hidden"
-          >
-            {displayName ? initials(displayName) : <UserRoundIcon className="size-4" />}
-          </span>
+          <StaffAvatar
+            name={name}
+            photo={ownPhoto}
+            className="size-8 shrink-0 group-data-[collapsible=icon]:hidden"
+            {...(displayName ? {} : { fallback: <UserRoundIcon className="size-4" /> })}
+          />
           <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
             <p title={name} className="truncate text-sm font-medium">
               {name}

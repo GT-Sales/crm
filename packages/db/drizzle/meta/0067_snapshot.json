@@ -1,6 +1,6 @@
 {
-  "id": "02b4aa98-85fa-421d-a5f3-7603fabe5568",
-  "prevId": "873e3e6b-40b4-4f13-b007-443f2bf2caeb",
+  "id": "cb22b0f5-e7fe-45de-9d06-da9d0f6611d0",
+  "prevId": "b3f3b8bb-efdb-41cd-be60-b8042c12ca31",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1272,198 +1272,6 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "app.automation_connections": {
-      "name": "automation_connections",
-      "schema": "app",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "format": {
-          "name": "format",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "url": {
-          "name": "url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "auth": {
-          "name": "auth",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "header_name": {
-          "name": "header_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sealed_secret": {
-          "name": "sealed_secret",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_sent_at": {
-          "name": "last_sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_error_code": {
-          "name": "last_error_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_error_at": {
-          "name": "last_error_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "archived_at": {
-          "name": "archived_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "automation_connections_workspace_idx": {
-          "name": "automation_connections_workspace_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "automation_connections_workspace_id_workspaces_id_fk": {
-          "name": "automation_connections_workspace_id_workspaces_id_fk",
-          "tableFrom": "automation_connections",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "tableTo": "workspaces",
-          "schemaTo": "app",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "automation_connections_tenant_policy": {
-          "name": "automation_connections_tenant_policy",
-          "as": "PERMISSIVE",
-          "for": "ALL",
-          "to": [
-            "app_runtime"
-          ],
-          "using": "\"app\".\"automation_connections\".\"workspace_id\" = nullif(\n      (select current_setting('app.workspace_id', true)),\n      ''\n    )::uuid and nullif(\n      (select current_setting('app.actor_id', true)),\n      ''\n    )::uuid is not null",
-          "withCheck": "\"app\".\"automation_connections\".\"workspace_id\" = nullif(\n      (select current_setting('app.workspace_id', true)),\n      ''\n    )::uuid and nullif(\n      (select current_setting('app.actor_id', true)),\n      ''\n    )::uuid is not null"
-        },
-        "automation_connections_backup_reader_read": {
-          "name": "automation_connections_backup_reader_read",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "backup_reader"
-          ],
-          "using": "true"
-        }
-      },
-      "checkConstraints": {
-        "automation_connections_name_check": {
-          "name": "automation_connections_name_check",
-          "value": "char_length(\"app\".\"automation_connections\".\"name\") between 1 and 80"
-        },
-        "automation_connections_format_check": {
-          "name": "automation_connections_format_check",
-          "value": "\"app\".\"automation_connections\".\"format\" in ('json', 'claude_routine')"
-        },
-        "automation_connections_url_check": {
-          "name": "automation_connections_url_check",
-          "value": "char_length(\"app\".\"automation_connections\".\"url\") <= 2000 and \"app\".\"automation_connections\".\"url\" ~ '^https://'"
-        },
-        "automation_connections_auth_check": {
-          "name": "automation_connections_auth_check",
-          "value": "\"app\".\"automation_connections\".\"auth\" in ('none', 'bearer', 'header')"
-        },
-        "automation_connections_header_name_check": {
-          "name": "automation_connections_header_name_check",
-          "value": "(\"app\".\"automation_connections\".\"auth\" = 'header') = (\"app\".\"automation_connections\".\"header_name\" is not null) and (\"app\".\"automation_connections\".\"header_name\" is null or \"app\".\"automation_connections\".\"header_name\" ~ '^[A-Za-z0-9-]{1,64}$')"
-        },
-        "automation_connections_sealed_secret_check": {
-          "name": "automation_connections_sealed_secret_check",
-          "value": "(\"app\".\"automation_connections\".\"sealed_secret\" is not null) = (\"app\".\"automation_connections\".\"auth\" <> 'none' and \"app\".\"automation_connections\".\"archived_at\" is null) and (\"app\".\"automation_connections\".\"sealed_secret\" is null or char_length(\"app\".\"automation_connections\".\"sealed_secret\") <= 4000)"
-        },
-        "automation_connections_last_error_check": {
-          "name": "automation_connections_last_error_check",
-          "value": "(\"app\".\"automation_connections\".\"last_error_code\" is null) = (\"app\".\"automation_connections\".\"last_error_at\" is null) and (\"app\".\"automation_connections\".\"last_error_code\" is null or \"app\".\"automation_connections\".\"last_error_code\" ~ '^[a-z0-9_]{1,64}$')"
-        }
-      },
-      "isRLSEnabled": true
-    },
     "app.automation_runs": {
       "name": "automation_runs",
       "schema": "app",
@@ -1996,7 +1804,7 @@
         },
         "automation_step_runs_step_kind_check": {
           "name": "automation_step_runs_step_kind_check",
-          "value": "\"app\".\"automation_step_runs\".\"step_kind\" in ('send_email', 'create_task', 'assign_lead', 'update_lead', 'notify_staff', 'send_data', 'if_else', 'wait')"
+          "value": "\"app\".\"automation_step_runs\".\"step_kind\" in ('send_email', 'create_task', 'assign_lead', 'update_lead', 'notify_staff', 'if_else', 'wait')"
         },
         "automation_step_runs_outcome_check": {
           "name": "automation_step_runs_outcome_check",
@@ -10017,6 +9825,85 @@
           "value": "\"app\".\"site_counters\".\"last_value\" >= 0"
         }
       },
+      "isRLSEnabled": true
+    },
+    "app.staff_sign_ins": {
+      "name": "staff_sign_ins",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "staff_sign_ins_created_idx": {
+          "name": "staff_sign_ins_created_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "staff_sign_ins_session_id_unique": {
+          "name": "staff_sign_ins_session_id_unique",
+          "columns": [
+            "session_id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {
+        "staff_sign_ins_backup_reader_read": {
+          "name": "staff_sign_ins_backup_reader_read",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "backup_reader"
+          ],
+          "using": "true"
+        }
+      },
+      "checkConstraints": {},
       "isRLSEnabled": true
     },
     "app.tracking_challenges": {

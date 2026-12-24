@@ -138,6 +138,9 @@ ENV.md and set on Railway, Coolify or GitHub.
 
 ## 3. Waiting for the owner
 
+- **Migrations 0068 and 0069** (staff photos). Not applied. Until then nobody is
+  asked for a name and photo, and people show as initials. _How:_
+  [database runbook](RUNBOOKS/database.md#0068-and-0069-staff-photos).
 - **Migration 0048**. Not applied: the tool asked for the owner's confirmation
   and got no answer. Nothing breaks without it; a rescued Get Canada Sim order
   whose name or email is completed later is still not copied to the old admin.
@@ -151,10 +154,10 @@ ENV.md and set on Railway, Coolify or GitHub.
   applied to the hosted database. Apply both after 0048 and 0049 before
   enabling confirmation links on Get Canada Sim.
   [RUNBOOKS/database.md](RUNBOOKS/database.md#0050-and-0051-not-applied-yet).
-- **Migrations 0066 and 0067** (the apps automations send leads to). Not
+- **Migrations 0070 and 0071** (the apps automations send leads to). Not
   applied. Until they are, the **Send to another app** step says it is not set
   up; nothing else depends on them, so they may go before or after the
-  release. _How:_ apply 0066, then 0067, each with its tracker row, as the
+  release. _How:_ apply 0070, then 0071, each with its tracker row, as the
   [database runbook](RUNBOOKS/database.md) describes.
 - **Careers: deploy, open the job, switch the website on**. Migrations 0052
   and 0053 were applied and the Cold Callers job pre-loaded as a draft on

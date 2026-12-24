@@ -4,9 +4,11 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   CUSTOMER_EMAIL_TEMPLATE_LABELS,
+  STAFF_SIGNED_IN,
   customerEmailTemplateSchema,
   type CentralActivityEntry,
   type CentralActivityKind,
+  type CentralActivityQuery,
   type CentralActivityResponse,
 } from '@gt-sales/contracts';
 import {
@@ -39,6 +41,7 @@ const KINDS: readonly { kind: CentralActivityKind; label: string }[] = [
 
 /** What each recorded action was, in words that read on into the name after them. */
 const ACTIONS: ReadonlyMap<string, string> = new Map([
+  [STAFF_SIGNED_IN, 'Logged in'],
   ['plan.created', 'Added plan'],
   ['plan.updated', 'Changed plan'],
   ['automation.created', 'Created automation'],
@@ -77,6 +80,7 @@ const ACTIONS: ReadonlyMap<string, string> = new Map([
   ['membership.roles_changed', 'Changed the roles of'],
   ['membership.revoked', 'Removed the access of'],
   ['membership.display_name_set', 'Set the display name'],
+  ['membership.photo_set', 'Set their photo'],
   ['lead.created', 'Created a lead'],
   ['lead.updated', 'Changed a lead'],
   ['lead.trashed', 'Moved a lead to the trash'],
@@ -117,7 +121,9 @@ const WRITERS: ReadonlyMap<string, string> = new Map([
   ['system', 'Automatic'],
 ]);
 
-function whatOf({ action, switchedOn }: CentralActivityEntry): string {
+function whatOf({ action, switchedOn, stage }: CentralActivityEntry): string {
+  if (stage)
+    return `${action === 'lead.updated' ? 'Moved a lead' : 'Moved an applicant'} to ${stage}`;
   if (action === 'automation.toggled')
     return switchedOn ? 'Turned on automation' : 'Turned off automation';
   return ACTIONS.get(action) ?? codeWords(action);
@@ -188,25 +194,46 @@ export function CentralActivity() {
               ))}
             </select>
           </div>
-          <Entries key={`${kind}:${siteId}`} kind={kind} siteId={siteId} />
+          <ActivityEntries
+            key={`${kind}:${siteId}`}
+            kind={kind}
+            {...(siteId ? { workspaceId: siteId } : {})}
+          />
         </>
       )}
     </div>
   );
 }
 
-function Entries({ kind, siteId }: { kind: CentralActivityKind; siteId: string }) {
+/** One filtered list. Give it a `key` of its filters, so a change starts it over. */
+export function ActivityEntries({
+  kind,
+  workspaceId,
+  actorId,
+  exactTime = false,
+}: Pick<CentralActivityQuery, 'kind' | 'workspaceId' | 'actorId'> & {
+  /** The date and time of every row instead of "3h ago". */
+  exactTime?: boolean;
+}) {
   const { accessToken } = useStaffSession();
   const list = useCentralSites().data?.workspaces;
   const query = useMemo(
-    () => ({ kind, ...(siteId ? { workspaceId: siteId } : {}) }),
-    [kind, siteId],
+    () => ({
+      kind,
+      ...(workspaceId ? { workspaceId } : {}),
+      ...(actorId ? { actorId } : {}),
+    }),
+    [kind, workspaceId, actorId],
   );
   const load = useMemo(
     () => (accessToken ? () => centralActivity(accessToken, query) : undefined),
     [accessToken, query],
   );
-  const { data, failure, reload } = useCentralResource(activityAnswers, `${kind}:${siteId}`, load);
+  const { data, failure, reload } = useCentralResource(
+    activityAnswers,
+    [kind, workspaceId, actorId].join(':'),
+    load,
+  );
   /** Older pages, for the first page they were asked after: a newer first page starts over. */
   const [older, setOlder] = useState<{ after: string; pages: CentralActivityResponse[] }>();
   const [busy, setBusy] = useState(false);
@@ -267,11 +294,11 @@ function Entries({ kind, siteId }: { kind: CentralActivityKind; siteId: string }
           {entries.map((entry) => {
             // Names and access come from the live list, so a site lost since is not shown.
             const site = list?.find((item) => item.id === entry.workspaceId);
-            if (!site) return null;
+            if (!site && entry.workspaceId) return null;
             const subject = subjectOf(entry);
             const when = (
               <time dateTime={entry.at} title={dateTimeLabel(entry.at)}>
-                {recentOrDate(entry.at)}
+                {exactTime ? dateTimeLabel(entry.at) : recentOrDate(entry.at)}
               </time>
             );
             return (
@@ -279,7 +306,7 @@ function Entries({ kind, siteId }: { kind: CentralActivityKind; siteId: string }
                 <TableCell className="pl-4 whitespace-normal">
                   <span>{whatOf(entry)}</span>
                   {subject ? <span className="font-medium"> {subject}</span> : null}
-                  {entry.leadId ? (
+                  {entry.leadId && site ? (
                     <Link
                       href={`/w/${site.slug}/leads/${entry.leadId}`}
                       className="ml-2 text-primary underline-offset-4 hover:underline"
@@ -289,13 +316,16 @@ function Entries({ kind, siteId }: { kind: CentralActivityKind; siteId: string }
                   ) : null}
                   <span className="block text-xs text-muted-foreground md:hidden">
                     <span className="sm:hidden">{whoOf(entry)} · </span>
-                    {site.name}
-                    <span className="sm:hidden"> · {when}</span>
+                    {site?.name}
+                    <span className="sm:hidden">
+                      {site ? ' · ' : null}
+                      {when}
+                    </span>
                   </span>
                 </TableCell>
                 <TableCell className="whitespace-normal max-sm:hidden">{whoOf(entry)}</TableCell>
                 <TableCell className="max-md:hidden">
-                  <SiteName site={site} />
+                  {site ? <SiteName site={site} /> : null}
                 </TableCell>
                 <TableCell className="text-muted-foreground max-sm:hidden">{when}</TableCell>
               </TableRow>

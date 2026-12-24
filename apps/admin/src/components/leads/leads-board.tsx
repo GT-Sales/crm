@@ -759,7 +759,12 @@ export function LeadsBoard({
                             <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
                               {!hiddenFields.includes('assignee') ? (
                                 assignee ? (
-                                  <PersonChip name={assignee} size="xs" className="max-w-[9rem]" />
+                                  <PersonChip
+                                    name={assignee}
+                                    actorId={lead.assignedActorId}
+                                    size="xs"
+                                    className="max-w-[9rem]"
+                                  />
                                 ) : (
                                   <span>Unassigned</span>
                                 )
@@ -899,6 +904,7 @@ export function LeadsBoard({
           <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
             {assigneeName(activeDragLead.lead.assignedActorId, members) ? (
               <PersonChip
+                actorId={activeDragLead.lead.assignedActorId}
                 name={assigneeName(activeDragLead.lead.assignedActorId, members) ?? ''}
                 size="xs"
                 className="max-w-[9rem]"

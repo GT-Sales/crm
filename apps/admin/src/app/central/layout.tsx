@@ -7,6 +7,7 @@ import { Button, SidebarInset, SidebarProvider } from '@gt-sales/ui';
 import { useStaffSession } from '../../components/staff-session-provider';
 import { CentralSidebar, CentralTopBar } from '../../components/central-sidebar';
 import { CentralProvider, useCentral } from '../../components/central-context';
+import { ProfileGate } from '../../components/profile-gate';
 import { firstWorkspacePath } from '../../lib/auth-navigation';
 import { secondStepPath } from '../../lib/second-step';
 
@@ -70,18 +71,20 @@ function CentralShell({ path, children }: { path: string; children: ReactNode })
     );
   }
   return (
-    <SidebarProvider>
-      <CentralSidebar path={path} />
-      <div className="crm-workspace flex min-w-0 flex-1 flex-col bg-background">
-        <CentralTopBar path={path} />
-        <SidebarInset
-          id="main-content"
-          tabIndex={-1}
-          className="crm-content flex-1 p-4 outline-none md:p-6"
-        >
-          <div>{children}</div>
-        </SidebarInset>
-      </div>
-    </SidebarProvider>
+    <ProfileGate>
+      <SidebarProvider>
+        <CentralSidebar path={path} />
+        <div className="crm-workspace flex min-w-0 flex-1 flex-col bg-background">
+          <CentralTopBar path={path} />
+          <SidebarInset
+            id="main-content"
+            tabIndex={-1}
+            className="crm-content flex-1 p-4 outline-none md:p-6"
+          >
+            <div>{children}</div>
+          </SidebarInset>
+        </div>
+      </SidebarProvider>
+    </ProfileGate>
   );
 }

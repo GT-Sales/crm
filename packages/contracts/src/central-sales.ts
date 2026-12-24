@@ -100,12 +100,25 @@ export const CENTRAL_ACTIVITY_PAGE = 50;
  * `settings`: how a site is set up (plans, email, automations, fields, keys,
  * job posts, branding, AI models, background jobs). `people`: staff access.
  * `records`: what staff did on leads, files, tasks and applicants.
+ * `staff`: everything a staff member added or changed anywhere, and each time
+ * they signed in; opening, viewing and exporting are left out. `sign_ins`: only
+ * the sign-ins.
  */
-export const centralActivityKindSchema = z.enum(['settings', 'people', 'records']);
+export const centralActivityKindSchema = z.enum([
+  'settings',
+  'people',
+  'records',
+  'staff',
+  'sign_ins',
+]);
+/** The action of a sign-in, the one entry that belongs to no site. */
+export const STAFF_SIGNED_IN = 'staff.signed_in';
 export type CentralActivityKind = z.infer<typeof centralActivityKindSchema>;
 export const centralActivityQuerySchema = z.strictObject({
   kind: centralActivityKindSchema.default('settings'),
   workspaceId: z.uuid().toLowerCase().optional(),
+  /** Only what this person did. */
+  actorId: z.uuid().toLowerCase().optional(),
   /** `nextCursor` of the page before: the last row's microseconds and id. */
   cursor: z
     .string()
@@ -115,7 +128,8 @@ export const centralActivityQuerySchema = z.strictObject({
 export type CentralActivityQuery = z.input<typeof centralActivityQuerySchema>;
 export const centralActivityEntrySchema = z.strictObject({
   id: z.uuid(),
-  workspaceId: z.uuid(),
+  /** Null for a sign-in. */
+  workspaceId: z.uuid().nullable(),
   at: z.iso.datetime(),
   /** The recorded action, such as `plan.updated`. */
   action: z.string().min(1),
@@ -127,6 +141,8 @@ export const centralActivityEntrySchema = z.strictObject({
   subject: z.string().nullable(),
   /** What `automation.toggled` left the automation as; null for every other action. */
   switchedOn: z.boolean().nullable(),
+  /** Label of the stage a lead or an applicant was moved to; null for every other action. */
+  stage: z.string().nullable(),
   /** The lead it happened on, when there is one. */
   leadId: z.uuid().nullable(),
 });

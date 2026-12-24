@@ -102,7 +102,9 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0062, 0063   | Shared central report settings history and restricted defaults function                                                                                         | 2026-12-21              |
 | 0064         | The CanadaWide mirror also copies the Rogers/Fido answer; needs Get Canada Sim migration 0047 first                                                             | 2026-12-22              |
 | 0065         | SINs leave the old admin's table: the mirror skips them, and the backend seals then removes the plain ones                                                      | 2026-12-23              |
-| 0066, 0067   | `automation_connections` (the apps automations send leads to, keys sealed), its runtime privileges and FORCE RLS; the `send_data` step kind                     | **Not applied**         |
+| 0066, 0067   | `staff_sign_ins` (each staff sign-in, once per Auth session), its record and read functions, and a backfill of the sign-ins Supabase Auth still knows           | 2026-12-24              |
+| 0068, 0069   | `staff_photos` (one photo per staff member), its save and list functions, and `staff_profile()`, which the admin asks before it opens                           | **Not applied**         |
+| 0070, 0071   | `automation_connections` (the apps automations send leads to, keys sealed), its runtime privileges and FORCE RLS; the `send_data` step kind                     | **Not applied**         |
 
 "By 2026-11-19" means the migration was found applied when the whole
 database was checked that day. What each migration contains is its SQL file
@@ -475,6 +477,16 @@ DB_SEED_ALLOW_SYNTHETIC=1 MIGRATION_DATABASE_URL=postgres://postgres@localhost:5
 Integration suites need `TEST_MIGRATION_DATABASE_URL` (same URL) and
 `DB_TEST_ALLOW_DESTRUCTIVE=1`; they set `app_runtime`'s password to a fixed
 CI value on that database, which is why the name must end in `_test`.
+
+## 0068 and 0069 staff photos
+
+Apply both files in order, in one transaction, as the migration owner. Additive: the running backend does not use them, and a newer backend without them sends no `profile`, so the admin asks nobody for a name or photo (`staff/profile-store.ts` asks the catalogue, again every five minutes while absent). Once applied, everyone without a name or photo is asked for it the next time they open the admin. Verify FORCE RLS, `backup_reader` SELECT, no `app_runtime` table privileges, and execute only on `app.set_staff_photo(text, uuid)`, `app.list_staff_photos()` and `app.staff_profile()`.
+
+## 0066 and 0067 staff sign-ins
+
+Applied to production on 2026-12-24, with 35 sign-ins copied from Supabase Auth (the oldest from 2026-12-13).
+
+Apply both files in order, in one transaction, as the migration owner. Additive: the running backend does not use them, and a newer backend without them records nothing and shows no logins (`staff/sign-ins.ts` asks the catalogue, again every five minutes while absent). 0067 ends with a one-time backfill from `auth.sessions`; Supabase Auth drops a session at sign-out, so older history is partial. Verify FORCE RLS, `backup_reader` SELECT, no `app_runtime` table privileges, and execute only on `app.record_staff_sign_in(uuid)` and `app.central_staff_sign_ins(uuid, bigint, uuid, integer)`.
 
 ## 0060 and 0061 central admin authorization
 

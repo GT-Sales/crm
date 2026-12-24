@@ -69,6 +69,6 @@ An app that wants a body of its own shape (the Claude Messages API, for one) nee
 
 ## Release
 
-The **Send to another app** step needs migrations 0066 and 0067. They may be applied before or after the release: until then the step says it is not set up, and everything else works as before.
+The **Send to another app** step needs migrations 0070 and 0071. They may be applied before or after the release: until then the step says it is not set up, and everything else works as before.
 
 Nothing else here needs a migration. Update backend and worker readers before exposing the new builder. A stage entry definition without `fromStage` retains the original semantics. New change definitions use `fromStage` with an exact stage or `any`. Older readers may reject these definitions. Before rolling back, check for new definitions in saved drafts and versions and retain compatible readers. Do not remove the source constraint as a workaround because that changes who enters the flow.

@@ -8,22 +8,10 @@ import { updateStaffProfile } from '../lib/api';
 import { ROLE_LABELS, STAFF_DISPLAY_NAME_CHANGED } from '../lib/people';
 import { describeError } from '../lib/error-text';
 import { useLeadWorkspace } from './leads/use-lead-workspace';
+import { PhotoField } from './photo-field';
+import { StaffAvatar, useStaffPhotos } from './staff-photos';
 import { useStaffSession } from './staff-session-provider';
 import { toastPromise } from '../lib/toast';
-
-function profileInitials(name: string, email: string | undefined): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0]?.[0] ?? ''}${parts[parts.length - 1]?.[0] ?? ''}`.toUpperCase();
-  }
-  if (parts.length === 1 && parts[0]) {
-    return parts[0].slice(0, 2).toUpperCase();
-  }
-  if (email && email.length > 0) {
-    return email.slice(0, 2).toUpperCase();
-  }
-  return 'ME';
-}
 
 /**
  * The name colleagues see on assignments, tasks and the timeline, alongside the
@@ -31,6 +19,7 @@ function profileInitials(name: string, email: string | undefined): string {
  */
 export function DisplayNameForm({ workspaceSlug }: { workspaceSlug: string }) {
   const staff = useStaffSession();
+  const { own, reload } = useStaffPhotos();
   const { accessToken, members, reloadMembers } = useLeadWorkspace(workspaceSlug);
   const workspace = staff.workspaces.find((item) => item.slug === workspaceSlug);
   const current = members.find((member) => member.isSelf)?.displayName ?? '';
@@ -41,16 +30,33 @@ export function DisplayNameForm({ workspaceSlug }: { workspaceSlug: string }) {
     setName(current);
   }, [current]);
 
+  async function savePhoto(photo: string) {
+    if (!accessToken) return;
+    setSaving(true);
+    try {
+      await toastPromise(updateStaffProfile(accessToken, { photo }), {
+        loading: 'Saving your photo…',
+        success: 'Your photo is saved.',
+        error: (error) => describeError(error, 'save your photo'),
+      });
+      reload();
+    } catch {
+      // The toast says why it was not saved.
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     const trimmed = name.trim();
     if (!accessToken || !trimmed) return;
     setSaving(true);
     try {
-      await toastPromise(updateStaffProfile(accessToken, trimmed), {
+      await toastPromise(updateStaffProfile(accessToken, { displayName: trimmed }), {
         loading: 'Saving your name…',
         success: (result) =>
-          `Saved. Colleagues now see “${result.displayName}” on ${result.memberships} site${
+          `Saved. Colleagues now see “${trimmed}” on ${result.memberships} site${
             result.memberships === 1 ? '' : 's'
           }.`,
         error: (error) => describeError(error, 'save your name'),
@@ -64,7 +70,6 @@ export function DisplayNameForm({ workspaceSlug }: { workspaceSlug: string }) {
     }
   }
 
-  const initials = profileInitials(name || current, staff.email);
   const roles = workspace?.roles ?? [];
 
   return (
@@ -76,15 +81,12 @@ export function DisplayNameForm({ workspaceSlug }: { workspaceSlug: string }) {
         <form onSubmit={(event) => void submit(event)}>
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-4">
             <div className="flex items-center gap-3">
-              <div
-                aria-hidden="true"
-                className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border/70 bg-muted/50 text-xs font-semibold text-foreground"
-              >
-                {initials}
-              </div>
+              {staff.profile ? null : (
+                <StaffAvatar name={name || current || staff.email || ''} className="size-10" />
+              )}
               <div>
                 <h2 id="display-name-heading" className="text-sm font-medium text-foreground">
-                  Your name
+                  {staff.profile ? 'Your name and photo' : 'Your name'}
                 </h2>
                 <p className="text-xs text-muted-foreground">
                   {current
@@ -105,6 +107,16 @@ export function DisplayNameForm({ workspaceSlug }: { workspaceSlug: string }) {
             </Button>
           </div>
 
+          {staff.profile ? (
+            <div className="px-5 pt-5">
+              <PhotoField
+                name={name || current}
+                photo={own}
+                disabled={saving}
+                onChange={(photo) => void savePhoto(photo)}
+              />
+            </div>
+          ) : null}
           <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="display-name" className="text-xs font-medium text-foreground">

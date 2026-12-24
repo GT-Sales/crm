@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   signInWithOtp: vi.fn(),
   verifyOtp: vi.fn(),
   updateUser: vi.fn(),
+  setProfile: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: mocks.replace }) }));
@@ -18,6 +19,14 @@ vi.mock('../lib/api', () => ({
   checkJoin: mocks.checkJoin,
   getStaffWorkspaces: mocks.getStaffWorkspaces,
   updateStaffProfile: mocks.updateStaffProfile,
+  listStaffPhotos: vi.fn(),
+}));
+vi.mock('../lib/staff-photo', () => ({
+  PHOTO_ACCEPT: 'image/jpeg',
+  photoFromFile: async () => 'data:image/jpeg;base64,AAAA',
+}));
+vi.mock('./staff-session-provider', () => ({
+  useStaffSession: () => ({ setProfile: mocks.setProfile }),
 }));
 vi.mock('../lib/supabase-auth', () => ({
   isStaffGoogleSignInEnabled: () => true,
@@ -32,6 +41,13 @@ vi.mock('../lib/supabase-auth', () => ({
 const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+async function addPhoto() {
+  fireEvent.change(screen.getByLabelText('Your photo'), {
+    target: { files: [new File(['x'], 'me.jpg', { type: 'image/jpeg' })] },
+  });
+  await screen.findByRole('button', { name: 'Change photo' });
+}
 
 async function reachCode() {
   mocks.checkJoin.mockResolvedValue({ invited: true });
@@ -113,7 +129,7 @@ describe('JoinFlow', () => {
     expect(mocks.updateUser).not.toHaveBeenCalled();
   });
 
-  it('sets the password, accepts the invitation, saves the name and lands on the site', async () => {
+  it('sets the password, accepts the invitation, saves the name and photo and lands on the site', async () => {
     await reachProfile();
     mocks.updateUser.mockResolvedValue({ error: null });
     mocks.getStaffWorkspaces.mockResolvedValue({
@@ -124,9 +140,34 @@ describe('JoinFlow', () => {
     type('Password', 'long-enough-1');
     type('Confirm password', 'long-enough-1');
     click('Finish');
+    expect(await screen.findByText('Add your photo to continue.')).toBeTruthy();
+    expect(mocks.updateUser).not.toHaveBeenCalled();
+    await addPhoto();
+    click('Finish');
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/w/getcanadasim/dashboard'));
     expect(mocks.updateUser).toHaveBeenCalledWith({ password: 'long-enough-1' });
     expect(mocks.getStaffWorkspaces).toHaveBeenCalledWith('new-token');
-    expect(mocks.updateStaffProfile).toHaveBeenCalledWith('new-token', 'Ana Silva');
+    expect(mocks.updateStaffProfile).toHaveBeenCalledWith('new-token', {
+      displayName: 'Ana Silva',
+      photo: 'data:image/jpeg;base64,AAAA',
+    });
+    expect(mocks.setProfile).toHaveBeenCalledWith({ displayName: 'Ana Silva', hasPhoto: true });
+  });
+
+  it('still opens the site when the name and photo could not be saved', async () => {
+    await reachProfile();
+    mocks.updateUser.mockResolvedValue({ error: null });
+    mocks.getStaffWorkspaces.mockResolvedValue({
+      workspaces: [{ id: 'w1', slug: 'getcanadasim', name: 'Get Canada Sim', roles: ['leads'] }],
+    });
+    mocks.updateStaffProfile.mockRejectedValue(new Error('offline'));
+    type('Your name', 'Ana');
+    type('Password', 'long-enough-1');
+    type('Confirm password', 'long-enough-1');
+    await addPhoto();
+    click('Finish');
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/w/getcanadasim/dashboard'));
+    // The site asks for them again before it opens.
+    expect(mocks.setProfile).not.toHaveBeenCalled();
   });
 });

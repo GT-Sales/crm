@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { SiteBranding, StaffWorkspace } from '@gt-sales/contracts';
+import type { SiteBranding, StaffProfile, StaffWorkspace } from '@gt-sales/contracts';
 
 import { BackendError, getStaffWorkspaces } from '../lib/api';
 import { clearReferenceReads } from '../lib/reference-reads';
@@ -24,12 +24,16 @@ interface StaffSessionState {
   accessToken?: string;
   email?: string;
   workspaces: readonly StaffWorkspace[];
+  /** The name and photo they have given; absent when the CRM did not say. */
+  profile?: StaffProfile;
   reason?: string;
   /** The error that put the session in `error`, for `describeError` and `isRetryable`. */
   failure?: unknown;
   refreshWorkspaces(): Promise<void>;
   /** After Settings → Branding saves: the one site's branding, changed in place (no reload). */
   setWorkspaceBranding(workspaceId: string, branding: SiteBranding): void;
+  /** After the person saved their name or photo, changed in place (no reload). */
+  setProfile(profile: StaffProfile): void;
   /** After `error`: ask for the sites again with the same sign-in. */
   retry(): Promise<void>;
   signOut(): Promise<void>;
@@ -67,6 +71,7 @@ export function StaffSessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => clearReferenceReads, [accessToken]);
   const [email, setEmail] = useState<string>();
   const [workspaces, setWorkspaces] = useState<readonly StaffWorkspace[]>([]);
+  const [profile, setProfile] = useState<StaffProfile>();
   const [reason, setReason] = useState<string>();
   const [failure, setFailure] = useState<unknown>();
   const generation = useRef(0);
@@ -109,6 +114,7 @@ export function StaffSessionProvider({ children }: { children: ReactNode }) {
         setAccessToken(token);
         setEmail(userEmail ?? emailFromToken(token));
         setWorkspaces(result.workspaces);
+        setProfile(result.profile);
         setReason(undefined);
         setFailure(undefined);
         signedInUser.current = userId;
@@ -226,10 +232,12 @@ export function StaffSessionProvider({ children }: { children: ReactNode }) {
       accessToken,
       ...(email !== undefined ? { email } : {}),
       workspaces,
+      ...(profile !== undefined ? { profile } : {}),
       reason,
       failure,
       refreshWorkspaces,
       setWorkspaceBranding,
+      setProfile,
       retry,
       signOut,
     }),
@@ -238,6 +246,7 @@ export function StaffSessionProvider({ children }: { children: ReactNode }) {
       accessToken,
       email,
       workspaces,
+      profile,
       reason,
       failure,
       refreshWorkspaces,
