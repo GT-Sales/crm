@@ -122,3 +122,13 @@ GET `/api/v1/staff/central/overview` returns counts per assigned site: new leads
 `/central/staff` lists each person once, by account ID, with their roles on every site, and the invitations nobody accepted (`components/central-people.tsx`). GET `/api/v1/staff/central/people` covers only sites where the caller has `staff.invite`; other sites are left out. The decision is recorded once as `central.people` with no site ID, and each site is one statement that also reads the live grant and the caller's membership (`central-admin/people.ts`). Members carry no address; an invited address is returned, as on the site's Team page. Expired invitations are included and marked `expired`.
 
 Changes use existing commands, each checked and audited by the site: roles, removal and resending a live invitation are the site routes; a new invitation, and replacing an expired one, is the central `invite` operation.
+
+## Shared settings
+
+`/central/email`, `/central/plans` and `/central/branding` show one setting for every site the caller may change it on, and add no API: they read and save through each site's own routes, which check and audit there (`components/central-settings.tsx`). A site that cannot be read is named and the others still show. A copy runs one site at a time; refused sites stay selected for a retry.
+
+- Email copies style, colours and footer text only, onto the target's settings as read just before the save. Sender, reply address, logo and website link are the site's own, and a site with no settings is no target.
+- A copied plan starts inactive and leaves out custom plan properties (the website slug among them) and commission, so the website never offers it before someone finishes it.
+- Branding has no copy, because the look exists to tell sites apart; sites sharing a colour are pointed out.
+
+There is no stored central default a site would inherit. Only AI models have one, the deployment's.
