@@ -88,6 +88,21 @@ describe('the lead alert', () => {
     expect(html).not.toContain('Service address');
   });
 
+  it('leads with the name, plan, city, installation time and a Call button', () => {
+    const { html } = render();
+    const header = html.slice(0, html.indexOf('>Contact</h2>'));
+    expect(header).toContain('Jane Sample</h1>');
+    expect(header).toContain('Fiber 1 Gig · Austin');
+    expect(header).toContain('Install: Mon, Jan 4, 2027, 8 AM to 12 PM');
+    expect(header).toContain('href="tel:+15125550100"');
+    expect(header).toContain('Call +1 512 555 0100');
+  });
+
+  it('has no Call button without a number to dial', () => {
+    expect(render({ phone: null }).html).not.toContain('href="tel:');
+    expect(render({ phone: 'none' }).html).not.toContain('href="tel:');
+  });
+
   it('carries the site, the name and the link, with every value escaped', () => {
     const { subject, text, html } = render(
       { fullName: 'Jane\n<b>Sample</b>', form: { city: '<img src=x>' } },

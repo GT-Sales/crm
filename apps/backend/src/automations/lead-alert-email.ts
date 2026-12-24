@@ -10,9 +10,9 @@ import { safeColor, textOn } from '../email/layout.js';
 /**
  * The "notify staff" mail when its step includes the details: everything the
  * customer submitted, under the site's name and colour, with a button to the
- * lead. It follows the CanadaWide lead alert the team already reads: a
- * coloured header with the site, the kind of lead and the name, then Contact,
- * Service address and Plan details. A value the customer left empty has no
+ * lead. A coloured header leads with what staff need to call back (name, plan,
+ * city, preferred installation and a Call button), then come Contact, Service
+ * address and Plan details. A value the customer left empty has no
  * row. Pure; every value is escaped in the HTML.
  */
 
@@ -129,6 +129,17 @@ export function renderLeadAlert(input: {
   const brand = safeColor(input.brandColor);
   const onBrand = textOn(brand);
 
+  // The header repeats a few answers, under the same visibility as their rows.
+  const answer = (key: string): string => {
+    const property = input.catalog.forType(lead.leadType).find((entry) => entry.key === key);
+    if (!property || property.hidden || property.staffOnly) return '';
+    return shownValue(property, lead);
+  };
+  const summary = [answer('planLabel'), answer('city')].filter(Boolean).join(' · ');
+  const install = answer('preferredInstallationTime');
+  const phone = clean(lead.phone);
+  const dial = phone.replace(/(?!^\+)\D/g, '');
+
   const text = [
     `${siteName}: ${heading}`,
     ...(note ? [note] : []),
@@ -149,7 +160,16 @@ export function renderLeadAlert(input: {
       return `<h2 style="margin:25px 0 6px;color:#16233b;font:700 16px/1.4 ${FONT}">${escapeHtml(section.title)}</h2><table width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;width:100%;table-layout:fixed">${rows}</table>`;
     })
     .join('');
-  const html = `<div style="margin:0;padding:24px 10px;background:#f3f4f7"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;border-collapse:collapse"><tr><td align="center"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #e1e4ea;border-radius:14px;border-spacing:0"><tr><td align="left" bgcolor="${brand}" style="padding:26px 24px;background:${brand};border-radius:13px 13px 0 0"><p style="margin:0 0 6px;font:600 12px/1.4 ${FONT};letter-spacing:1px;text-transform:uppercase;color:${onBrand}">${escapeHtml(siteName)}</p><h1 style="margin:0;font:700 25px/1.3 ${FONT};color:${onBrand}">${escapeHtml(heading)}</h1>${name ? `<p style="margin:8px 0 0;font:15px/1.5 ${FONT};color:${onBrand};overflow-wrap:anywhere">${escapeHtml(name)}</p>` : ''}</td></tr><tr><td align="left" style="padding:2px 24px 28px">${note ? `<p style="margin:22px 0 0;font:14px/1.5 ${FONT};color:#16233b">${escapeHtml(note)}</p>` : ''}${details}<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:26px 0 0"><tr><td bgcolor="${brand}" style="background:${brand};border-radius:8px"><a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 20px;font:700 14px/1.3 ${FONT};color:${onBrand};text-decoration:none">Open in the CRM</a></td></tr></table></td></tr></table></td></tr></table></div>`;
+  const headerLine = (value: string, size: number, top: number) =>
+    value
+      ? `<p style="margin:${top}px 0 0;font:${size}px/1.5 ${FONT};color:${onBrand};overflow-wrap:anywhere">${escapeHtml(value)}</p>`
+      : '';
+  const call =
+    dial.replace('+', '').length >= 7
+      ? `<p style="margin:18px 0 0"><a href="tel:${dial}" style="display:inline-block;padding:12px 20px;background:${onBrand};border-radius:8px;font:700 15px/1.3 ${FONT};color:${brand};text-decoration:none">Call ${escapeHtml(phone)}</a></p>`
+      : '';
+  const header = `<p style="margin:0 0 10px;font:600 12px/1.4 ${FONT};letter-spacing:1px;text-transform:uppercase;color:${onBrand}">${escapeHtml(siteName)} &middot; ${escapeHtml(heading)}</p><h1 style="margin:0;font:700 26px/1.3 ${FONT};color:${onBrand};overflow-wrap:anywhere">${escapeHtml(name || heading)}</h1>${headerLine(summary, 15, 8)}${headerLine(install ? `Install: ${install}` : '', 14, 4)}${call}`;
+  const html = `<div style="margin:0;padding:24px 10px;background:#f3f4f7"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;border-collapse:collapse"><tr><td align="center"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #e1e4ea;border-radius:14px;border-spacing:0"><tr><td align="left" bgcolor="${brand}" style="padding:26px 24px;background:${brand};border-radius:13px 13px 0 0">${header}</td></tr><tr><td align="left" style="padding:2px 24px 28px">${note ? `<p style="margin:22px 0 0;font:14px/1.5 ${FONT};color:#16233b">${escapeHtml(note)}</p>` : ''}${details}<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:26px 0 0"><tr><td bgcolor="${brand}" style="background:${brand};border-radius:8px"><a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 20px;font:700 14px/1.3 ${FONT};color:${onBrand};text-decoration:none">Open in the CRM</a></td></tr></table></td></tr></table></td></tr></table></div>`;
 
   return {
     subject: [`New ${siteName} lead`, name.slice(0, 120)].filter(Boolean).join(' | '),
