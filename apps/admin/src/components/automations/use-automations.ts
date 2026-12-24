@@ -12,8 +12,8 @@ import { useStaffSession } from '../staff-session-provider';
  * with the overlap warnings, whether the viewer may change them
  * (`canManage`) and whether the site has a sender (`hasSender`). Until the
  * answer arrives `data` is undefined; when it cannot be read `error` says why.
- * `replace` puts a flow the backend has just confirmed (a switch's answer) in
- * place of the loaded one.
+ * `replace` updates the loaded flow with the summary the backend has just
+ * confirmed (a switch's answer), keeping its outline.
  */
 export function useAutomations(workspaceId: string | undefined): {
   data: FlowListResponse | undefined;
@@ -35,7 +35,7 @@ export function useAutomations(workspaceId: string | undefined): {
       mutate((current) => ({
         ...current,
         automations: current.automations.map((entry) =>
-          entry.key === automation.key ? automation : entry,
+          entry.key === automation.key ? { ...entry, ...automation } : entry,
         ),
       })),
     [mutate],

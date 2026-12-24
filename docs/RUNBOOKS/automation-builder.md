@@ -1,18 +1,22 @@
 # Building and testing lead automations
 
-Open **Automations** inside the intended website. Search for a flow or filter by status changes before creating another one. Check for overlapping customer emails, including built-in flows.
+Open **Automations** inside the intended website. The list says what each automation does in one sentence, the team's own first, then the ready-made customer emails. Search it before making another one, and read the warnings above it: they name automations that email a customer at the same moment.
 
-1. Choose **New flow**, give it a name and open **Trigger**.
-2. Select **Lead status changes** and the lead type. Status means the pipeline stage. Use any source and destination to catch every move, or set **From status** to Pending and **To status** to On hold for a SIM order follow-up. Only permitted transitions are available.
-3. Add actions. Use **Jump to step** to inspect both paths of an If/else, or use Previous and Next. Switch to List view on a small screen. Undo and redo cover the last 30 local edits. Reloading clears that history.
-4. Save the draft. Use **Test run** to choose a sample move and review the path. Email is simulated by default. Opting in can queue mail to your verified staff address. Sample data cannot prove real document eligibility, provider delivery or delayed execution.
-5. Review and activate the version. Check the switch separately. New flows start off. Turning on a flow affects future events only. Check **Runs** after a matching move.
+1. Choose **New automation** and pick the closest idea, or **Start from scratch**. It opens on the first thing it still needs. The status bar at the top counts what is missing, and **Show me** opens the next one.
+2. The first card says when it starts. Pick **A status changes** to follow a lead moving from one status to another; only permitted moves are offered. **Only when…** narrows it to some leads.
+3. Add steps with **+**, exactly where they should happen. A **Yes or no check** splits what follows in two and is always the last step of its list. Every edit saves by itself and changes nothing that is running. Undo and redo cover the last 30 edits until the page is left.
+4. **Test** runs it on a made-up lead and says what each step would do. No email is sent unless you tick the box, and then only to your own sign-in address. A test cannot prove document rules, delivery or real waiting.
+5. **Turn on** makes it live and starts it. When customers can get email it asks first and names the emails. It acts on what happens from then on, never on earlier leads.
+6. Edits to an automation that is on wait until **Make changes live**; until then it runs as before. **Discard changes** drops them. The **⋯** menu holds rename, earlier versions, archive and, for a ready-made one, going back to the original.
+7. **History** shows each lead it ran for and what every step did.
+
+Behind the screens an automation is still a flow with one draft and one active version. **Turn on** activates the draft (when there is one) and sets the switch, in that order; the switch in the list only sets the switch and leaves the draft alone.
 
 ## Audit findings and design choices
 
 - **Event semantics**. Existing stage entry flows can run on initial submission. They keep that behavior. The new trigger requires two distinct stages in a CRM update. Initial submissions, unrelated edits and replaying the same event do not qualify. A later genuine repeat move can qualify. Direct database edits bypass the CRM event path.
 - **Test safety**. The previous builder could default to sending test mail and its preview skipped trigger conditions. Tests now evaluate conditions against a sample and require explicit delivery selection. AI simulation supports a previous sample stage and never sends mail.
-- **Navigation**. Finding a flow and following a nested branch required scanning the list or canvas. Filters and a step selector now provide direct navigation. The canvas remains available for understanding branches.
+- **One list instead of a canvas** (2026-12-23). The canvas, its list view and the side panel showed the same steps three times, and saving, activating and switching on were three separate controls. Nearly every automation here is one start and one or two steps, so the page is now one column of sentences that open in place, with one status bar and one next action. Everything a flow could do before can still be done.
 
 [HubSpot's enrollment guide](https://knowledge.hubspot.com/workflows/set-your-workflow-enrollment-triggers) distinguishes events from current record filters. Its [workflow guide](https://knowledge.hubspot.com/workflows/create-workflows) separates enrollment, actions and review. [Pipedrive's automation guide](https://support.pipedrive.com/en/article/workflow-automation) pairs triggers with configurable actions. These patterns informed the separate change event, configuration panel and review steps.
 

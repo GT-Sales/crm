@@ -1,9 +1,12 @@
 import {
   automationReasonSchema,
+  builtInFlowName,
   emailTemplateLabel,
   leadTypeCatalog,
+  isBuiltInAutomationKey,
   isSiteTemplateKey,
   type AutomationReason,
+  type BuiltInAutomationKey,
   type Condition,
   type ConditionGroup,
   type Duration,
@@ -11,6 +14,7 @@ import {
   type FlowDraftStep,
   type FlowDraftTrigger,
   type FlowIssue,
+  type FlowOverlapWarning,
   type FlowRun,
   type FlowStep,
   type FlowStepKind,
@@ -20,9 +24,10 @@ import {
 } from '@gt-sales/contracts';
 
 /**
- * Flows in words, for the Automations list, a flow's read-only page and (in
- * Step B) the canvas: the trigger, a condition, each step, a run's status
- * and why a run or a flow stopped. Every key is named through `FlowNames`,
+ * Automations in words, for the list, an automation's page and Ask AI's card:
+ * when it runs, what it checks, each step, how a run went and why a run or an
+ * automation stopped. The screens say "automation"; the code and the API say
+ * "flow". Every key is named through `FlowNames`,
  * which reads the site's catalogue; anything it no longer knows reads as its
  * key, so a removed stage or template still shows what the flow names.
  */
@@ -37,6 +42,8 @@ export interface FlowNames {
   property(key: string): string;
   /** A choice property's option label, else the value. */
   option(key: string, value: string): string;
+  /** Whether the property's number is an amount in cents. */
+  isMoney(key: string): boolean;
 }
 
 /** How a lead type reads mid-sentence: "SIM order", "internet lead". */
@@ -76,6 +83,7 @@ export function namesFromCatalog(
     property: (key) => properties.get(key)?.label ?? key,
     option: (key, value) =>
       properties.get(key)?.options?.find((option) => option.value === value)?.label ?? value,
+    isMoney: (key) => properties.get(key)?.kind === 'money',
   };
 }
 
@@ -114,6 +122,11 @@ function typeNoun(leadType: string, names: FlowNames): string {
   return TYPE_NOUNS[leadType] ?? names.leadType(leadType).toLowerCase();
 }
 
+/** A lead type as a choice names it: "SIM orders", "Internet leads". */
+export function leadTypePlural(leadType: string, names: FlowNames): string {
+  return `${capitalize(typeNoun(leadType, names))}s`;
+}
+
 /** "a SIM order", "a SIM order or an internet lead", "a lead" for none. */
 function typesInWords(leadTypes: readonly string[], names: FlowNames): string {
   if (leadTypes.length === 0) return 'a lead';
@@ -129,58 +142,53 @@ export function durationText(duration: Duration): string {
   return `${duration.amount} ${unit}${duration.amount === 1 ? '' : 's'}`;
 }
 
-/** The trigger in one sentence: "A SIM order moves to Delivered". */
+/** When the automation runs, as the start of a sentence: "When a SIM order moves to Delivered". */
 export function describeTrigger(trigger: FlowTrigger | FlowDraftTrigger, names: FlowNames): string {
   switch (trigger.kind) {
     case 'lead_submitted':
-      return capitalize(`${typesInWords(trigger.leadTypes, names)} is submitted`);
-    case 'stage_entered':
-      if (trigger.leadType === null) return 'A lead moves to a stage';
-      if (trigger.fromStage !== undefined) {
-        const from =
-          trigger.fromStage === 'any'
-            ? 'any status'
-            : names.stage(trigger.leadType, trigger.fromStage);
-        const to =
-          trigger.stage === 'any'
+      return `When ${typesInWords(trigger.leadTypes, names)} comes in`;
+    case 'stage_entered': {
+      const { leadType, fromStage, stage } = trigger;
+      const lead = leadType === null ? 'a lead' : typesInWords([leadType], names);
+      const to =
+        stage === null
+          ? 'a status'
+          : stage === 'any'
             ? 'any other status'
-            : trigger.stage === null
-              ? 'a new status'
-              : names.stage(trigger.leadType, trigger.stage);
-        return capitalize(
-          `${typesInWords([trigger.leadType], names)} changes from ${from} to ${to}`,
-        );
+            : names.stage(leadType ?? '', stage);
+      if (fromStage === undefined || fromStage === 'any') {
+        return stage === 'any' ? `When ${lead} changes status` : `When ${lead} moves to ${to}`;
       }
-      return capitalize(
-        `${typesInWords([trigger.leadType], names)} moves to ${
-          trigger.stage === null ? 'a stage' : names.stage(trigger.leadType, trigger.stage)
-        }`,
-      );
+      return `When ${lead} moves from ${names.stage(leadType ?? '', fromStage)} to ${to}`;
+    }
     case 'time_in_stage': {
-      if (trigger.leadType === null) return 'A lead has been in a stage for a while';
-      const stage =
-        trigger.stage === null ? 'a stage' : names.stage(trigger.leadType, trigger.stage);
-      const after = trigger.after === null ? 'a while' : durationText(trigger.after);
-      return capitalize(
-        `${typesInWords([trigger.leadType], names)} has been in ${stage} for ${after}`,
-      );
+      const { leadType, stage, after } = trigger;
+      const lead = leadType === null ? 'a lead' : typesInWords([leadType], names);
+      const where = stage === null ? 'one status' : names.stage(leadType ?? '', stage);
+      return `When ${lead} stays in ${where} for ${after === null ? 'a while' : durationText(after)}`;
     }
     case 'task_overdue': {
       const on =
-        trigger.leadTypes.length === 0 ? '' : ` on ${typesInWords(trigger.leadTypes, names)}`;
+        trigger.leadTypes.length === 0 ? '' : ` for ${typesInWords(trigger.leadTypes, names)}`;
       const after = trigger.after === null ? '' : ` by ${durationText(trigger.after)}`;
-      return `A follow-up task${on} is overdue${after}`;
+      return `When a task${on} is overdue${after}`;
     }
     case 'after_submitted': {
-      const after = trigger.after === null ? 'a while' : durationText(trigger.after);
-      return capitalize(`${typesInWords(trigger.leadTypes, names)} was submitted ${after} ago`);
+      const after = trigger.after === null ? 'Some time' : capitalize(durationText(trigger.after));
+      return `${after} after ${typesInWords(trigger.leadTypes, names)} comes in`;
     }
   }
 }
 
+/** Cents as dollars: "$45", "$45.50". */
+export function moneyText(cents: number): string {
+  const dollars = cents / 100;
+  return `$${Number.isInteger(dollars) ? dollars : dollars.toFixed(2)}`;
+}
+
 function propertyValueText(key: string, value: unknown, names: FlowNames): string {
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-  if (typeof value === 'number') return String(value);
+  if (typeof value === 'number') return names.isMoney(key) ? moneyText(value) : String(value);
   if (typeof value === 'string') return names.option(key, value);
   if (Array.isArray(value)) {
     return joined(
@@ -200,7 +208,7 @@ function conditionText(condition: Condition, names: FlowNames): string {
         condition.stages.map((stage) => names.stage('', stage)),
         'or',
       );
-      return condition.op === 'in' ? `the stage is ${stages}` : `the stage is not ${stages}`;
+      return condition.op === 'in' ? `the status is ${stages}` : `the status is not ${stages}`;
     }
     case 'plan': {
       const plans = joined(condition.planIds.map(names.plan), 'or');
@@ -242,11 +250,11 @@ function groupText(group: AnyGroup, names: FlowNames, nested: boolean): string {
     'match' in item ? groupText(item, names, true) : conditionText(item, names),
   );
   if (parts.length === 1) return parts[0] ?? '';
-  const text = `${group.match === 'all' ? 'all of' : 'any of'}: ${parts.join('; ')}`;
+  const text = parts.join(group.match === 'all' ? ' and ' : ' or ');
   return nested ? `(${text})` : text;
 }
 
-/** A condition group in words: "the plan is Student or Visitor", "all of: …; …". */
+/** A condition group in words: "the plan is Student or Visitor", "… and (… or …)". */
 export function describeCondition(group: ConditionGroup, names: FlowNames): string {
   return groupText(group, names, false);
 }
@@ -261,37 +269,35 @@ function dueText(dueInDays: number | null): string {
 export function describeStep(step: FlowStep | FlowDraftStep, names: FlowNames): string {
   switch (step.kind) {
     case 'send_email':
-      if (step.template === null) return 'Send an email (not chosen yet)';
+      if (step.template === null) return 'Send the customer an email';
       return isSiteTemplateKey(step.template)
-        ? `Send the email "${names.template(step.template)}"`
-        : `Send the ${names.template(step.template)} email`;
+        ? `Send the customer the email “${names.template(step.template)}”`
+        : `Send the customer the ${names.template(step.template)} email`;
     case 'wait':
-      return step.for === null
-        ? 'Wait (how long is not set yet)'
-        : `Wait ${durationText(step.for)}`;
+      return step.for === null ? 'Wait' : `Wait ${durationText(step.for)}`;
     case 'if_else':
       return step.condition === null
-        ? 'If (no condition yet)'
-        : `If ${describeCondition(step.condition, names)}`;
+        ? 'Check something, then do one of two things'
+        : `Check if ${describeCondition(step.condition, names)}`;
     case 'create_task': {
-      const title = step.title === null ? 'a task' : `the task "${step.title}"`;
+      const title = step.title === null ? 'a task' : `the task “${step.title}”`;
       const assignee =
         step.assignee.kind === 'lead_assignee'
-          ? " for the lead's owner"
+          ? ' for the lead’s owner'
           : step.assignee.kind === 'member'
             ? ` for ${names.member(step.assignee.actorId)}`
-            : ' for no one in particular';
+            : '';
       return `Create ${title}${dueText(step.dueInDays)}${assignee}`;
     }
     case 'assign_lead': {
-      if (step.actorId === null) return 'Assign the lead (to no one chosen yet)';
+      if (step.actorId === null) return 'Give the lead to someone';
       const member = names.member(step.actorId);
       return step.reassign
-        ? `Assign the lead to ${member}`
-        : `Assign the lead to ${member} (if no one owns it)`;
+        ? `Give the lead to ${member}`
+        : `Give the lead to ${member}, if no one owns it`;
     }
     case 'update_lead':
-      if (step.change === null) return 'Change the lead (not chosen yet)';
+      if (step.change === null) return 'Change something on the lead';
       if (step.change.kind === 'stage')
         return `Move the lead to ${names.stage('', step.change.stage)}`;
       return step.change.value === null
@@ -304,25 +310,26 @@ export function describeStep(step: FlowStep | FlowDraftStep, names: FlowNames): 
     case 'notify_staff': {
       const people = [
         ...step.actorIds.map(names.member),
-        ...(step.toAssignee ? ["the lead's owner"] : []),
+        ...(step.toAssignee ? ['the lead’s owner'] : []),
         ...(step.emails ?? []),
       ];
-      if (people.length === 0) return 'Email staff (no one chosen yet)';
+      if (people.length === 0) return 'Send your team an email';
       return step.includeDetails
-        ? `Email the lead's details to ${joined(people, 'and')}`
+        ? `Email the lead’s details to ${joined(people, 'and')}`
         : `Email ${joined(people, 'and')}`;
     }
   }
 }
 
+/** What each step does, as the step picker and each step's card name it. */
 const STEP_KIND_NAMES: Readonly<Record<FlowStepKind, string>> = {
-  send_email: 'Send email',
-  create_task: 'Create task',
-  assign_lead: 'Assign lead',
-  update_lead: 'Update lead',
-  notify_staff: 'Notify staff',
-  if_else: 'If/else',
+  send_email: 'Email the customer',
+  notify_staff: 'Email the team',
+  create_task: 'Create a task',
+  assign_lead: 'Assign the lead',
+  update_lead: 'Update the lead',
   wait: 'Wait',
+  if_else: 'Yes or no check',
 };
 
 export function stepKindLabel(kind: FlowStepKind): string {
@@ -330,40 +337,40 @@ export function stepKindLabel(kind: FlowStepKind): string {
 }
 
 const REASONS: Readonly<Record<AutomationReason, string>> = {
-  no_sender: 'the site has no sender yet',
+  no_sender: 'this website has no sender address yet',
   no_customer_email: 'the customer has no email address',
-  missing_fill_in: 'the email needs fill-ins the lead does not have',
+  missing_fill_in: 'the email needs details this lead does not have',
   already_sent: 'the email was already sent',
   compose_failed: 'the email could not be made',
   step_failed: 'a step failed',
-  definition_invalid: 'the flow can no longer be read',
-  stage_unavailable: 'names a stage that no longer exists',
-  template_unavailable: 'names an email that no longer exists',
-  property_unavailable: 'names a property it may not use',
-  plan_unavailable: 'names a plan this site does not have',
-  member_unavailable: 'names a member who is no longer on this site',
-  lead_type_unavailable: 'names a lead type that no longer exists',
-  invalid_variable: 'uses a fill-in that does not exist',
+  definition_invalid: 'this automation can no longer be read',
+  stage_unavailable: 'uses a status that does not fit this lead type',
+  template_unavailable: 'uses an email that no longer exists',
+  property_unavailable: 'uses a lead detail it may not use',
+  plan_unavailable: 'uses a plan this website does not have',
+  member_unavailable: 'uses a teammate who is no longer on this website',
+  lead_type_unavailable: 'uses a lead type that no longer exists',
+  invalid_variable: 'has a word in {brackets} the CRM does not know',
   chain_too_deep: 'too many automations ran one after another',
   loop_prevented: 'it would have run again in the same chain',
   already_assigned: 'the lead already has an owner',
-  activator_not_allowed: 'the member who activated it may no longer change leads',
-  illegal_stage_move: 'that stage move is not allowed',
+  activator_not_allowed: 'the person who made it live may no longer change leads',
+  illegal_stage_move: 'that status change is not allowed',
   dispatch_details_required: 'the move needs the dispatch details',
   activation_details_required: 'the move needs the activation details',
   documents_incomplete: 'the required documents are not approved',
-  invalid_field: 'a value does not fit its property',
+  invalid_field: 'a value does not fit its field',
   no_staff_sender: 'staff email is not set up',
-  member_has_no_address: 'a member has no email address on file',
+  member_has_no_address: 'a teammate has no email address on file',
   lead_archived: 'the lead was archived',
-  flow_switched_off: 'the flow was switched off',
+  flow_switched_off: 'the automation was turned off',
   resume_failed: 'it could not carry on after the wait',
   run_limit_reached: 'it already ran several times for this lead today',
-  activator_unavailable: 'the member who activated it has left this site; activate it again',
-  work_overdue: 'its waits or time triggers are running late',
+  activator_unavailable: 'the person who made it live has left this website; make it live again',
+  work_overdue: 'it is running late',
 };
 
-/** Why a run or a step stopped: "names a stage that no longer exists (paid)". */
+/** Why a run or a step stopped: "uses a status that does not fit this lead type (paid)". */
 export function reasonText(reason: AutomationReason, detail: string | null): string {
   const words = REASONS[reason];
   return detail === null || detail === '' ? words : `${words} (${detail})`;
@@ -372,7 +379,7 @@ export function reasonText(reason: AutomationReason, detail: string | null): str
 /** A flow issue in the same words (its `ref` as the detail). */
 export function issueText(issue: FlowIssue): string {
   if (issue.code === 'definition_invalid' && issue.path !== 'definition') {
-    return 'Complete the marked fields before activating.';
+    return 'Something here is not filled in yet.';
   }
   const reason = automationReasonSchema.parse(issue.code);
   return reasonText(reason, issue.code === 'definition_invalid' ? null : issue.ref);
@@ -415,7 +422,7 @@ export function stepOutcomeText(step: FlowStepRun): string {
   switch (step.outcome) {
     case 'done':
       if (step.stepKind === 'if_else' && step.branch) {
-        return step.branch === 'yes' ? 'Done (Yes branch)' : 'Done (No branch)';
+        return step.branch === 'yes' ? 'The answer was yes' : 'The answer was no';
       }
       return 'Done';
     case 'waiting':
@@ -429,27 +436,87 @@ export function stepOutcomeText(step: FlowStepRun): string {
   }
 }
 
-/** The list's status chip: needs attention, else not activated, else draft changes, else none. */
+/** The list's status chip: a problem, else not finished, else changes not live yet, else none. */
 export function flowStatusChip(
   flow: FlowSummary,
 ): { label: string; tone: 'warning' | 'neutral' } | null {
   if (flow.needsAttention) {
     return { label: `Needs attention: ${issueText(flow.needsAttention)}`, tone: 'warning' };
   }
-  if (flow.activeVersion === null) return { label: 'Not activated', tone: 'neutral' };
-  if (flow.hasDraft) return { label: 'Draft changes', tone: 'neutral' };
+  if (flow.activeVersion === null) return { label: 'Not finished', tone: 'neutral' };
+  if (flow.hasDraft) return { label: 'Changes not live yet', tone: 'neutral' };
   return null;
+}
+
+/** Short names for the ready-made automations, whose stored names are whole sentences. */
+const BUILT_IN_TITLES: Readonly<Record<BuiltInAutomationKey, string>> = {
+  order_received: 'Order received email',
+  sim_order_information_needed: 'Information needed email',
+  sim_order_dispatched: 'Order dispatched email',
+  sim_order_activated: 'SIM activated email',
+  sim_order_cancelled: 'Order cancelled email',
+  mobility_activated: 'Mobility activated email',
+};
+
+/** What the screens call an automation: its own name, or a ready-made one's short title until it is renamed. */
+export function flowTitle(flow: { key: string; name: string }): string {
+  return isBuiltInAutomationKey(flow.key) && flow.name === builtInFlowName(flow.key)
+    ? BUILT_IN_TITLES[flow.key]
+    : flow.name;
+}
+
+/** What it does in one line: the first step, then how many follow. */
+export function describeSteps(
+  steps: readonly (FlowStep | FlowDraftStep)[],
+  names: FlowNames,
+): string {
+  const [first, ...rest] = steps;
+  if (!first) return 'Nothing yet';
+  const text = describeStep(first, names);
+  if (rest.length === 0) return text;
+  return `${text}, then ${rest.length} more step${rest.length === 1 ? '' : 's'}`;
+}
+
+/** The names of every email a customer can get from it, those behind a check included. */
+export function customerEmails(
+  steps: readonly (FlowStep | FlowDraftStep)[],
+  names: FlowNames,
+): string[] {
+  const found = steps.flatMap((step) =>
+    step.kind === 'send_email'
+      ? step.template
+        ? [names.template(step.template)]
+        : []
+      : step.kind === 'if_else'
+        ? customerEmails([...step.then, ...step.else], names)
+        : [],
+  );
+  return [...new Set(found)];
+}
+
+/** Two or more automations that are on email the customer at the same moment. */
+export function overlapText(warning: FlowOverlapWarning, names: FlowNames): string {
+  const { event } = warning;
+  const when = describeTrigger(
+    event.kind === 'lead_submitted'
+      ? { kind: 'lead_submitted', leadTypes: [event.leadType], when: null }
+      : { kind: 'stage_entered', leadType: event.leadType, stage: event.stage, when: null },
+    names,
+  );
+  return `${when}, more than one automation emails the customer: ${joined(
+    warning.flows.map(flowTitle),
+    'and',
+  )}. Turn one off if they should get a single email.`;
 }
 
 /** Sample outcomes describe simulation, never claim real lead changes or delivery. */
 export function testStepOutcomeText(step: FlowStepRun): string {
   if (step.outcome !== 'done') return stepOutcomeText(step);
   if (step.stepKind === 'if_else')
-    return `Sample took ${step.branch === 'yes' ? 'Yes' : step.branch === 'no' ? 'No' : 'an unknown'} branch`;
+    return step.branch === null ? 'Checked' : `The answer was ${step.branch}`;
   if (step.stepKind === 'send_email')
     return step.detail === 'Simulated; no email queued'
-      ? 'Email simulated · no delivery'
-      : 'Test email queued';
-  if (step.stepKind === 'wait') return 'Wait simulated';
-  return 'Simulated · no real lead or staff changes';
+      ? 'Would be sent'
+      : 'Test email on its way to you';
+  return step.stepKind === 'wait' ? 'Would wait' : 'Would happen';
 }

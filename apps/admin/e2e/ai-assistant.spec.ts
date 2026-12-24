@@ -340,16 +340,18 @@ for (const width of [375, 1440]) {
     await ask(`Create a reviewed automation ${width}`);
     const card = page.getByRole('region', { name: 'Review automation draft' }).last();
     await expect(card).toBeVisible();
-    await expect(card.getByText('Saving creates a draft with the flow Off.')).toBeVisible();
-    await card.getByText('Simulate with sample data', { exact: true }).click();
+    await expect(card.getByText(/^Saving creates it turned off\./)).toBeVisible();
+    await card.getByText('Try it on a made-up lead', { exact: true }).click();
     await card.getByLabel('Sample lead type', { exact: true }).selectOption('sim_order');
-    await card.getByRole('button', { name: 'Run simulation' }).click();
-    await expect(card.getByLabel('Automation simulation results')).toContainText('No email queued');
-    await expect(card.getByLabel('Automation simulation results')).toContainText('Wait simulated');
-    await card.getByRole('button', { name: 'Edit draft' }).click();
+    await card.getByRole('button', { name: 'Try it' }).click();
+    await expect(card.getByLabel('Automation simulation results')).toContainText(
+      'No email was sent',
+    );
+    await expect(card.getByLabel('Automation simulation results')).toContainText('Would wait');
+    await card.getByRole('button', { name: 'Edit', exact: true }).click();
     await card.getByLabel('Automation draft name').fill(`AI browser flow ${width}`);
-    await card.getByRole('button', { name: 'Review edits' }).click();
-    await expect(card.getByRole('button', { name: 'Save draft' })).toBeEnabled();
+    await card.getByRole('button', { name: 'Done editing' }).click();
+    await expect(card.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
     await page.screenshot({
       path: testInfo.outputPath(`automation-proposal-${width}.png`),
       fullPage: true,
@@ -362,41 +364,40 @@ for (const width of [375, 1440]) {
         await route.abort('failed');
       } else await route.fulfill({ response });
     });
-    await card.getByRole('button', { name: 'Save draft' }).click();
+    await card.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(card.getByRole('alert')).toBeVisible();
-    await card.getByRole('button', { name: 'Save draft' }).click();
-    await expect(card.getByRole('status')).toContainText('Draft saved');
-    await expect(card.getByText(/· Saved draft$/)).toBeVisible();
+    await card.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(card.getByRole('status')).toContainText('Saved.');
+    await expect(card.getByText(/· Saved$/)).toBeVisible();
     await page.unroute('**/ai/automations/save');
     await ask(`Edit the reviewed automation ${width}`);
     const edit = page.getByRole('region', { name: 'Review automation draft' }).last();
     await expect(edit.getByText('Before this edit', { exact: true })).toBeVisible();
-    await edit.getByRole('button', { name: 'Save draft' }).click();
-    await expect(edit.getByRole('status')).toContainText('Draft saved');
-    const href = await edit.getByRole('link', { name: 'Open in builder' }).getAttribute('href');
-    if (!href) throw new Error('missing builder link');
+    await edit.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(edit.getByRole('status')).toContainText('Saved.');
+    const href = await edit.getByRole('link', { name: 'Open it' }).getAttribute('href');
+    if (!href) throw new Error('missing link to the automation');
     await page.getByRole('button', { name: 'Close Ask AI' }).click();
     await page.goto(href);
     await expect(
       page.getByRole('heading', { level: 1, name: `AI browser flow ${width} edited` }),
     ).toBeVisible();
-    await expect(
-      page.getByRole('switch', { name: `AI browser flow ${width} edited`, exact: true }),
-    ).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByRole('region', { name: 'Status' })).toContainText('Not on yet');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
     // Keep the shared seeded site's seven active-list fixtures intact for later journeys.
-    await page.getByRole('button', { name: 'Archive', exact: true }).click();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Archive' }).click();
     await page
-      .getByRole('dialog', { name: `Archive AI browser flow ${width} edited?` })
+      .getByRole('dialog', { name: `Archive “AI browser flow ${width} edited”?` })
       .getByRole('button', { name: 'Archive', exact: true })
       .click();
     // An archived flow is done with: the page goes back to the list, where it
-    // is no longer active and is listed under Archived flows instead.
+    // is listed under Archived instead.
     await expect(page).toHaveURL('/w/getcanadasim/automations');
     const archivedName = `AI browser flow ${width} edited`;
-    const activeFlows = page.getByRole('table', { name: 'Automation flows' });
+    const activeFlows = page.getByRole('region', { name: 'Made by your team' });
     await expect(activeFlows.getByRole('link', { name: 'Verified follow-up' })).toBeVisible();
     await expect(
       activeFlows.getByRole('link', {
@@ -404,9 +405,9 @@ for (const width of [375, 1440]) {
         exact: true,
       }),
     ).toHaveCount(0);
-    await page.getByRole('button', { name: 'Archived flows', exact: true }).click();
+    await page.getByRole('button', { name: 'Archived', exact: true }).click();
     await expect(
-      page.getByRole('list', { name: 'Archived flows' }).getByRole('listitem').filter({
+      page.getByRole('list', { name: 'Archived automations' }).getByRole('listitem').filter({
         hasText: archivedName,
       }),
     ).toBeVisible();
@@ -423,7 +424,7 @@ test('AI resolves me into a reviewed assignment without requesting staff identif
   const card = page.getByRole('region', { name: 'Review automation draft' });
   await expect(card).toBeVisible();
   await expect(card).toContainText(/Assign/);
-  await expect(card.getByRole('button', { name: 'Save draft' })).toBeEnabled();
+  await expect(card.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
   await expect(page.getByRole('region', { name: 'Clarifying question' })).toHaveCount(0);
   await expect(card).not.toContainText(
     /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,

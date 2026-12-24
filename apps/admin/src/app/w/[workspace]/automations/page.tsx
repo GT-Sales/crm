@@ -1,7 +1,4 @@
-import { Card, CardContent } from '@gt-sales/ui';
-
 import { SiteAutomations } from '../../../../components/automations/automations-list';
-import { PageHeader } from '../../../../components/page-header';
 
 export default async function AutomationsPage({
   params,
@@ -9,14 +6,5 @@ export default async function AutomationsPage({
   params: Promise<{ workspace: string }>;
 }) {
   const { workspace } = await params;
-  return (
-    <div className="flex flex-col gap-6">
-      <PageHeader title="Automations" description="Flows and automatic emails for this site." />
-      <Card>
-        <CardContent>
-          <SiteAutomations workspaceSlug={workspace} />
-        </CardContent>
-      </Card>
-    </div>
-  );
+  return <SiteAutomations workspaceSlug={workspace} />;
 }

@@ -1387,6 +1387,8 @@ databaseTest('the flow store', () => {
     expect(
       catalog.leadTypes.find((type) => type.key === 'sim_order')?.stages.map((stage) => stage.key),
     ).toContain('verified');
+    // No lead of any type ever came in on this site.
+    expect(catalog.leadTypes.every((type) => type.used === false)).toBe(true);
     expect(catalog.taskVariables).toContain('order number');
   });
 });

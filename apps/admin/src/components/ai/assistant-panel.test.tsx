@@ -1050,15 +1050,15 @@ describe('Ask AI automation proposal cards', () => {
     render(<Harness />);
     await openPanel();
     ask('Follow up new SIM orders after a day');
-    fireEvent.click(await screen.findByRole('button', { name: 'Save draft' }));
-    expect(await screen.findByText(/Draft saved\./)).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/^Saved\./)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Close Ask AI' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ask AI' })).toBeNull());
     await openPanel();
 
-    expect(await screen.findByText(/Draft saved\./)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Save draft' })).toBeNull();
+    expect(await screen.findByText(/^Saved\./)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(mocks.saveAiAutomation).toHaveBeenCalledTimes(1);
   });
 });

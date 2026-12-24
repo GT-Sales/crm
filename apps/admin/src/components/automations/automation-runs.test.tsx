@@ -93,9 +93,11 @@ describe('AutomationRuns', () => {
         onLoadRun={onLoadRun}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Steps for Ada Lovelace' }));
-    const stepList = screen.getByRole('list', { name: 'Step outcomes for Ada Lovelace' });
-    expect(await within(stepList).findByText(/Send the Dispatched email/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'What it did for Ada Lovelace' }));
+    const stepList = await screen.findByRole('list', { name: 'Steps for Ada Lovelace' });
+    expect(
+      await within(stepList).findByText(/Send the customer the Dispatched email/),
+    ).toBeTruthy();
     expect(within(stepList).queryByText(/Cancelled email/)).toBeNull();
     expect(onLoadRun).toHaveBeenCalledWith(first);
   });
@@ -113,35 +115,34 @@ describe('AutomationRuns', () => {
         definitionVersion={3}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Steps for Ada Lovelace' }));
-    const stepList = screen.getByRole('list', { name: 'Step outcomes for Ada Lovelace' });
-    expect(within(stepList).getByText('Send email')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'What it did for Ada Lovelace' }));
+    const stepList = screen.getByRole('list', { name: 'Steps for Ada Lovelace' });
+    expect(within(stepList).getByText('Email the customer')).toBeTruthy();
     expect(within(stepList).queryByText(/Cancelled email/)).toBeNull();
   });
 
-  it('lists each run with its lead, status in words, version and time', () => {
+  it('lists each run with its lead, status in words and time', () => {
     render(<AutomationRuns workspaceSlug="canadawide" runs={runs} />);
-    const items = within(screen.getByRole('list', { name: 'Recent runs' })).getAllByRole(
-      'listitem',
-    );
+    const items = within(screen.getByRole('list', { name: 'History' })).getAllByRole('listitem');
     expect(items).toHaveLength(3);
 
     const [first, second, third] = items.map((item) => within(item));
     expect(first?.getByRole('link', { name: 'Ada Lovelace' }).getAttribute('href')).toBe(
       '/w/canadawide/leads/30000000-0000-4000-8000-000000000001',
     );
-    expect(first?.getByText('Waiting until 3 Nov 14:00')).toBeTruthy();
-    expect(first?.getByText('Version 2')).toBeTruthy();
+    expect(first?.getByText(/^Waiting until 3 Nov 14:00/)).toBeTruthy();
     expect(first?.getByText('5m ago')).toBeTruthy();
 
-    expect(second?.getByText('Skipped: names a stage that no longer exists (paid)')).toBeTruthy();
+    expect(
+      second?.getByText(/^Skipped: uses a status that does not fit this lead type \(paid\)/),
+    ).toBeTruthy();
     expect(second?.getByText('2d ago')).toBeTruthy();
-    // A phase 4 run reads as completed, with no version.
-    expect(third?.getByText('Completed')).toBeTruthy();
-    expect(third?.queryByText(/Version/)).toBeNull();
+    // A run from before the builder has no steps to open.
+    expect(third?.getByText(/^Completed/)).toBeTruthy();
+    expect(third?.queryByRole('button')).toBeNull();
   });
 
-  it('expands a run to show each step outcome and reason in plain words, and pages with Load more', () => {
+  it('expands a run to show each step outcome and reason in plain words, and pages with Show older', () => {
     const onLoadMore = vi.fn();
     render(
       <AutomationRuns
@@ -151,20 +152,20 @@ describe('AutomationRuns', () => {
         onLoadMore={onLoadMore}
       />,
     );
-    const stepsBtn = screen.getByRole('button', { name: 'Steps for Ada Lovelace' });
+    const stepsBtn = screen.getByRole('button', { name: 'What it did for Ada Lovelace' });
     expect(stepsBtn.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(stepsBtn);
     expect(stepsBtn.getAttribute('aria-expanded')).toBe('true');
 
-    const stepList = screen.getByRole('list', { name: 'Step outcomes for Ada Lovelace' });
-    expect(within(stepList).getByText('Done (Yes branch)')).toBeTruthy();
+    const stepList = screen.getByRole('list', { name: 'Steps for Ada Lovelace' });
+    expect(within(stepList).getByText('The answer was yes')).toBeTruthy();
     expect(
       within(stepList).getByText(
-        'Skipped: the email needs fill-ins the lead does not have (first name)',
+        'Skipped: the email needs details this lead does not have (first name)',
       ),
     ).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show older' }));
     expect(onLoadMore).toHaveBeenCalledTimes(1);
   });
 
@@ -175,9 +176,9 @@ describe('AutomationRuns', () => {
     );
   });
 
-  it('says when the flow has not run yet', () => {
+  it('says when it has not run yet', () => {
     render(<AutomationRuns workspaceSlug="canadawide" runs={[]} />);
-    expect(screen.getByText('No runs yet.')).toBeTruthy();
+    expect(screen.getByText('It has not run yet')).toBeTruthy();
     expect(screen.queryByRole('list')).toBeNull();
   });
 });
