@@ -505,6 +505,20 @@
       "when": 1798094910953,
       "tag": "0071_automation_connections_runtime",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1798097307532,
+      "tag": "0072_manager_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1798097308318,
+      "tag": "0073_agents_from_hiring",
+      "breakpoints": true
     }
   ]
 }

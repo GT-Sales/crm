@@ -430,14 +430,19 @@ describe('revealing a SIN', () => {
     );
   });
 
-  it('refuses every other role, even one that works leads', async () => {
-    for (const roles of [['leads'], ['finance'], ['viewer']] as const) {
+  it('opens for managers and agents, and refuses every other role', async () => {
+    for (const roles of [['manager'], ['leads']] as const) {
+      accessStore.access = { ...accessStore.access, roles };
+      expect((await reveal()).status).toBe(200);
+    }
+    identities!.revealSin.mockClear();
+    for (const roles of [['orders'], ['finance'], ['viewer']] as const) {
       accessStore.access = { ...accessStore.access, roles };
       expect((await reveal()).status).toBe(403);
     }
     accessStore.access = {
       ...accessStore.access,
-      roles: ['leads'],
+      roles: ['viewer'],
       permissions: [{ name: 'document_download', effect: 'allow' }],
     };
     expect((await reveal()).status).toBe(403);

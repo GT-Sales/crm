@@ -60,9 +60,9 @@ const MAIN_LAYOUT: readonly { id: string; label?: string; sections: readonly str
 export const HIRING_WORKSPACE_SLUGS: readonly string[] = ['gt-sales'];
 
 /** The roles that work Hiring (the backend's `hiring.manage`). */
-const HIRING_ROLES: readonly StaffRoleName[] = ['owner', 'hiring'];
+const HIRING_ROLES: readonly StaffRoleName[] = ['owner', 'manager', 'leads', 'hiring'];
 
-/** Whether a member with `roles` works Hiring: an owner or the Hiring role. */
+/** Whether a member with `roles` works Hiring: every role in use does. */
 export function holdsHiringRole(roles: readonly StaffRoleName[] | undefined): boolean {
   return roles?.some((role) => HIRING_ROLES.includes(role)) ?? false;
 }
@@ -74,8 +74,8 @@ export function showsHiring(slug: string | undefined, canHire: boolean): boolean
 
 /**
  * Whether a member with `roles` works the CRM's sales side (leads, tasks, mail,
- * analytics, automations, Ask AI): any role but Hiring. A member who holds only
- * the Hiring role sees Hiring and their own settings, nothing else.
+ * analytics, automations, Ask AI): any role but the retired Hiring. A member who
+ * holds only that one sees Hiring and their own settings, nothing else.
  */
 export function worksSales(roles: readonly StaffRoleName[] | undefined): boolean {
   return roles?.some((role) => role !== 'hiring') ?? false;

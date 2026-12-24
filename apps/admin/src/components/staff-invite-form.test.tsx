@@ -61,7 +61,7 @@ describe('StaffInviteForm', () => {
     ).toBeTruthy();
     expect(mocks.inviteStaff).toHaveBeenCalledWith('staff-token', WORKSPACE, {
       email: 'jane@example.com',
-      roles: ['viewer'],
+      roles: ['leads'],
     });
   });
 
@@ -105,7 +105,17 @@ describe('StaffInviteForm', () => {
     expect(emails.filter((email) => email === 'one@example.com')).toHaveLength(1);
   });
 
-  it('shows nothing to a member who is not the owner', () => {
+  it('offers an owner the three roles, and a manager only Agent', () => {
+    const options = () => screen.getAllByRole('option').map((option) => option.textContent);
+    const owner = render(<StaffInviteForm workspaceSlug="canadawide" />);
+    expect(options()).toEqual(['Owner', 'Manager', 'Agent']);
+    owner.unmount();
+    mocks.roles = ['manager'];
+    render(<StaffInviteForm workspaceSlug="canadawide" />);
+    expect(options()).toEqual(['Agent']);
+  });
+
+  it('shows nothing to an agent', () => {
     mocks.roles = ['leads'];
     const { container } = render(<StaffInviteForm workspaceSlug="canadawide" />);
     expect(container.textContent).toBe('');

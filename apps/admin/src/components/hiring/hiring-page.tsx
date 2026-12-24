@@ -13,7 +13,7 @@ import { JobsView } from './jobs-view';
 
 /**
  * Hiring: the careers page's applications and the job posts it shows. Owners
- * and the Hiring role only; the backend checks `hiring.manage` again on every call, so this gate
+ * managers and agents; the backend checks `hiring.manage` again on every call, so this gate
  * only spares other roles a page that would refuse them.
  */
 export function HiringPage({
@@ -45,8 +45,8 @@ export function HiringPage({
       {!workspace || !canHire ? (
         <EmptyState
           icon={<BriefcaseBusinessIcon />}
-          title="Only owners and the Hiring role can see hiring"
-          description="Applications hold applicants' CVs and contact details, so only site owners and members with the Hiring role can open them."
+          title="Your role can't see hiring"
+          description="Applications hold applicants' CVs and contact details, so only owners, managers and agents can open them."
         />
       ) : (
         <Tabs value={tab} onValueChange={setTab}>

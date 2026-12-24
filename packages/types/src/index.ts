@@ -8,12 +8,13 @@ export type Brand<T, TBrand extends string> = T & { readonly __brand: TBrand };
 const tuple = <const Values extends readonly string[]>(...values: Values): Values => values;
 
 /**
- * Staff roles within one workspace (one website). `owner` holds every action;
- * `leads` works the CRM inbox; `orders`, `partners`, `finance` and `content`
- * map to Get Canada Sim's admin sections; `viewer` reads without contact
- * details; `hiring` works the site's job posts and applications (Hiring) and
- * nothing else. Site access is the membership itself — a role never crosses
- * sites.
+ * Staff roles within one workspace (one website). Three are in use (owner,
+ * 24 Dec 2026): `owner` holds every action; `manager` runs the site's leads,
+ * plans, hiring and agents; `leads`, shown as "Agent", works leads and hiring.
+ * The others are retired: `orders`, `partners`, `finance`, `content`, `viewer`
+ * and `hiring` stay in the vocabulary because the database enum and past audit
+ * entries hold them, but nobody can be given one (`assignableStaffRoleNames`).
+ * Site access is the membership itself — a role never crosses sites.
  */
 export const staffRoleNames = tuple(
   'owner',
@@ -24,8 +25,13 @@ export const staffRoleNames = tuple(
   'content',
   'viewer',
   'hiring',
+  'manager',
 );
 export type StaffRoleName = (typeof staffRoleNames)[number];
+
+/** The roles an invitation or a role change may name, from most to least access. */
+export const assignableStaffRoleNames = tuple('owner', 'manager', 'leads');
+export type AssignableStaffRoleName = (typeof assignableStaffRoleNames)[number];
 
 export const staffPermissionNames = tuple(
   'document_download',

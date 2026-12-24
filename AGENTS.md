@@ -45,8 +45,9 @@ The numbers are cited from code comments ("AGENTS.md rule 7"); keep them.
    FORCE RLS in a custom migration (`drizzle-kit generate --custom` makes the
    empty file), and a seed/test touching it. Never edit an applied migration.
 4. **Staff authorization is per action** (`apps/backend/src/staff/authorization.ts`).
-   Roles: `owner`, `leads`, `orders`, `partners`, `finance`, `content`,
-   `viewer`, `hiring`. A privileged action needs only the role or per-member permission
+   Roles in use: `owner`, `manager` and `leads` (shown as "Agent"; the stored
+   name stays `leads`). `orders`, `partners`, `finance`, `content`, `viewer`
+   and `hiring` are retired: kept in the enum, given to nobody. A privileged action needs only the role or per-member permission
    that grants it; signing in needs an authenticator code where
    `STAFF_MFA_REQUIRED=1`. Contact details, a
    lead's form, notes and tasks (and search, which would reveal them) are

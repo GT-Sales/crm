@@ -353,15 +353,15 @@ describe('website careers routes', () => {
 });
 
 describe('staff hiring routes', () => {
-  it('are the owner only: every other role is refused before the store', async () => {
-    for (const role of ['leads', 'orders', 'finance', 'viewer'] as const) {
+  it('refuse a role that does not work hiring before the store', async () => {
+    for (const role of ['orders', 'finance', 'viewer'] as const) {
       access = { membershipId: MEMBERSHIP, status: 'active', roles: [role], permissions: [] };
       expect((await staff('/applications')).status).toBe(403);
       expect((await staff('/jobs')).status).toBe(403);
     }
     expect(hiring.listApplications).not.toHaveBeenCalled();
     expect(hiring.listJobs).not.toHaveBeenCalled();
-    access = { membershipId: MEMBERSHIP, status: 'active', roles: ['owner'], permissions: [] };
+    access = { membershipId: MEMBERSHIP, status: 'active', roles: ['leads'], permissions: [] };
     expect((await staff('/applications?stage=new&flagged=true')).status).toBe(200);
     expect(hiring.listApplications).toHaveBeenCalledWith(expect.anything(), {
       stage: 'new',
@@ -415,7 +415,7 @@ describe('staff hiring routes', () => {
     const erased = await staff(`/applications/${APPLICATION}`, { method: 'DELETE' });
     expect(erased.status).toBe(200);
     expect(await erased.json()).toMatchObject({ applicationId: APPLICATION });
-    access = { membershipId: MEMBERSHIP, status: 'active', roles: ['leads'], permissions: [] };
+    access = { membershipId: MEMBERSHIP, status: 'active', roles: ['viewer'], permissions: [] };
     expect((await staff(`/applications/${APPLICATION}`, { method: 'DELETE' })).status).toBe(403);
     expect(hiring.deleteApplication).toHaveBeenCalledTimes(2);
   });

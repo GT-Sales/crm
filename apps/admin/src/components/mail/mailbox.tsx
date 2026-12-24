@@ -208,7 +208,7 @@ function Reply({
           : reason === 'feature_not_ready'
             ? 'Emailing customers is not set up for this site yet. Ask the owner to set up Settings → Email.'
             : reason === 'permission_denied'
-              ? "Your role can't email customers. It needs the Leads role."
+              ? "Your role can't email customers. It needs the Agent role."
               : reason === 'lead_trashed'
                 ? 'This lead is archived. Restore it to email the customer.'
                 : describeError(error, 'send the email'),

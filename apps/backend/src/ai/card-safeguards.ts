@@ -19,8 +19,8 @@ import type { Scope } from '../tenant-scope.js';
 
 /**
  * C1: the staff actions each card kind needs, the same ones its staff route
- * checks (`lead.manage` for every lead and task write, `integration.manage`
- * for an automation's switch). Capabilities, the prepare tools (a tool is not
+ * checks (`lead.manage` for lead and task writes, `lead.archive` to archive,
+ * `integration.manage` for an automation's switch). Capabilities, the prepare tools (a tool is not
  * offered without them), revise and confirm all read this one table.
  */
 export const AI_CARD_ACTIONS: Readonly<Record<AiCardKind, readonly StaffAction[]>> = {
@@ -31,7 +31,7 @@ export const AI_CARD_ACTIONS: Readonly<Record<AiCardKind, readonly StaffAction[]
   task_update: ['workspace.read', 'lead.manage'],
   lead_edit: ['workspace.read', 'lead.manage'],
   template_email: ['workspace.read', 'lead.manage'],
-  lead_archive: ['workspace.read', 'lead.manage'],
+  lead_archive: ['workspace.read', 'lead.archive'],
   automation_off: ['workspace.read', 'integration.manage'],
 };
 

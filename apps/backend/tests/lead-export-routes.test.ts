@@ -208,9 +208,10 @@ describe('POST /workspaces/:workspaceId/leads/export', () => {
 
   it.each<[StaffRoleName, boolean]>([
     ['owner', true],
-    ['leads', true],
-    ['orders', true],
-    ['finance', true],
+    ['manager', false],
+    ['leads', false],
+    ['orders', false],
+    ['finance', false],
     ['partners', false],
     ['content', false],
     ['viewer', false],
@@ -239,7 +240,7 @@ describe('POST /workspaces/:workspaceId/leads/export', () => {
     });
 
     for (const role of ['leads', 'orders', 'finance'] as const) {
-      as(role);
+      as(role, [{ name: 'bulk_export', effect: 'allow' }]);
       await post(byFilter);
       expect(exportStore.export.mock.lastCall?.[0].access).toEqual({
         contacts: true,

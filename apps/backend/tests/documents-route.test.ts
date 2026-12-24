@@ -155,12 +155,12 @@ describe('staff reviewing a document', () => {
     });
 
   it('needs order.manage, which the access flag reviewDocuments reports', async () => {
-    for (const roles of [['viewer'], ['leads'], ['finance']] as const) {
+    for (const roles of [['viewer'], ['finance']] as const) {
       store.access = { ...store.access, roles: [...roles] };
       expect((await review()).status).toBe(403);
     }
     // The fake service answers an unknown file with not_found: the request got past the gate.
-    for (const roles of [['orders'], ['owner']] as const) {
+    for (const roles of [['leads'], ['manager'], ['owner']] as const) {
       store.access = { ...store.access, roles: [...roles] };
       expect((await review()).status).toBe(404);
     }

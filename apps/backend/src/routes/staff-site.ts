@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { sendStaffAuthError } from '../http/staff-errors.js';
 import { sendDomainError } from '../http/domain-errors.js';
 import { sendWebsiteError } from '../http/website-errors.js';
-import { denyReasonOf } from '../staff/authorization.js';
+import { denyReasonOf, mayGiveRoles } from '../staff/authorization.js';
 import { generateServiceSecret } from '../website/credential.js';
 import {
   CredentialLeadTypesUnavailableError,
@@ -219,6 +219,11 @@ export function createStaffSiteRoutes(context: StaffRouteContext): Router {
         return;
       }
 
+      if (!mayGiveRoles(decision.access, body.data.roles)) {
+        sendStaffAuthError(res, req.id, 'permission_denied', 403);
+        return;
+      }
+
       const membershipId = await dependencies.store.inviteStaff({
         actorId: actor.actorId,
         workspaceId: workspaceId.data,
@@ -276,12 +281,18 @@ export function createStaffSiteRoutes(context: StaffRouteContext): Router {
         sendStaffAuthError(res, req.id, denyReasonOf(decision), 403);
         return;
       }
+      const { access } = decision;
       const result = await invitationStore().resendInvitation({
         actorId: actor.actorId,
         workspaceId: workspaceId.data,
         membershipId: membershipId.data,
         requestId: req.id,
+        mayGive: (roles) => mayGiveRoles(access, roles),
       });
+      if (result === 'forbidden') {
+        sendStaffAuthError(res, req.id, 'permission_denied', 403);
+        return;
+      }
       if (result === 'not_found') {
         sendStaffAuthError(res, req.id, 'membership_not_found', 404);
         return;
@@ -323,7 +334,8 @@ export function createStaffSiteRoutes(context: StaffRouteContext): Router {
         return;
       }
       if (result === 'forbidden') {
-        // Removed from the site, or no longer an owner, since the check above.
+        // A manager removing an owner or a manager, or a member who lost the
+        // right to remove people since the check above.
         sendStaffAuthError(res, req.id, 'permission_denied', 403);
         return;
       }

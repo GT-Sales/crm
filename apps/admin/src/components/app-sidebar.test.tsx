@@ -183,7 +183,7 @@ describe('AppSidebar', () => {
     }
   });
 
-  it('shows Hiring to the Hiring role and hides it from other roles', () => {
+  it('shows Hiring to agents and hides it from roles that do not work it', () => {
     usePathname.mockReturnValue('/w/gt-sales/leads');
     gtSales.roles = ['hiring'];
     const hiring = renderSidebar('gt-sales');
@@ -208,7 +208,12 @@ describe('AppSidebar', () => {
     ).toEqual(['Hiring', 'Settings']);
     hiring.unmount();
 
-    gtSales.roles = ['leads', 'viewer'];
+    gtSales.roles = ['leads'];
+    const agent = renderSidebar('gt-sales');
+    expect(screen.getByRole('link', { name: /^hiring$/i })).toBeTruthy();
+    agent.unmount();
+
+    gtSales.roles = ['viewer'];
     renderSidebar('gt-sales');
     expect(screen.queryByRole('link', { name: /^hiring$/i })).toBeNull();
   });

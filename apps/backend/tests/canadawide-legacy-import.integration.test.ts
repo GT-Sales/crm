@@ -379,4 +379,25 @@ databaseTest('CanadaWide historical import', () => {
     await runImport();
     expect((await leadRow(FROM_INTAKE)).stage).toBe('contacted');
   });
+
+  test('mail to or from the customer is not working the lead', async () => {
+    await admin`
+      insert into app.lead_activities (workspace_id, lead_id, actor_id, kind, data)
+      values
+        (${canadawide}, ${FROM_INTAKE}, ${STAFF}, 'system', '{"event":"customer_emailed"}'),
+        (${canadawide}, ${FROM_INTAKE}, ${STAFF}, 'system', '{"event":"customer_replied"}')
+    `;
+    await admin`update public.internet_leads set status = 'won' where id = ${FROM_INTAKE}`;
+    await runImport();
+    expect((await leadRow(FROM_INTAKE)).stage).toBe('won');
+
+    // Moving it to the trash in the CRM is: from then on the CRM's state stands.
+    await admin`
+      insert into app.lead_activities (workspace_id, lead_id, actor_id, kind, data)
+      values (${canadawide}, ${FROM_INTAKE}, ${STAFF}, 'system', '{"event":"trashed"}')
+    `;
+    await admin`update public.internet_leads set status = 'lost' where id = ${FROM_INTAKE}`;
+    await runImport();
+    expect((await leadRow(FROM_INTAKE)).stage).toBe('won');
+  });
 });

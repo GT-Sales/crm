@@ -50,7 +50,7 @@ import { BILLING_PERIOD_LABELS, PlanEditor } from './plans/plan-editor';
 import { usePropertyModel } from './properties/use-property-model';
 
 const planAnswers: CentralAnswers<SiteAnswer<ListPlansResponse>[]> = new WeakMap();
-const ORDER_MANAGERS = ['owner', 'orders'];
+const PLAN_MANAGERS = ['owner', 'manager'];
 const price = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' });
 const readPlans = (token: string, id: string) => listPlans(token, id, { includeInactive: 'true' });
 
@@ -68,7 +68,7 @@ function planError(error: unknown): string {
 }
 
 export function CentralPlans({ unpriced = false }: { unpriced?: boolean }) {
-  const { token, rows, reload } = useSiteSettings(planAnswers, 'plans', ORDER_MANAGERS, readPlans);
+  const { token, rows, reload } = useSiteSettings(planAnswers, 'plans', PLAN_MANAGERS, readPlans);
   const [search, setSearch] = useState('');
   const [siteId, setSiteId] = useState('');
   const [leadType, setLeadType] = useState('');
@@ -95,7 +95,7 @@ export function CentralPlans({ unpriced = false }: { unpriced?: boolean }) {
       title="Plans"
       description="Every plan your sites sell. A change never rewrites an order already taken."
       rows={rows}
-      denied="You need the owner or orders role on a site to change its plans."
+      denied="You need to be an owner or manager on a site to change its plans."
     >
       <UnreadSites rows={rows ?? []} reload={reload} />
       <div className="flex flex-wrap gap-2">

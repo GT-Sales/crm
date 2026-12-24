@@ -432,7 +432,7 @@ export function createStaffLeadRoutes(context: StaffRouteContext): Router {
         sendStaffAuthError(res, req.id, denyReasonOf(decision), 403);
         return;
       }
-      // Only the owner and Orders members may move an order on without its
+      // Only the owner and managers may move an order on without its
       // documents approved; refused before the store is asked.
       if (
         body.data.documentsOverrideReason !== undefined &&
@@ -557,7 +557,7 @@ export function createStaffLeadRoutes(context: StaffRouteContext): Router {
       const params = uuidParams(req, res, 'leadId');
       if (!params) return;
       try {
-        const { actor, decision } = await decide(req, params.workspaceId, 'lead.manage');
+        const { actor, decision } = await decide(req, params.workspaceId, 'lead.archive');
         if (!decision.allowed) {
           sendStaffAuthError(res, req.id, denyReasonOf(decision), 403);
           return;
@@ -617,7 +617,7 @@ export function createStaffLeadRoutes(context: StaffRouteContext): Router {
     }
   });
 
-  // An owner opening a customer's SIN for the credit check. Audited in the
+  // Staff opening a customer's SIN for the credit check. Audited in the
   // transaction that reads it, and never cached anywhere on the way back.
   router.post(
     '/workspaces/:workspaceId/leads/:leadId/identities/:identityId/reveal',

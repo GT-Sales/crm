@@ -350,6 +350,8 @@ export function LeadRecordContent({
   const waitingChange = pendingChangeRequest(activities);
   const shownRequest =
     record.data.changeRequest ?? (decided?.leadId === leadId ? decided.request : undefined);
+  // An older backend does not say who may archive; there, whoever manages leads may.
+  const canArchive = access.archive ?? access.manage;
   const canWrite = access.manage && lead.deletedAt === null;
   const stages = leadTypeEntry(lead.leadType)?.stages ?? [];
   const stageListed = stages.some((entry) => entry.key === lead.stage);
@@ -916,7 +918,7 @@ export function LeadRecordContent({
                 onClick={() => void copySummary()}
               />
             ) : null}
-            {access.manage && lead.deletedAt === null ? (
+            {canArchive && lead.deletedAt === null ? (
               <HeaderIconButton
                 label="Archive"
                 icon={ArchiveIcon}
@@ -925,7 +927,7 @@ export function LeadRecordContent({
                 onClick={() => void setArchived(true)}
               />
             ) : null}
-            {access.manage && lead.deletedAt !== null ? (
+            {canArchive && lead.deletedAt !== null ? (
               <Button
                 type="button"
                 size="sm"
@@ -950,8 +952,10 @@ export function LeadRecordContent({
           role="status"
           className="rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm"
         >
-          This lead is archived (since {dateTimeLabel(lead.deletedAt)}). Restore it to work on it
-          again.
+          This lead is archived (since {dateTimeLabel(lead.deletedAt)}).{' '}
+          {canArchive
+            ? 'Restore it to work on it again.'
+            : 'Ask a manager or the owner to restore it.'}
         </p>
       ) : null}
       {waitingChange ? (

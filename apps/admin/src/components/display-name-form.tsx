@@ -208,7 +208,7 @@ export function DisplayNameForm({ workspaceSlug }: { workspaceSlug: string }) {
                   </Badge>
                 ))
               ) : (
-                <span className="text-xs text-muted-foreground">Viewer</span>
+                <span className="text-xs text-muted-foreground">No role</span>
               )}
             </div>
           </div>

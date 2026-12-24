@@ -1,5 +1,9 @@
 import { LEGACY_IMPORT_ACTOR_ID, type AssignableMember } from '@gt-sales/contracts';
-import type { StaffRoleName } from '@gt-sales/types';
+import {
+  assignableStaffRoleNames,
+  type AssignableStaffRoleName,
+  type StaffRoleName,
+} from '@gt-sales/types';
 
 export const STAFF_DISPLAY_NAME_CHANGED = 'crm:staff-display-name-changed';
 
@@ -11,7 +15,9 @@ export const STAFF_DISPLAY_NAME_CHANGED = 'crm:staff-display-name-changed';
 
 export const ROLE_LABELS: Record<StaffRoleName, string> = {
   owner: 'Owner',
-  leads: 'Leads',
+  manager: 'Manager',
+  leads: 'Agent',
+  // Retired: shown only for someone who still holds one.
   orders: 'Orders',
   partners: 'Partners',
   finance: 'Finance',
@@ -19,6 +25,43 @@ export const ROLE_LABELS: Record<StaffRoleName, string> = {
   viewer: 'Viewer',
   hiring: 'Hiring',
 };
+
+/** What each role someone can be given is for, beside the choice. */
+export const ROLE_SUMMARIES: Record<AssignableStaffRoleName, string> = {
+  owner: 'Everything, including money, Excel export, settings and roles.',
+  manager:
+    'Leads, documents, SINs, plans and hiring. Can archive leads and invite or remove agents.',
+  leads: 'Works on leads and hiring. Can open ID files, approve documents and see SINs.',
+};
+
+/** The role a member holds among those in use: the one with most access. */
+export function currentRole(
+  roles: readonly StaffRoleName[] | undefined,
+): AssignableStaffRoleName | undefined {
+  return assignableStaffRoleNames.find((name) => roles?.includes(name));
+}
+
+/**
+ * The roles someone with `roles` may invite people to (the backend's
+ * `mayGiveRoles`): an owner any, a manager Agent, anyone else none.
+ */
+export function rolesToGive(
+  roles: readonly StaffRoleName[] | undefined,
+): readonly AssignableStaffRoleName[] {
+  const own = currentRole(roles);
+  if (own === 'owner') return assignableStaffRoleNames;
+  return own === 'manager' ? ['leads'] : [];
+}
+
+/** Whether someone with `roles` may remove, or re-invite, a person holding `target`. */
+export function mayManagePerson(
+  roles: readonly StaffRoleName[] | undefined,
+  target: readonly StaffRoleName[],
+): boolean {
+  const own = currentRole(roles);
+  if (own === 'owner') return true;
+  return own === 'manager' && !target.some((role) => role === 'owner' || role === 'manager');
+}
 
 export function memberName(member: AssignableMember): string {
   if (member.displayName) return member.displayName;
