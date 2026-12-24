@@ -105,6 +105,10 @@ ENV.md and set on Railway, Coolify or GitHub.
   was added by hand after the backfill so a contact form is not refused.
   An owner changes a key's lead types in Settings → Integrations ("Edit lead
   types").
+- **CanadaWide's staff cutover: 2026-12-24.** Staff work CanadaWide leads only
+  in the CRM; the old admin's lead and order pages are view-only (`CRM_LEADS`
+  in Get Canada Sim). The three staff roles (Owner, Manager, Agent; migrations
+  0072 and 0073) are live since the same day.
 - **Histories.** All CanadaWide leads and Get Canada Sim's orders and partner
   applications from before the CRM, with notes, reminders as tasks, SIM
   numbers, change request history and document copies, are in the CRM
@@ -138,10 +142,6 @@ ENV.md and set on Railway, Coolify or GitHub.
 
 ## 3. Waiting for the owner
 
-- **Three staff roles: migrations 0072 and 0073**. Not applied. The order
-  matters: 0072 (the `manager` value) before the backend is deployed, 0073
-  (Hiring members become agents) after it is live. _How:_
-  [database runbook](RUNBOOKS/database.md#0072-and-0073-three-staff-roles).
 - **Migration 0048**. Not applied: the tool asked for the owner's confirmation
   and got no answer. Nothing breaks without it; a rescued Get Canada Sim order
   whose name or email is completed later is still not copied to the old admin.
@@ -190,10 +190,9 @@ ENV.md and set on Railway, Coolify or GitHub.
   directly. _How:_ Vercel → CanadaWide → Environment Variables:
   `CRM_ID_STEP=on` for Production, redeploy. Then drop the last two anonymous
   policies (§5).
-- **CanadaWide's staff cutover**. Staff still use the old admin. _How:_ On a
-  day the owner picks: re-run the import
-  ([RUNBOOKS/legacy-import.md](RUNBOOKS/legacy-import.md)), then staff work
-  only in the CRM; then the cutover clean-up (§4).
+- **CanadaWide's last old-admin data**. Two scripts, prepared and not run: the
+  ID photos only the old admin holds, and the new-lead email. _How:_
+  [RUNBOOKS/legacy-import.md](RUNBOOKS/legacy-import.md#leaving-the-old-admin).
 - **CanadaWide's email style**. Not recorded as set. _How:_ Settings → Email →
   Style "Website hero", brand colour `#0966ff`, accent `#c0ff72`.
 - **CanadaWide intake fallback**. Prepared, not applied. CanadaWide's side is
@@ -254,7 +253,7 @@ submission so a retry never makes a second order.
 - **Cross-site inbox, contact page, split and merge of contacts** (not
   started): one query per site the member belongs to, a page with one
   person's leads across sites, audited split/merge.
-- **Cutover clean-up**, once CanadaWide's staff are on the CRM: a migration
+- **Cutover clean-up**, when the old admin is removed: a migration
   dropping the 0002 mirror and the 0005/0006 identity mirror functions, and
   removing the Internet and Mobility Leads pages from the Get Canada Sim
   admin. The same for the 0041 mirror when the old Get Canada Sim admin is

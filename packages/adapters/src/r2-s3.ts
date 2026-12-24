@@ -350,6 +350,7 @@ export class S3R2DocumentStore implements R2DocumentStore {
       input.sourceKey,
       this.scopedKey(input.workspaceId, input.candidateKey),
       input.maxBytes,
+      { requireSignature: true, sourceBucket: input.sourceBucket },
     );
     if (inspected.status === 'missing') return { status: 'rejected', reason: 'source_missing' };
     if (inspected.status !== 'read') return { status: 'rejected', reason: inspected.status };
@@ -456,6 +457,7 @@ export class S3R2DocumentStore implements R2DocumentStore {
     sourceKey: string,
     candidateKey: string,
     maxBytes: number,
+    options?: { requireSignature: true; sourceBucket?: string },
   ): Promise<
     | { status: 'missing' | 'too_large' | 'unsupported_signature' }
     | { status: 'read'; bytes: Uint8Array; detectedMediaType: DocumentMediaType }
@@ -470,7 +472,7 @@ export class S3R2DocumentStore implements R2DocumentStore {
     sourceKey: string,
     candidateKey: string,
     maxBytes: number,
-    options: { requireSignature: boolean } = { requireSignature: true },
+    options: { requireSignature: boolean; sourceBucket?: string } = { requireSignature: true },
   ): Promise<
     | { status: 'missing' | 'too_large' | 'unsupported_signature' }
     | { status: 'read'; bytes: Uint8Array; detectedMediaType?: DocumentMediaType }
@@ -479,7 +481,7 @@ export class S3R2DocumentStore implements R2DocumentStore {
       method: 'PUT',
       key: candidateKey,
       headers: {
-        'x-amz-copy-source': `/${this.config.bucket}/${encodeKey(sourceKey)}`,
+        'x-amz-copy-source': `/${options.sourceBucket ?? this.config.bucket}/${encodeKey(sourceKey)}`,
         'content-type': 'application/octet-stream',
         'content-disposition': 'attachment',
         'x-amz-metadata-directive': 'REPLACE',

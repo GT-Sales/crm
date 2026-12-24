@@ -105,8 +105,8 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0066, 0067   | `staff_sign_ins` (each staff sign-in, once per Auth session), its record and read functions, and a backfill of the sign-ins Supabase Auth still knows           | 2026-12-24              |
 | 0068, 0069   | `staff_photos` (one photo per staff member), its save and list functions, and `staff_profile()`, which the admin asks before it opens                           | 2026-12-24              |
 | 0070, 0071   | `automation_connections` (the apps automations send leads to, keys sealed), its runtime privileges and FORCE RLS; the `send_data` step kind                     | 2026-12-24              |
-| 0072         | `manager` added to `role_name`; before the backend that uses it                                                                                                 | **Not applied**         |
-| 0073         | members and invitations with the retired `hiring` role get `leads` (Agent); after that backend is live                                                          | **Not applied**         |
+| 0072         | `manager` added to `role_name`; before the backend that uses it                                                                                                 | 2026-12-24              |
+| 0073         | members and invitations with the retired `hiring` role get `leads` (Agent); after that backend is live                                                          | 2026-12-24              |
 
 "By 2026-11-19" means the migration was found applied when the whole
 database was checked that day. What each migration contains is its SQL file
@@ -482,7 +482,7 @@ CI value on that database, which is why the name must end in `_test`.
 
 ## 0072 and 0073 three staff roles
 
-0072 only adds the enum value `manager`; the running backend ignores it. Apply it, on its own, before deploying the backend that offers Manager: until then inviting a manager fails.
+Both applied on 2026-12-24, in this order. 0072 only adds the enum value `manager`; the running backend ignores it. Apply it, on its own, before deploying the backend that offers Manager: until then inviting a manager fails.
 
 0073 gives every member and invitation with the `hiring` role the `leads` role (shown as Agent) and takes `hiring` away. Apply it after that backend is live: the older one does not let `leads` open Hiring. Safe to run twice. Check that no one holds a retired role:
 

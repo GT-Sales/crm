@@ -249,8 +249,8 @@ A SIN (CanadaWide mobility) is sealed with `cipher.ts` (AES-256-GCM, key
 `SENSITIVE_FIELDS_KEY` held only by the backend) on intake; shown as
 `*** *** 123`; a full reveal needs `sensitive.reveal` and writes an audit
 event. Documents: private bucket, signed URLs, audited downloads.
-CanadaWide's `public.mobility_id_uploads` (SINs in plain text) are not
-imported.
+CanadaWide's older SINs were sealed out of `public.mobility_id_uploads`
+(migration 0065); its ID photos are copied onto their leads as documents.
 
 ### 5.10 Left out or optional
 
@@ -281,14 +281,14 @@ views, plans and Archive, order tools and customer email, Get Canada Sim's
 orders and customer tracking, the source report and the intake check,
 automation flows, and Ask AI. Not finished:
 
-| Work                                                | State                                                                                   |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| CanadaWide's ID step through the CRM                | Built; waits for `CRM_ID_STEP=on` on CanadaWide.                                        |
-| CanadaWide's staff cutover and the cutover clean-up | Waits for the owner's day; then drop the 0002 mirror and the identity mirror functions. |
-| Retiring the old Get Canada Sim admin               | The owner's call; then drop the 0041 mirror.                                            |
-| Cross-site inbox, contact page, split and merge     | Not started.                                                                            |
-| Modelling `partner_application`, `contact_message`  | Not started.                                                                            |
-| Backups' restore drill                              | Not recorded as done.                                                                   |
+| Work                                               | State                                                                             |
+| -------------------------------------------------- | --------------------------------------------------------------------------------- |
+| CanadaWide's ID step through the CRM               | Built; waits for `CRM_ID_STEP=on` on CanadaWide.                                  |
+| CanadaWide's cutover clean-up                      | Staff moved on 2026-12-24; drop the 0002 and identity mirrors with the old admin. |
+| Retiring the old Get Canada Sim admin              | The owner's call; then drop the 0041 mirror.                                      |
+| Cross-site inbox, contact page, split and merge    | Not started.                                                                      |
+| Modelling `partner_application`, `contact_message` | Not started.                                                                      |
+| Backups' restore drill                             | Not recorded as done.                                                             |
 
 The full list with owner steps is [HANDOFF.md](HANDOFF.md) §3 and §4.
 

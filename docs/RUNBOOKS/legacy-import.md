@@ -1,8 +1,8 @@
 # Legacy imports and mirrors
 
 Both sites' histories from before the CRM were imported on 2026-10-27 by
-re-runnable scripts in `packages/db/sql/`. CanadaWide's import runs once
-more at its staff cutover. **Get Canada Sim's import must never run again.**
+scripts in `packages/db/sql/`. CanadaWide's ran for the last time at its staff
+cutover on 2026-12-24. **Neither import may run again.**
 
 ## CanadaWide historical import
 
@@ -22,7 +22,7 @@ use), with:
 | `reminder_at`, `reminder_note`, `reminder_done_at` | a task: title from the note (or "Follow up"), due at noon UTC that day, `done` with `reminder_done_at` as its completion |
 | `consent_version`                                  | `cw-legacy-import` (the old tables never recorded one)                                                                   |
 | (no "New" badge in the old admin)                  | an `opened` system entry by the "Old admin", dated the lead's creation, so imported leads carry no "New" badge           |
-| `mobility_id_uploads` (licence photos, SINs)       | **not imported** (PLAN.md §5.9)                                                                                          |
+| `mobility_id_uploads` (licence photos, SINs)       | not by this script ([leaving the old admin](#leaving-the-old-admin); PLAN.md §5.9)                                       |
 
 ### Running it
 
@@ -40,9 +40,10 @@ opened in the CRM: only leads that came through the CRM's intake.
 
 ### Re-running it
 
-Run it again **right before staff move to the CRM**, and whenever new leads
-reach the legacy tables before the staff cutover (HANDOFF.md §3): until
-then the old admin is still where staff change statuses and notes. Every run is safe to repeat:
+**Do not run it again.** It last ran on 2026-12-24, when staff moved to the CRM
+and the old admin became view-only. A run now would put the old, frozen stage
+back on every lead nobody has worked in the CRM yet. How runs behaved until
+then:
 
 - a lead is inserted once; later runs carry the old admin's stage and trash
   over, **except onto a lead someone already worked in the CRM** (any timeline
@@ -65,6 +66,29 @@ an earlier one wrote.
 The rehearsal is `apps/backend/tests/canadawide-legacy-import.integration.test.ts`
 (replica legacy tables in `tests/support/legacy-canadawide.ts`, shared with the
 mirror suite under an advisory lock).
+
+## Leaving the old admin
+
+What CanadaWide's old admin still did after the cutover, and how it moves. Run
+both as `postgres`, each file in one go; both are safe to run again. The
+rehearsal is `apps/backend/tests/canadawide-old-admin-exit.integration.test.ts`.
+
+**ID photos** (`packages/db/sql/canadawide-id-files.sql`). Photos sent before
+the ID step moved to the CRM are only in the `mobility-ids` bucket. The script
+queues one `legacy_document_import` job per photo whose lead has no ID in the
+CRM; the backend must first be on a version that reads `sourceBucket`, or the
+jobs fail as `invalid_job_payload`. The photo appears under the lead's
+Documents, and the customer's credit check consent as a dated note. The last
+result row must end at `queued`, `failed`, `skipped` and `missing` all `0`.
+The originals stay until the owner has them removed.
+
+**New-lead emails** (`packages/db/sql/canadawide-lead-alerts.sql`). Turns on the
+automation "New lead: email the team" and makes the old alert
+(`lead_notifications` → n8n) skip a lead the CRM holds. Keep the old alert: it
+is what emails a lead the website saved in the old tables while the CRM was
+down ([intake-fallback.md](intake-fallback.md)), for which no automation runs.
+To undo, turn the automation off and restore the trigger function without its
+`if exists` block, together.
 
 ## Get Canada Sim historical import (finished)
 
