@@ -1,20 +1,23 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   DEFAULT_LEAD_VIEW_STATE,
-  isValidLeadPropertyFilter,
+  isValidLeadListFilter,
   leadCountdownField,
   leadExportPropertyField,
   leadPropertyOperators,
   leadTypeCatalog,
   leadTypeEntry,
   leadTypeLabel,
+  type FilterableLeadProperty,
   type LeadExportFilter,
+  type LeadOwnFilterKey,
   type LeadPropertyFilter,
   type LeadPropertyOperator,
+  type LeadStageDefinition,
   type LeadTableColumn,
   type SavedView,
   type SavedViewState,
@@ -49,8 +52,9 @@ import {
   TableIcon,
   XIcon,
 } from 'lucide-react';
-import { getLeadsSummary, setLeadArchived } from '../../lib/api';
+import { getLeadsSummary, prefetchStaffLead, setLeadArchived } from '../../lib/api';
 import { todayDay } from '../../lib/dates';
+import { replaceAddress } from '../../lib/shallow-url';
 import { memberName } from '../../lib/people';
 import { describeError } from '../../lib/error-text';
 import { useResource } from '../../lib/use-resource';
@@ -66,7 +70,14 @@ import {
 } from './inbox-query';
 import { useInboxViews } from './use-inbox-views';
 import { useInboxQuery } from './use-inbox-query';
-import { propertyFilterParts, propertyOperatorLabel } from './lead-fields';
+import {
+  localDayStart,
+  offeredProperties,
+  offeredSources,
+  propertyFilterParts,
+  propertyOperatorLabel,
+  sortedByLabel,
+} from './lead-fields';
 import { LeadExportDialog } from './lead-export-dialog';
 import { LeadRecordContent } from './lead-record';
 import { LeadsBoard } from './leads-board';
@@ -117,6 +128,38 @@ import {
 
 const SEARCH_DELAY_MS = 300;
 
+/** The filter list's keys for the lead's own fields; no property has them. */
+const STAGE_FIELD = 'stage';
+const ASSIGNEE_FIELD = 'assignee';
+const SOURCE_FIELD = 'source' satisfies LeadOwnFilterKey;
+const RECEIVED_FIELD = 'createdAt' satisfies LeadOwnFilterKey;
+
+/** How each of the lead's own fields is matched; a property by its kind's operators. */
+function filterOperators(field: FilterableLeadProperty): readonly LeadPropertyOperator[] {
+  switch (field.key) {
+    case STAGE_FIELD:
+    case ASSIGNEE_FIELD:
+      return ['eq'];
+    case SOURCE_FIELD:
+      return ['eq', 'in'];
+    case RECEIVED_FIELD:
+      return ['gte', 'lte', 'eq'];
+    default:
+      return leadPropertyOperators(field.kind);
+  }
+}
+
+/** The stages of these lead types in catalogue order, each key once. */
+function stagesOf(leadTypes: readonly string[]): LeadStageDefinition[] {
+  const byKey = new Map<string, LeadStageDefinition>();
+  for (const leadType of leadTypes) {
+    for (const stage of leadTypeEntry(leadType)?.stages ?? []) {
+      if (!byKey.has(stage.key)) byKey.set(stage.key, stage);
+    }
+  }
+  return [...byKey.values()];
+}
+
 /** The same columns, in any order. */
 function sameColumnSet(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((key) => b.includes(key));
@@ -137,7 +180,6 @@ const BULK_ARCHIVE_MAX = 100;
 const soleTypeBySite = new Map<string, string | undefined>();
 
 export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
-  const router = useRouter();
   const pathname = usePathname();
   const workspace = useLeadWorkspace(workspaceSlug);
   const { workspaceId, accessToken, members } = workspace;
@@ -203,7 +245,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   function openQuery(next: InboxQuery, search: string) {
     latestQuery.current = next;
     latestUrl.current = search.slice(1);
-    router.replace(`${pathname}${search}`, { scroll: false });
+    replaceAddress(`${pathname}${search}`);
   }
   function update(patch: Partial<InboxQuery>) {
     const base = latestQuery.current;
@@ -233,6 +275,12 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
         ? keepUnreadProperties(inboxSearch(next), latestUrl.current, {})
         : inboxSearch(next),
     );
+  }
+  /** Reads the lead the pointer rests on, so the panel opens filled in. */
+  function prefetchPanelLead(lead: string) {
+    if (accessToken && workspaceId && lead !== latestQuery.current.lead) {
+      prefetchStaffLead(accessToken, workspaceId, lead);
+    }
   }
   // Closing the panel hands focus back to the lead's row in the list, and
   // asks for the list and the counts again when something was saved in the
@@ -338,8 +386,8 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     const rest = params.toString();
     const search = archivedFirst ? `?archived=1${rest ? `&${rest}` : ''}` : rest ? `?${rest}` : '';
     latestUrl.current = search.slice(1);
-    router.replace(`${pathname}${search}`, { scroll: false });
-  }, [urlKey, workspaceId, workspaceSlug, pathname, router, setSearchTerm]);
+    replaceAddress(`${pathname}${search}`);
+  }, [urlKey, workspaceId, workspaceSlug, pathname, setSearchTerm]);
 
   // The property columns wait for the site's catalogue: the backend refuses a
   // list that asks for one the site has hidden (City on a site without it).
@@ -451,28 +499,66 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
             : totalActive
       : undefined;
 
-  // Only the properties this site's leads hold data for: sites share the lead
-  // types, so a type also names fields another site's form asks. All of them
-  // until the summary is here, or when the backend does not say.
   const summaryTypes = summary.data?.types;
-  const siteProperties = useMemo(() => catalog.filterable(query.type), [catalog, query.type]);
-  const availableProperties = useMemo(() => {
-    if (!summaryTypes?.every((entry) => entry.usedProperties !== undefined)) return siteProperties;
-    const used = new Set(
-      summaryTypes
-        .filter((entry) => !query.type || entry.leadType === query.type)
-        .flatMap((entry) => entry.usedProperties ?? []),
-    );
-    return siteProperties.filter((property) => used.has(property.key));
-  }, [siteProperties, query.type, summaryTypes]);
-  const [filterOpen, setFilterOpen] = useState(false);
-  const [selectedKey, setSelectedKey] = useState<string>(availableProperties[0]?.key ?? '');
-  const selectedProperty =
-    availableProperties.find((entry) => entry.key === selectedKey) ?? availableProperties[0];
-  const operators = useMemo(
-    () => (selectedProperty ? leadPropertyOperators(selectedProperty.kind) : []),
-    [selectedProperty],
+  const siteProperties = useMemo(
+    () => sortedByLabel(catalog.filterable(query.type)),
+    [catalog, query.type],
   );
+  const availableProperties = useMemo(
+    () => offeredProperties(catalog, query.type, summaryTypes),
+    [catalog, query.type, summaryTypes],
+  );
+  // "All leads" offers every stage of the site's types, a shared one (New) once.
+  const stages = stagesOf(
+    query.type ? [query.type] : query.archived ? [] : tabTypes.map((entry) => entry.leadType),
+  );
+  const sources = offeredSources(query.type, summaryTypes);
+  // Stage, assignee, source and the received date are the lead's own, not form
+  // properties: staff look for them in the same list. Stage and assignee set
+  // the same filter as the menu's own controls.
+  const filterFields: FilterableLeadProperty[] = sortedByLabel([
+    ...availableProperties,
+    ...(query.layout === 'table' && stages.length > 0
+      ? [
+          {
+            key: STAGE_FIELD,
+            label: 'Stage',
+            kind: 'choice' as const,
+            options: stages.map((entry) => ({ value: entry.key, label: entry.label })),
+          },
+        ]
+      : []),
+    ...(sources.size > 0
+      ? [
+          {
+            key: SOURCE_FIELD,
+            label: 'Source',
+            kind: 'choice' as const,
+            options: sortedByLabel(
+              [...sources.keys()].map((name) => ({ value: name, label: name })),
+            ),
+          },
+        ]
+      : []),
+    { key: RECEIVED_FIELD, label: 'Received date', kind: 'date' as const },
+    {
+      key: ASSIGNEE_FIELD,
+      label: 'Assignee',
+      kind: 'choice' as const,
+      options: [
+        { value: 'me', label: 'Assigned to me' },
+        { value: 'none', label: 'Unassigned' },
+        ...members
+          .filter((member) => !member.isSelf)
+          .map((member) => ({ value: member.actorId, label: memberName(member) })),
+      ],
+    },
+  ]);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [selectedKey, setSelectedKey] = useState<string>(filterFields[0]?.key ?? '');
+  const selectedProperty =
+    filterFields.find((entry) => entry.key === selectedKey) ?? filterFields[0];
+  const operators = selectedProperty ? filterOperators(selectedProperty) : [];
   const [selectedOp, setSelectedOp] = useState<LeadPropertyOperator>(operators[0] ?? 'eq');
   const [draftValue, setDraftValue] = useState<string>(() =>
     defaultDraftValueFor(selectedProperty),
@@ -480,11 +566,10 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   const [draftMulti, setDraftMulti] = useState<string[]>([]);
 
   useEffect(() => {
-    const nextProp =
-      availableProperties.find((entry) => entry.key === selectedKey) ?? availableProperties[0];
+    const nextProp = filterFields.find((entry) => entry.key === selectedKey) ?? filterFields[0];
     if (!nextProp) return;
     if (nextProp.key !== selectedKey) setSelectedKey(nextProp.key);
-    const nextOps = leadPropertyOperators(nextProp.kind);
+    const nextOps = filterOperators(nextProp);
     if (!nextOps.includes(selectedOp)) setSelectedOp(nextOps[0] ?? 'eq');
     setDraftValue(defaultDraftValueFor(nextProp));
     setDraftMulti(defaultDraftMultiFor(nextProp));
@@ -495,9 +580,9 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
 
   function onSelectProperty(nextKey: string) {
     setSelectedKey(nextKey);
-    const nextProp = availableProperties.find((entry) => entry.key === nextKey);
+    const nextProp = filterFields.find((entry) => entry.key === nextKey);
     if (!nextProp) return;
-    const nextOps = leadPropertyOperators(nextProp.kind);
+    const nextOps = filterOperators(nextProp);
     setSelectedOp(nextOps[0] ?? 'eq');
     setDraftValue(defaultDraftValueFor(nextProp));
     setDraftMulti(defaultDraftMultiFor(nextProp));
@@ -506,8 +591,27 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   function onSubmitFilter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedProperty) return;
+    if (selectedProperty.key === STAGE_FIELD || selectedProperty.key === ASSIGNEE_FIELD) {
+      if (!draftValue) return;
+      update(
+        selectedProperty.key === STAGE_FIELD ? { stage: draftValue } : { assignee: draftValue },
+      );
+      setFilterOpen(false);
+      return;
+    }
     let candidate: LeadPropertyFilter;
-    if (selectedOp === 'empty' || selectedOp === 'notEmpty') {
+    if (selectedProperty.key === SOURCE_FIELD) {
+      const names = selectedOp === 'in' ? draftMulti : [draftValue];
+      candidate = {
+        key: SOURCE_FIELD,
+        op: 'in',
+        value: names.flatMap((name) => sources.get(name) ?? []),
+      };
+    } else if (selectedProperty.key === RECEIVED_FIELD) {
+      const start = localDayStart(draftValue);
+      if (!start) return;
+      candidate = { key: RECEIVED_FIELD, op: selectedOp, value: start };
+    } else if (selectedOp === 'empty' || selectedOp === 'notEmpty') {
       candidate = { key: selectedProperty.key, op: selectedOp };
     } else if (selectedProperty.kind === 'yesNo') {
       candidate = { key: selectedProperty.key, op: selectedOp, value: draftValue !== 'false' };
@@ -544,7 +648,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     } else {
       candidate = { key: selectedProperty.key, op: selectedOp, value: draftValue.trim() };
     }
-    if (!isValidLeadPropertyFilter(candidate, query.type, catalog)) return;
+    if (!isValidLeadListFilter(candidate, query.type, catalog)) return;
     const current = latestQuery.current.where ?? [];
     if (current.length >= 10) return;
     const next = [...current, candidate];
@@ -599,7 +703,6 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     update({ hide });
   }
 
-  const stages = query.type ? (leadTypeEntry(query.type)?.stages ?? []) : [];
   const boardType = query.type ?? tabTypes[0]?.leadType;
   const activeBoardType = query.type ?? boardType ?? '';
 
@@ -634,7 +737,10 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   const sort = splitSort(query.sort);
   /** The offered properties plus any the open view already uses, so it can still be changed or cleared. */
   const offeredWith = (inUse: readonly (string | undefined)[]) =>
-    siteProperties.filter((prop) => inUse.includes(prop.key) || availableProperties.includes(prop));
+    siteProperties.filter(
+      (prop) =>
+        inUse.includes(prop.key) || availableProperties.some((entry) => entry.key === prop.key),
+    );
   const sortFields = [
     ...SORT_FIELDS,
     ...offeredWith([sort.field?.replace(/^prop\./, '')]).map((prop) => ({
@@ -818,7 +924,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
           </button>
         ) : null}
 
-        {canUseProperties && availableProperties.length > 0 && selectedProperty ? (
+        {canUseProperties && selectedProperty ? (
           <div className="space-y-3 border-t pt-3">
             <h3 className="text-xs font-medium text-muted-foreground">Property filter</h3>
             <form aria-label="Add filter" onSubmit={onSubmitFilter} className="flex flex-col gap-3">
@@ -829,7 +935,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
                   value={selectedProperty.key}
                   onChange={(event) => onSelectProperty(event.target.value)}
                 >
-                  {availableProperties.map((prop) => (
+                  {filterFields.map((prop) => (
                     <option key={prop.key} value={prop.key}>
                       {prop.label}
                     </option>
@@ -1608,6 +1714,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
                 openId: query.lead,
                 href: (leadId) => `${pathname}${inboxSearch({ ...query, lead: leadId })}`,
                 onOpen: setPanelLead,
+                onHover: prefetchPanelLead,
               }}
             />
           ) : (
@@ -1633,6 +1740,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
                 openId: query.lead,
                 href: (leadId) => `${pathname}${inboxSearch({ ...query, lead: leadId })}`,
                 onOpen: setPanelLead,
+                onHover: prefetchPanelLead,
               }}
             />
           )}

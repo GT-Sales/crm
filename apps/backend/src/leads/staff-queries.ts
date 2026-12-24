@@ -24,7 +24,7 @@ import {
 } from '@gt-sales/contracts';
 import { z } from 'zod';
 import { toLeadOrder } from './order.js';
-import { deriveSource } from './source.js';
+import { deriveSource, sourceLabelSql } from './source.js';
 import {
   type LeadFilters,
   calendarDay,
@@ -613,6 +613,31 @@ export async function selectUsedProperties(
   }
   for (const keys of used.values()) keys.sort();
   return used;
+}
+
+/** The most source labels the summary names per type. */
+const SUMMARY_SOURCES_MAX = 200;
+
+/** Each type's source labels on active leads, the most common first. Binds nothing, as `selectLeadSummary`. */
+export async function selectLeadSources(
+  tx: TenantTransaction,
+): Promise<ReadonlyMap<string, string[]>> {
+  const rows = await tx.execute<{ [key: string]: unknown; leadType: string; source: string }>(sql`
+    select l.lead_type as "leadType", ${sourceLabelSql(sql`l.attribution`)} as source
+    from app.leads l
+    where l.workspace_id = ${contextWorkspaceId}
+      and l.deleted_at is null
+      and l.customer_data_restricted_at is null
+    group by 1, 2
+    order by 1, count(*) desc, 2
+  `);
+  const sources = new Map<string, string[]>();
+  for (const row of rows) {
+    const labels = sources.get(row.leadType) ?? [];
+    if (labels.length < SUMMARY_SOURCES_MAX) labels.push(row.source);
+    sources.set(row.leadType, labels);
+  }
+  return sources;
 }
 
 export interface LeadStats {

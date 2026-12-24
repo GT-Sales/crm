@@ -208,7 +208,7 @@ export interface UpdateTaskInput extends WriteScope {
 export interface LeadWorkStore {
   /**
    * With `dueBy`, each type also counts its leads with a follow-up due by that
-   * day; with `usedProperties`, it names its properties that hold data.
+   * day; with `usedProperties`, it names its properties that hold data and its sources.
    */
   summary(
     input: Scope & { dueBy?: string; usedProperties?: boolean },
@@ -228,10 +228,10 @@ export interface LeadWorkStore {
   ): Promise<LeadBoardColumn[]>;
   /**
    * `includeWork: false` skips the timeline, tasks, related requests, identities, documents and custom values for a caller who may not see them.
-   * `catalog` is the site's property catalogue, loaded once for the request.
+   * `catalog` is the site's property catalogue, read with the lead when absent.
    */
   getLead(
-    input: Scope & { leadId: string; includeWork: boolean; catalog: PropertyCatalog },
+    input: Scope & { leadId: string; includeWork: boolean; catalog?: PropertyCatalog },
   ): Promise<LeadWorkResult | undefined>;
   previewAiLeadUpdate?(
     input: Scope & { leadId: string; field: AiLeadUpdateDraft['field'] },

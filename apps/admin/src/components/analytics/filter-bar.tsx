@@ -7,6 +7,7 @@ import {
   analyticsRangeDays,
   leadTypeLabel,
   type AnalyticsCompare,
+  type LeadTypeCount,
   type PropertyCatalog,
 } from '@gt-sales/contracts';
 import { Button, NativeSelect, Popover, PopoverContent, PopoverTrigger, cn } from '@gt-sales/ui';
@@ -316,6 +317,7 @@ export function FilterBar({
   leadType,
   options,
   catalog,
+  summaryTypes,
   onChange,
   today = utcToday(),
 }: {
@@ -325,6 +327,8 @@ export function FilterBar({
   options: FilterOptions;
   /** The site's lead fields, for filters on any of them. */
   catalog: PropertyCatalog;
+  /** The leads summary's types with their properties in use, once loaded. */
+  summaryTypes: readonly LeadTypeCount[] | undefined;
   onChange(next: DashboardState): void;
   today?: string;
 }) {
@@ -606,6 +610,7 @@ export function FilterBar({
                   <FieldFilterForm
                     catalog={catalog}
                     leadType={leadType}
+                    types={summaryTypes}
                     filters={fields}
                     onChange={setFields}
                   />

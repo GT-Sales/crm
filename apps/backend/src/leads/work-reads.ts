@@ -7,6 +7,7 @@ import {
   type PropertyCatalog,
 } from '@gt-sales/contracts';
 import type { Scope } from '../tenant-scope.js';
+import { loadPropertyCatalog } from '../properties/catalog.js';
 import type { LeadFilters } from './lead-filters.js';
 import { selectLeadWithWork } from './lead-work-queries.js';
 import {
@@ -14,6 +15,7 @@ import {
   selectLeadDetail,
   selectLeadStats,
   selectLeadSummary,
+  selectLeadSources,
   selectUsedProperties,
 } from './staff-queries.js';
 
@@ -24,15 +26,17 @@ export class LeadReads {
   summary(input: Scope & { dueBy?: string; usedProperties?: boolean }) {
     return this.database.withTenantTx(input, async (tx) => {
       if (!input.usedProperties) return selectLeadSummary(tx, input.dueBy);
-      const [summary, used] = await Promise.all([
+      const [summary, used, sources] = await Promise.all([
         selectLeadSummary(tx, input.dueBy),
         selectUsedProperties(tx),
+        selectLeadSources(tx),
       ]);
       return {
         ...summary,
         types: summary.types.map((entry) => ({
           ...entry,
           usedProperties: used.get(entry.leadType) ?? [],
+          sources: sources.get(entry.leadType) ?? [],
         })),
       };
     });
@@ -67,12 +71,15 @@ export class LeadReads {
     return this.database.withTenantTx(input, (tx) => selectLeadBoard(tx, filters, perStage));
   }
 
-  getLead(input: Scope & { leadId: string; includeWork: boolean; catalog: PropertyCatalog }) {
+  getLead(input: Scope & { leadId: string; includeWork: boolean; catalog?: PropertyCatalog }) {
     return this.database.withTenantTx(input, async (tx) => {
+      // In this transaction rather than one of its own before it, which costs
+      // three more round trips to the database (begin, context, commit).
+      const catalog = input.catalog ?? (await loadPropertyCatalog(tx));
       if (input.includeWork) {
-        return selectLeadWithWork(tx, input.workspaceId, input.leadId, input.catalog);
+        return selectLeadWithWork(tx, input.workspaceId, input.leadId, catalog);
       }
-      const detail = await selectLeadDetail(tx, input.workspaceId, input.leadId, input.catalog);
+      const detail = await selectLeadDetail(tx, input.workspaceId, input.leadId, catalog);
       if (!detail) return undefined;
       // Custom values and the order travel with contact visibility, as the form does.
       const { customValues: _customValues, order: _order, ...rest } = detail;

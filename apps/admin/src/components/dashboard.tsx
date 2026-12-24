@@ -110,7 +110,9 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
 
   const loadSummary = useMemo(
     () =>
-      accessToken && workspaceId ? () => getLeadsSummary(accessToken, workspaceId) : undefined,
+      accessToken && workspaceId
+        ? () => getLeadsSummary(accessToken, workspaceId, { usedProperties: '1' })
+        : undefined,
     [accessToken, workspaceId],
   );
   const summary = useResource(loadSummary);
@@ -226,6 +228,7 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
           leadType={leadType}
           onChange={update}
           catalog={properties.catalog}
+          summaryTypes={summary.data?.types}
           options={{
             types,
             sources: (offered?.sources ?? [])

@@ -7397,6 +7397,10 @@
                           "usedProperties": {
                             "type": "array",
                             "items": { "type": "string", "pattern": "^[a-z][A-Za-z0-9_]{0,63}$" }
+                          },
+                          "sources": {
+                            "type": "array",
+                            "items": { "type": "string", "minLength": 1 }
                           }
                         },
                         "required": ["leadType", "total"],

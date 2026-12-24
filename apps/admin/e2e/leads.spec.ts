@@ -52,6 +52,68 @@ async function openInboxMenu(page: Page, name: 'Filters' | 'View options' | 'Sav
   if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
 }
 
+test('a click opens the panel at once, with one loading bar, whatever the page server does', async ({
+  page,
+}) => {
+  await page.goto('/w/canadawide/leads?type=internet');
+  const row = page.getByRole('link', { name: 'Avery Example', exact: true });
+  await expect(row).toBeVisible();
+  const bar = page.getByTestId('top-loading-bar');
+  await expect(bar).toHaveAttribute('data-phase', 'idle');
+
+  // The admin's own server never answers a page request, and the backend is
+  // as far away as in production.
+  let inboxRequests = 0;
+  await page.route(
+    (url) => url.searchParams.has('_rsc'),
+    (route) => {
+      // "Open full page" reads its own page ahead, which is fine: only the inbox's own counts.
+      if (new URL(route.request().url()).pathname.endsWith('/leads')) inboxRequests++;
+    },
+  );
+  await page.route(/\/leads\/[0-9a-f-]{36}(\/opened)?$/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    if (route.request().method() !== 'GET') return route.continue();
+    // Always a lead nobody has opened, so opening it is recorded too: an
+    // earlier spec file, or a retry, may already have opened this one.
+    const response = await route.fetch();
+    const record: { lead: Record<string, unknown> } = await response.json();
+    await route.fulfill({
+      response,
+      json: { ...record, lead: { ...record.lead, isNew: true } },
+    });
+  });
+  const opened = page.waitForResponse(/\/opened$/);
+  await bar.evaluate((element) => {
+    const phases: string[] = [];
+    Object.assign(window, { barPhases: phases });
+    new MutationObserver(() => phases.push(element.getAttribute('data-phase') ?? '')).observe(
+      element,
+      { attributes: true, attributeFilter: ['data-phase'] },
+    );
+  });
+
+  // The row's date, not the name: the whole row opens the lead. The first cell is its checkbox.
+  await page
+    .getByRole('row', { name: /Avery Example/ })
+    .getByRole('cell')
+    .nth(1)
+    .click();
+  const panel = page.getByRole('complementary', { name: 'Lead', exact: true });
+  await expect(panel).toBeVisible({ timeout: 500 });
+  await expect(page).toHaveURL(/lead=/);
+  await expect(
+    panel.getByRole('heading', { name: 'Contact & customer', exact: true }),
+  ).toBeVisible();
+  await opened;
+  await expect(bar).toHaveAttribute('data-phase', 'idle');
+  // Long enough for a second bar to have shown itself.
+  await page.waitForTimeout(400);
+  const phases = await page.evaluate((): unknown => Reflect.get(window, 'barPhases'));
+  expect(phases).toEqual(['loading', 'finishing', 'fading', 'idle']);
+  expect(inboxRequests).toBe(0);
+});
+
 test('a delayed saved view list does not block rows or the lead panel', async ({ page }) => {
   const counts = { members: 0, properties: 0, views: 0 };
   page.on('request', (request) => {

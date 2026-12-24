@@ -5,6 +5,7 @@ import { isLeadStage } from './lead-types';
 import { propertyKeySchema, type PropertyCatalog } from './properties';
 import { leadTypeSchema } from './leads';
 import {
+  isLeadOwnFilterKey,
   leadAssigneeFilterSchema,
   leadPropertyFilterListSchema,
   leadSortSchema,
@@ -168,7 +169,7 @@ export function cleanSavedViewState(
     ...rest,
     ...(keepStage ? { stage } : {}),
     ...(keepSort ? { sort } : {}),
-    where: state.where.filter((filter) => usable.has(filter.key)),
+    where: state.where.filter((filter) => isLeadOwnFilterKey(filter.key) || usable.has(filter.key)),
     columns: state.columns.filter((key) => usable.has(key)),
   };
 }
