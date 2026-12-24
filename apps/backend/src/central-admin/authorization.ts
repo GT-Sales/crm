@@ -11,6 +11,7 @@ const centralActions = [
   'central.session',
   'central.sites',
   'central.overview',
+  'central.people',
   'settings.read',
   'settings.save',
 ] as const;

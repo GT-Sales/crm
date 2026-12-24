@@ -249,8 +249,8 @@ it('lists what needs attention with a link to where it is fixed', async () => {
   expect(screen.getByRole('link', { name: 'Open plans, North' }).getAttribute('href')).toBe(
     '/w/north/settings/plans',
   );
-  expect(screen.getByRole('link', { name: 'Open team, North' }).getAttribute('href')).toBe(
-    '/w/north/settings/team',
+  expect(screen.getByRole('link', { name: 'Open people, North' }).getAttribute('href')).toBe(
+    '/central/staff',
   );
   expect(screen.getByText('New leads, last 30 days').parentElement?.textContent).toContain('12');
   expect(screen.queryByText('Former site')).toBeNull();

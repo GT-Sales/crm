@@ -18,7 +18,7 @@ import { TEST_RUNTIME_PASSWORD } from '@gt-sales/db/test-helpers';
 const migrationUrl = disposableTestDatabaseUrl();
 const databaseTest = migrationUrl ? describe : describe.skip;
 
-const SITE = '18000000-0000-4000-8000-000000008701';
+const SITE = '18000000-0000-4000-8000-000000008711';
 const OWNER_A = '28000000-0000-4000-8000-00000000870a';
 const OWNER_B = '28000000-0000-4000-8000-00000000870b';
 const MEMBER = '28000000-0000-4000-8000-00000000870c';
