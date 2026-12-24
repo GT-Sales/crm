@@ -732,7 +732,8 @@
                                 "finance",
                                 "content",
                                 "viewer",
-                                "hiring"
+                                "hiring",
+                                "manager"
                               ]
                             }
                           },
@@ -1301,7 +1302,8 @@
                                       "finance",
                                       "content",
                                       "viewer",
-                                      "hiring"
+                                      "hiring",
+                                      "manager"
                                     ]
                                   }
                                 },
@@ -1340,7 +1342,8 @@
                                       "finance",
                                       "content",
                                       "viewer",
-                                      "hiring"
+                                      "hiring",
+                                      "manager"
                                     ]
                                   }
                                 },
@@ -1929,7 +1932,8 @@
                                   "finance",
                                   "content",
                                   "viewer",
-                                  "hiring"
+                                  "hiring",
+                                  "manager"
                                 ]
                               }
                             },
@@ -2176,21 +2180,9 @@
                       "operation": { "type": "string", "const": "invite" },
                       "roles": {
                         "minItems": 1,
-                        "maxItems": 8,
+                        "maxItems": 3,
                         "type": "array",
-                        "items": {
-                          "type": "string",
-                          "enum": [
-                            "owner",
-                            "leads",
-                            "orders",
-                            "partners",
-                            "finance",
-                            "content",
-                            "viewer",
-                            "hiring"
-                          ]
-                        }
+                        "items": { "type": "string", "enum": ["owner", "manager", "leads"] }
                       }
                     },
                     "required": ["workspaceId", "email", "operation", "roles"],
@@ -2218,21 +2210,9 @@
                       },
                       "roles": {
                         "minItems": 1,
-                        "maxItems": 8,
+                        "maxItems": 3,
                         "type": "array",
-                        "items": {
-                          "type": "string",
-                          "enum": [
-                            "owner",
-                            "leads",
-                            "orders",
-                            "partners",
-                            "finance",
-                            "content",
-                            "viewer",
-                            "hiring"
-                          ]
-                        }
+                        "items": { "type": "string", "enum": ["owner", "manager", "leads"] }
                       }
                     },
                     "required": ["workspaceId", "email", "operation", "membershipId", "roles"],
@@ -3080,7 +3060,8 @@
                                 "finance",
                                 "content",
                                 "viewer",
-                                "hiring"
+                                "hiring",
+                                "manager"
                               ]
                             }
                           },
@@ -4111,7 +4092,8 @@
                               "finance",
                               "content",
                               "viewer",
-                              "hiring"
+                              "hiring",
+                              "manager"
                             ]
                           }
                         },
@@ -4597,21 +4579,9 @@
                   },
                   "roles": {
                     "minItems": 1,
-                    "maxItems": 8,
+                    "maxItems": 3,
                     "type": "array",
-                    "items": {
-                      "type": "string",
-                      "enum": [
-                        "owner",
-                        "leads",
-                        "orders",
-                        "partners",
-                        "finance",
-                        "content",
-                        "viewer",
-                        "hiring"
-                      ]
-                    }
+                    "items": { "type": "string", "enum": ["owner", "manager", "leads"] }
                   }
                 },
                 "required": ["email", "roles"]
@@ -4659,7 +4629,8 @@
                                 "finance",
                                 "content",
                                 "viewer",
-                                "hiring"
+                                "hiring",
+                                "manager"
                               ]
                             }
                           },
@@ -5360,7 +5331,8 @@
                           "finance",
                           "content",
                           "viewer",
-                          "hiring"
+                          "hiring",
+                          "manager"
                         ]
                       }
                     },
@@ -5571,21 +5543,9 @@
                 "properties": {
                   "roles": {
                     "minItems": 1,
-                    "maxItems": 8,
+                    "maxItems": 3,
                     "type": "array",
-                    "items": {
-                      "type": "string",
-                      "enum": [
-                        "owner",
-                        "leads",
-                        "orders",
-                        "partners",
-                        "finance",
-                        "content",
-                        "viewer",
-                        "hiring"
-                      ]
-                    }
+                    "items": { "type": "string", "enum": ["owner", "manager", "leads"] }
                   }
                 },
                 "required": ["roles"],
@@ -5646,7 +5606,8 @@
                                 "finance",
                                 "content",
                                 "viewer",
-                                "hiring"
+                                "hiring",
+                                "manager"
                               ]
                             }
                           },
@@ -7238,6 +7199,7 @@
                       "properties": {
                         "contacts": { "type": "boolean" },
                         "manage": { "type": "boolean" },
+                        "archive": { "type": "boolean" },
                         "revealSensitive": { "type": "boolean" },
                         "emailCustomer": { "type": "boolean" },
                         "emailReplies": { "type": "boolean" },
@@ -7660,6 +7622,7 @@
                       "properties": {
                         "contacts": { "type": "boolean" },
                         "manage": { "type": "boolean" },
+                        "archive": { "type": "boolean" },
                         "revealSensitive": { "type": "boolean" },
                         "emailCustomer": { "type": "boolean" },
                         "emailReplies": { "type": "boolean" },
@@ -8393,6 +8356,7 @@
                       "properties": {
                         "contacts": { "type": "boolean" },
                         "manage": { "type": "boolean" },
+                        "archive": { "type": "boolean" },
                         "revealSensitive": { "type": "boolean" },
                         "emailCustomer": { "type": "boolean" },
                         "emailReplies": { "type": "boolean" },
@@ -10388,6 +10352,7 @@
                       "properties": {
                         "contacts": { "type": "boolean" },
                         "manage": { "type": "boolean" },
+                        "archive": { "type": "boolean" },
                         "revealSensitive": { "type": "boolean" },
                         "emailCustomer": { "type": "boolean" },
                         "emailReplies": { "type": "boolean" },
@@ -10831,6 +10796,7 @@
                       "properties": {
                         "contacts": { "type": "boolean" },
                         "manage": { "type": "boolean" },
+                        "archive": { "type": "boolean" },
                         "revealSensitive": { "type": "boolean" },
                         "emailCustomer": { "type": "boolean" },
                         "emailReplies": { "type": "boolean" },
@@ -12382,6 +12348,7 @@
                       "properties": {
                         "contacts": { "type": "boolean" },
                         "manage": { "type": "boolean" },
+                        "archive": { "type": "boolean" },
                         "revealSensitive": { "type": "boolean" },
                         "emailCustomer": { "type": "boolean" },
                         "emailReplies": { "type": "boolean" },
@@ -22605,6 +22572,7 @@
                       "properties": {
                         "contacts": { "type": "boolean" },
                         "manage": { "type": "boolean" },
+                        "archive": { "type": "boolean" },
                         "revealSensitive": { "type": "boolean" },
                         "emailCustomer": { "type": "boolean" },
                         "emailReplies": { "type": "boolean" },
@@ -131162,7 +131130,8 @@
                                 "finance",
                                 "content",
                                 "viewer",
-                                "hiring"
+                                "hiring",
+                                "manager"
                               ]
                             }
                           },
