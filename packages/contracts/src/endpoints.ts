@@ -23,6 +23,13 @@ import {
   reviewFileResponseSchema,
 } from './files';
 import {
+  archiveConnectionResponseSchema,
+  connectionResponseSchema,
+  listConnectionsResponseSchema,
+  saveConnectionRequestSchema,
+  testConnectionResponseSchema,
+} from './automation-connections';
+import {
   activateFlowRequestSchema,
   createFlowRequestSchema,
   flowCatalogResponseSchema,
@@ -1245,6 +1252,55 @@ export const endpoints: readonly EndpointDef[] = [
     auth: 'staff',
     successStatus: 200,
     response: flowCatalogResponseSchema,
+  },
+  {
+    operationId: 'listAutomationConnections',
+    method: 'GET',
+    path: '/api/v1/staff/workspaces/{workspaceId}/automation-connections',
+    summary:
+      'The apps the site’s automations can send a lead to (integration management); a key is never in the answer.',
+    auth: 'staff',
+    successStatus: 200,
+    response: listConnectionsResponseSchema,
+  },
+  {
+    operationId: 'createAutomationConnection',
+    method: 'POST',
+    path: '/api/v1/staff/workspaces/{workspaceId}/automation-connections',
+    summary: 'Add an app to send leads to (integration management). Its key is stored sealed.',
+    auth: 'staff',
+    successStatus: 201,
+    request: saveConnectionRequestSchema,
+    response: connectionResponseSchema,
+  },
+  {
+    operationId: 'updateAutomationConnection',
+    method: 'PUT',
+    path: '/api/v1/staff/workspaces/{workspaceId}/automation-connections/{connectionId}',
+    summary:
+      'Change an app (integration management). Without a new key the stored one stays, unless the address moves to another host.',
+    auth: 'staff',
+    successStatus: 200,
+    request: saveConnectionRequestSchema,
+    response: connectionResponseSchema,
+  },
+  {
+    operationId: 'archiveAutomationConnection',
+    method: 'POST',
+    path: '/api/v1/staff/workspaces/{workspaceId}/automation-connections/{connectionId}/archive',
+    summary: 'Remove an app and erase its key; steps that send to it are skipped.',
+    auth: 'staff',
+    successStatus: 200,
+    response: archiveConnectionResponseSchema,
+  },
+  {
+    operationId: 'testAutomationConnection',
+    method: 'POST',
+    path: '/api/v1/staff/workspaces/{workspaceId}/automation-connections/{connectionId}/test',
+    summary: 'Send one made-up lead to an app now and answer whether it arrived.',
+    auth: 'staff',
+    successStatus: 200,
+    response: testConnectionResponseSchema,
   },
   {
     operationId: 'getAutomation',

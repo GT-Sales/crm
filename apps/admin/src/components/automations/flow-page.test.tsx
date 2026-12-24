@@ -45,6 +45,10 @@ const mocks = vi.hoisted(() => {
     updateEmailTemplate: vi.fn(),
     previewEmailTemplate: vi.fn(),
     sendTestEmail: vi.fn(),
+    listAutomationConnections: vi.fn(),
+    saveAutomationConnection: vi.fn(),
+    archiveAutomationConnection: vi.fn(),
+    testAutomationConnection: vi.fn(),
   };
 });
 
@@ -194,6 +198,10 @@ beforeEach(() => {
     mocks.updateEmailTemplate,
     mocks.previewEmailTemplate,
     mocks.sendTestEmail,
+    mocks.listAutomationConnections,
+    mocks.saveAutomationConnection,
+    mocks.archiveAutomationConnection,
+    mocks.testAutomationConnection,
   ]) {
     mock.mockReset();
   }
@@ -707,6 +715,156 @@ describe('setting it up', () => {
           body: followUp.body,
         },
       );
+    });
+  });
+
+  describe('sending a lead to another app', () => {
+    const APP = '50000000-0000-4000-8000-000000000001';
+    const ROUTINE = 'https://api.anthropic.com/v1/claude_code/routines/trig_01ABC/fire';
+    const connection = {
+      id: APP,
+      name: 'Claude',
+      format: 'claude_routine',
+      url: ROUTINE,
+      auth: 'bearer',
+      headerName: null,
+      hasSecret: true,
+      lastSentAt: null,
+      lastErrorCode: null,
+      lastErrorAt: null,
+    };
+    const choice = { id: APP, name: 'Claude', format: 'claude_routine', lastErrorCode: null };
+    const sendStep = (connectionId: string | null) =>
+      detail({
+        draft: {
+          version: 2,
+          definition: {
+            ...structuredClone(definition),
+            steps: [{ id: 's_send', kind: 'send_data', connectionId, note: '' }],
+          },
+          issues: [],
+        },
+      });
+    const openStep = async () => {
+      open();
+      fireEvent.click(await screen.findByRole('button', { name: /^Send to another app/ }));
+    };
+    const lastSaved = () => JSON.stringify(mocks.saveAutomationDraft.mock.calls.at(-1)?.[3]);
+
+    beforeEach(() => {
+      echoSaves();
+      mocks.getAutomationCatalog.mockResolvedValue({ ...catalog, connections: [choice] });
+      mocks.listAutomationConnections.mockResolvedValue({
+        connections: [connection],
+        requestId: 'req_test',
+      });
+    });
+
+    it('connects Claude inside the automation, uses it, and can test it', async () => {
+      mocks.getAutomation.mockResolvedValue(sendStep(null));
+      mocks.getAutomationCatalog.mockResolvedValueOnce({ ...catalog, connections: [] });
+      mocks.saveAutomationConnection.mockResolvedValue({ connection, requestId: 'req_test' });
+      open();
+      fireEvent.click(within(await status()).getByRole('button', { name: 'Show me' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Connect an app' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Connect an app' });
+      fireEvent.click(within(dialog).getByRole('button', { name: /^Claude/ }));
+      const type = (label: string, value: string) =>
+        fireEvent.change(within(dialog).getByLabelText(label), { target: { value } });
+      type('Web address', 'https://claude.ai/code/routines');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Connect' }));
+      expect(within(dialog).getByText(/ends with \/fire/)).toBeTruthy();
+      expect(within(dialog).getByText('Paste the token.')).toBeTruthy();
+      expect(mocks.saveAutomationConnection).not.toHaveBeenCalled();
+
+      type('Web address', ROUTINE);
+      type('Token', 'sk-test');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Connect' }));
+      const test = await screen.findByRole('button', { name: 'Send a test' });
+      expect(mocks.saveAutomationConnection).toHaveBeenCalledWith('staff-token', WORKSPACE, null, {
+        name: 'Claude',
+        format: 'claude_routine',
+        url: ROUTINE,
+        auth: 'bearer',
+        headerName: null,
+        secret: 'sk-test',
+      });
+      expect(within(dialog).getByLabelText<HTMLInputElement>('Token').value).toBe('');
+      expect(dialog.textContent).toContain('starts your routine for real');
+
+      mocks.testAutomationConnection.mockResolvedValueOnce({
+        delivered: false,
+        errorCode: 'http_401',
+        requestId: 'req_test',
+      });
+      fireEvent.click(test);
+      expect((await within(dialog).findByRole('alert')).textContent).toContain('refused the key');
+      mocks.testAutomationConnection.mockResolvedValueOnce({
+        delivered: true,
+        errorCode: null,
+        requestId: 'req_test',
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Send a test' }));
+      expect((await within(dialog).findByRole('status')).textContent).toContain('It arrived');
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+      expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Which app?' }).value).toBe(
+        APP,
+      );
+      expect(screen.getByLabelText('What should Claude do with it?')).toBeTruthy();
+      await waitFor(() => expect(lastSaved()).toContain(`"connectionId":"${APP}"`), {
+        timeout: 2000,
+      });
+    });
+
+    it('sends everything, or only the details chosen', async () => {
+      mocks.getAutomation.mockResolvedValue(sendStep(APP));
+      await openStep();
+      const what = screen.getByRole('combobox', { name: 'What should it send?' });
+      fireEvent.change(what, { target: { value: 'some' } });
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Phone' }));
+      await waitFor(() => expect(lastSaved()).toContain('"fields":["name","email"]'), {
+        timeout: 2000,
+      });
+      fireEvent.change(what, { target: { value: 'all' } });
+      await waitFor(() => expect(lastSaved()).not.toContain('"fields"'), { timeout: 2000 });
+      expect(screen.getByText('The SIN and date of birth are never sent.')).toBeTruthy();
+    });
+
+    it('says when the last send did not arrive', async () => {
+      mocks.getAutomation.mockResolvedValue(sendStep(APP));
+      mocks.getAutomationCatalog.mockResolvedValue({
+        ...catalog,
+        connections: [{ ...choice, lastErrorCode: 'http_404' }],
+      });
+      await openStep();
+      expect(screen.getByText(/did not arrive/).textContent).toContain('Check the address');
+    });
+
+    it('removes an app only after asking, and the step asks for another', async () => {
+      mocks.getAutomation.mockResolvedValue(sendStep(APP));
+      mocks.archiveAutomationConnection.mockResolvedValue({
+        archived: true,
+        requestId: 'req_test',
+      });
+      await openStep();
+      fireEvent.click(screen.getByRole('button', { name: 'Test or change this app' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Claude' });
+      fireEvent.click(await within(dialog).findByRole('button', { name: 'Remove' }));
+      expect(mocks.archiveAutomationConnection).not.toHaveBeenCalled();
+      mocks.getAutomationCatalog.mockResolvedValue({ ...catalog, connections: [] });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Yes, remove it' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(mocks.archiveAutomationConnection).toHaveBeenCalledWith('staff-token', WORKSPACE, APP);
+      await waitFor(() => expect(lastSaved()).toContain('"connectionId":null'), { timeout: 2000 });
+    });
+
+    it('says so where the CRM cannot keep an app’s key', async () => {
+      mocks.getAutomation.mockResolvedValue(sendStep(null));
+      mocks.getAutomationCatalog.mockResolvedValue({ ...catalog, connections: null });
+      await openStep();
+      expect(screen.getByText(/not set up on this CRM yet/)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Connect an app' })).toBeNull();
     });
   });
 

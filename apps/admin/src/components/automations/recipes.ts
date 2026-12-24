@@ -7,6 +7,7 @@ import {
   ListTodoIcon,
   MailIcon,
   PhoneIcon,
+  SendIcon,
   UserPlusIcon,
   type LucideIcon,
 } from 'lucide-react';
@@ -117,6 +118,19 @@ export const RECIPES: readonly Recipe[] = [
       draft(
         { kind: 'lead_submitted', leadTypes: salesTypes(catalog), when: null },
         task('Call {first name}', 1),
+      ),
+  },
+  {
+    id: 'send-new',
+    icon: SendIcon,
+    title: 'Send new leads to Claude or another app',
+    hint: 'So your own tools can work with them.',
+    // Null: this CRM cannot keep an app's key yet. Absent: an older backend.
+    fits: (catalog) => Array.isArray(catalog?.connections),
+    build: (catalog) =>
+      draft(
+        { kind: 'lead_submitted', leadTypes: salesTypes(catalog), when: null },
+        blank('send_data'),
       ),
   },
   {

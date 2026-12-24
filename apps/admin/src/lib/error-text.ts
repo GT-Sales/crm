@@ -195,6 +195,11 @@ const KNOWN: Record<string, string | ((action: string) => string)> = {
     'This site has as many email templates as it can hold. Archive one you no longer use first.',
 
   // Automations
+  connection_not_found: 'This app is no longer connected. Choose another one.',
+  connection_limit_reached:
+    'This site has as many connected apps as it can hold. Remove one you no longer use first.',
+  connection_secret_required:
+    'Enter the key again. The saved one is only ever sent to the address it was added for.',
   automation_not_found: `This automation no longer exists. ${RELOAD}`,
   automation_limit_reached:
     'This site has as many automations as it can hold. Archive one you no longer use first.',

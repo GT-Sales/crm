@@ -19,6 +19,46 @@ This idea waits 2 days after a lead comes in and then emails it only if its stat
 
 It trusts the status in the CRM. Do not turn it on for a website whose staff still work leads somewhere else: every lead there still looks New, so all of them would be emailed.
 
+## Send a lead to Claude or another app
+
+The step **Send to another app** posts a lead to any address that takes JSON over https (Zapier, Make, n8n, your own API), or starts a Claude routine. Like every step it runs when the automation's start and checks say so.
+
+1. **Connect an app** once per website: a name, the web address, and a key if the app wants one (as `Authorization: Bearer`, or in a header with its own name). For Claude, open [your routines](https://claude.ai/code/routines), add an API trigger to one, and paste its address and token. **Send a test** sends a made-up lead; for Claude that starts the routine for real.
+2. Choose what goes: everything the customer submitted, or only some details. A sensitive property (SIN, date of birth) never leaves, whatever the step names, and documents are not sent.
+3. Add a message; for Claude it is what the routine should do with the lead.
+
+What an app gets:
+
+```json
+{
+  "test": false,
+  "website": "CanadaWide",
+  "automation": "Send new leads",
+  "message": null,
+  "lead": {
+    "id": "…",
+    "type": "Internet",
+    "status": "New",
+    "reference": null,
+    "link": "https://crm.gtsales.ca/w/canadawide/leads/…",
+    "name": "…",
+    "email": "…",
+    "phone": "…",
+    "details": { "city": "Toronto" }
+  }
+}
+```
+
+An app that wants a body of its own shape (the Claude Messages API, for one) needs something in between, such as n8n or a routine.
+
+- The step queues a job that names the lead and the app; the job reads both when it sends, up to a minute later. A lead archived, restricted or erased since is not sent, nor is anything to an app that was removed.
+- A busy or broken app (408, 429, 5xx, no connection) is tried again, up to eight times, and every try carries the same `Idempotency-Key`. Another refusal is final. A routine that did not answer is not started a second time, because that would do the work twice; the job stays `uncertain`.
+- The last failure shows on the step until something arrives. Codes only: nothing the app answers is stored or logged.
+- Keys are sealed with `SENSITIVE_FIELDS_KEY`, as SINs are, and never shown. A saved key goes only to the host it was typed for. Removing an app erases its key.
+- The backend connects to public addresses only, checked on the lookup the connection uses, and follows no redirect.
+- Connecting an app needs `integration.manage`. Turning on an automation with this step also needs `lead.manage`, and the step stops when the person who turned it on loses it.
+- Ask AI may add the step but never chooses the app, and leaves an existing one as it is.
+
 ## Audit findings and design choices
 
 - **Event semantics**. Existing stage entry flows can run on initial submission. They keep that behavior. The new trigger requires two distinct stages in a CRM update. Initial submissions, unrelated edits and replaying the same event do not qualify. A later genuine repeat move can qualify. Direct database edits bypass the CRM event path.
@@ -29,4 +69,6 @@ It trusts the status in the CRM. Do not turn it on for a website whose staff sti
 
 ## Release
 
-No database migration is required. Update backend and worker readers before exposing the new builder. A stage entry definition without `fromStage` retains the original semantics. New change definitions use `fromStage` with an exact stage or `any`. Older readers may reject these definitions. Before rolling back, check for new definitions in saved drafts and versions and retain compatible readers. Do not remove the source constraint as a workaround because that changes who enters the flow.
+The **Send to another app** step needs migrations 0066 and 0067. They may be applied before or after the release: until then the step says it is not set up, and everything else works as before.
+
+Nothing else here needs a migration. Update backend and worker readers before exposing the new builder. A stage entry definition without `fromStage` retains the original semantics. New change definitions use `fromStage` with an exact stage or `any`. Older readers may reject these definitions. Before rolling back, check for new definitions in saved drafts and versions and retain compatible readers. Do not remove the source constraint as a workaround because that changes who enters the flow.

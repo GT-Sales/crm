@@ -32,6 +32,7 @@ import {
 import Link from 'next/link';
 
 import { AutomationEmailDialog } from './automation-email-dialog';
+import { SendDataForm } from './send-data-form';
 import { ChoiceChips } from './choice-chips';
 import { ConditionBuilder } from './condition-builder';
 import { leadTypePlural, type FlowNames } from './flow-words';
@@ -43,10 +44,11 @@ export interface FormSite {
   readonly catalog: FlowCatalogResponse | undefined;
   readonly names: FlowNames;
   /**
-   * Reads the website's choices again after an email was written here. Absent
-   * where emails cannot be written in place; the step then links to them.
+   * Reads the website's choices again after an email was written or an app
+   * connected here. Absent where that cannot be done in place; the email step
+   * then links to the emails.
    */
-  readonly onEmailsChanged?: () => Promise<void>;
+  readonly onChoicesChanged?: () => Promise<void>;
 }
 
 const OWNER = 'owner';
@@ -568,7 +570,7 @@ function EmailForm({
       template.key === step.template,
   );
   const settings = `/w/${site.workspaceSlug}/settings/email`;
-  const { onEmailsChanged } = site;
+  const { onChoicesChanged } = site;
   const [writing, setWriting] = useState<'new' | 'chosen'>();
   return (
     <div className="flex flex-col gap-2">
@@ -593,7 +595,7 @@ function EmailForm({
           <option value={step.template}>{site.names.template(step.template)}</option>
         ) : null}
       </NativeSelect>
-      {onEmailsChanged ? (
+      {onChoicesChanged ? (
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" variant="outline" onClick={() => setWriting('new')}>
             <PlusIcon aria-hidden="true" />
@@ -614,14 +616,14 @@ function EmailForm({
           {step.template ? 'See or change this email' : 'See or write emails'}
         </Link>
       )}
-      {writing && onEmailsChanged ? (
+      {writing && onChoicesChanged ? (
         <AutomationEmailDialog
           workspaceSlug={site.workspaceSlug}
           template={writing === 'chosen' ? step.template : null}
           properties={(site.catalog?.properties ?? []).filter((entry) => entry.emailVariable)}
           onCreated={async (template) => {
             // The list first, so the step shows the new email by its name.
-            await onEmailsChanged();
+            await onChoicesChanged();
             onChange({ ...step, template });
             setWriting(undefined);
           }}
@@ -1084,6 +1086,8 @@ export function StepForm({
       return <AssignForm step={step} site={site} onChange={onChange} />;
     case 'notify_staff':
       return <NotifyForm step={step} site={site} onChange={onChange} />;
+    case 'send_data':
+      return <SendDataForm step={step} site={site} leadTypes={leadTypes} onChange={onChange} />;
     case 'update_lead':
       return <UpdateForm step={step} site={site} leadTypes={leadTypes} onChange={onChange} />;
     case 'wait':

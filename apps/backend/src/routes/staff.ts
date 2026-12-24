@@ -28,6 +28,9 @@ import {
 import { isConnectionLevelError, logRequestError } from '../http/logger.js';
 import { sendStaffAuthError } from '../http/staff-errors.js';
 import { sensitiveFieldsKey } from '../crypto/cipher.js';
+import { DatabaseConnectionStore, type ConnectionStore } from '../automations/connection-store.js';
+import { staffNotificationEnvironmentFromEnv } from '../automations/staff-notification.js';
+import { createAutomationConnectionRoutes } from './automation-connections.js';
 import { DatabaseFlowStore, type FlowStore } from '../automations/flow-store.js';
 import {
   customerEmailEnvironmentFromEnv,
@@ -126,6 +129,8 @@ export interface StaffRouteDependencies {
   analyticsStore?: AnalyticsStore;
   /** The site's automation flows, their versions and runs; omitted in route tests that do not reach them. */
   flowStore?: FlowStore;
+  /** The apps automations send leads to; the database store when absent. */
+  connectionStore?: ConnectionStore;
   /** Documents → review queue; the database store when absent. */
   documentReviewQueue?: DocumentReviewQueueStore;
   mailbox?: MailboxStore;
@@ -528,6 +533,16 @@ export function createStaffRouter(dependencies: StaffRouteDependencies): Router 
       decide,
       reportFailure,
       loadCatalog: (ctx) => propertyStore.catalog(ctx),
+    }),
+  );
+
+  router.use(
+    createAutomationConnectionRoutes({
+      store: dependencies.connectionStore ?? new DatabaseConnectionStore(),
+      adminOrigin: staffNotificationEnvironmentFromEnv().adminOrigin,
+      decide,
+      reportFailure,
+      ...(dependencies.rateLimit === undefined ? {} : { rateLimit: dependencies.rateLimit }),
     }),
   );
 

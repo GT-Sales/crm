@@ -509,6 +509,7 @@ export {
 } from './customer-email';
 
 export * from './automation-keys';
+export * from './automation-connections';
 export * from './automation-flows';
 export * from './automation-api';
 

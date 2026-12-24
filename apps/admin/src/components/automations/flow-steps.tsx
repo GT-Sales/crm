@@ -57,6 +57,7 @@ const STEP_CHOICES: readonly { kind: FlowStepKind; hint: string }[] = [
   { kind: 'create_task', hint: 'Something for a teammate to do' },
   { kind: 'assign_lead', hint: 'Make someone its owner' },
   { kind: 'update_lead', hint: 'Change its status or a detail' },
+  { kind: 'send_data', hint: 'Claude, or any app with an API' },
   { kind: 'wait', hint: 'Hours or days, before the next step' },
   { kind: 'if_else', hint: 'Do different things for different leads' },
 ];
@@ -416,7 +417,11 @@ function Sequence({
               icon={STEP_ICONS[step.kind]}
               kicker={stepKindLabel(step.kind)}
               sentence={describeStep(step, names)}
-              details={step.kind === 'notify_staff' && step.note ? [`“${step.note}”`] : []}
+              details={
+                (step.kind === 'notify_staff' || step.kind === 'send_data') && step.note
+                  ? [`“${step.note}”`]
+                  : []
+              }
               problems={cardProblems(gap, issuesForStep(issues, stepPath))}
               editor={editor}
               footer={editor ? <StepFooter key={step.id} step={step} editor={editor} /> : null}

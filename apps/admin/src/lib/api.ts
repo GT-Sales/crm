@@ -40,6 +40,11 @@ import {
   type AiStreamPart,
   type AutomationKey,
   type ActivateFlowRequest,
+  type ArchiveConnectionResponse,
+  type ConnectionResponse,
+  type ListConnectionsResponse,
+  type SaveConnectionRequest,
+  type TestConnectionResponse,
   type CreateEmailTemplateRequest,
   type CreateFlowRequest,
   type FlowCatalogResponse,
@@ -861,6 +866,42 @@ export async function getAutomationCatalog(
   workspaceId: string,
 ): Promise<FlowCatalogResponse> {
   return client(accessToken).staff.getAutomationCatalog(workspaceId);
+}
+
+export async function listAutomationConnections(
+  accessToken: string,
+  workspaceId: string,
+): Promise<ListConnectionsResponse> {
+  return client(accessToken).staff.listAutomationConnections(workspaceId);
+}
+
+/** Connects a new app (`connectionId` null), or changes the one it names. */
+export async function saveAutomationConnection(
+  accessToken: string,
+  workspaceId: string,
+  connectionId: string | null,
+  body: SaveConnectionRequest,
+): Promise<ConnectionResponse> {
+  const { staff } = client(accessToken);
+  return connectionId === null
+    ? staff.createAutomationConnection(workspaceId, body)
+    : staff.updateAutomationConnection(workspaceId, connectionId, body);
+}
+
+export async function archiveAutomationConnection(
+  accessToken: string,
+  workspaceId: string,
+  connectionId: string,
+): Promise<ArchiveConnectionResponse> {
+  return client(accessToken).staff.archiveAutomationConnection(workspaceId, connectionId);
+}
+
+export async function testAutomationConnection(
+  accessToken: string,
+  workspaceId: string,
+  connectionId: string,
+): Promise<TestConnectionResponse> {
+  return client(accessToken).staff.testAutomationConnection(workspaceId, connectionId);
 }
 
 export async function updateAutomationDetails(

@@ -67,10 +67,12 @@ import {
   type UpdateFlowDetailsRequest,
 } from '@gt-sales/contracts';
 
+import { sensitiveFieldsKey } from '../crypto/cipher.js';
 import { templatePropertyKeys } from '../email/markup.js';
 import { loadPlanOptions } from '../plans/options.js';
 import { loadPropertyCatalog } from '../properties/catalog.js';
 import type { Scope, WriteScope } from '../tenant-scope.js';
+import { connectionChoices, connectionsReady } from './connection-store.js';
 import { cancelFlowWork, takeFlowSwitch } from './records.js';
 import { AUTOMATION_OVERDUE_AFTER_MS } from './schedule.js';
 import { loadFlowSite } from './site.js';
@@ -1720,6 +1722,11 @@ export class DatabaseFlowStore implements FlowStore {
         })),
         properties,
         taskVariables: [...FLOW_TASK_VARIABLES],
+        // Null where a key could not be kept: no migration, or no sealing key.
+        connections:
+          sensitiveFieldsKey() !== undefined && (await connectionsReady(tx))
+            ? await connectionChoices(tx, ctx.workspaceId)
+            : null,
       };
     });
   }
