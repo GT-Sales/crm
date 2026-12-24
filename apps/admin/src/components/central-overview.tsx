@@ -71,7 +71,7 @@ function attentionOf(site: StaffWorkspace, figures: CentralOverviewSite): Attent
       icon: TagIcon,
       text: counted(figures.unpricedPlans, 'plan has no price', 'plans have no price'),
       action: 'Open plans',
-      href: `${settings}/plans`,
+      href: '/central/plans?show=unpriced',
     });
   if (figures.expiredInvites)
     items.push({

@@ -65,6 +65,18 @@ for (const width of [1440, 390]) {
       await open('AI models');
       await expect(page.getByRole('main')).toContainText('CanadaWide');
       await fits();
+      await open('Email');
+      await expect(page.getByRole('table', { name: 'Email by site' })).toContainText('CanadaWide');
+      await fits();
+      await open('Plans');
+      await expect(page.getByRole('heading', { name: /^\d+ plans?$/ })).toBeVisible();
+      await fits();
+      await open('Branding');
+      await page.getByRole('button', { name: 'Edit branding, CanadaWide' }).click();
+      await expect(page.getByRole('dialog')).toContainText('CanadaWide');
+      await fits();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
       await open('Sales');
       await expect(page.getByRole('table', { name: 'Sales by site' })).toContainText('CanadaWide');
       await fits();

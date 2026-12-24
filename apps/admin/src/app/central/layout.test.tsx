@@ -247,7 +247,7 @@ it('lists what needs attention with a link to where it is fixed', async () => {
   expect(attention.textContent).toContain('1 invite expired');
   expect(attention.textContent).not.toContain('failed');
   expect(screen.getByRole('link', { name: 'Open plans, North' }).getAttribute('href')).toBe(
-    '/w/north/settings/plans',
+    '/central/plans?show=unpriced',
   );
   expect(screen.getByRole('link', { name: 'Open people, North' }).getAttribute('href')).toBe(
     '/central/staff',

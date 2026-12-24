@@ -9,7 +9,7 @@ const workspaces = [
   { id: 'c', name: 'East', roles: ['viewer'] },
 ];
 vi.mock('../../../components/staff-session-provider', () => ({
-  useStaffSession: () => ({ accessToken: 'token' }),
+  useStaffSession: () => ({ accessToken: 'token', workspaces: [] }),
 }));
 vi.mock('../../../components/central-sites', () => ({
   useCentralSites: () => ({ data: { workspaces } }),

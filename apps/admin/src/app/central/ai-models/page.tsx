@@ -2,13 +2,23 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Button, Badge } from '@gt-sales/ui';
+import {
+  Badge,
+  Button,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@gt-sales/ui';
 import type {
   AiModelSettingsResponse,
   StaffWorkspace,
   UpdateAiModelSettingsRequest,
 } from '@gt-sales/contracts';
 import { ModelEditor } from '../../../components/ai-models/ai-models-screen';
+import { SiteName } from '../../../components/central-settings';
 import { useCentralSites } from '../../../components/central-sites';
 import { useStaffSession } from '../../../components/staff-session-provider';
 import { centralModels, saveCentralModels } from '../../../lib/api';
@@ -27,7 +37,7 @@ export default function CentralModels() {
   const sites = useMemo(() => data?.workspaces.filter((s) => s.roles.includes('owner')), [data]);
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-semibold tracking-tight">AI models</h1>
+      <h1>AI models</h1>
       <p className="max-w-2xl text-sm text-muted-foreground">
         Set the models staff can use in Ask AI and choose a default. Changes apply once to the sites
         you select. Sites can still be edited individually.
@@ -141,65 +151,86 @@ function ModelSites({ sites, token }: { sites: StaffWorkspace[]; token: string }
             </div>
           )}
         </div>
-        <div className="divide-y">
-          {data.map((row) => {
-            const { site, settings } = row;
-            return (
-              <div
-                key={site.id}
-                className="grid items-center gap-2 p-4 text-sm sm:grid-cols-[1fr_1fr_auto]"
-              >
-                <label className="flex items-center gap-3 break-words font-medium">
-                  <input
-                    type="checkbox"
-                    className="size-4 shrink-0 accent-primary"
-                    disabled={editing || !available.includes(row)}
-                    checked={ids.includes(site.id)}
-                    onChange={(e) => {
-                      setReport('');
-                      select(
-                        e.target.checked ? [...ids, site.id] : ids.filter((id) => id !== site.id),
-                      );
-                    }}
-                  />
-                  {site.name}
-                </label>
-                <div className="min-w-0 break-all">
-                  {settings ? (
-                    <>
-                      <div>
+        <Table aria-label="AI models by site">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-10 pl-4">
+                <span className="sr-only">Select</span>
+              </TableHead>
+              <TableHead>Site</TableHead>
+              <TableHead>Default model</TableHead>
+              <TableHead className="max-md:hidden">Comes from</TableHead>
+              <TableHead>
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.map((row) => {
+              const { site, settings } = row;
+              const origin = settings?.saved
+                ? `Site setting, ${settings.saved.allowedModels.length} allowed`
+                : 'Shared default';
+              return (
+                <TableRow key={site.id}>
+                  <TableCell className="pl-4 align-top">
+                    <input
+                      type="checkbox"
+                      aria-label={site.name}
+                      className="size-4 shrink-0 accent-primary"
+                      disabled={editing || !available.includes(row)}
+                      checked={ids.includes(site.id)}
+                      onChange={(e) => {
+                        setReport('');
+                        select(
+                          e.target.checked ? [...ids, site.id] : ids.filter((id) => id !== site.id),
+                        );
+                      }}
+                    />
+                  </TableCell>
+                  <TableCell className="align-top font-medium">
+                    <SiteName site={site} />
+                  </TableCell>
+                  <TableCell className="whitespace-normal break-all align-top">
+                    {settings ? (
+                      <>
                         {settings.saved?.defaultModel ??
                           settings.assistant.configuredModel ??
                           'No default'}
-                      </div>
-                      <span className="text-muted-foreground">
-                        {settings.saved
-                          ? settings.saved.allowedModels.length + ' allowed'
-                          : 'Deployment default'}
-                      </span>
-                      {!settings.assistant.enabled && (
-                        <Badge variant="secondary" className="ml-2">
-                          Ask AI off
-                        </Badge>
-                      )}
-                      {!available.includes(row) && (
-                        <p className="text-muted-foreground">Editing unavailable</p>
-                      )}
-                    </>
-                  ) : (
-                    <span role="alert">Unable to load settings</span>
-                  )}
-                </div>
-                <Link
-                  className="underline underline-offset-4"
-                  href={'/w/' + site.slug + '/settings/ai-models'}
-                >
-                  Site settings
-                </Link>
-              </div>
-            );
-          })}
-        </div>
+                        <span className="block text-xs text-muted-foreground md:hidden">
+                          {origin}
+                        </span>
+                        {!settings.assistant.enabled && (
+                          <Badge variant="secondary" className="ml-2">
+                            Ask AI off
+                          </Badge>
+                        )}
+                        {!available.includes(row) && (
+                          <p className="text-muted-foreground">Editing unavailable</p>
+                        )}
+                      </>
+                    ) : (
+                      <span role="alert">Unable to load settings</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="align-top max-md:hidden">
+                    {settings ? <Badge variant="secondary">{origin}</Badge> : null}
+                  </TableCell>
+                  <TableCell className="text-right align-top">
+                    <Button variant="outline" size="sm" asChild>
+                      <Link
+                        href={'/w/' + site.slug + '/settings/ai-models'}
+                        aria-label={`Open AI models, ${site.name}`}
+                      >
+                        Open
+                      </Link>
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
       </section>
       {report && <p role="status">{report}</p>}
       {!editing ? (
