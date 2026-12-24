@@ -185,15 +185,20 @@ export function rateLimitStatement({ bucketKey, windowSeconds, maxCount }: RateL
  * half-open, each "idle in transaction" after its `begin`, and every request,
  * staff sign-in included, waited on them until someone ended them by hand).
  * Nothing here is allowed to wait forever: a connection that cannot connect in
- * 10 s fails, one idle for 20 s is closed, every connection is replaced after
- * 10 minutes, and TCP keepalive probes a silent peer every 15 s. The database
- * side has the matching guard: role `app_runtime` carries
- * `idle_in_transaction_session_timeout = 30s` (docs/RUNBOOKS/database.md).
+ * 10 s fails, TCP keepalive starts probing a silent peer after 15 s, and every
+ * connection is replaced after 30 minutes. The database side has the matching
+ * guard: role `app_runtime` carries `idle_in_transaction_session_timeout = 30s`
+ * (docs/RUNBOOKS/database.md).
+ *
+ * An idle connection is kept for 10 minutes. Opening one costs a request 600
+ * to 900 ms, and with the earlier 20 s about one staff request in five paid it
+ * (production, 2026-12-24). Supavisor does not close idle clients itself, and
+ * an idle client in transaction mode holds no database connection.
  */
 export const RUNTIME_CONNECTION_TIMEOUTS = {
   connect_timeout: 10,
-  idle_timeout: 20,
-  max_lifetime: 60 * 10,
+  idle_timeout: 60 * 10,
+  max_lifetime: 60 * 30,
   keep_alive: 15,
 } as const;
 

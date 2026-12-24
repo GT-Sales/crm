@@ -23,6 +23,25 @@ the timeout into the tenant context removed one statement (six to five).
 These tiny fixtures test correctness and query shape. Tail results are mixed.
 There is no basis yet for an index, a live speed claim or a hosting change.
 
+## Findings on 24 December 2026
+
+From 227 successful staff GETs in Railway's logs (median 897 ms, p95 1849 ms):
+
+- One database round trip takes about 80 ms.
+- Opening a database connection costs a request 600 to 900 ms. About one
+  staff request in five paid it, because idle connections closed after 20 s.
+  `/api/v1/ready` shows it too: about 80 ms with an open connection, 640 to
+  980 ms without. They now stay open for 10 minutes
+  (`RUNTIME_CONNECTION_TIMEOUTS`). Replaying these requests in a simple pool
+  model gave 27 slow starts instead of 80. Compare `limitMs` in the
+  `http_request` logs, where a new connection's cost usually shows.
+- Central admin's Plans, AI usage and Background jobs pages read every site
+  again without end (over 400 plan reads in two minutes, until the rate limit
+  refused them); Email shares the code. Fixed in `useCentralSites`.
+
+Not done: opening the transaction and its tenant context in one round trip
+would save about 80 ms more, but needs another change to the patched driver.
+
 ## Read the dashboard
 
 Every 15 minutes, feed a complete Railway HTTP JSONL export covering the last

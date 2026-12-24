@@ -39,6 +39,14 @@ describe('runtime pool sizing (DATABASE_POOL_MAX)', () => {
       expect.objectContaining({ max: 5, prepare: false }),
     );
   });
+
+  it('keeps idle connections open between page views, and probes them', () => {
+    createDatabaseClient({ connectionString: 'postgresql://u:p@localhost:6543/app' });
+    expect(postgresMock).toHaveBeenLastCalledWith(
+      'postgresql://u:p@localhost:6543/app',
+      expect.objectContaining({ idle_timeout: 600, max_lifetime: 1800, keep_alive: 15 }),
+    );
+  });
 });
 
 describe('database TLS modes', () => {
