@@ -5,13 +5,14 @@ import {
   CalendarClockIcon,
   HourglassIcon,
   ListTodoIcon,
+  MailIcon,
   PhoneIcon,
   UserPlusIcon,
   type LucideIcon,
 } from 'lucide-react';
 
 import { createBlankDraftStep, generateStepId } from './draft-mutations';
-import { usedLeadTypes } from './lead-type-choices';
+import { catalogLeadTypes, usedLeadTypes } from './lead-type-choices';
 
 /**
  * Ready-made starting points. Each makes a draft with everything filled in
@@ -23,6 +24,8 @@ export interface Recipe {
   readonly icon: LucideIcon;
   readonly title: string;
   readonly hint: string;
+  /** Whether the idea makes sense on this website; absent, it always does. */
+  fits?(catalog: FlowCatalogResponse | undefined): boolean;
   build(catalog: FlowCatalogResponse | undefined): FlowDraft;
 }
 
@@ -34,6 +37,35 @@ function salesTypes(catalog: FlowCatalogResponse | undefined): string[] {
   const used = usedLeadTypes(catalog) ?? [];
   const sales = used.filter((type) => !NOT_SALES.includes(type));
   return [...(sales.length > 0 ? sales : used)];
+}
+
+const QUALIFIED = 'qualified';
+
+/** The lead types that go through "Qualified": the ones this website gets, else (none yet) any. */
+function qualifyingTypes(catalog: FlowCatalogResponse | undefined): string[] {
+  const used = usedLeadTypes(catalog);
+  return catalogLeadTypes(catalog)
+    .filter((type) => !used || used.includes(type.key))
+    .filter((type) => type.stages.some((stage) => stage.key === QUALIFIED))
+    .map((type) => type.key);
+}
+
+/**
+ * The statuses a lead has before "Qualified". They are named one by one
+ * instead of "is not Qualified", which would also mail leads won, installed
+ * or lost.
+ */
+function statusesBeforeQualified(catalog: FlowCatalogResponse | undefined): string[] {
+  const types = qualifyingTypes(catalog);
+  const before = catalogLeadTypes(catalog)
+    .filter((type) => types.includes(type.key))
+    .flatMap((type) =>
+      type.stages.slice(
+        0,
+        type.stages.findIndex((stage) => stage.key === QUALIFIED),
+      ),
+    );
+  return [...new Set(before.map((stage) => stage.key))];
 }
 
 const blank = (kind: FlowDraftStep['kind']) => createBlankDraftStep(kind, generateStepId());
@@ -100,6 +132,26 @@ export const RECIPES: readonly Recipe[] = [
           fromStage: 'any',
           stage: null,
           when: null,
+        },
+        blank('send_email'),
+      ),
+  },
+  {
+    id: 'email-not-qualified',
+    icon: MailIcon,
+    title: 'Email leads that aren’t qualified yet',
+    hint: '2 days after they come in. You write the email.',
+    fits: (catalog) => statusesBeforeQualified(catalog).length > 0,
+    build: (catalog) =>
+      draft(
+        {
+          kind: 'after_submitted',
+          leadTypes: qualifyingTypes(catalog),
+          after: { amount: 2, unit: 'days' },
+          when: {
+            match: 'all',
+            items: [{ kind: 'stage', op: 'in', stages: statusesBeforeQualified(catalog) }],
+          },
         },
         blank('send_email'),
       ),

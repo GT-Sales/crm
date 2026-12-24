@@ -40,6 +40,11 @@ const mocks = vi.hoisted(() => {
     restoreAutomation: vi.fn(),
     testAutomation: vi.fn(),
     updateAutomationDetails: vi.fn(),
+    listEmailTemplates: vi.fn(),
+    createEmailTemplate: vi.fn(),
+    updateEmailTemplate: vi.fn(),
+    previewEmailTemplate: vi.fn(),
+    sendTestEmail: vi.fn(),
   };
 });
 
@@ -184,6 +189,11 @@ beforeEach(() => {
     mocks.restoreAutomation,
     mocks.testAutomation,
     mocks.updateAutomationDetails,
+    mocks.listEmailTemplates,
+    mocks.createEmailTemplate,
+    mocks.updateEmailTemplate,
+    mocks.previewEmailTemplate,
+    mocks.sendTestEmail,
   ]) {
     mock.mockReset();
   }
@@ -556,6 +566,148 @@ describe('setting it up', () => {
     open();
     fireEvent.click(within(await status()).getByRole('button', { name: 'Show me' }));
     expect(await screen.findByRole('combobox', { name: 'Which email?' })).toBeTruthy();
+  });
+
+  describe('the email a step sends', () => {
+    const emailStep = (template: 'activated' | null) =>
+      detail({
+        draft: {
+          version: 2,
+          definition: {
+            ...structuredClone(definition),
+            steps: [{ id: 's_m', kind: 'send_email', template }],
+          },
+          issues: [],
+        },
+      });
+    const followUp = {
+      key: 'tpl_abcdefghij012345',
+      name: 'Still interested?',
+      subject: 'Still interested, {first name}?',
+      body: 'Hi {first name}, can we help?',
+      version: 1,
+      updatedAt: null,
+      updatedBy: null,
+      archived: false,
+      usedBy: [],
+    };
+
+    beforeEach(() => {
+      echoSaves();
+      mocks.previewEmailTemplate.mockResolvedValue({
+        subject: 'Still interested, Nadia?',
+        html: '<p>Hi</p>',
+        text: 'Hi',
+        requestId: 'req_test',
+      });
+    });
+
+    it('is written in the automation, and chosen once it is saved', async () => {
+      mocks.getAutomation.mockResolvedValue(emailStep(null));
+      mocks.createEmailTemplate.mockResolvedValue({ template: followUp, requestId: 'req_test' });
+      open();
+      fireEvent.click(within(await status()).getByRole('button', { name: 'Show me' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Write a new email' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Write a new email' });
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save and use this email' }));
+      expect(within(dialog).getByText('Write what you want to tell the customer.')).toBeTruthy();
+      expect(mocks.createEmailTemplate).not.toHaveBeenCalled();
+
+      const type = (name: string, value: string) =>
+        fireEvent.change(within(dialog).getByRole('textbox', { name }), { target: { value } });
+      type('Name', followUp.name);
+      type('Subject', followUp.subject);
+      type('Message', 'Hi {first name}, can we help?');
+      fireEvent.change(within(dialog).getByRole('combobox', { name: 'Add a detail' }), {
+        target: { value: 'prop:custom_size' },
+      });
+      mocks.getAutomationCatalog.mockResolvedValue({
+        ...catalog,
+        templates: [
+          ...catalog.templates,
+          {
+            key: followUp.key,
+            name: followUp.name,
+            builtIn: false,
+            archived: false,
+            fillIns: ['first name'],
+          },
+        ],
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save and use this email' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(mocks.createEmailTemplate).toHaveBeenCalledWith('staff-token', WORKSPACE, {
+        name: followUp.name,
+        subject: followUp.subject,
+        body: 'Hi {first name}, can we help?{prop:custom_size}',
+      });
+      const chosen = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Which email?' });
+      expect(chosen.value).toBe(followUp.key);
+      expect(chosen.selectedOptions[0]?.textContent).toBe(followUp.name);
+      await waitFor(
+        () =>
+          expect(JSON.stringify(mocks.saveAutomationDraft.mock.calls.at(-1)?.[3])).toContain(
+            `"template":"${followUp.key}"`,
+          ),
+        { timeout: 2000 },
+      );
+    });
+
+    it('keeps the dialog and the words when the save is refused', async () => {
+      mocks.getAutomation.mockResolvedValue(emailStep(null));
+      mocks.createEmailTemplate.mockRejectedValue(
+        new mocks.FakeBackendError('email_template_limit_reached'),
+      );
+      open();
+      fireEvent.click(within(await status()).getByRole('button', { name: 'Show me' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Write a new email' }));
+      const dialog = await screen.findByRole('dialog');
+      for (const name of ['Name', 'Subject', 'Message']) {
+        fireEvent.change(within(dialog).getByRole('textbox', { name }), {
+          target: { value: `My ${name}` },
+        });
+      }
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save and use this email' }));
+      expect((await within(dialog).findByRole('alert')).textContent).toContain(
+        'Archive one before adding another',
+      );
+      expect(within(dialog).getByRole('textbox', { name: 'Message' })).toHaveProperty(
+        'value',
+        'My Message',
+      );
+    });
+
+    it('is changed in place, saying the change counts right away', async () => {
+      mocks.getAutomation.mockResolvedValue(emailStep('activated'));
+      mocks.listEmailTemplates.mockResolvedValue({
+        templates: [{ ...followUp, key: 'activated', name: 'Activated', version: 4 }],
+        nextBefore: null,
+        requestId: 'req_test',
+      });
+      mocks.updateEmailTemplate.mockResolvedValue({ template: followUp, requestId: 'req_test' });
+      open();
+      fireEvent.click(await screen.findByRole('button', { name: /^Email the customer/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'See or change this email' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Activated' });
+      expect(dialog.textContent).toContain('right away, everywhere it is used');
+      fireEvent.change(await within(dialog).findByRole('textbox', { name: 'Subject' }), {
+        target: { value: 'You are live' },
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+      expect(await within(dialog).findByText('Saved.')).toBeTruthy();
+      expect(mocks.updateEmailTemplate).toHaveBeenCalledWith(
+        'staff-token',
+        WORKSPACE,
+        'activated',
+        {
+          expectedVersion: 4,
+          subject: 'You are live',
+          body: followUp.body,
+        },
+      );
+    });
   });
 
   it('shows what the site refused on the step it is about', async () => {

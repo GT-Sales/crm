@@ -11,7 +11,7 @@ import {
   type PreviewEmailTemplateResponse,
   type UpdateEmailTemplateRequest,
 } from '@gt-sales/contracts';
-import { Button, FormField, Input, Textarea } from '@gt-sales/ui';
+import { Button, FormField, Input, NativeSelect, Textarea } from '@gt-sales/ui';
 
 import { BackendError } from '../../lib/api';
 import { describeError, describeInvalid } from '../../lib/error-text';
@@ -78,189 +78,119 @@ export interface EditableEmailTemplate {
   updatedBy: string | null;
 }
 
-/**
- * Edits one customer email's subject and body. A preview of the unsaved words
- * (rendered by the backend with sample values) follows the typing, asked for
- * once the typing has stopped for `PREVIEW_DELAY_MS`; only the newest answer is
- * shown. The rendered HTML is shown in a sandboxed frame, so nothing in it can
- * run. Save sends the version the editor loaded; "Send me a test" mails the
- * saved words to the signed-in staff member. `onSave` and `onSendTest` answer
- * the words to show; `onSave` answers nothing when the save worked.
- */
-export function TemplateEditor({
-  template,
-  preview,
-  onSave,
-  onSendTest,
-  readOnly = false,
+/** What is wrong with the words before anything is sent: a subject or a message still empty. */
+export function emptyWords(subject: string, body: string): { subject?: string; body?: string } {
+  return {
+    ...(subject.trim() === '' ? { subject: 'Enter a subject.' } : {}),
+    ...(body.trim() === '' ? { body: 'Enter a message.' } : {}),
+  };
+}
+
+/** A detail of this website's leads that an email may name, such as a custom property. */
+export interface EmailProperty {
+  readonly key: string;
+  readonly label: string;
+}
+
+const NO_PROPERTIES: readonly EmailProperty[] = [];
+
+/** The subject and message fields, with a picker that puts a lead's detail where the cursor is. */
+export function EmailWords({
+  templateKey,
+  subject,
+  body,
+  errors,
+  properties = NO_PROPERTIES,
+  onSubject,
+  onBody,
 }: {
-  template: EditableEmailTemplate;
-  preview(input: PreviewEmailTemplateRequest): Promise<PreviewEmailTemplateResponse>;
-  onSave(input: UpdateEmailTemplateRequest): Promise<string | undefined>;
-  onSendTest(): Promise<string | undefined>;
-  /** The caller may not change email settings: everything shows, nothing can be changed or sent. */
-  readOnly?: boolean;
+  templateKey: EmailTemplateKey;
+  subject: string;
+  body: string;
+  errors: { subject?: string; body?: string };
+  properties?: readonly EmailProperty[];
+  onSubject(next: string): void;
+  onBody(next: string): void;
 }): JSX.Element {
   const id = useId();
-  const [subject, setSubject] = useState(template.subject);
-  const [body, setBody] = useState(template.body);
-  const [rendered, setRendered] = useState<PreviewEmailTemplateResponse>();
-  const [previewProblem, setPreviewProblem] = useState<string>();
-  const [tab, setTab] = useState<PreviewTab>('email');
-  const [fieldErrors, setFieldErrors] = useState<{ subject?: string; body?: string }>({});
-  const [saveResult, setSaveResult] = useState<{ ok: boolean; text: string }>();
-  const [testResult, setTestResult] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const allowed = fillInsForTemplate(templateKey);
 
-  // The newest preview function and request, so a re-render of the caller never restarts the wait
-  // and a slow answer to older words never replaces a newer one.
-  const previewRef = useRef(preview);
-  const latestPreview = useRef(0);
-  useEffect(() => {
-    previewRef.current = preview;
-  }, [preview]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const request = ++latestPreview.current;
-      if (subject.trim() === '' || body.trim() === '') {
-        setPreviewProblem('Enter a subject and a body to see the preview.');
-        return;
-      }
-      previewRef.current({ subject, body }).then(
-        (answer) => {
-          if (request !== latestPreview.current) return;
-          setRendered(answer);
-          setPreviewProblem(undefined);
-        },
-        (error: unknown) => {
-          if (request !== latestPreview.current) return;
-          setPreviewProblem(templateProblem(error) ?? describeError(error, 'make the preview'));
-        },
-      );
-    }, PREVIEW_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [subject, body]);
-
-  // An answer that lands after the editor closed is dropped.
-  useEffect(
-    () => () => {
-      latestPreview.current += 1;
-    },
-    [],
-  );
-
-  async function save() {
-    setSaveResult(undefined);
-    const errors = {
-      ...(subject.trim() === '' ? { subject: 'Enter a subject.' } : {}),
-      ...(body.trim() === '' ? { body: 'Enter a body.' } : {}),
-    };
-    setFieldErrors(errors);
-    if (errors.subject || errors.body) return;
-    const parsed = updateEmailTemplateRequestSchema.safeParse({
-      expectedVersion: template.version,
-      subject,
-      body,
-    });
-    if (!parsed.success) {
-      setSaveResult({
-        ok: false,
-        text: describeInvalid(parsed.error, { subject: 'The subject', body: 'The body' }),
-      });
-      return;
-    }
-    setBusy(true);
-    const reason = await onSave(parsed.data);
-    setBusy(false);
-    setSaveResult(reason ? { ok: false, text: reason } : { ok: true, text: 'Saved.' });
+  function insert(name: string) {
+    const from = bodyRef.current?.selectionStart ?? body.length;
+    const to = bodyRef.current?.selectionEnd ?? body.length;
+    onBody(`${body.slice(0, from)}{${name}}${body.slice(to)}`.slice(0, BODY_MAX));
   }
-
-  async function sendTest() {
-    setTestResult(undefined);
-    setBusy(true);
-    const result = await onSendTest();
-    setBusy(false);
-    setTestResult(result);
-  }
-
-  function onTabKey(event: KeyboardEvent<HTMLButtonElement>) {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-    event.preventDefault();
-    const next: PreviewTab = tab === 'email' ? 'text' : 'email';
-    setTab(next);
-    document.getElementById(`${id}-tab-${next}`)?.focus();
-  }
-
-  const allowed = fillInsForTemplate(template.key);
-  const hints = emailFillIns.filter((fillIn) => allowed.includes(fillIn.key));
-  const siteMade = isSiteTemplateKey(template.key);
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <div className="flex flex-col gap-4">
-        <fieldset disabled={readOnly || busy} className="flex flex-col gap-4">
-          <legend className="sr-only">The words of this email</legend>
-          <FormField
-            id={`${id}-subject`}
-            label="Subject"
-            {...(fieldErrors.subject ? { error: fieldErrors.subject } : {})}
-          >
-            <Input
-              value={subject}
-              maxLength={SUBJECT_MAX}
-              onChange={(event) => setSubject(event.target.value)}
-            />
-          </FormField>
-          <FormField
-            id={`${id}-body`}
-            label="Body"
-            hint="Fill-ins go in braces, such as {first name}."
-            {...(fieldErrors.body ? { error: fieldErrors.body } : {})}
-          >
-            <Textarea
-              rows={14}
-              value={body}
-              maxLength={BODY_MAX}
-              className="font-mono text-sm"
-              onChange={(event) => setBody(event.target.value)}
-            />
-          </FormField>
-        </fieldset>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" disabled={readOnly || busy} onClick={() => void save()}>
-            Save
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={readOnly || busy}
-            onClick={() => void sendTest()}
-          >
-            Send me a test
-          </Button>
-        </div>
+    <>
+      <FormField
+        id={`${id}-subject`}
+        label="Subject"
+        {...(errors.subject ? { error: errors.subject } : {})}
+      >
+        <Input
+          value={subject}
+          maxLength={SUBJECT_MAX}
+          onChange={(event) => onSubject(event.target.value)}
+        />
+      </FormField>
+      <div className="flex flex-col gap-2">
+        <FormField
+          id={`${id}-body`}
+          label="Message"
+          {...(errors.body ? { error: errors.body } : {})}
+        >
+          <Textarea
+            ref={bodyRef}
+            rows={12}
+            value={body}
+            maxLength={BODY_MAX}
+            onChange={(event) => onBody(event.target.value)}
+          />
+        </FormField>
+        <NativeSelect
+          aria-label="Add a detail"
+          className="h-8 w-auto max-w-full self-start text-muted-foreground"
+          value=""
+          onChange={(event) => {
+            if (event.target.value) insert(event.target.value);
+          }}
+        >
+          <option value="">Add a detail, like the first name…</option>
+          {allowed.map((name) => (
+            <option key={name} value={name}>
+              {name.charAt(0).toUpperCase() + name.slice(1)}
+            </option>
+          ))}
+          {isSiteTemplateKey(templateKey)
+            ? properties.map((property) => (
+                <option key={property.key} value={`prop:${property.key}`}>
+                  {property.label}
+                </option>
+              ))
+            : null}
+        </NativeSelect>
         <p className="text-xs text-muted-foreground">
-          A test mails the saved words to you, with sample values, not unsaved changes.
+          Someone without a detail you use, such as a plan, does not get the email.
         </p>
-        {saveResult ? (
-          saveResult.ok ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              {saveResult.text}
-            </p>
-          ) : (
-            <p role="alert" className="text-sm text-destructive">
-              {saveResult.text}
-            </p>
-          )
-        ) : null}
-        {testResult ? (
-          <p role="status" aria-live="polite" className="text-sm">
-            {testResult}
-          </p>
-        ) : null}
+      </div>
+    </>
+  );
+}
 
+/** Every detail an email may name and every way to format it, folded away until asked for. */
+export function EmailHelp({ templateKey }: { templateKey: EmailTemplateKey }): JSX.Element {
+  const id = useId();
+  const allowed = fillInsForTemplate(templateKey);
+  const hints = emailFillIns.filter((fillIn) => allowed.includes(fillIn.key));
+  const siteMade = isSiteTemplateKey(templateKey);
+  return (
+    <details className="rounded-lg border px-3 py-2">
+      <summary className="cursor-pointer text-sm font-medium">
+        Bold words, buttons and other extras
+      </summary>
+      <div className="mt-3 flex flex-col gap-4">
         <section aria-labelledby={`${id}-fill-ins`} className="flex flex-col gap-2">
           <h3 id={`${id}-fill-ins`} className="text-sm font-semibold">
             Fill-ins
@@ -342,75 +272,262 @@ export function TemplateEditor({
           </ul>
         </section>
       </div>
+    </details>
+  );
+}
 
-      <section aria-labelledby={`${id}-preview`} className="flex min-w-0 flex-col gap-3">
-        <h3 id={`${id}-preview`} className="text-sm font-semibold">
-          Preview
-        </h3>
-        <p className="text-xs text-muted-foreground">
-          With sample values. It follows your typing, unsaved.
+/**
+ * How the unsaved words will look, rendered by the backend with sample values.
+ * It is asked for once the typing has stopped for `PREVIEW_DELAY_MS`; only the
+ * newest answer is shown, in a sandboxed frame, so nothing in it can run.
+ */
+export function EmailPreview({
+  subject,
+  body,
+  preview,
+}: {
+  subject: string;
+  body: string;
+  preview(input: PreviewEmailTemplateRequest): Promise<PreviewEmailTemplateResponse>;
+}): JSX.Element {
+  const id = useId();
+  const [rendered, setRendered] = useState<PreviewEmailTemplateResponse>();
+  const [previewProblem, setPreviewProblem] = useState<string>();
+  const [tab, setTab] = useState<PreviewTab>('email');
+  const empty = subject.trim() === '' || body.trim() === '';
+
+  // The newest preview function and request, so a re-render of the caller never restarts the wait
+  // and a slow answer to older words never replaces a newer one.
+  const previewRef = useRef(preview);
+  const latestPreview = useRef(0);
+  useEffect(() => {
+    previewRef.current = preview;
+  }, [preview]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const request = ++latestPreview.current;
+      if (empty) return;
+      previewRef.current({ subject, body }).then(
+        (answer) => {
+          if (request !== latestPreview.current) return;
+          setRendered(answer);
+          setPreviewProblem(undefined);
+        },
+        (error: unknown) => {
+          if (request !== latestPreview.current) return;
+          setPreviewProblem(templateProblem(error) ?? describeError(error, 'make the preview'));
+        },
+      );
+    }, PREVIEW_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [subject, body, empty]);
+
+  // An answer that lands after the editor closed is dropped.
+  useEffect(
+    () => () => {
+      latestPreview.current += 1;
+    },
+    [],
+  );
+
+  function onTabKey(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const next: PreviewTab = tab === 'email' ? 'text' : 'email';
+    setTab(next);
+    document.getElementById(`${id}-tab-${next}`)?.focus();
+  }
+
+  return (
+    <section aria-labelledby={`${id}-preview`} className="flex min-w-0 flex-col gap-3">
+      <h3 id={`${id}-preview`} className="text-sm font-semibold">
+        Preview
+      </h3>
+      <p className="text-xs text-muted-foreground">
+        With sample values. It follows your typing, unsaved.
+      </p>
+      {empty ? (
+        <p className="text-sm text-muted-foreground">
+          Write a subject and a message to see the preview.
         </p>
-        {previewProblem ? (
-          <p role="alert" className="text-sm text-destructive">
-            {previewProblem}
+      ) : previewProblem ? (
+        <p role="alert" className="text-sm text-destructive">
+          {previewProblem}
+        </p>
+      ) : null}
+      <div role="tablist" aria-label="Preview as" className="flex gap-1 border-b">
+        {PREVIEW_TABS.map((entry) => (
+          <button
+            key={entry.key}
+            id={`${id}-tab-${entry.key}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === entry.key}
+            aria-controls={`${id}-panel`}
+            tabIndex={tab === entry.key ? 0 : -1}
+            onKeyDown={onTabKey}
+            onClick={() => setTab(entry.key)}
+            className={`-mb-px border-b-2 px-3 py-1.5 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${
+              tab === entry.key
+                ? 'border-primary font-medium'
+                : 'border-transparent text-muted-foreground'
+            }`}
+          >
+            {entry.label}
+          </button>
+        ))}
+      </div>
+      <div
+        id={`${id}-panel`}
+        role="tabpanel"
+        aria-labelledby={`${id}-tab-${tab}`}
+        className="flex flex-col gap-2"
+      >
+        {rendered ? (
+          <>
+            <p className="text-sm">
+              <span className="text-muted-foreground">Subject: </span>
+              <span data-preview-subject="" className="font-medium">
+                {rendered.subject}
+              </span>
+            </p>
+            {tab === 'email' ? (
+              <iframe
+                title="Email preview"
+                sandbox=""
+                srcDoc={rendered.html}
+                className="h-[32rem] w-full rounded-md border bg-white"
+              />
+            ) : (
+              <pre className="max-h-[32rem] overflow-auto rounded-md border bg-muted/40 p-3 font-mono text-sm whitespace-pre-wrap">
+                {rendered.text}
+              </pre>
+            )}
+          </>
+        ) : empty ? null : previewProblem ? (
+          <p className="text-sm text-muted-foreground">No preview yet.</p>
+        ) : (
+          <LoadingSkeleton label="Making the preview…" variant="preview" />
+        )}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Edits one customer email's subject and message, with a live preview. Save sends the version the editor loaded; "Send me a test" mails the
+ * saved words to the signed-in staff member. `onSave` and `onSendTest` answer
+ * the words to show; `onSave` answers nothing when the save worked.
+ */
+export function TemplateEditor({
+  template,
+  preview,
+  onSave,
+  onSendTest,
+  properties,
+  readOnly = false,
+}: {
+  template: EditableEmailTemplate;
+  preview(input: PreviewEmailTemplateRequest): Promise<PreviewEmailTemplateResponse>;
+  onSave(input: UpdateEmailTemplateRequest): Promise<string | undefined>;
+  onSendTest(): Promise<string | undefined>;
+  /** The custom lead details the message may name, offered in a site-made email. */
+  properties?: readonly EmailProperty[];
+  /** The caller may not change email settings: everything shows, nothing can be changed or sent. */
+  readOnly?: boolean;
+}): JSX.Element {
+  const [subject, setSubject] = useState(template.subject);
+  const [body, setBody] = useState(template.body);
+  const [fieldErrors, setFieldErrors] = useState<{ subject?: string; body?: string }>({});
+  const [saveResult, setSaveResult] = useState<{ ok: boolean; text: string }>();
+  const [testResult, setTestResult] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    setSaveResult(undefined);
+    const errors = emptyWords(subject, body);
+    setFieldErrors(errors);
+    if (errors.subject || errors.body) return;
+    const parsed = updateEmailTemplateRequestSchema.safeParse({
+      expectedVersion: template.version,
+      subject,
+      body,
+    });
+    if (!parsed.success) {
+      setSaveResult({
+        ok: false,
+        text: describeInvalid(parsed.error, { subject: 'The subject', body: 'The message' }),
+      });
+      return;
+    }
+    setBusy(true);
+    const reason = await onSave(parsed.data);
+    setBusy(false);
+    setSaveResult(reason ? { ok: false, text: reason } : { ok: true, text: 'Saved.' });
+  }
+
+  async function sendTest() {
+    setTestResult(undefined);
+    setBusy(true);
+    const result = await onSendTest();
+    setBusy(false);
+    setTestResult(result);
+  }
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <div className="flex flex-col gap-4">
+        <fieldset disabled={readOnly || busy} className="flex flex-col gap-4">
+          <legend className="sr-only">The words of this email</legend>
+          <EmailWords
+            templateKey={template.key}
+            subject={subject}
+            body={body}
+            errors={fieldErrors}
+            {...(properties ? { properties } : {})}
+            onSubject={setSubject}
+            onBody={setBody}
+          />
+        </fieldset>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" disabled={readOnly || busy} onClick={() => void save()}>
+            Save
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={readOnly || busy}
+            onClick={() => void sendTest()}
+          >
+            Send me a test
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          A test mails the saved words to you, with sample values, not unsaved changes.
+        </p>
+        {saveResult ? (
+          saveResult.ok ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              {saveResult.text}
+            </p>
+          ) : (
+            <p role="alert" className="text-sm text-destructive">
+              {saveResult.text}
+            </p>
+          )
+        ) : null}
+        {testResult ? (
+          <p role="status" aria-live="polite" className="text-sm">
+            {testResult}
           </p>
         ) : null}
-        <div role="tablist" aria-label="Preview as" className="flex gap-1 border-b">
-          {PREVIEW_TABS.map((entry) => (
-            <button
-              key={entry.key}
-              id={`${id}-tab-${entry.key}`}
-              type="button"
-              role="tab"
-              aria-selected={tab === entry.key}
-              aria-controls={`${id}-panel`}
-              tabIndex={tab === entry.key ? 0 : -1}
-              onKeyDown={onTabKey}
-              onClick={() => setTab(entry.key)}
-              className={`-mb-px border-b-2 px-3 py-1.5 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${
-                tab === entry.key
-                  ? 'border-primary font-medium'
-                  : 'border-transparent text-muted-foreground'
-              }`}
-            >
-              {entry.label}
-            </button>
-          ))}
-        </div>
-        <div
-          id={`${id}-panel`}
-          role="tabpanel"
-          aria-labelledby={`${id}-tab-${tab}`}
-          className="flex flex-col gap-2"
-        >
-          {rendered ? (
-            <>
-              <p className="text-sm">
-                <span className="text-muted-foreground">Subject: </span>
-                <span data-preview-subject="" className="font-medium">
-                  {rendered.subject}
-                </span>
-              </p>
-              {tab === 'email' ? (
-                <iframe
-                  title="Email preview"
-                  sandbox=""
-                  srcDoc={rendered.html}
-                  className="h-[32rem] w-full rounded-md border bg-white"
-                />
-              ) : (
-                <pre className="max-h-[32rem] overflow-auto rounded-md border bg-muted/40 p-3 font-mono text-sm whitespace-pre-wrap">
-                  {rendered.text}
-                </pre>
-              )}
-            </>
-          ) : previewProblem ? (
-            <p className="text-sm text-muted-foreground">No preview yet.</p>
-          ) : (
-            <LoadingSkeleton label="Making the preview…" variant="preview" />
-          )}
-        </div>
-      </section>
+
+        <EmailHelp templateKey={template.key} />
+      </div>
+
+      <EmailPreview subject={subject} body={body} preview={preview} />
     </div>
   );
 }

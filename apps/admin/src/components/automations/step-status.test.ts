@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   flowDefinitionSchemaFor,
   type Condition,
+  type FlowCatalogResponse,
   type FlowDraft,
   type FlowDraftStep,
 } from '@gt-sales/contracts';
@@ -112,5 +113,43 @@ describe('the ready-made ideas', () => {
       expect(made.steps.length, recipe.title).toBeGreaterThan(0);
       expect(problemIds(made, []).length, recipe.title).toBeLessThanOrEqual(2);
     }
+  });
+
+  it('emails leads that are still before Qualified after 2 days, on websites that qualify leads', () => {
+    const idea = RECIPES.find((recipe) => recipe.id === 'email-not-qualified');
+    const stages = (...keys: string[]) => keys.map((key) => ({ key, label: key }));
+    const internetSite: FlowCatalogResponse = {
+      ...site,
+      leadTypes: [
+        ...site.leadTypes.map((type) => ({ ...type, used: false })),
+        {
+          key: 'internet',
+          label: 'Internet',
+          stages: stages('new', 'contacted', 'qualified', 'installed', 'won', 'lost'),
+          used: true,
+        },
+        {
+          key: 'mobility',
+          label: 'Mobility',
+          stages: stages('new', 'contacted', 'qualified', 'activated'),
+          used: false,
+        },
+      ],
+    };
+    expect(idea?.fits?.(internetSite)).toBe(true);
+    const made = idea?.build(internetSite);
+    expect(made?.trigger).toEqual({
+      kind: 'after_submitted',
+      leadTypes: ['internet'],
+      after: { amount: 2, unit: 'days' },
+      when: {
+        match: 'all',
+        items: [{ kind: 'stage', op: 'in', stages: ['new', 'contacted'] }],
+      },
+    });
+    // Only the email is left to choose or write.
+    expect(made && problemIds(made, [])).toHaveLength(1);
+    // SIM orders are never "qualified".
+    expect(idea?.fits?.(site)).toBe(false);
   });
 });

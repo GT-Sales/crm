@@ -5,21 +5,15 @@ import {
   DEFAULT_EMAIL_BRAND_COLOR,
   DEFAULT_EMAIL_STYLE,
   EMAIL_STYLES,
-  EMAIL_TEMPLATE_MAX_SITE_MADE,
-  createEmailTemplateRequestSchema,
-  emailFillIns,
   emailTemplateLabel,
-  fillInsForTemplate,
   isSiteTemplateKey,
   updateEmailSettingsRequestSchema,
   type EmailSettingsResponse,
   type EmailStyle,
   type EmailTemplateKey,
-  type PreviewEmailTemplateRequest,
   type SiteEmailTemplate,
   type SiteTemplateKey,
   type UpdateEmailSettingsRequest,
-  type UpdateEmailTemplateRequest,
 } from '@gt-sales/contracts';
 import {
   Badge,
@@ -38,23 +32,15 @@ import {
 import {
   BackendError,
   archiveEmailTemplate,
-  createEmailTemplate,
   listEmailTemplates,
-  previewEmailTemplate,
   restoreEmailTemplate,
-  sendTestEmail,
   updateEmailSettings,
-  updateEmailTemplate,
 } from '../../lib/api';
-import { describeError, describeInvalid } from '../../lib/error-text';
+import { describeError } from '../../lib/error-text';
 import { useStaffSession } from '../staff-session-provider';
-import {
-  BODY_MAX,
-  INTEGRATIONS_PERMISSION_MESSAGE,
-  SUBJECT_MAX,
-  TemplateEditor,
-  templateProblem,
-} from './template-editor';
+import { TEMPLATE_LIMIT_MESSAGE, emailActions, type CallOutcome } from './email-actions';
+import { NEW_EMAIL_KEY, NewEmailForm } from './new-email-form';
+import { INTEGRATIONS_PERMISSION_MESSAGE, TemplateEditor } from './template-editor';
 import { TemplateList } from './template-list';
 import { isForbidden, useEmailSettings } from './use-email-settings';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
@@ -525,137 +511,6 @@ export function EmailSettings({
   );
 }
 
-const CONFLICT_MESSAGE =
-  'Someone else saved this template. The latest version is loaded and your draft is kept. Check it, then save again.';
-
-const TEMPLATE_LIMIT_MESSAGE = `This site already has ${EMAIL_TEMPLATE_MAX_SITE_MADE} custom email templates. Archive one before adding another.`;
-
-function NewTemplateForm({
-  onCreate,
-  onCancel,
-}: {
-  onCreate(input: { name: string; subject: string; body: string }): Promise<string | undefined>;
-  onCancel(): void;
-}): JSX.Element {
-  const id = useId();
-  const [name, setName] = useState('');
-  const [subject, setSubject] = useState('');
-  const [body, setBody] = useState('');
-  const [fieldErrors, setFieldErrors] = useState<{
-    name?: string;
-    subject?: string;
-    body?: string;
-  }>({});
-  const [problem, setProblem] = useState<string>();
-  const [busy, setBusy] = useState(false);
-
-  const allowed = fillInsForTemplate('tpl_aaaaaaaaaaaaaaaa');
-  const hints = emailFillIns.filter((fillIn) => allowed.includes(fillIn.key));
-
-  async function submit() {
-    setProblem(undefined);
-    const errors = {
-      ...(name.trim() === '' ? { name: 'Enter a name.' } : {}),
-      ...(subject.trim() === '' ? { subject: 'Enter a subject.' } : {}),
-      ...(body.trim() === '' ? { body: 'Enter a body.' } : {}),
-    };
-    setFieldErrors(errors);
-    if (errors.name || errors.subject || errors.body) return;
-    const parsed = createEmailTemplateRequestSchema.safeParse({ name, subject, body });
-    if (!parsed.success) {
-      setProblem(
-        describeInvalid(parsed.error, {
-          name: 'The name',
-          subject: 'The subject',
-          body: 'The body',
-        }),
-      );
-      return;
-    }
-    setBusy(true);
-    const reason = await onCreate(parsed.data);
-    setBusy(false);
-    if (reason) setProblem(reason);
-  }
-
-  return (
-    <div className="flex flex-col gap-4">
-      <fieldset disabled={busy} className="flex flex-col gap-4">
-        <legend className="sr-only">New email template</legend>
-        <FormField
-          id={`${id}-name`}
-          label="Name"
-          hint="How staff pick this email in an automation flow."
-          {...(fieldErrors.name ? { error: fieldErrors.name } : {})}
-        >
-          <Input value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
-        </FormField>
-        <FormField
-          id={`${id}-subject`}
-          label="Subject"
-          {...(fieldErrors.subject ? { error: fieldErrors.subject } : {})}
-        >
-          <Input
-            value={subject}
-            maxLength={SUBJECT_MAX}
-            onChange={(event) => setSubject(event.target.value)}
-          />
-        </FormField>
-        <FormField
-          id={`${id}-body`}
-          label="Body"
-          hint="Fill-ins go in braces, such as {first name} or {prop:custom_size}."
-          {...(fieldErrors.body ? { error: fieldErrors.body } : {})}
-        >
-          <Textarea
-            rows={10}
-            value={body}
-            maxLength={BODY_MAX}
-            className="font-mono text-sm"
-            onChange={(event) => setBody(event.target.value)}
-          />
-        </FormField>
-      </fieldset>
-      {problem ? (
-        <p role="alert" className="text-sm text-destructive">
-          {problem}
-        </p>
-      ) : null}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" disabled={busy} onClick={() => void submit()}>
-          Create template
-        </Button>
-        <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-      <section aria-labelledby={`${id}-fill-ins`} className="flex flex-col gap-2">
-        <h3 id={`${id}-fill-ins`} className="text-sm font-semibold">
-          Fill-ins
-        </h3>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-          {hints.map((fillIn) => (
-            <div key={fillIn.key} className="contents">
-              <dt>
-                <code className="font-mono">{`{${fillIn.key}}`}</code>
-              </dt>
-              <dd className="text-muted-foreground">{fillIn.hint}</dd>
-            </div>
-          ))}
-          <div className="contents">
-            <dt>
-              <code className="font-mono">{'{prop:<key>}'}</code>
-            </dt>
-            <dd className="text-muted-foreground">
-              A non-sensitive lead property, such as {'{prop:custom_size}'}
-            </dd>
-          </div>
-        </dl>
-      </section>
-    </div>
-  );
-}
-
 /**
  * Settings → Email: the sender form, the nine built-in emails plus the site's
  * own templates (`tpl_…`), and the editor of one of them, opened from its Edit
@@ -688,7 +543,7 @@ export function EmailSettingsScreen({
   /** One call; a 403 turns the page read-only. Answers the result, or the error it threw. */
   async function call<T>(
     action: (token: string, id: string) => Promise<T>,
-  ): Promise<{ ok: true; value: T } | { ok: false; error: unknown }> {
+  ): Promise<CallOutcome<T>> {
     if (!accessToken || !workspaceId) {
       return { ok: false, error: new Error('signed_out') };
     }
@@ -737,43 +592,7 @@ export function EmailSettingsScreen({
     return undefined;
   }
 
-  async function createNewTemplate(input: {
-    name: string;
-    subject: string;
-    body: string;
-  }): Promise<string | undefined> {
-    const outcome = await call((token, id) => createEmailTemplate(token, id, input));
-    if (!outcome.ok) {
-      if (
-        outcome.error instanceof BackendError &&
-        outcome.error.code === 'email_template_limit_reached'
-      ) {
-        return TEMPLATE_LIMIT_MESSAGE;
-      }
-      return templateProblem(outcome.error) ?? describeError(outcome.error, 'create the template');
-    }
-    setCreating(false);
-    await reload();
-    return undefined;
-  }
-
-  async function saveTemplate(
-    key: EmailTemplateKey,
-    input: UpdateEmailTemplateRequest,
-  ): Promise<string | undefined> {
-    const outcome = await call((token, id) => updateEmailTemplate(token, id, key, input));
-    if (!outcome.ok) {
-      if (outcome.error instanceof BackendError && outcome.error.code === 'version_conflict') {
-        // The newest version, so the next Save can go over it; the editor keeps
-        // the draft (it stays mounted under the same key).
-        void reload();
-        return CONFLICT_MESSAGE;
-      }
-      return templateProblem(outcome.error) ?? describeError(outcome.error, 'save the email');
-    }
-    await reload();
-    return undefined;
-  }
+  const emails = emailActions(call, reload);
 
   async function archive(key: SiteTemplateKey): Promise<void> {
     setActionError(undefined);
@@ -806,26 +625,6 @@ export function EmailSettingsScreen({
     }
     await reload();
     if (showArchived) await loadArchived();
-  }
-
-  async function preview(key: EmailTemplateKey, input: PreviewEmailTemplateRequest) {
-    const outcome = await call((token, id) => previewEmailTemplate(token, id, key, input));
-    if (!outcome.ok) throw outcome.error;
-    return outcome.value;
-  }
-
-  async function sendTest(key: EmailTemplateKey): Promise<string> {
-    const outcome = await call((token, id) => sendTestEmail(token, id, key));
-    if (outcome.ok) {
-      return outcome.value.queued
-        ? 'Sent to your address: check your inbox.'
-        : 'A test was already sent this minute.';
-    }
-    if (isForbidden(outcome.error)) return INTEGRATIONS_PERMISSION_MESSAGE;
-    if (outcome.error instanceof BackendError && outcome.error.code === 'feature_not_ready') {
-      return 'There is no sender to mail from yet. Save the sender settings first.';
-    }
-    return describeError(outcome.error, 'send the test email');
   }
 
   if (forbidden) {
@@ -961,14 +760,24 @@ export function EmailSettingsScreen({
       </section>
 
       <Dialog open={creating} onOpenChange={(open) => !open && setCreating(false)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-6xl">
           <DialogHeader>
             <DialogTitle>New template</DialogTitle>
             <DialogDescription>
               Create a customer email template that automation flows on this site can send.
             </DialogDescription>
           </DialogHeader>
-          <NewTemplateForm onCreate={createNewTemplate} onCancel={() => setCreating(false)} />
+          <NewEmailForm
+            submitLabel="Create template"
+            preview={(input) => emails.preview(NEW_EMAIL_KEY, input)}
+            onCreate={async (input) => {
+              const outcome = await emails.create(input);
+              if (!outcome.ok) return outcome.reason;
+              setCreating(false);
+              return undefined;
+            }}
+            onCancel={() => setCreating(false)}
+          />
         </DialogContent>
       </Dialog>
 
@@ -986,9 +795,9 @@ export function EmailSettingsScreen({
             <TemplateEditor
               key={template.key}
               template={template}
-              preview={(input) => preview(template.key, input)}
-              onSave={(input) => saveTemplate(template.key, input)}
-              onSendTest={() => sendTest(template.key)}
+              preview={(input) => emails.preview(template.key, input)}
+              onSave={(input) => emails.save(template.key, input)}
+              onSendTest={() => emails.sendTest(template.key)}
               readOnly={readOnly}
             />
           ) : null}

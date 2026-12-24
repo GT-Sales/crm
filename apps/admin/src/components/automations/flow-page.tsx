@@ -187,6 +187,13 @@ function FlowPageEditor({
     [data?.catalog],
   );
 
+  const onEmailsChanged = useCallback(async () => {
+    if (!accessToken || !workspaceId) return;
+    // Without it the new email still works; only its name waits for the next load.
+    const catalog = await getAutomationCatalog(accessToken, workspaceId).catch(() => undefined);
+    if (catalog) mutate((current) => ({ ...current, catalog }));
+  }, [accessToken, workspaceId, mutate]);
+
   const [tab, setTab] = useState<'steps' | 'history'>('steps');
   const [openId, setOpenId] = useState<string>();
   // An automation still being set up opens on the first thing it needs.
@@ -963,7 +970,7 @@ function FlowPageEditor({
                   canEdit && !actionBusy
                     ? {
                         draft: workingDraft,
-                        site: { workspaceSlug, catalog: data.catalog, names },
+                        site: { workspaceSlug, catalog: data.catalog, names, onEmailsChanged },
                         openId,
                         onOpen: setOpenId,
                         onChange: (next) => scheduleAutosave(next),
