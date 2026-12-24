@@ -132,13 +132,13 @@ const mobilityPayload = (firstName: string, lastName: string) => ({
 async function setOwnerPhoto(admin: postgres.Sql, present: boolean): Promise<void> {
   if (present)
     await admin`
-      insert into app.staff_photos (actor_id, photo_data) values (${OWNER_ID}, ${OWNER_PHOTO})
+      insert into app.staff_photos (actor_id, photo_data) values (${OWNER_ID}, ${SAMPLE_PHOTO})
       on conflict (actor_id) do update set photo_data = excluded.photo_data
     `;
   else await admin`delete from app.staff_photos where actor_id = ${OWNER_ID}`;
 }
 
-const OWNER_PHOTO =
+const SAMPLE_PHOTO =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 async function seed(): Promise<void> {
@@ -178,6 +178,10 @@ async function seed(): Promise<void> {
       where m.workspace_id in (${WORKSPACE_ID}, ${SIM_WORKSPACE_ID})
     `;
     await setOwnerPhoto(admin, true);
+    await admin`
+      insert into app.staff_photos (actor_id, photo_data) values (${COLLEAGUE_ID}, ${SAMPLE_PHOTO})
+      on conflict (actor_id) do nothing
+    `;
   } finally {
     await admin.end();
   }
