@@ -38,7 +38,8 @@ import {
   todayDay,
 } from '../../lib/dates';
 import { describeError } from '../../lib/error-text';
-import { memberName, initials } from '../../lib/people';
+import { memberName } from '../../lib/people';
+import { StaffAvatar } from '../staff-photos';
 import { leadDisplayName } from '../leads/lead-display';
 
 /** The lead a task can belong to, as the lists carry it. */
@@ -91,14 +92,14 @@ function Chip({
   );
 }
 
-function Avatar({ name }: { name: string }) {
+function Avatar({ member }: { member: AssignableMember }) {
   return (
-    <span
-      aria-hidden="true"
-      className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-accent text-[9px] font-semibold text-accent-foreground"
-    >
-      {initials(name)}
-    </span>
+    <StaffAvatar
+      name={memberName(member)}
+      actorId={member.actorId}
+      className="size-5 shrink-0"
+      fallbackClassName="bg-accent text-[9px] font-semibold text-accent-foreground"
+    />
   );
 }
 
@@ -229,7 +230,7 @@ function AssigneePicker({
             value: 'self',
             label: 'Me',
             keywords: memberName(self),
-            icon: <Avatar name={memberName(self)} />,
+            icon: <Avatar member={self} />,
           },
         ]
       : []),
@@ -238,7 +239,7 @@ function AssigneePicker({
       .map((member) => ({
         value: member.actorId,
         label: memberName(member),
-        icon: <Avatar name={memberName(member)} />,
+        icon: <Avatar member={member} />,
       })),
     {
       value: 'none',
@@ -261,7 +262,7 @@ function AssigneePicker({
             value === 'none' || !chosen ? (
               <UserIcon className="size-3.5 shrink-0" aria-hidden="true" />
             ) : (
-              <Avatar name={memberName(chosen)} />
+              <Avatar member={chosen} />
             )
           }
         />

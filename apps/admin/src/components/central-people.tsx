@@ -24,13 +24,14 @@ import {
 
 import { centralPeople, centralStaff, resendInvitation, revokeStaff } from '../lib/api';
 import { describeError } from '../lib/error-text';
-import { initials, memberName, ROLE_LABELS } from '../lib/people';
+import { memberName, ROLE_LABELS } from '../lib/people';
 import { toastPromise } from '../lib/toast';
 import { InvitePersonDialog, ManagePersonDialog, type Person } from './central-people-dialogs';
 import { useCentralResource, type CentralAnswers } from './central-context';
 import { useCentralSites } from './central-sites';
 import { LoadingSkeleton } from './crm/loading-skeleton';
 import { SiteMark } from './site-mark';
+import { StaffAvatar } from './staff-photos';
 import { useStaffSession } from './staff-session-provider';
 
 export const peopleAnswers: CentralAnswers<CentralPeopleResponse> = new WeakMap();
@@ -263,12 +264,11 @@ export function CentralPeople() {
                     <TableRow key={person.actorId}>
                       <TableCell className="pl-4 align-top">
                         <span className="flex items-center gap-3 font-medium">
-                          <span
-                            aria-hidden="true"
-                            className="hidden size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs sm:flex"
-                          >
-                            {initials(person.name)}
-                          </span>
+                          <StaffAvatar
+                            name={person.name}
+                            actorId={person.actorId}
+                            className="hidden size-8 shrink-0 sm:flex"
+                          />
                           <span className="whitespace-normal break-words">
                             {person.name}
                             {person.isSelf ? ' (you)' : ''}

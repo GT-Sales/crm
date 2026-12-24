@@ -26,12 +26,14 @@ import { firstWorkspacePath } from '../lib/auth-navigation';
 import { CENTRAL_NAV, centralItemActive } from './central-nav';
 import { useCentralSites } from './central-sites';
 import { SiteMark } from './site-mark';
+import { StaffAvatar, useStaffPhotos } from './staff-photos';
 import { useStaffSession } from './staff-session-provider';
 import { ThemeToggle } from './theme-toggle';
 
 /** The site sidebar's shape (`AppSidebar`), with the central pages in it. */
 export function CentralSidebar({ path }: { path: string }) {
   const { email, signOut } = useStaffSession();
+  const { own: ownPhoto } = useStaffPhotos();
   const { isMobile, setOpenMobile } = useSidebar();
   const close = () => {
     if (isMobile) setOpenMobile(false);
@@ -117,12 +119,12 @@ export function CentralSidebar({ path }: { path: string }) {
       </SidebarContent>
       <SidebarFooter className="p-3 group-data-[collapsible=icon]:p-2">
         <div className="flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
-          <span
-            aria-hidden="true"
-            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted group-data-[collapsible=icon]:hidden"
-          >
-            <UserRoundIcon className="size-4" />
-          </span>
+          <StaffAvatar
+            name=""
+            photo={ownPhoto}
+            fallback={<UserRoundIcon className="size-4" />}
+            className="size-8 shrink-0 group-data-[collapsible=icon]:hidden"
+          />
           <p
             title={email}
             className="min-w-0 flex-1 truncate text-xs text-muted-foreground group-data-[collapsible=icon]:hidden"

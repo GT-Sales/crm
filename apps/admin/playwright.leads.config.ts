@@ -33,6 +33,7 @@ export default defineConfig({
   testDir: './e2e',
   testMatch: [
     'central-admin.spec.ts',
+    'staff-profile.spec.ts',
     'leads.spec.ts',
     'ai-assistant.spec.ts',
     'ai-chat.spec.ts',

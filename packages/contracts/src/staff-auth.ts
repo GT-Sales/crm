@@ -92,8 +92,17 @@ export const centralAdminSessionResponseSchema = z.strictObject({
 
 export type CentralAdminSessionResponse = z.infer<typeof centralAdminSessionResponseSchema>;
 
+/** What the caller has told colleagues about themselves; the admin asks for what is missing. */
+export const staffProfileSchema = z.object({
+  displayName: z.string().nullable(),
+  hasPhoto: z.boolean(),
+});
+export type StaffProfile = z.infer<typeof staffProfileSchema>;
+
 export const staffWorkspacesResponseSchema = z.object({
   workspaces: z.array(staffWorkspaceSchema),
+  /** Absent while the database keeps no photos yet, or the profile could not be read. */
+  profile: staffProfileSchema.optional(),
   requestId: z.uuid(),
 });
 

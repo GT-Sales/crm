@@ -76,6 +76,7 @@ import { loadAiAssistantConfig, type AiAssistantConfig } from '../ai/config.js';
 import { createGatewayEngine, type AssistantEngine } from '../ai/engine.js';
 import { DatabaseAiReadService, type AiReadService } from '../ai/read-service.js';
 import { DatabaseAiSiteContextStore, type AiSiteContextStore } from '../ai/site-context.js';
+import { DatabaseStaffProfileStore, type StaffProfileStore } from '../staff/profile-store.js';
 import { recordStaffSignIn } from '../staff/sign-ins.js';
 import { canSeeContacts, session, type StaffRouteContext } from './staff-context.js';
 import { createStaffFileRoutes } from './staff-files.js';
@@ -90,6 +91,8 @@ export interface StaffRouteDependencies {
   /** Per-IP limit applied before any session check; omitted in route tests. */
   rateLimit?: StaffRateLimit;
   store: StaffStore;
+  /** Staff names and photos; absent, the admin asks nobody for theirs. */
+  profileStore?: StaffProfileStore;
   centralAdminStore?: CentralAdminStore;
   /** Pending invitations for owners; omitted in route tests that do not reach them. */
   invitationStore?: StaffInvitationStore;
@@ -188,6 +191,7 @@ export function createDefaultStaffRouteDependencies(): StaffRouteDependencies {
     sessionVerifier: defaultStaffSessionVerifier(),
     rateLimit: rateLimitHit,
     store: new DatabaseStaffStore(),
+    profileStore: new DatabaseStaffProfileStore(),
     invitationStore: new DatabaseStaffStore(),
     credentialStore: new DatabaseWebsiteCredentialStore(),
     leadStore: new DatabaseLeadStore(),
@@ -379,12 +383,19 @@ export function createStaffRouter(dependencies: StaffRouteDependencies): Router 
   router.get('/workspaces', async (req, res) => {
     try {
       const actor = session(req);
-      const workspaces = await dependencies.store.bootstrapStaff({
-        actorId: actor.actorId,
-        verifiedEmail: actor.verifiedEmail,
-        requestId: req.id,
-      });
-      res.json({ workspaces, requestId: req.id });
+      const [workspaces, profile] = await Promise.all([
+        dependencies.store.bootstrapStaff({
+          actorId: actor.actorId,
+          verifiedEmail: actor.verifiedEmail,
+          requestId: req.id,
+        }),
+        // A profile that could not be read must not keep anyone out.
+        dependencies.profileStore?.profile(actor.actorId).catch((error: unknown) => {
+          reportFailure(req, error);
+          return undefined;
+        }),
+      ]);
+      res.json({ workspaces, ...(profile ? { profile } : {}), requestId: req.id });
       // The admin asks for this list first after every sign-in. Not awaited:
       // a sign-in that could not be recorded must not keep anyone out.
       if (actor.sessionId && workspaces.length > 0)
@@ -434,7 +445,21 @@ export function createStaffRouter(dependencies: StaffRouteDependencies): Router 
     }
   });
 
-  /** The caller's own display name, on every site they actively belong to. */
+  router.get('/photos', async (req, res) => {
+    try {
+      const { actorId } = session(req);
+      const photos = (await dependencies.profileStore?.photos(actorId)) ?? [];
+      res.json({
+        photos: photos.map((entry) => ({ ...entry, isSelf: entry.actorId === actorId })),
+        requestId: req.id,
+      });
+    } catch (error) {
+      reportFailure(req, error);
+      sendStaffAuthError(res, req.id, 'internal_error', 500);
+    }
+  });
+
+  /** The caller's own display name and photo, on every site they actively belong to. */
   router.patch('/profile', async (req, res) => {
     const body = updateStaffProfileRequestSchema.safeParse(req.body);
     if (!body.success) {
@@ -443,12 +468,26 @@ export function createStaffRouter(dependencies: StaffRouteDependencies): Router 
     }
     try {
       const actor = session(req);
-      const memberships = await dependencies.store.setDisplayName({
-        actorId: actor.actorId,
-        displayName: body.data.displayName,
+      const { displayName, photo } = body.data;
+      if (photo !== undefined)
+        await dependencies.profileStore?.setPhoto({
+          actorId: actor.actorId,
+          photo,
+          requestId: req.id,
+        });
+      const memberships =
+        displayName === undefined
+          ? 0
+          : await dependencies.store.setDisplayName({
+              actorId: actor.actorId,
+              displayName,
+              requestId: req.id,
+            });
+      res.json({
+        ...(displayName === undefined ? {} : { displayName }),
+        memberships,
         requestId: req.id,
       });
-      res.json({ displayName: body.data.displayName, memberships, requestId: req.id });
     } catch (error) {
       reportFailure(req, error);
       sendStaffAuthError(res, req.id, 'internal_error', 500);

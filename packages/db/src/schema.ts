@@ -174,6 +174,29 @@ export const staffSignIns = appSchema
   )
   .enableRLS();
 
+/**
+ * A staff member's own photo, one per person for every site. A small raster
+ * data URL the browser made, as a site's logo is. Written and read only through
+ * `app.set_staff_photo` and `app.list_staff_photos`.
+ */
+export const staffPhotos = appSchema
+  .table(
+    'staff_photos',
+    {
+      actorId: uuid('actor_id').primaryKey(),
+      photoData: text('photo_data').notNull(),
+      updatedAt: updatedAt(),
+    },
+    (table) => [
+      check(
+        'staff_photos_photo_data_check',
+        sql`char_length(${table.photoData}) <= 40000 and ${table.photoData} ~ '^data:image/(png|jpeg|webp)\\u003bbase64,[A-Za-z0-9+/]+={0,2}$'`,
+      ),
+      backupReadPolicy('staff_photos'),
+    ],
+  )
+  .enableRLS();
+
 /** Global authority is explicitly provisioned by Supabase user UUID. */
 export const centralAdminGrants = appSchema
   .table(
@@ -3332,6 +3355,7 @@ export const schema = {
   auditEvents,
   centralReportSettings,
   staffSignIns,
+  staffPhotos,
   centralAdminGrants,
   centralAdminAuditEvents,
   files,

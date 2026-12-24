@@ -314,7 +314,7 @@ describe('the site members list', () => {
     vi.stubGlobal('fetch', request);
 
     const before = listWorkspaceMembers('token', WORKSPACE);
-    const change = updateStaffProfile('token', 'Ada L.');
+    const change = updateStaffProfile('token', { displayName: 'Ada L.' });
     await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
     answers[1]?.(
       json({

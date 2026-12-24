@@ -77,7 +77,7 @@ function markOf(image: HTMLImageElement, box: number) {
   };
 }
 
-async function loadImage(file: File): Promise<HTMLImageElement> {
+export async function loadImage(file: File): Promise<HTMLImageElement> {
   const url = URL.createObjectURL(file);
   try {
     const image = new Image();

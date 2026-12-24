@@ -477,6 +477,20 @@
       "when": 1798080310565,
       "tag": "0067_staff_sign_ins_runtime",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1798081388275,
+      "tag": "0068_staff_photos",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1798081389768,
+      "tag": "0069_staff_photos_runtime",
+      "breakpoints": true
     }
   ]
 }
