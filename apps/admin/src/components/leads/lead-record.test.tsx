@@ -16,7 +16,7 @@ import {
   type SiteProperty,
 } from '@gt-sales/contracts';
 
-import { torontoDay } from '../../lib/dates';
+import { todayDay, torontoDay } from '../../lib/dates';
 import { downloadNavigation } from '../../lib/file-links';
 import { catalogFromModel } from '../properties/use-property-model';
 import { REVEAL_SECONDS } from './identity-check';
@@ -2004,7 +2004,7 @@ describe('LeadRecord details list', () => {
           ...lead,
           leadType: 'sim_order',
           stage: 'pending',
-          form: { schemaVersion: 1, payload: { arrivalDate: torontoDay(new Date()) } },
+          form: { schemaVersion: 1, payload: { arrivalDate: todayDay() } },
         },
       }),
     );
