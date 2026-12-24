@@ -130,15 +130,17 @@ export function StageBadge({
   stage: string;
   className?: string;
 }) {
+  const label = leadStageLabel(leadType, stage);
   return (
     <span
+      title={label}
       className={cn(
         'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap',
         STAGE_TONES[stage] ?? 'border-border bg-muted text-muted-foreground',
         className,
       )}
     >
-      {leadStageLabel(leadType, stage)}
+      <span className="truncate">{label}</span>
     </span>
   );
 }
