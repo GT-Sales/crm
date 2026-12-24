@@ -53,12 +53,23 @@ describe('the staff invitation email', () => {
     const mail = renderStaffInvitationEmail(payload, environment.adminOrigin);
     expect(mail.subject).toBe("You're invited to GT Sales CRM — Get Canada Sim");
     expect(mail.text).toContain(
-      'Takib has invited you to join Get Canada Sim on GT Sales CRM as Leads, Orders.',
+      'Takib has invited you to join Get Canada Sim on GT Sales CRM as Agent, Orders.',
     );
     expect(mail.text).toContain('Continue with Google if available, using this email address');
     expect(mail.text).toContain('Create your account: https://crm.gtsales.ca/join');
     expect(mail.text).toContain('This invitation expires on December 27, 2026.');
     expect(mail.html).toContain('href="https://crm.gtsales.ca/join"');
+  });
+
+  it('names every site of one invitation and says one link opens them all', () => {
+    const mail = renderStaffInvitationEmail(
+      { ...payload, siteNames: ['CanadaWide', 'Get Canada Sim', 'GT Sales'] },
+      environment.adminOrigin,
+    );
+    expect(mail.subject).toBe("You're invited to GT Sales CRM — 3 sites");
+    expect(mail.text).toContain('to join CanadaWide, Get Canada Sim, and GT Sales on GT Sales CRM');
+    expect(mail.text).toContain('This one link gives you access to all of these sites.');
+    expect(mail.html).toContain('This one link gives you access to all of these sites.');
   });
 
   it('escapes the site and inviter names in the HTML', () => {

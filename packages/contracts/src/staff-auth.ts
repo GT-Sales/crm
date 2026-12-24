@@ -227,5 +227,31 @@ export const centralStaffResponseSchema = z.strictObject({
     })
     .nullable(),
 });
+/** One invitation to any number of sites, with the same role on each and one email. */
+export const centralInviteRequestSchema = z.strictObject({
+  email: z.email().max(254),
+  roles: uniqueRoles,
+  workspaceIds: z
+    .array(z.uuid())
+    .min(1)
+    .max(32)
+    .refine((ids) => new Set(ids).size === ids.length),
+});
+export const centralInviteResponseSchema = z.strictObject({
+  requestId: z.uuid(),
+  sites: z.array(
+    z.strictObject({
+      workspaceId: z.uuid(),
+      /**
+       * `resent`: the same live invitation was waiting already, and is in the
+       * email again. `conflict`: they have access, or an invitation with
+       * another role. `forbidden`: the caller is not an owner there.
+       */
+      outcome: z.enum(['invited', 'resent', 'conflict', 'forbidden']),
+    }),
+  ),
+});
+export type CentralInviteRequest = z.infer<typeof centralInviteRequestSchema>;
+export type CentralInviteResponse = z.infer<typeof centralInviteResponseSchema>;
 export type CentralStaffRequest = z.infer<typeof centralStaffRequestSchema>;
 export type CentralStaffResponse = z.infer<typeof centralStaffResponseSchema>;

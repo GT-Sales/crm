@@ -12,7 +12,7 @@ const api = vi.hoisted(() => {
   return {
     BackendError,
     centralPeople: vi.fn(),
-    centralStaff: vi.fn(),
+    centralInvite: vi.fn(),
     resendInvitation: vi.fn(),
     revokeStaff: vi.fn(),
     setMemberRoles: vi.fn(),
@@ -86,28 +86,62 @@ it('shows each person once with their role on every site', async () => {
   expect(screen.getByText('soon@example.test')).toBeTruthy();
 });
 
-it('replaces an expired invite and resends a live one', async () => {
-  api.centralStaff.mockResolvedValue({});
-  api.resendInvitation.mockResolvedValue({});
+it('sends an invite again with one request, live or expired', async () => {
+  api.centralInvite.mockResolvedValue({ sites: [{ workspaceId: 'a', outcome: 'invited' }] });
   render(<CentralPeople />);
   fireEvent.click(
     await screen.findByRole('button', {
       name: 'Send the invite to late@example.test again, North',
     }),
   );
-  expect(api.centralStaff).toHaveBeenCalledWith('token', {
-    operation: 'invite',
-    workspaceId: 'a',
+  expect(api.centralInvite).toHaveBeenCalledWith('token', {
     email: 'late@example.test',
     roles: ['leads'],
+    workspaceIds: ['a'],
   });
   const live = screen.getByRole('button', {
     name: 'Send the invite to soon@example.test again, West',
   });
   await waitFor(() => expect(off(live)).toBe(false));
   fireEvent.click(live);
-  expect(api.resendInvitation).toHaveBeenCalledWith('token', 'c', 'i2');
+  expect(api.centralInvite).toHaveBeenLastCalledWith('token', {
+    email: 'soon@example.test',
+    roles: ['leads'],
+    workspaceIds: ['c'],
+  });
   await waitFor(() => expect(off(live)).toBe(false));
+});
+
+it('shows an invite to several sites as one row, sent again and cancelled as one', async () => {
+  api.centralInvite.mockResolvedValue({ sites: [] });
+  api.revokeStaff.mockResolvedValue({});
+  api.centralPeople.mockResolvedValue({
+    requestId: 'one',
+    sites: [
+      { workspaceId: 'a', members: [], invitations: [invite('i1', 'both@example.test', false)] },
+      { workspaceId: 'c', members: [], invitations: [invite('i2', 'both@example.test', false)] },
+    ],
+  });
+  render(<CentralPeople />);
+  const again = await screen.findByRole('button', {
+    name: 'Send the invite to both@example.test again, North, West',
+  });
+  expect(screen.getAllByText('both@example.test')).toHaveLength(1);
+  fireEvent.click(again);
+  expect(api.centralInvite).toHaveBeenCalledTimes(1);
+  expect(api.centralInvite.mock.calls[0]?.[1]).toMatchObject({ workspaceIds: ['a', 'c'] });
+  await waitFor(() => expect(off(again)).toBe(false));
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'Cancel the invite for both@example.test, North, West',
+    }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: /^Confirm cancelling/ }));
+  expect(api.revokeStaff.mock.calls).toEqual([
+    ['token', 'a', 'i1'],
+    ['token', 'c', 'i2'],
+  ]);
+  await waitFor(() => expect(off(again)).toBe(false));
 });
 
 it('asks before cancelling an invite', async () => {
@@ -168,9 +202,12 @@ it('offers someone already on a site only the sites they are missing', async () 
 });
 
 it('invites to several sites and keeps only the refused ones for a retry', async () => {
-  api.centralStaff.mockImplementation((_token: string, body: { workspaceId: string }) =>
-    body.workspaceId === 'c' ? Promise.reject(new api.BackendError(409)) : Promise.resolve({}),
-  );
+  api.centralInvite.mockResolvedValue({
+    sites: [
+      { workspaceId: 'a', outcome: 'invited' },
+      { workspaceId: 'c', outcome: 'conflict' },
+    ],
+  });
   render(<CentralPeople />);
   fireEvent.click(await screen.findByRole('button', { name: 'Invite person' }));
   const dialog = within(await screen.findByRole('dialog'));
@@ -183,13 +220,9 @@ it('invites to several sites and keeps only the refused ones for a retry', async
   expect((await dialog.findByRole('alert')).textContent).toContain(
     'West: this person already has access',
   );
-  expect(api.centralStaff).toHaveBeenCalledTimes(2);
-  expect(api.centralStaff).toHaveBeenCalledWith('token', {
-    operation: 'invite',
-    workspaceId: 'a',
-    email: 'new@example.test',
-    roles: ['leads'],
-  });
+  expect(api.centralInvite.mock.calls).toEqual([
+    ['token', { email: 'new@example.test', roles: ['leads'], workspaceIds: ['a', 'c'] }],
+  ]);
   expect(dialog.getByRole('checkbox', { name: 'North', checked: false })).toBeTruthy();
   expect(dialog.getByRole('checkbox', { name: 'West', checked: true })).toBeTruthy();
 });

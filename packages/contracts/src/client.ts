@@ -284,6 +284,8 @@ import {
   staffWorkspaceAccessResponseSchema,
   centralStaffRequestSchema,
   centralStaffResponseSchema,
+  centralInviteRequestSchema,
+  centralInviteResponseSchema,
   centralAdminSessionResponseSchema,
   staffWorkspacesResponseSchema,
   type ApiErrorCode,
@@ -295,6 +297,8 @@ import {
   type StaffWorkspaceAccessResponse,
   type CentralStaffRequest,
   type CentralStaffResponse,
+  type CentralInviteRequest,
+  type CentralInviteResponse,
   type CentralAdminSessionResponse,
   type StaffWorkspacesResponse,
 } from './staff-auth';
@@ -704,6 +708,7 @@ export interface BackendClient {
     centralPeople(): Promise<CentralPeopleResponse>;
     centralActivity(query: CentralActivityQuery): Promise<CentralActivityResponse>;
     centralStaff(body: CentralStaffRequest): Promise<CentralStaffResponse>;
+    centralInvite(body: CentralInviteRequest): Promise<CentralInviteResponse>;
     centralSales(body: CentralSalesRequest): Promise<CentralSalesResponse>;
     centralSettings(body: CentralSettingsRequest): Promise<CentralSettingsResponse>;
     centralSession(): Promise<CentralAdminSessionResponse>;
@@ -1543,6 +1548,13 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           path: '/api/v1/staff/central/staff',
           body: centralStaffRequestSchema.parse(body),
           responseSchema: centralStaffResponseSchema,
+        }),
+      centralInvite: (body) =>
+        call({
+          method: 'POST',
+          path: '/api/v1/staff/central/invitations',
+          body: centralInviteRequestSchema.parse(body),
+          responseSchema: centralInviteResponseSchema,
         }),
       centralSales: (body) =>
         call({

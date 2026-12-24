@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StaffWorkspace } from '@gt-sales/contracts';
 
 import { WorkspaceSwitcher } from './workspace-switcher';
@@ -45,25 +45,63 @@ describe('WorkspaceSwitcher', () => {
   });
 });
 
-const central = vi.hoisted(() => vi.fn());
-vi.mock('../lib/api', () => ({ getCentralSession: central }));
+const { central, BackendError } = vi.hoisted(() => ({
+  central: vi.fn(),
+  BackendError: class extends Error {
+    constructor(
+      readonly code: string,
+      readonly status: number,
+    ) {
+      super(code);
+    }
+  },
+}));
+vi.mock('../lib/api', () => ({ getCentralSession: central, BackendError }));
 
-it('checks for the central entry only on opening the switcher', async () => {
-  central.mockResolvedValue({ capabilities: { centralAccess: true } });
+function open(token: string, roles: StaffWorkspace['roles']) {
+  const site = { ...getCanadaSim, roles };
   render(
     <WorkspaceSwitcher
-      accessToken="session"
-      currentWorkspace={getCanadaSim}
+      accessToken={token}
+      currentWorkspace={site}
       currentSection="leads"
-      workspaces={[getCanadaSim]}
+      workspaces={[site]}
     />,
   );
-  expect(central).not.toHaveBeenCalled();
+  const asked = central.mock.calls.length;
   fireEvent.pointerDown(screen.getByRole('button', { name: 'Switch site' }), {
     button: 0,
     ctrlKey: false,
   });
-  fireEvent.click(await screen.findByText('Central admin'));
-  expect(central).toHaveBeenCalledWith('session');
-  expect(push).toHaveBeenCalledWith('/central');
+  return asked;
+}
+
+describe('the central admin entry', () => {
+  beforeEach(() => {
+    central.mockReset();
+  });
+
+  it('is there for an owner as soon as the menu opens, before any answer', () => {
+    central.mockReturnValue(new Promise(() => {}));
+    expect(open('owner-waiting', ['owner'])).toBe(1);
+    fireEvent.click(screen.getByText('Central admin'));
+    expect(push).toHaveBeenCalledWith('/central');
+  });
+
+  it('goes away for an owner without access, and stays away in a new menu', async () => {
+    central.mockRejectedValue(new BackendError('permission_denied', 403));
+    open('owner-denied', ['owner']);
+    await waitFor(() => expect(screen.queryByText('Central admin')).toBeNull());
+    cleanup();
+    open('owner-denied', ['owner']);
+    expect(screen.queryByText('Central admin')).toBeNull();
+    expect(central).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for anyone else only on opening, and shows the entry on a yes', async () => {
+    central.mockResolvedValue({ capabilities: { centralAccess: true } });
+    expect(open('agent', ['leads'])).toBe(0);
+    expect(screen.queryByText('Central admin')).toBeNull();
+    expect(await screen.findByText('Central admin')).toBeDefined();
+  });
 });

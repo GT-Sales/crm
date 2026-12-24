@@ -1,5 +1,9 @@
-import { centralStaffRequestSchema } from '@gt-sales/contracts';
-import { centralStaffAction, manageCentralStaff } from '../central-admin/staff.js';
+import { centralInviteRequestSchema, centralStaffRequestSchema } from '@gt-sales/contracts';
+import {
+  centralStaffAction,
+  inviteToCentralSites,
+  manageCentralStaff,
+} from '../central-admin/staff.js';
 import { centralSalesRequestSchema, centralSalesResponseSchema } from '@gt-sales/contracts';
 import {
   activityCursor,
@@ -216,6 +220,38 @@ export function createCentralAdminRouter(options: {
         return;
       }
       res.json({ requestId: req.id, membership: result });
+    } catch (error) {
+      options.reportFailure(req, error);
+      sendStaffAuthError(res, req.id, 'internal_error', 500);
+    }
+  });
+
+  router.post('/invitations', async (req, res) => {
+    const body = centralInviteRequestSchema.safeParse(req.body);
+    if (!body.success) {
+      sendStaffAuthError(res, req.id, 'invalid_request', 400);
+      return;
+    }
+    const { actorId } = session(req);
+    try {
+      const ids = body.data.workspaceIds;
+      for (let i = 0; i < ids.length; i += SITES_AT_ONCE) {
+        const allowed = await Promise.all(
+          ids
+            .slice(i, i + SITES_AT_ONCE)
+            .map((workspaceId) =>
+              authorize(actorId, req.id, { workspaceId, action: 'staff.invite' }),
+            ),
+        );
+        if (allowed.includes(false)) {
+          sendStaffAuthError(res, req.id, 'permission_denied', 403);
+          return;
+        }
+      }
+      res.json({
+        requestId: req.id,
+        sites: await inviteToCentralSites(actorId, req.id, body.data),
+      });
     } catch (error) {
       options.reportFailure(req, error);
       sendStaffAuthError(res, req.id, 'internal_error', 500);

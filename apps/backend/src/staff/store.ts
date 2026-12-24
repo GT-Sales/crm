@@ -68,6 +68,8 @@ export interface InviteStaffInput {
   normalizedEmail: string;
   roleNames: readonly StaffRoleName[];
   requestId: string;
+  /** The caller queues one email for several sites in the same transaction. */
+  withoutEmail?: true;
 }
 
 export type RevokeResult =
@@ -329,6 +331,7 @@ export class DatabaseStaffStore implements StaffStore, StaffInvitationStore {
           requestId: input.requestId,
           after: { status: 'pending', roles: input.roleNames },
         });
+        if (input.withoutEmail) return membership.id;
         // The invitation email, in the same transaction: no invitation without
         // its mail, no mail for an invitation that rolled back.
         await queueStaffInvitationEmail(tx, {

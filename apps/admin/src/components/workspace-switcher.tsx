@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronsUpDownIcon } from 'lucide-react';
 import type { StaffWorkspace } from '@gt-sales/contracts';
@@ -28,9 +29,16 @@ export function WorkspaceSwitcher({
   onSelect?(): void;
 }) {
   const router = useRouter();
+  const [opened, setOpened] = useState(false);
+  // Owners are asked about ahead of time and see the entry unless the answer
+  // is no, so it never pops in after the menu opens. Others cost no request
+  // until they open the menu.
+  const owner = workspaces.some((workspace) => workspace.roles.includes('owner'));
+  const access = useCentralAccess(owner || opened ? accessToken : undefined);
+  const showCentral = accessToken && (access === 'allowed' || (owner && access !== 'denied'));
 
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={(open) => open && setOpened(true)}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
@@ -50,14 +58,15 @@ export function WorkspaceSwitcher({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-56">
-        {accessToken && (
-          <CentralEntry
-            token={accessToken}
-            select={() => {
+        {showCentral && (
+          <DropdownMenuItem
+            onSelect={() => {
               router.push('/central');
               onSelect?.();
             }}
-          />
+          >
+            Central admin
+          </DropdownMenuItem>
         )}
         {workspaces.map((workspace) => (
           <DropdownMenuItem
@@ -75,12 +84,4 @@ export function WorkspaceSwitcher({
       </DropdownMenuContent>
     </DropdownMenu>
   );
-}
-
-// The menu content mounts only when opened. A normal site visit makes no central request.
-function CentralEntry({ token, select }: { token: string; select: () => void }) {
-  const { result } = useCentralAccess(token, 'switcher');
-  return result === 'allowed' ? (
-    <DropdownMenuItem onSelect={select}>Central admin</DropdownMenuItem>
-  ) : null;
 }
