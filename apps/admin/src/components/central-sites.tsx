@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ChevronRightIcon } from 'lucide-react';
 import { Button, Input } from '@gt-sales/ui';
@@ -12,8 +12,11 @@ import { useCentral } from './central-context';
 /** The assigned sites, already loaded by the central layout's access check. */
 export function useCentralSites() {
   const { sites, result, retry } = useCentral();
+  // One object per list: pages load again whenever `data` changes, so a new
+  // one on each render made them reload without end.
+  const data = useMemo(() => (sites ? { workspaces: sites } : undefined), [sites]);
   return {
-    data: sites ? { workspaces: sites } : undefined,
+    data,
     error: result === 'error' ? 'internal_error' : undefined,
     reload: retry,
   };
