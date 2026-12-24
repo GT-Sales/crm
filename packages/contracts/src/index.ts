@@ -1,5 +1,13 @@
 export {
+  CENTRAL_ACTIVITY_PAGE,
   CENTRAL_OVERVIEW_DAYS,
+  centralActivityEntrySchema,
+  centralActivityQuerySchema,
+  centralActivityResponseSchema,
+  type CentralActivityEntry,
+  type CentralActivityKind,
+  type CentralActivityQuery,
+  type CentralActivityResponse,
   centralOverviewResponseSchema,
   centralOverviewSiteSchema,
   centralPeopleResponseSchema,

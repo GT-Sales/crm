@@ -77,6 +77,17 @@ for (const width of [1440, 390]) {
       await fits();
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog')).toHaveCount(0);
+      await open('Activity');
+      await expect(page.getByRole('combobox', { name: 'Kind of activity' })).toBeVisible();
+      await fits();
+      await open('AI usage');
+      await expect(page.getByRole('table', { name: 'AI usage by site' })).toContainText(
+        'CanadaWide',
+      );
+      await fits();
+      await open('Background jobs');
+      await expect(page.getByRole('heading', { name: /jobs? needs? attention$/ })).toBeVisible();
+      await fits();
       await open('Sales');
       await expect(page.getByRole('table', { name: 'Sales by site' })).toContainText('CanadaWide');
       await fits();

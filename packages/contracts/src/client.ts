@@ -1,4 +1,8 @@
 import {
+  centralActivityQuerySchema,
+  centralActivityResponseSchema,
+  type CentralActivityQuery,
+  type CentralActivityResponse,
   centralOverviewResponseSchema,
   type CentralOverviewResponse,
   centralPeopleResponseSchema,
@@ -684,6 +688,7 @@ export interface BackendClient {
     centralSites(): Promise<StaffWorkspacesResponse>;
     centralOverview(): Promise<CentralOverviewResponse>;
     centralPeople(): Promise<CentralPeopleResponse>;
+    centralActivity(query: CentralActivityQuery): Promise<CentralActivityResponse>;
     centralStaff(body: CentralStaffRequest): Promise<CentralStaffResponse>;
     centralSales(body: CentralSalesRequest): Promise<CentralSalesResponse>;
     centralSettings(body: CentralSettingsRequest): Promise<CentralSettingsResponse>;
@@ -1485,6 +1490,13 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           method: 'GET',
           path: '/api/v1/staff/central/overview',
           responseSchema: centralOverviewResponseSchema,
+        }),
+      centralActivity: (query) =>
+        call({
+          method: 'GET',
+          path: '/api/v1/staff/central/activity',
+          query: centralActivityQuerySchema.parse(query),
+          responseSchema: centralActivityResponseSchema,
         }),
       centralPeople: () =>
         call({
