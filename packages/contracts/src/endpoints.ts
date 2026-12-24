@@ -175,6 +175,8 @@ import {
   staffWorkspaceAccessResponseSchema,
   centralStaffRequestSchema,
   centralStaffResponseSchema,
+  centralInviteRequestSchema,
+  centralInviteResponseSchema,
   centralAdminSessionResponseSchema,
   staffWorkspacesResponseSchema,
 } from './staff-auth';
@@ -419,6 +421,16 @@ export const endpoints: readonly EndpointDef[] = [
     successStatus: 200,
     request: centralStaffRequestSchema,
     response: centralStaffResponseSchema,
+  },
+  {
+    operationId: 'centralInvite',
+    method: 'POST',
+    path: '/api/v1/staff/central/invitations',
+    summary: 'Invite one address to one or more assigned sites with one email.',
+    auth: 'staff',
+    successStatus: 200,
+    request: centralInviteRequestSchema,
+    response: centralInviteResponseSchema,
   },
   {
     operationId: 'centralSales',

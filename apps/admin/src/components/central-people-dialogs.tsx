@@ -15,11 +15,14 @@ import {
   Label,
 } from '@gt-sales/ui';
 
-import { BackendError, centralStaff, revokeStaff, setMemberRoles } from '../lib/api';
+import { centralInvite, revokeStaff, setMemberRoles } from '../lib/api';
 import { describeError } from '../lib/error-text';
 import { currentRole } from '../lib/people';
 import { toastPromise } from '../lib/toast';
 import { RoleChoice } from './role-choice';
+
+/** The answers that mean the site is in the email. */
+export const INVITED: ReadonlySet<string> = new Set(['invited', 'resent']);
 
 export interface Person {
   actorId: string;
@@ -47,7 +50,7 @@ export function InvitePersonDialog({
   onChanged: () => void;
 }) {
   const [email, setEmail] = useState('');
-  const [chosen, setChosen] = useState<readonly string[]>(
+  const [chosen, setChosen] = useState<string[]>(
     sites.length === 1 ? sites.map((site) => site.id) : [],
   );
   const [role, setRole] = useState<AssignableStaffRoleName>('leads');
@@ -58,34 +61,31 @@ export function InvitePersonDialog({
     const address = email.trim().toLowerCase();
     setBusy(true);
     setProblems([]);
-    const failed: { id: string; text: string }[] = [];
-    // One site at a time: each is its own invitation, and one refusal must not stop the rest.
-    for (const site of sites.filter((entry) => chosen.includes(entry.id))) {
-      try {
-        await centralStaff(token, {
-          operation: 'invite',
-          workspaceId: site.id,
-          email: address,
-          roles: [role],
-        });
-      } catch (error) {
-        failed.push({
-          id: site.id,
-          text:
-            error instanceof BackendError && error.status === 409
-              ? `${site.name}: this person already has access or an invite with another role.`
-              : `${site.name}: ${describeError(error, 'send the invite')}`,
-        });
+    try {
+      const { sites: results } = await centralInvite(token, {
+        email: address,
+        roles: [role],
+        workspaceIds: chosen,
+      });
+      onChanged();
+      const refused = results.filter(({ outcome }) => !INVITED.has(outcome));
+      if (refused.length === 0) {
+        onClose();
+        return;
       }
+      // Sites that went through leave the choice, so a retry repeats only the rest.
+      setChosen(refused.map((entry) => entry.workspaceId));
+      setProblems(
+        refused.map(({ workspaceId, outcome }) => {
+          const site = sites.find((entry) => entry.id === workspaceId)?.name ?? 'One site';
+          return outcome === 'conflict'
+            ? `${site}: this person already has access or an invite with another role.`
+            : `${site}: only an owner of this site can invite people.`;
+        }),
+      );
+    } catch (error) {
+      setProblems([`Nobody was invited. ${describeError(error, 'send the invite')}`]);
     }
-    onChanged();
-    if (failed.length === 0) {
-      onClose();
-      return;
-    }
-    // Sites that went through leave the choice, so a retry repeats only the rest.
-    setChosen(failed.map((entry) => entry.id));
-    setProblems(failed.map((entry) => entry.text));
     setBusy(false);
   }
 
@@ -95,8 +95,8 @@ export function InvitePersonDialog({
         <DialogHeader>
           <DialogTitle>{name ? `Add ${name} to another site` : 'Invite person'}</DialogTitle>
           <DialogDescription>
-            {name ? 'Use the email they sign in with. ' : null}They get one email per site with a
-            link to join. It works for 14 days.
+            {name ? 'Use the email they sign in with. ' : null}They get one email with one link that
+            works for every site you tick. It works for 14 days.
           </DialogDescription>
         </DialogHeader>
         <form

@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronsUpDownIcon } from 'lucide-react';
 import type { StaffWorkspace } from '@gt-sales/contracts';
@@ -28,9 +29,23 @@ export function WorkspaceSwitcher({
   onSelect?(): void;
 }) {
   const router = useRouter();
+  const [opened, setOpened] = useState(false);
+  const [offered, setOffered] = useState(false);
+  // Asked only once the menu opens: a normal site visit makes no central
+  // request. An owner is offered the entry without waiting for the answer, so
+  // it never pops in; after a "no" it is gone the next time, not mid-menu.
+  const owner = workspaces.some((workspace) => workspace.roles.includes('owner'));
+  const access = useCentralAccess(opened ? accessToken : undefined);
+  const showCentral = accessToken && (offered || access === 'allowed');
 
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        if (!open) return;
+        setOpened(true);
+        setOffered(owner && access !== 'denied');
+      }}
+    >
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
@@ -50,14 +65,15 @@ export function WorkspaceSwitcher({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-56">
-        {accessToken && (
-          <CentralEntry
-            token={accessToken}
-            select={() => {
+        {showCentral && (
+          <DropdownMenuItem
+            onSelect={() => {
               router.push('/central');
               onSelect?.();
             }}
-          />
+          >
+            Central admin
+          </DropdownMenuItem>
         )}
         {workspaces.map((workspace) => (
           <DropdownMenuItem
@@ -75,12 +91,4 @@ export function WorkspaceSwitcher({
       </DropdownMenuContent>
     </DropdownMenu>
   );
-}
-
-// The menu content mounts only when opened. A normal site visit makes no central request.
-function CentralEntry({ token, select }: { token: string; select: () => void }) {
-  const { result } = useCentralAccess(token, 'switcher');
-  return result === 'allowed' ? (
-    <DropdownMenuItem onSelect={select}>Central admin</DropdownMenuItem>
-  ) : null;
 }

@@ -27,7 +27,8 @@ import type { StaffNotificationEnvironment } from '../automations/staff-notifica
 
 const ROLE_LABELS: Record<string, string> = {
   owner: 'Owner',
-  leads: 'Leads',
+  manager: 'Manager',
+  leads: 'Agent',
   orders: 'Orders',
   partners: 'Partners',
   finance: 'Finance',
@@ -68,20 +69,28 @@ export function renderStaffInvitationEmail(
   const invitedBy = payload.inviterName
     ? `${payload.inviterName} has invited you`
     : "You've been invited";
-  const intro = `${invitedBy} to join ${payload.siteName} on GT Sales CRM as ${roles}.`;
+  const sites = payload.siteNames
+    ? new Intl.ListFormat('en', { type: 'conjunction' }).format(payload.siteNames)
+    : payload.siteName;
+  const intro = `${invitedBy} to join ${sites} on GT Sales CRM as ${roles}.`;
   const how = payload.hasAccount
     ? 'Sign in with your invited account to accept. If you use Google, choose this email address.'
     : 'Open the link and choose Continue with Google if available, using this email address. You can also enter this address to get a one-time code and set a password.';
+  const once = payload.siteNames ? ['This one link gives you access to all of these sites.'] : [];
   const expiry = `This invitation expires on ${expiryDate(payload.expiresAt)}.`;
 
-  const text = [intro, '', how, '', `${action}: ${link}`, '', expiry].join('\n');
+  const text = [intro, ...once, '', how, '', `${action}: ${link}`, '', expiry].join('\n');
   const html = [
-    `<p>${escapeHtml(intro)}</p>`,
+    `<p>${escapeHtml([intro, ...once].join(' '))}</p>`,
     `<p>${escapeHtml(how)}</p>`,
     `<p><a href="${escapeHtml(link)}" style="display:inline-block;padding:10px 18px;background:#111827;color:#ffffff;border-radius:6px;text-decoration:none">${escapeHtml(action)}</a></p>`,
     `<p style="color:#6b7280">${escapeHtml(expiry)}</p>`,
   ].join('\n');
-  return { subject: `You're invited to GT Sales CRM — ${payload.siteName}`, text, html };
+  return {
+    subject: `You're invited to GT Sales CRM — ${payload.siteNames ? `${payload.siteNames.length} sites` : payload.siteName}`,
+    text,
+    html,
+  };
 }
 
 const siteRowSchema = z.object({ name: z.string().min(1) });
@@ -103,6 +112,8 @@ export async function queueStaffInvitationEmail(
     invitedAt: Date;
     ttlDays: number;
     dedupeSuffix: string;
+    /** Every site the invitation covers, when it is more than this one. */
+    siteNames?: readonly string[];
   },
 ): Promise<void> {
   const [siteRow] = await tx.execute(sql`
@@ -128,6 +139,9 @@ export async function queueStaffInvitationEmail(
     membershipId: input.membershipId,
     toAddress: input.toAddress,
     siteName: site.data.name.slice(0, 100),
+    ...(input.siteNames && input.siteNames.length > 1
+      ? { siteNames: input.siteNames.map((name) => name.slice(0, 100)) }
+      : {}),
     roles: [...input.roles],
     inviterName: inviterName ? inviterName.slice(0, 80) : null,
     hasAccount: flagRowSchema.safeParse(accountRow).data?.value === true,

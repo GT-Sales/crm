@@ -5,23 +5,21 @@ import { BackendError, getCentralSession } from '../lib/api';
 
 type Result = 'allowed' | 'denied' | 'error';
 
-/** Only keep a confirmed grant visible during same-token revalidation. */
-export function useCentralAccess(token: string | undefined, route: string) {
-  const [revision, setRevision] = useState(0);
-  const [decision, setDecision] = useState<{
-    token: string;
-    route: string;
-    revision: number;
-    result: Result;
-  }>();
+/** The last answer, so a menu mounted again (the phone sidebar) starts from it. */
+let known: { token: string; result: Result } | undefined;
+
+/**
+ * Whether this sign-in may open central admin; asks nothing without a token.
+ * It only decides if the link shows: /central checks access itself every time.
+ */
+export function useCentralAccess(token: string | undefined): Result | 'loading' {
+  const [answer, setAnswer] = useState(known);
   useEffect(() => {
-    if (!token) {
-      setDecision(undefined);
-      return;
-    }
+    if (!token || (known?.token === token && known.result !== 'error')) return;
     let current = true;
     const complete = (result: Result) => {
-      if (current) setDecision({ token, route, revision, result });
+      known = { token, result };
+      if (current) setAnswer(known);
     };
     void getCentralSession(token).then(
       ({ capabilities }) => complete(capabilities.centralAccess === true ? 'allowed' : 'denied'),
@@ -30,23 +28,9 @@ export function useCentralAccess(token: string | undefined, route: string) {
           error instanceof BackendError && [401, 403].includes(error.status) ? 'denied' : 'error',
         ),
     );
-    const refresh = () => setRevision((value) => value + 1);
-    window.addEventListener('focus', refresh);
-    window.addEventListener('pageshow', refresh);
     return () => {
       current = false;
-      window.removeEventListener('focus', refresh);
-      window.removeEventListener('pageshow', refresh);
     };
-  }, [token, route, revision]);
-  return {
-    result:
-      token &&
-      decision?.token === token &&
-      (decision.result === 'allowed' ||
-        (decision.route === route && decision.revision === revision))
-        ? decision.result
-        : 'loading',
-    retry: () => setRevision((value) => value + 1),
-  };
+  }, [token]);
+  return token && answer?.token === token ? answer.result : 'loading';
 }

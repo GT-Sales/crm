@@ -22,11 +22,16 @@ import {
   TableRow,
 } from '@gt-sales/ui';
 
-import { centralPeople, centralStaff, resendInvitation, revokeStaff } from '../lib/api';
+import { centralInvite, centralPeople, resendInvitation, revokeStaff } from '../lib/api';
 import { describeError } from '../lib/error-text';
 import { currentRole, memberName, ROLE_LABELS } from '../lib/people';
 import { toastPromise } from '../lib/toast';
-import { InvitePersonDialog, ManagePersonDialog, type Person } from './central-people-dialogs';
+import {
+  INVITED,
+  InvitePersonDialog,
+  ManagePersonDialog,
+  type Person,
+} from './central-people-dialogs';
 import { useCentralResource, type CentralAnswers } from './central-context';
 import { useCentralSites } from './central-sites';
 import { LoadingSkeleton } from './crm/loading-skeleton';
@@ -34,12 +39,42 @@ import { SiteMark } from './site-mark';
 import { StaffAvatar } from './staff-photos';
 import { useStaffSession } from './staff-session-provider';
 
+/** Says which sites a repeated invite did not reach, in words for the toast. */
+class NotSentError extends Error {}
+
 export const peopleAnswers: CentralAnswers<CentralPeopleResponse> = new WeakMap();
 const dateFormat = new Intl.DateTimeFormat('en-CA', { dateStyle: 'medium' });
 
+type Invite = CentralPeopleSite['invitations'][number];
+
+/** One address's invitations with the same role and state, on one or more sites. */
 interface Invitation {
-  site: StaffWorkspace;
-  invite: CentralPeopleSite['invitations'][number];
+  key: string;
+  email: string;
+  roles: Invite['roles'];
+  expired: boolean;
+  /** The first of them to expire. */
+  expiresAt: string;
+  sites: { site: StaffWorkspace; membershipId: string }[];
+}
+
+/** Invitations as they were sent: one row for each person, not one for each site. */
+export function invitationsOf(
+  entries: { site: StaffWorkspace; invitations: Invite[] }[],
+): Invitation[] {
+  const groups = new Map<string, Invitation>();
+  const newest = entries
+    .flatMap(({ site, invitations }) => invitations.map((invite) => ({ site, invite })))
+    .sort((a, b) => b.invite.invitedAt.localeCompare(a.invite.invitedAt));
+  for (const { site, invite } of newest) {
+    const { email, roles, expired, expiresAt, membershipId } = invite;
+    const key = [email, [...roles].sort().join('+'), expired].join(' ');
+    const group = groups.get(key) ?? { key, email, roles, expired, expiresAt, sites: [] };
+    if (expiresAt < group.expiresAt) group.expiresAt = expiresAt;
+    group.sites.push({ site, membershipId });
+    groups.set(key, group);
+  }
+  return [...groups.values()];
 }
 
 /** Each person once, by account, with every site they are active on. */
@@ -126,9 +161,7 @@ export function CentralPeople() {
   });
   const managed = entries.map((entry) => entry.site);
   const people = peopleOf(entries);
-  const invitations: Invitation[] = entries
-    .flatMap(({ site, invitations: list }) => list.map((invite) => ({ site, invite })))
-    .sort((a, b) => b.invite.invitedAt.localeCompare(a.invite.invitedAt));
+  const invitations = invitationsOf(entries);
   const branding = (id: string) => workspaces.find((entry) => entry.id === id)?.branding ?? null;
 
   const term = search.trim().toLowerCase();
@@ -140,7 +173,8 @@ export function CentralPeople() {
       person.access.some(({ site, member }) => matches(site, member.roles)),
   );
   const shownInvitations = invitations.filter(
-    ({ site, invite }) => invite.email.toLowerCase().includes(term) && matches(site, invite.roles),
+    ({ email, roles, sites: invited }) =>
+      email.toLowerCase().includes(term) && invited.some(({ site }) => matches(site, roles)),
   );
 
   async function act(
@@ -153,7 +187,8 @@ export function CentralPeople() {
       await toastPromise(work, {
         loading: words.loading,
         success: words.success,
-        error: (failure) => describeError(failure, words.doing),
+        error: (failure) =>
+          failure instanceof NotSentError ? failure.message : describeError(failure, words.doing),
       });
       setCancelId(undefined);
     } catch {
@@ -164,31 +199,48 @@ export function CentralPeople() {
     }
   }
 
-  const sendAgain = ({ site, invite }: Invitation) =>
+  /** One email for all of its sites; an expired invitation is replaced by a new one. */
+  async function sendInvitation({ email, roles, expired, sites: invited }: Invitation) {
+    const current = currentRole(roles);
+    if (!expired && (!current || roles.length > 1)) {
+      // A role no longer given can't be invited again, only sent again site by site.
+      for (const { site, membershipId } of invited)
+        await resendInvitation(token, site.id, membershipId);
+      return;
+    }
+    const answer = await centralInvite(token, {
+      email,
+      // One sent with a retired role goes out again as an agent.
+      roles: [current ?? 'leads'],
+      workspaceIds: invited.map(({ site }) => site.id),
+    });
+    const missed = answer.sites.filter(({ outcome }) => !INVITED.has(outcome));
+    if (missed.length)
+      throw new NotSentError(
+        `Not sent for ${missed
+          .map(({ workspaceId }) => invited.find(({ site }) => site.id === workspaceId)?.site.name)
+          .join(', ')}. Reload the page and check their access.`,
+      );
+  }
+
+  const sendAgain = (entry: Invitation) =>
+    act(entry.key, sendInvitation(entry), {
+      loading: `Sending the invite to ${entry.email}…`,
+      success: `Invite sent to ${entry.email}.`,
+      doing: 'send the invite again',
+    });
+  const cancel = (entry: Invitation) =>
     act(
-      invite.membershipId,
-      // An expired invitation cannot be accepted, so it is replaced by a new one.
-      invite.expired
-        ? centralStaff(token, {
-            operation: 'invite',
-            workspaceId: site.id,
-            email: invite.email,
-            // One sent with a retired role goes out again as an agent.
-            roles: [currentRole(invite.roles) ?? 'leads'],
-          })
-        : resendInvitation(token, site.id, invite.membershipId),
+      entry.key,
+      Promise.all(
+        entry.sites.map(({ site, membershipId }) => revokeStaff(token, site.id, membershipId)),
+      ),
       {
-        loading: `Sending the invite to ${invite.email}…`,
-        success: `Invite sent to ${invite.email}.`,
-        doing: 'send the invite again',
+        loading: `Cancelling the invite for ${entry.email}…`,
+        success: `The invite for ${entry.email} no longer works.`,
+        doing: 'cancel the invite',
       },
     );
-  const cancel = ({ site, invite }: Invitation) =>
-    act(invite.membershipId, revokeStaff(token, site.id, invite.membershipId), {
-      loading: `Cancelling the invite for ${invite.email}…`,
-      success: `The invite for ${invite.email} no longer works.`,
-      doing: 'cancel the invite',
-    });
 
   const selectClass =
     'h-9 rounded-md border border-input bg-card px-3 text-sm max-sm:min-w-0 max-sm:flex-1';
@@ -331,41 +383,47 @@ export function CentralPeople() {
             {shownInvitations.length ? (
               <ul className="divide-y border-t">
                 {shownInvitations.map((entry) => {
-                  const { site, invite } = entry;
+                  const { key, email, roles, expired, sites: invited } = entry;
+                  const names = invited.map(({ site }) => site.name).join(', ');
                   const busy = busyId !== undefined;
                   return (
                     <li
-                      key={invite.membershipId}
+                      key={key}
                       className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm"
                     >
                       <div className="flex min-w-52 flex-1 flex-col gap-1">
-                        <span className="break-all font-medium">{invite.email}</span>
-                        <span className="flex items-start gap-2 text-muted-foreground">
-                          <SiteMark name={site.name} branding={branding(site.id)} size="sm" />
-                          <span className="min-w-0 pt-0.5">
-                            {site.name} · {invite.roles.map((name) => ROLE_LABELS[name]).join(', ')}{' '}
-                            · {invite.expired ? 'Expired' : 'Expires'}{' '}
-                            {dateFormat.format(new Date(invite.expiresAt))}
-                          </span>
+                        <span className="break-all font-medium">{email}</span>
+                        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
+                          {invited.map(({ site }) => (
+                            <li key={site.id} className="flex items-start gap-2">
+                              <SiteMark name={site.name} branding={branding(site.id)} size="sm" />
+                              <span className="min-w-0 pt-0.5">{site.name}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        <span className="text-muted-foreground">
+                          {roles.map((name) => ROLE_LABELS[name]).join(', ')} ·{' '}
+                          {expired ? 'Expired' : 'Expires'}{' '}
+                          {dateFormat.format(new Date(entry.expiresAt))}
                         </span>
                       </div>
                       <Badge
-                        variant={invite.expired ? 'outline' : 'secondary'}
+                        variant={expired ? 'outline' : 'secondary'}
                         className={
-                          invite.expired
+                          expired
                             ? 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200'
                             : undefined
                         }
                       >
-                        {invite.expired ? 'Expired' : 'Pending'}
+                        {expired ? 'Expired' : 'Pending'}
                       </Badge>
-                      {cancelId === invite.membershipId ? (
+                      {cancelId === key ? (
                         <div className="flex gap-2">
                           <Button
                             variant="destructive"
                             size="sm"
                             disabled={busy}
-                            aria-label={`Confirm cancelling the invite for ${invite.email}, ${site.name}`}
+                            aria-label={`Confirm cancelling the invite for ${email}, ${names}`}
                             onClick={() => void cancel(entry)}
                           >
                             Cancel invite
@@ -385,7 +443,7 @@ export function CentralPeople() {
                             variant="outline"
                             size="sm"
                             disabled={busy}
-                            aria-label={`Send the invite to ${invite.email} again, ${site.name}`}
+                            aria-label={`Send the invite to ${email} again, ${names}`}
                             onClick={() => void sendAgain(entry)}
                           >
                             Send again
@@ -394,8 +452,8 @@ export function CentralPeople() {
                             variant="ghost"
                             size="sm"
                             disabled={busy}
-                            aria-label={`Cancel the invite for ${invite.email}, ${site.name}`}
-                            onClick={() => setCancelId(invite.membershipId)}
+                            aria-label={`Cancel the invite for ${email}, ${names}`}
+                            onClick={() => setCancelId(key)}
                           >
                             Cancel
                           </Button>

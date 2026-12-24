@@ -31,7 +31,15 @@ for (const width of [1440, 390]) {
     await expect(denied).toBeVisible();
     try {
       await grant(true);
-      await page.reload();
+      // The entry is in the site menu at once, however slow the access check is.
+      await page.route('**/api/v1/staff/central/session', () => {});
+      await page.goto('/w/canadawide/dashboard');
+      await menu();
+      await page.getByRole('button', { name: 'Switch site' }).click();
+      await expect(page.getByRole('menuitem', { name: 'Central admin' })).toBeVisible();
+      await page.unroute('**/api/v1/staff/central/session');
+      await page.getByRole('menuitem', { name: 'Central admin' }).click();
+      await expect(page).toHaveURL(/\/central$/);
       await expect(page.getByRole('region', { name: 'Needs attention' })).toBeVisible();
       await expect(page.getByRole('table', { name: 'Sites' })).toContainText('Get Canada Sim');
       await fits();
@@ -58,10 +66,26 @@ for (const width of [1440, 390]) {
       await expect(page.getByRole('table', { name: 'Active people' })).toContainText('(you)');
       await fits();
       await page.getByRole('button', { name: 'Invite person' }).click();
-      await expect(page.getByRole('dialog').getByLabel('CanadaWide')).toBeVisible();
+      // One invite for two sites: one request, and one row to send again or cancel.
+      const dialog = page.getByRole('dialog');
+      const email = `team-${width}-${Date.now()}@example.test`;
+      await dialog.getByLabel('Email').fill(email);
+      await dialog.getByLabel('CanadaWide').check();
+      await dialog.getByLabel('Get Canada Sim').check();
       await fits();
-      await page.getByRole('button', { name: 'Close' }).first().click();
-      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await dialog.getByRole('button', { name: 'Send invite' }).click();
+      await expect(dialog).toHaveCount(0);
+      const invites = page.getByRole('region', { name: /^Invites not accepted yet/ });
+      const row = invites.getByRole('listitem').filter({ hasText: email }).first();
+      await expect(row).toContainText('CanadaWide');
+      await expect(row).toContainText('Get Canada Sim');
+      await expect(invites.getByText(email)).toHaveCount(1);
+      await fits();
+      await row.getByRole('button', { name: /^Send the invite/ }).click();
+      await expect(page.getByText(`Invite sent to ${email}.`)).toBeVisible();
+      await row.getByRole('button', { name: /^Cancel the invite/ }).click();
+      await row.getByRole('button', { name: /^Confirm cancelling/ }).click();
+      await expect(invites.getByText(email)).toHaveCount(0);
       await page.getByRole('link', { name: 'Staff activity' }).click();
       await expect(page).toHaveURL(/\/central\/staff\/activity$/);
       await expect(page.getByRole('combobox', { name: 'Filter by person' })).toBeVisible();

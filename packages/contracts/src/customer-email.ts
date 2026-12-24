@@ -367,6 +367,8 @@ export const staffInvitationJobPayloadSchema = z
     membershipId: z.uuid(),
     toAddress: z.email(),
     siteName: z.string().min(1).max(100),
+    /** Every site the email covers, when it is more than `siteName`. */
+    siteNames: z.array(z.string().min(1).max(100)).min(2).max(32).optional(),
     roles: z.array(z.string().min(1).max(40)).min(1).max(10),
     inviterName: z.string().min(1).max(80).nullable(),
     hasAccount: z.boolean(),

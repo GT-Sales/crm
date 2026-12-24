@@ -791,6 +791,84 @@ databaseTest('central admin authorization with the runtime database role', () =>
     }
   });
 
+  test('invites to several sites with one email that opens them all', async () => {
+    const second = randomUUID();
+    const taken = randomUUID();
+    const subject = randomUUID();
+    const email = subject + '@example.test';
+    const call = (workspaceIds: string[], roles = ['leads']) =>
+      fetch(baseUrl + '/api/v1/staff/central/invitations', {
+        method: 'POST',
+        headers: { authorization: 'Bearer operator', 'content-type': 'application/json' },
+        body: JSON.stringify({ email, roles, workspaceIds }),
+      });
+    const memberships = () =>
+      admin`select workspace_id, status from app.memberships
+        where invited_email=${email} or user_id=${subject}`;
+    const jobs = () =>
+      admin`select payload from app.outbox_jobs where payload->>'toAddress'=${email} order by created_at`;
+    expect((await call([ownerSite])).status).toBe(403);
+    await setGrant(true);
+    try {
+      for (const [id, name] of [
+        [second, 'Second'],
+        [taken, 'Taken'],
+      ] as const) {
+        await admin`insert into app.workspaces(id,slug,name) values(${id},${'test-' + id},${name})`;
+        await admin`insert into app.roles(workspace_id,name) values(${id},'owner')`;
+        await admin`insert into app.memberships(workspace_id,user_id,membership_type,status,accepted_at) values(${id},${operator},'staff','active',now())`;
+        await admin`insert into app.membership_roles(workspace_id,membership_id,role_id)
+          select m.workspace_id,m.id,r.id from app.memberships m join app.roles r on r.workspace_id=m.workspace_id where m.workspace_id=${id}`;
+      }
+      // One site the caller does not own stops the whole request, before anything is written.
+      expect((await call([ownerSite, viewerSite])).status).toBe(403);
+      expect((await call([ownerSite, foreignSite])).status).toBe(403);
+      expect((await call([ownerSite, ownerSite])).status).toBe(400);
+      expect((await call([])).status).toBe(400);
+      expect(await memberships()).toHaveLength(0);
+
+      // An invitation sent on its own, the way every one was sent before.
+      expect((await call([taken], ['manager'])).status).toBe(200);
+      const answer = await (await call([ownerSite, second, taken])).json();
+      expect(new Map(answer.sites.map(Object.values))).toEqual(
+        new Map([
+          [ownerSite, 'invited'],
+          [second, 'invited'],
+          [taken, 'conflict'],
+        ]),
+      );
+      const [alone, together, ...more] = await jobs();
+      expect(more).toEqual([]);
+      expect(alone?.['payload']).toMatchObject({ siteName: 'Taken' });
+      expect(alone?.['payload']).not.toHaveProperty('siteNames');
+      expect(together?.['payload'].siteNames).toHaveLength(2);
+      expect(together?.['payload'].siteNames).toContain('Second');
+
+      const again = await (await call([ownerSite, second])).json();
+      expect(again.sites.map((site: { outcome: string }) => site.outcome)).toEqual([
+        'resent',
+        'resent',
+      ]);
+      expect(await jobs()).toHaveLength(3);
+      expect(await memberships()).toHaveLength(3);
+
+      // One sign-in accepts them all, the earlier single invitation included.
+      await staff.bootstrapStaff({
+        actorId: subject,
+        verifiedEmail: email,
+        requestId: randomUUID(),
+      });
+      const joined = await memberships();
+      expect(joined).toHaveLength(3);
+      expect(joined.every((row) => row['status'] === 'active')).toBe(true);
+    } finally {
+      await admin`delete from app.outbox_jobs where payload->>'toAddress'=${email}`;
+      await admin`delete from app.memberships where user_id=${subject} or invited_email=${email}`;
+      await admin`delete from app.workspaces where id in (${second}, ${taken})`;
+      await setGrant(false);
+    }
+  });
+
   test('invites once per assigned site, updates and revokes independently', async () => {
     const second = randomUUID();
     const subject = randomUUID();
