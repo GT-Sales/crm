@@ -1,0 +1,406 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { UserPlusIcon } from 'lucide-react';
+import type {
+  AssignableMember,
+  CentralPeopleResponse,
+  CentralPeopleSite,
+  StaffWorkspace,
+} from '@gt-sales/contracts';
+import { staffRoleNames } from '@gt-sales/types';
+import {
+  Badge,
+  Button,
+  Input,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@gt-sales/ui';
+
+import { centralPeople, centralStaff, resendInvitation, revokeStaff } from '../lib/api';
+import { describeError } from '../lib/error-text';
+import { initials, memberName, ROLE_LABELS } from '../lib/people';
+import { toastPromise } from '../lib/toast';
+import { InvitePersonDialog, ManagePersonDialog, type Person } from './central-people-dialogs';
+import { useCentralResource, type CentralAnswers } from './central-context';
+import { useCentralSites } from './central-sites';
+import { LoadingSkeleton } from './crm/loading-skeleton';
+import { SiteMark } from './site-mark';
+import { useStaffSession } from './staff-session-provider';
+
+const peopleAnswers: CentralAnswers<CentralPeopleResponse> = new WeakMap();
+const dateFormat = new Intl.DateTimeFormat('en-CA', { dateStyle: 'medium' });
+
+interface Invitation {
+  site: StaffWorkspace;
+  invite: CentralPeopleSite['invitations'][number];
+}
+
+/** Each person once, by account, with every site they are active on. */
+function peopleOf(entries: { site: StaffWorkspace; members: AssignableMember[] }[]): Person[] {
+  const people = new Map<string, Person>();
+  for (const { site, members } of entries)
+    for (const member of members) {
+      const person = people.get(member.actorId) ?? {
+        actorId: member.actorId,
+        name: memberName(member),
+        isSelf: member.isSelf,
+        access: [],
+      };
+      // A name chosen on any site beats "Unnamed viewer" from another.
+      if (member.displayName) person.name = member.displayName;
+      person.access.push({ site, member });
+      people.set(member.actorId, person);
+    }
+  return [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function CentralPeople() {
+  const { accessToken, workspaces } = useStaffSession();
+  const sites = useCentralSites().data?.workspaces;
+  const load = useMemo(
+    () => (accessToken ? () => centralPeople(accessToken) : undefined),
+    [accessToken],
+  );
+  const { data, error, reload } = useCentralResource(peopleAnswers, 'people', load);
+  const [search, setSearch] = useState('');
+  const [siteId, setSiteId] = useState('');
+  const [role, setRole] = useState('');
+  const [inviting, setInviting] = useState<{ person?: Person }>();
+  const [managedId, setManagedId] = useState<string>();
+  const [cancelId, setCancelId] = useState<string>();
+  const [busyId, setBusyId] = useState<string>();
+
+  if (error && !data)
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-3">
+        Couldn’t load the people on your sites.
+        <Button variant="outline" onClick={() => void reload()}>
+          Try again
+        </Button>
+      </div>
+    );
+  if (!data || !sites || !accessToken)
+    return <LoadingSkeleton label="Loading people" variant="table" />;
+
+  const token = accessToken;
+  // Names come from the live list, so a site lost since the answer is not shown.
+  const entries = data.sites.flatMap((entry) => {
+    const site = sites.find((item) => item.id === entry.workspaceId);
+    return site ? [{ ...entry, site }] : [];
+  });
+  const managed = entries.map((entry) => entry.site);
+  const people = peopleOf(entries);
+  const invitations: Invitation[] = entries
+    .flatMap(({ site, invitations: list }) => list.map((invite) => ({ site, invite })))
+    .sort((a, b) => b.invite.invitedAt.localeCompare(a.invite.invitedAt));
+  const branding = (id: string) => workspaces.find((entry) => entry.id === id)?.branding ?? null;
+
+  const term = search.trim().toLowerCase();
+  const matches = (site: StaffWorkspace, roles: readonly string[]) =>
+    (!siteId || site.id === siteId) && (!role || roles.includes(role));
+  const shownPeople = people.filter(
+    (person) =>
+      person.name.toLowerCase().includes(term) &&
+      person.access.some(({ site, member }) => matches(site, member.roles)),
+  );
+  const shownInvitations = invitations.filter(
+    ({ site, invite }) => invite.email.toLowerCase().includes(term) && matches(site, invite.roles),
+  );
+
+  async function act(
+    id: string,
+    work: Promise<unknown>,
+    words: Record<'loading' | 'success' | 'doing', string>,
+  ) {
+    setBusyId(id);
+    try {
+      await toastPromise(work, {
+        loading: words.loading,
+        success: words.success,
+        error: (failure) => describeError(failure, words.doing),
+      });
+      setCancelId(undefined);
+    } catch {
+      // The toast says why.
+    } finally {
+      setBusyId(undefined);
+      void reload();
+    }
+  }
+
+  const sendAgain = ({ site, invite }: Invitation) =>
+    act(
+      invite.membershipId,
+      // An expired invitation cannot be accepted, so it is replaced by a new one.
+      invite.expired
+        ? centralStaff(token, {
+            operation: 'invite',
+            workspaceId: site.id,
+            email: invite.email,
+            roles: invite.roles,
+          })
+        : resendInvitation(token, site.id, invite.membershipId),
+      {
+        loading: `Sending the invite to ${invite.email}…`,
+        success: `Invite sent to ${invite.email}.`,
+        doing: 'send the invite again',
+      },
+    );
+  const cancel = ({ site, invite }: Invitation) =>
+    act(invite.membershipId, revokeStaff(token, site.id, invite.membershipId), {
+      loading: `Cancelling the invite for ${invite.email}…`,
+      success: `The invite for ${invite.email} no longer works.`,
+      doing: 'cancel the invite',
+    });
+
+  const selectClass =
+    'h-9 rounded-md border border-input bg-card px-3 text-sm max-sm:min-w-0 max-sm:flex-1';
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1>People</h1>
+        <Button disabled={!managed.length} onClick={() => setInviting({})}>
+          <UserPlusIcon aria-hidden="true" />
+          Invite person
+        </Button>
+      </div>
+      {managed.length === 0 ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          You need the owner role on a site to manage its people.
+        </p>
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-2">
+            <Input
+              type="search"
+              aria-label="Search people"
+              placeholder="Search names or invited emails"
+              className="bg-card max-sm:basis-full sm:max-w-80 sm:flex-1"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            <select
+              aria-label="Filter by site"
+              className={selectClass}
+              value={siteId}
+              onChange={(event) => setSiteId(event.target.value)}
+            >
+              <option value="">All sites</option>
+              {managed.map((site) => (
+                <option key={site.id} value={site.id}>
+                  {site.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter by role"
+              className={selectClass}
+              value={role}
+              onChange={(event) => setRole(event.target.value)}
+            >
+              <option value="">All roles</option>
+              {staffRoleNames.map((name) => (
+                <option key={name} value={name}>
+                  {ROLE_LABELS[name]}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <section aria-labelledby="central-active" className="flex flex-col gap-3">
+            <h2 id="central-active" className="text-sm font-semibold">
+              Active people ({shownPeople.length})
+            </h2>
+            {shownPeople.length ? (
+              <Table aria-label="Active people" className="bg-card">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="pl-4">Person</TableHead>
+                    <TableHead>Sites and roles</TableHead>
+                    <TableHead>
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {shownPeople.map((person) => (
+                    <TableRow key={person.actorId}>
+                      <TableCell className="pl-4 align-top">
+                        <span className="flex items-center gap-3 font-medium">
+                          <span
+                            aria-hidden="true"
+                            className="hidden size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs sm:flex"
+                          >
+                            {initials(person.name)}
+                          </span>
+                          <span className="whitespace-normal break-words">
+                            {person.name}
+                            {person.isSelf ? ' (you)' : ''}
+                          </span>
+                        </span>
+                      </TableCell>
+                      <TableCell className="whitespace-normal align-top">
+                        <ul className="flex flex-col gap-1.5">
+                          {person.access.map(({ site, member }) => (
+                            <li key={member.membershipId} className="flex items-start gap-2">
+                              <SiteMark name={site.name} branding={branding(site.id)} size="sm" />
+                              <span className="flex min-w-0 flex-wrap gap-x-2 pt-0.5">
+                                <span>{site.name}</span>
+                                <span className="text-muted-foreground">
+                                  {member.roles.map((name) => ROLE_LABELS[name]).join(', ')}
+                                </span>
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </TableCell>
+                      <TableCell className="text-right align-top">
+                        {person.isSelf ? null : (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            aria-label={`Manage ${person.name}`}
+                            onClick={() => setManagedId(person.actorId)}
+                          >
+                            Manage
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ) : (
+              <p role="status" className="text-sm text-muted-foreground">
+                No active people match.
+              </p>
+            )}
+          </section>
+
+          <section aria-labelledby="central-invites" className="rounded-xl border bg-card">
+            <h2 id="central-invites" className="px-4 py-3 text-sm font-semibold">
+              Invites not accepted yet ({shownInvitations.length})
+            </h2>
+            {shownInvitations.length ? (
+              <ul className="divide-y border-t">
+                {shownInvitations.map((entry) => {
+                  const { site, invite } = entry;
+                  const busy = busyId !== undefined;
+                  return (
+                    <li
+                      key={invite.membershipId}
+                      className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm"
+                    >
+                      <div className="flex min-w-52 flex-1 flex-col gap-1">
+                        <span className="break-all font-medium">{invite.email}</span>
+                        <span className="flex items-start gap-2 text-muted-foreground">
+                          <SiteMark name={site.name} branding={branding(site.id)} size="sm" />
+                          <span className="min-w-0 pt-0.5">
+                            {site.name} · {invite.roles.map((name) => ROLE_LABELS[name]).join(', ')}{' '}
+                            · {invite.expired ? 'Expired' : 'Expires'}{' '}
+                            {dateFormat.format(new Date(invite.expiresAt))}
+                          </span>
+                        </span>
+                      </div>
+                      <Badge
+                        variant={invite.expired ? 'outline' : 'secondary'}
+                        className={
+                          invite.expired
+                            ? 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+                            : undefined
+                        }
+                      >
+                        {invite.expired ? 'Expired' : 'Pending'}
+                      </Badge>
+                      {cancelId === invite.membershipId ? (
+                        <div className="flex gap-2">
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            disabled={busy}
+                            aria-label={`Confirm cancelling the invite for ${invite.email}, ${site.name}`}
+                            onClick={() => void cancel(entry)}
+                          >
+                            Cancel invite
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => setCancelId(undefined)}
+                          >
+                            Keep it
+                          </Button>
+                        </div>
+                      ) : (
+                        <div className="flex gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={busy}
+                            aria-label={`Send the invite to ${invite.email} again, ${site.name}`}
+                            onClick={() => void sendAgain(entry)}
+                          >
+                            Send again
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={busy}
+                            aria-label={`Cancel the invite for ${invite.email}, ${site.name}`}
+                            onClick={() => setCancelId(invite.membershipId)}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="border-t px-4 py-3 text-sm text-muted-foreground">
+                {invitations.length ? 'No invites match.' : 'Everyone you invited has joined.'}
+              </p>
+            )}
+          </section>
+        </>
+      )}
+      {inviting ? (
+        <InvitePersonDialog
+          sites={managed.filter(
+            (site) => !inviting.person?.access.some((entry) => entry.site.id === site.id),
+          )}
+          name={inviting.person?.name}
+          token={token}
+          onClose={() => setInviting(undefined)}
+          onChanged={() => void reload()}
+        />
+      ) : null}
+      {people
+        .filter((person) => person.actorId === managedId)
+        .map((person) => (
+          <ManagePersonDialog
+            key={person.actorId}
+            person={person}
+            token={token}
+            onClose={() => setManagedId(undefined)}
+            onChanged={() => void reload()}
+            onAddSite={
+              person.access.length < managed.length
+                ? () => {
+                    setManagedId(undefined);
+                    setInviting({ person });
+                  }
+                : undefined
+            }
+          />
+        ))}
+    </div>
+  );
+}

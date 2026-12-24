@@ -78,8 +78,8 @@ function attentionOf(site: StaffWorkspace, figures: CentralOverviewSite): Attent
       key: 'invites',
       icon: MailIcon,
       text: `${counted(figures.expiredInvites, 'invite', 'invites')} expired before being accepted`,
-      action: 'Open team',
-      href: `${settings}/team`,
+      action: 'Open people',
+      href: '/central/staff',
     });
   return items;
 }
