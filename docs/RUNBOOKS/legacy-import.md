@@ -46,7 +46,8 @@ then the old admin is still where staff change statuses and notes. Every run is 
 
 - a lead is inserted once; later runs carry the old admin's stage and trash
   over, **except onto a lead someone already worked in the CRM** (any timeline
-  entry by a real person other than opening it), where the CRM wins;
+  entry not by the import, other than opening it and mail to or from the
+  customer), where the CRM wins;
 - an existing contact's name and phone are only filled where empty;
 - an edited note becomes a second timeline entry; the first is never
   rewritten;

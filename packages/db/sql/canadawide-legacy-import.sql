@@ -12,7 +12,7 @@
 --   * leads: inserted once; later runs carry the old admin's stage and trash
 --     over, but never onto a lead anyone has already worked in the CRM
 --     (any timeline entry not written by this import, other than opening
---     the lead);
+--     the lead and mail to or from the customer);
 --   * contacts: found or created by normalised email; an existing contact's
 --     name and phone are only filled where empty, never overwritten;
 --   * the note: one timeline entry per distinct text, so an edited note in
@@ -148,8 +148,12 @@ begin
     and not exists (
       select 1 from app.lead_activities as a
       where a.workspace_id = l.workspace_id and a.lead_id = l.id and a.actor_id <> v_actor
-        -- Opening a lead is not working it.
-        and not (a.kind = 'system' and a.data ->> 'event' = 'opened')
+        -- Opening a lead is not working it, and neither is mail to or from the
+        -- customer: neither says what the lead's stage is.
+        and not (
+          a.kind = 'system'
+          and a.data ->> 'event' in ('opened', 'customer_emailed', 'customer_replied')
+        )
     );
 
   insert into app.lead_activities (id, workspace_id, lead_id, actor_id, kind, body, data, created_at)
