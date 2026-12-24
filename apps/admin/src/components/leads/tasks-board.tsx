@@ -264,7 +264,7 @@ export function TasksBoard({
         }}
         aria-busy={busy || undefined}
         className={cn(
-          'rounded-md border bg-card p-3 text-sm shadow-xs transition-colors hover:border-primary/40 dark:bg-background',
+          'rounded-md border bg-card p-3 text-sm shadow-xs transition-colors hover:border-primary/40',
           canWrite && 'cursor-grab active:cursor-grabbing',
           overdue && 'border-l-[3px] border-l-rose-500 dark:border-l-rose-400',
           dragging === task.id && 'opacity-50',
@@ -421,8 +421,10 @@ export function TasksBoard({
             aria-label={`${label}, ${entries.length} task${entries.length === 1 ? '' : 's'}`}
             data-column={column}
             className={cn(
-              'flex w-[min(18rem,83vw)] shrink-0 snap-start flex-col gap-2 self-start rounded-xl border bg-muted/35 p-2.5 transition-colors',
-              dropTarget === column && wouldChange && 'border-primary/40 bg-muted/30',
+              'flex w-[min(18rem,83vw)] shrink-0 snap-start flex-col gap-2 self-start rounded-xl border bg-muted/35 p-2.5 transition-colors dark:bg-sidebar',
+              dropTarget === column &&
+                wouldChange &&
+                'border-primary/40 bg-muted/30 dark:bg-muted/30',
             )}
             onDragOver={(event) => {
               if (!droppable || !event.dataTransfer.types.includes(DRAG_TYPE)) return;

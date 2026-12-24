@@ -468,10 +468,10 @@ export function LeadsBoard({
               data-flip-id={`col:${column.stage}`}
               aria-label={`${leadStageLabel(query.type, column.stage)}, ${column.total} leads`}
               className={cn(
-                'flex shrink-0 snap-start flex-col gap-2 rounded-xl border bg-muted/35 p-2.5 transition-[width,background-color,border-color] duration-300 ease-out',
+                'flex shrink-0 snap-start flex-col gap-2 rounded-xl border bg-muted/35 p-2.5 transition-[width,background-color,border-color] duration-300 ease-out dark:bg-sidebar',
                 isCollapsed ? 'w-11 items-center self-start' : 'w-[min(18rem,83vw)]',
                 'group/col',
-                dropTarget === column.stage && 'border-primary/40 bg-muted/30',
+                dropTarget === column.stage && 'border-primary/40 bg-muted/30 dark:bg-muted/30',
                 columnDropTarget === column.stage && 'border-primary/60 border-dashed',
               )}
               onDragOver={(event) => {
@@ -666,7 +666,7 @@ export function LeadsBoard({
                             isDraggingThis ? { minHeight: `${activeDragLead.height}px` } : undefined
                           }
                           className={cn(
-                            'group rounded-lg border bg-card px-3 py-2.5 text-[13px] shadow-xs transition-colors focus-within:border-ring hover:border-primary/40 aria-[current=true]:border-primary/50 aria-[current=true]:bg-primary/5',
+                            'group rounded-lg border bg-card px-3 py-2.5 text-[13px] shadow-xs transition-colors focus-within:border-ring hover:border-primary/40 aria-[current=true]:border-primary/50 aria-[current=true]:bg-primary/5 dark:aria-[current=true]:bg-primary/15',
                             panel && 'cursor-pointer',
                             canMove && 'cursor-grab active:cursor-grabbing',
                             isDraggingThis &&
@@ -906,7 +906,7 @@ export function LeadsBoard({
             top: `${activeDragLead.y - activeDragLead.offsetY}px`,
             width: `${activeDragLead.width}px`,
           }}
-          className="pointer-events-none fixed z-50 rounded-md border border-primary/80 bg-card p-3 text-sm shadow-2xl ring-2 ring-primary/30 dark:bg-background"
+          className="pointer-events-none fixed z-50 rounded-md border border-primary/80 bg-card p-3 text-sm shadow-2xl ring-2 ring-primary/30"
         >
           <div className="flex items-start gap-2">
             <span

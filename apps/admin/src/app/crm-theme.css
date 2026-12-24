@@ -46,31 +46,32 @@
 
 .crm-ui.dark {
   color-scheme: dark;
-  /* Use equal RGB channels for dark surfaces. Reserve colour for accents and status. */
+  /* Use equal RGB channels for dark surfaces. Reserve colour for accents and status.
+     Each layer is a step lighter: frame, page, card, section title, menu, hover. */
   --background: #111111;
-  --foreground: #f5f5f5;
-  --card: #1c1c1c;
-  --crm-section: #232323;
+  --foreground: #ededed;
+  --card: #181818;
+  --crm-section: #1d1d1d;
   --crm-table-head: var(--crm-section);
   --card-foreground: var(--foreground);
-  --popover: #262626;
-  --muted: #2c2c2c;
-  --muted-foreground: #bdbdbd;
-  --border: #383838;
-  --input: #555555;
-  --sidebar: #161616;
+  --popover: #1f1f1f;
+  --muted: #262626;
+  --muted-foreground: #a8a8a8;
+  --border: #2c2c2c;
+  --input: #4a4a4a;
+  --sidebar: #0c0c0c;
   --crm-shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.03);
   --crm-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -12px rgb(0 0 0 / 0.6);
-  --chart-2: #5eead4;
+  --chart-2: #2dd4bf;
   --chart-3: #fbbf24;
-  --chart-4: #c4b5fd;
+  --chart-4: #a78bfa;
   --chart-5: #94a3b8;
   --crm-success: #6ee7b7;
-  --crm-success-surface: #062e25;
+  --crm-success-surface: #07281f;
   --crm-warning: #fcd34d;
-  --crm-warning-surface: #38270b;
+  --crm-warning-surface: #2f210b;
   --crm-danger: #fda4af;
-  --crm-danger-surface: #3b1423;
+  --crm-danger-surface: #33121e;
 }
 
 /*
@@ -105,7 +106,7 @@
 /* In the dark the accent is lifted toward white (`inkOnDark`), so text on it is always dark. */
 .crm-ui.dark,
 .dark .crm-brand-scope {
-  --primary: var(--brand-ink-dark, color-mix(in oklch, var(--crm-brand) 48%, white));
+  --primary: var(--brand-ink-dark, color-mix(in oklch, var(--crm-brand) 64%, white));
   --primary-foreground: var(
     --brand-foreground-dark,
     color-mix(in oklch, var(--crm-brand) 40%, black)

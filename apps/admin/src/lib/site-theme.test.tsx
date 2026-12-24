@@ -30,7 +30,7 @@ afterEach(() => {
 const AWKWARD = ['#fde047', '#ffffff', '#06b6d4', '#a3e635', '#000000', '#0b1220'];
 const EVERY = [...SITE_BRAND_PRESETS.map((preset) => preset.color), ...AWKWARD];
 /** The dark theme's card (`--card` in .crm-ui.dark). */
-const DARK_CARD = '#1c1c1c';
+const DARK_CARD = '#181818';
 
 describe('text-safe shades of the accent', () => {
   it('keeps accent text at 4.5:1 on white in the light theme', () => {

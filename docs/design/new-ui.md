@@ -24,6 +24,9 @@ split sign-in screen. Demo records and demo data operations stay out of the CRM.
 - Appearance offers Light, Dark and System. The choice stays in the browser
   and applies before paint. No business data belongs in that preference.
   Reduced motion follows the device setting.
+- Dark surfaces are neutral grays, each layer a step lighter: frame and board
+  columns, page, card, section title, menu, hover. The accent is lifted only
+  about a third toward white, further where 4.5:1 text contrast needs it.
 
 ## Coverage and review sequence
 

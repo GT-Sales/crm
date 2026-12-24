@@ -12,6 +12,13 @@
   --shell-accent: #614ca0;
 }
 
+/* In the dark the page sits below its cards, inside a darker frame. */
+.dark .crm-shell[data-slot='sidebar-wrapper'] {
+  --shell-frame: var(--sidebar);
+  --shell-surface: var(--background);
+  --shell-line: var(--border);
+}
+
 .dark .crm-shell-central[data-slot='sidebar-wrapper'] {
   --shell-accent: #bfaef5;
 }
@@ -208,8 +215,9 @@
   --auth-shadow: 0 0 0;
   --auth-paper: var(--popover);
   --auth-paper-edge: var(--border);
-  --auth-line: var(--input);
+  --auth-line: #383838;
   --auth-motif-ink: var(--primary);
+  background: var(--background);
 }
 
 .auth-brand-panel {
