@@ -53,6 +53,7 @@ function columnIndex(reference: string): number {
 
 const BUILT_IN_FORMATS: Record<number, string> = {
   0: 'General',
+  4: '#,##0.00',
   14: 'mm-dd-yy',
   22: 'm/d/yy h:mm',
 };

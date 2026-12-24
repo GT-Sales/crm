@@ -12,8 +12,7 @@ import type { ExportCell } from './cells.js';
  * The export's workbook: one sheet per lead type, each with a bold header row
  * that stays in view (frozen) and filters (auto-filter), column widths that
  * fit what the columns hold, and every cell written as its own type. Built
- * with `write-excel-file` (MIT, one dependency, `fflate`); the auto-filter is
- * the one thing it does not write itself, so `autoFilter` adds the element.
+ * with `write-excel-file` (MIT); `autoFilter` below adds the filter element.
  */
 
 /** What the Node build of the writer takes as a file (an image's bytes); these sheets hold none. */
@@ -116,7 +115,7 @@ function toRow(cells: readonly ExportCell[]): Row {
  * sheetData, sheetProtection, autoFilter, mergeCells, …; this writer emits
  * neither sheet protection nor merged cells for these sheets).
  */
-function autoFilter(sheets: readonly ExportSheet[]): Feature<FileContent> {
+function autoFilter(sheets: readonly ExportSheet[]): Feature<FileContent | string> {
   return {
     files: {
       transform: {
