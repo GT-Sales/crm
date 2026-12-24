@@ -236,7 +236,7 @@ it('lists what needs attention with a link to where it is fixed', async () => {
   mocks.overview.mockResolvedValue({
     days: 30,
     sites: [
-      { ...figures, unpricedPlans: 7, expiredInvites: 1 },
+      { ...figures, unpricedPlans: 7, expiredInvites: 1, jobProblems: 2 },
       // A site the live list no longer holds is not shown or counted.
       { ...figures, workspaceId: '2', leads: 500, jobProblems: 4 },
     ],
@@ -245,7 +245,10 @@ it('lists what needs attention with a link to where it is fixed', async () => {
   const attention = await screen.findByRole('region', { name: 'Needs attention' });
   expect(attention.textContent).toContain('7 plans have no price');
   expect(attention.textContent).toContain('1 invite expired');
-  expect(attention.textContent).not.toContain('failed');
+  expect(attention.textContent).toContain('2 background jobs failed');
+  expect(screen.getByRole('link', { name: 'Review, North' }).getAttribute('href')).toBe(
+    '/central/jobs',
+  );
   expect(screen.getByRole('link', { name: 'Open plans, North' }).getAttribute('href')).toBe(
     '/central/plans?show=unpriced',
   );

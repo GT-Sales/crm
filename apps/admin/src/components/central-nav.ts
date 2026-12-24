@@ -1,4 +1,5 @@
 import {
+  ActivityIcon,
   BotIcon,
   Building2Icon,
   ChartNoAxesColumnIcon,
@@ -7,6 +8,8 @@ import {
   MailIcon,
   PaletteIcon,
   SlidersHorizontalIcon,
+  SparklesIcon,
+  TriangleAlertIcon,
   UsersIcon,
   type LucideIcon,
 } from 'lucide-react';
@@ -34,6 +37,15 @@ export const CENTRAL_NAV: readonly NavGroup<CentralNavItem>[] = [
     id: 'reports',
     label: 'Reports',
     items: [{ href: '/central/sales', label: 'Sales', icon: ChartNoAxesColumnIcon }],
+  },
+  {
+    id: 'monitoring',
+    label: 'Monitoring',
+    items: [
+      { href: '/central/activity', label: 'Activity', icon: ActivityIcon },
+      { href: '/central/ai-usage', label: 'AI usage', icon: SparklesIcon },
+      { href: '/central/jobs', label: 'Background jobs', icon: TriangleAlertIcon },
+    ],
   },
   {
     id: 'shared',

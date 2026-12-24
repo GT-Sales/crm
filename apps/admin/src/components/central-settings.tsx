@@ -10,6 +10,10 @@ import { LoadingSkeleton } from './crm/loading-skeleton';
 import { SiteMark } from './site-mark';
 import { useStaffSession } from './staff-session-provider';
 
+/** The filters' native selects, one look on every central page. */
+export const centralSelectClass =
+  'h-9 rounded-md border border-input bg-card px-3 text-sm max-sm:min-w-0 max-sm:flex-1';
+
 /** One site's answer; `value` is undefined when that site could not be read. */
 export interface SiteAnswer<T> {
   readonly site: StaffWorkspace;

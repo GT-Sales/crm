@@ -93,3 +93,48 @@ export const centralPeopleResponseSchema = z.strictObject({
 });
 export type CentralPeopleSite = z.infer<typeof centralPeopleSiteSchema>;
 export type CentralPeopleResponse = z.infer<typeof centralPeopleResponseSchema>;
+
+/** Rows on one page of the central activity log. */
+export const CENTRAL_ACTIVITY_PAGE = 50;
+/**
+ * `settings`: how a site is set up (plans, email, automations, fields, keys,
+ * job posts, branding, AI models, background jobs). `people`: staff access.
+ * `records`: what staff did on leads, files, tasks and applicants.
+ */
+export const centralActivityKindSchema = z.enum(['settings', 'people', 'records']);
+export type CentralActivityKind = z.infer<typeof centralActivityKindSchema>;
+export const centralActivityQuerySchema = z.strictObject({
+  kind: centralActivityKindSchema.default('settings'),
+  workspaceId: z.uuid().toLowerCase().optional(),
+  /** `nextCursor` of the page before: the last row's microseconds and id. */
+  cursor: z
+    .string()
+    .regex(/^\d{1,16}_[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)
+    .optional(),
+});
+export type CentralActivityQuery = z.input<typeof centralActivityQuerySchema>;
+export const centralActivityEntrySchema = z.strictObject({
+  id: z.uuid(),
+  workspaceId: z.uuid(),
+  at: z.iso.datetime(),
+  /** The recorded action, such as `plan.updated`. */
+  action: z.string().min(1),
+  /** The staff member's name on that site; null for anyone else, and when they have none. */
+  actorName: z.string().nullable(),
+  /** How the writer described itself, such as `staff actor` or `scheduler`. */
+  actorLabel: z.string(),
+  /** Name of the plan, automation, template, field, job post or member; never a customer's. */
+  subject: z.string().nullable(),
+  /** What `automation.toggled` left the automation as; null for every other action. */
+  switchedOn: z.boolean().nullable(),
+  /** The lead it happened on, when there is one. */
+  leadId: z.uuid().nullable(),
+});
+export const centralActivityResponseSchema = z.strictObject({
+  entries: z.array(centralActivityEntrySchema).max(CENTRAL_ACTIVITY_PAGE),
+  /** Null on the last page. */
+  nextCursor: z.string().nullable(),
+  requestId: z.uuid(),
+});
+export type CentralActivityEntry = z.infer<typeof centralActivityEntrySchema>;
+export type CentralActivityResponse = z.infer<typeof centralActivityResponseSchema>;

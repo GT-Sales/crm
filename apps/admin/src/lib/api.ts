@@ -1215,6 +1215,13 @@ export function centralOverview(token: string) {
   return client(token).staff.centralOverview();
 }
 
+export function centralActivity(
+  token: string,
+  query: Parameters<StaffClient['centralActivity']>[0],
+) {
+  return client(token).staff.centralActivity(query);
+}
+
 export function centralPeople(token: string) {
   return client(token).staff.centralPeople();
 }

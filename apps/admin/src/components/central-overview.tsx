@@ -11,11 +11,7 @@ import {
   UserPlusIcon,
   type LucideIcon,
 } from 'lucide-react';
-import type {
-  CentralOverviewResponse,
-  CentralOverviewSite,
-  StaffWorkspace,
-} from '@gt-sales/contracts';
+import type { CentralOverviewResponse, CentralOverviewSite } from '@gt-sales/contracts';
 import {
   Badge,
   Button,
@@ -54,8 +50,7 @@ const counted = (total: number, one: string, many: string) =>
   `${total.toLocaleString()} ${total === 1 ? one : many}`;
 
 /** What a site is waiting on, most urgent first. */
-function attentionOf(site: StaffWorkspace, figures: CentralOverviewSite): Attention[] {
-  const settings = `/w/${site.slug}/settings`;
+function attentionOf(figures: CentralOverviewSite): Attention[] {
   const items: Attention[] = [];
   if (figures.jobProblems)
     items.push({
@@ -63,7 +58,7 @@ function attentionOf(site: StaffWorkspace, figures: CentralOverviewSite): Attent
       icon: TriangleAlertIcon,
       text: `${counted(figures.jobProblems, 'background job', 'background jobs')} failed`,
       action: 'Review',
-      href: `${settings}/jobs`,
+      href: '/central/jobs',
     });
   if (figures.unpricedPlans)
     items.push({
@@ -110,7 +105,7 @@ export function CentralOverview() {
     const site = sites.find((entry) => entry.id === figures.workspaceId);
     if (!site) return [];
     const branding = workspaces.find((entry) => entry.id === site.id)?.branding ?? null;
-    return [{ site, branding, figures, attention: attentionOf(site, figures) }];
+    return [{ site, branding, figures, attention: attentionOf(figures) }];
   });
   const total = (read: (figures: CentralOverviewSite) => number | null) =>
     rows.reduce((sum, row) => sum + (read(row.figures) ?? 0), 0);
