@@ -191,15 +191,13 @@ function Chart() {
 function DashboardLayout({ children }: { children?: ReactNode }) {
   return (
     <>
+      {children ?? <Lines rows={5} />}
       <Metrics />
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
         <Chart />
         <PropertyCard />
       </div>
-      <div className="grid gap-6 xl:grid-cols-2">
-        {children ?? <Lines rows={5} />}
-        <Chart />
-      </div>
+      <Chart />
     </>
   );
 }

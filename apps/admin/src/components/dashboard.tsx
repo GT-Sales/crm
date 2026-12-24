@@ -267,6 +267,9 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
         </div>
       ) : null}
 
+      {/* What to do today leads the page; the period's figures follow. */}
+      <FollowUpsDue workspaceSlug={workspaceSlug} due={followUps} />
+
       {data ? (
         <div
           className={cn(
@@ -281,9 +284,7 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
             workspaceSlug={workspaceSlug}
             compare={compareWords(state.compare)}
           />
-          <Charts data={data} leadType={leadType} workspaceSlug={workspaceSlug} members={members}>
-            <FollowUpsDue workspaceSlug={workspaceSlug} due={followUps} />
-          </Charts>
+          <Charts data={data} leadType={leadType} workspaceSlug={workspaceSlug} members={members} />
           <OperationalKpis data={data} compare={compareWords(state.compare)} />
         </div>
       ) : null}
@@ -513,13 +514,11 @@ function Charts({
   leadType,
   workspaceSlug,
   members,
-  children,
 }: {
   data: AnalyticsResponse;
   leadType: string | undefined;
   workspaceSlug: string;
   members: readonly Parameters<typeof memberName>[0][];
-  children: ReactNode;
 }) {
   const comparing = data.comparison !== null;
   const nameOf = (actorId: string | null) => {
@@ -636,8 +635,19 @@ function Charts({
           />
         </ChartCard>
       </div>
-      <div className="grid gap-4 lg:grid-cols-2 lg:[&>:last-child:nth-child(odd)]:col-span-2">
-        {children}
+      <ChartCard
+        id="chart-flow"
+        drawingIsAccessible
+        title="Where leads end up"
+        description="Leads that arrived in the period and where they stand now. Click a stage to open its leads."
+        empty={outcomes.length === 0 ? 'No leads in this period.' : undefined}
+      >
+        <LeadFlow
+          outcomes={outcomes}
+          hrefOf={(entry) => leadsHref(workspaceSlug, { type: entry.leadType, stage: entry.stage })}
+        />
+      </ChartCard>
+      <div className="grid gap-6 xl:grid-cols-2 xl:[&>:last-child:nth-child(odd)]:col-span-2">
         {open > 0 ? (
           <ChartCard
             id="chart-open-age"
@@ -652,20 +662,6 @@ function Charts({
             <OpenAgeColumns buckets={data.openAge} />
           </ChartCard>
         ) : null}
-      </div>
-      <ChartCard
-        id="chart-flow"
-        drawingIsAccessible
-        title="Where leads end up"
-        description="Leads that arrived in the period and where they stand now. Click a stage to open its leads."
-        empty={outcomes.length === 0 ? 'No leads in this period.' : undefined}
-      >
-        <LeadFlow
-          outcomes={outcomes}
-          hrefOf={(entry) => leadsHref(workspaceSlug, { type: entry.leadType, stage: entry.stage })}
-        />
-      </ChartCard>
-      <div className="grid gap-6 xl:grid-cols-2 xl:[&>:last-child:nth-child(odd)]:col-span-2">
         {arrivals.busiest ? (
           <ChartCard
             id="chart-arrivals"
@@ -924,7 +920,7 @@ function FollowUpsDue({
             Nothing due. A task shows up here on the day it is due.
           </p>
         ) : (
-          <ul className="-mx-2 divide-y">
+          <ul className="-mx-2 grid gap-x-6 lg:grid-cols-2">
             {tasks.map((task) => {
               const lead = task.lead;
               const body = (
@@ -961,7 +957,7 @@ function FollowUpsDue({
                 </>
               );
               return (
-                <li key={task.id}>
+                <li key={task.id} className="min-w-0 border-b">
                   {lead ? (
                     <Link
                       href={`/w/${workspaceSlug}/leads/${lead.id}`}

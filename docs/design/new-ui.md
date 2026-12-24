@@ -46,6 +46,19 @@ in both themes, with the navigation expanded and collapsed.
 | Central (14)   | root, `sales`, `activity`, `sites`, `sites/[slug]`, `staff`, `staff/activity`                                                     | Check the separate Central grant, cross-site totals, site and staff lists, detail links and activity filters.                                                            |
 |                | `settings`, `ai-models`, `ai-usage`, `branding`, `email`, `jobs`, `plans`                                                         | Confirm Central scope and selected site when reusing settings screens.                                                                                                   |
 
+## Working layout
+
+- Leads: the Table and Board switch sits in the toolbar, and saved views show
+  as tabs under it once one exists. "Default" leaves a view and keeps the lead
+  type. Renaming, deleting and saving a view stay in the Saved views menu.
+- Open lead: Previous and Next follow the list on screen. In the table they
+  cross pages; on the board they go column by column, skipping hidden and
+  collapsed columns.
+- Timeline: each entry shows its own icon, and a filter offers Notes, Emails
+  and Changes where the lead has them.
+- Dashboard: Follow-ups due comes first, above the figures. Board cards name
+  the plan, which Display properties can hide.
+
 ## Preview boundaries
 
 The separate Railway project **GT Sales CRM UI Preview** uses the

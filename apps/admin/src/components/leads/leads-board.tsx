@@ -39,6 +39,7 @@ import {
   EllipsisIcon,
   EyeIcon,
   EyeOffIcon,
+  TagIcon,
 } from 'lucide-react';
 
 import { getLeadBoard, updateStaffLead } from '../../lib/api';
@@ -190,6 +191,7 @@ export function LeadsBoard({
   waiting,
   panel,
   onReady,
+  onLoaded,
   stageTable,
 }: {
   workspaceSlug: string;
@@ -201,6 +203,8 @@ export function LeadsBoard({
   waiting?: boolean;
   /** A freshly loaded board can restore focus to the card that opened a panel. */
   onReady?(): void;
+  /** Told which leads the board shows, column by column, whenever that changes. */
+  onLoaded?(leadIds: readonly string[]): void;
   stageTable?: {
     href(stage: string): string;
     onOpen(stage: string): void;
@@ -232,6 +236,10 @@ export function LeadsBoard({
   useEffect(() => {
     if (board.data) onReady?.();
   }, [board.data, onReady]);
+  const reportLoaded = useRef(onLoaded);
+  useEffect(() => {
+    reportLoaded.current = onLoaded;
+  }, [onLoaded]);
   const [dropTarget, setDropTarget] = useState<string>();
   const [columnDropTarget, setColumnDropTarget] = useState<string>();
   const [activeDragLead, setActiveDragLead] = useState<ActiveDragLead>();
@@ -245,6 +253,15 @@ export function LeadsBoard({
   // What the last move did about customer mail.
   const [mailNotes, setMailNotes] = useState<readonly string[]>([]);
   const boardRef = useRef<HTMLDivElement>(null);
+  // A collapsed or hidden column shows no cards, so its leads are not in the order.
+  const shownIds = orderColumns(board.data?.columns ?? [], order)
+    .filter((column) => !hidden.includes(column.stage) && !collapsed.includes(column.stage))
+    .flatMap((column) => column.leads.map((lead) => lead.id))
+    .join(',');
+  const boardLoaded = board.data !== undefined;
+  useEffect(() => {
+    if (boardLoaded) reportLoaded.current?.(shownIds === '' ? [] : shownIds.split(','));
+  }, [boardLoaded, shownIds]);
   const boardId = useId();
   const [scrollPosition, setScrollPosition] = useState({
     left: 0,
@@ -752,6 +769,19 @@ export function LeadsBoard({
                           (lead.contact.phone ?? lead.contact.email) ? (
                             <p className="mt-0.5 truncate text-xs text-muted-foreground">
                               {lead.contact.phone ?? lead.contact.email}
+                            </p>
+                          ) : null}
+                          {!hiddenFields.includes('plan') && lead.planName ? (
+                            <p
+                              data-slot="board-card-plan"
+                              title={lead.planName}
+                              className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs"
+                            >
+                              <TagIcon
+                                aria-hidden="true"
+                                className="size-3 shrink-0 text-muted-foreground"
+                              />
+                              <span className="truncate">{lead.planName}</span>
                             </p>
                           ) : null}
                           {!hiddenFields.includes('countdown') ? (

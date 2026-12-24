@@ -310,7 +310,12 @@ export function LeadsTable({
    */
   selectionBar?: boolean;
   /** Told how many leads match the filters, and which are on the page, each time a page arrives. */
-  onLoaded?(info: { total: number; rowIds: readonly string[] }): void;
+  onLoaded?(info: {
+    total: number;
+    rowIds: readonly string[];
+    page: number;
+    pageSize: number;
+  }): void;
   /** Row padding, the viewer's choice in View options. */
   density?: TableDensity;
 }) {
@@ -377,6 +382,8 @@ export function LeadsTable({
       reportLoaded.current?.({
         total: loadedPage.page.total,
         rowIds: loadedPage.leads.map((lead) => lead.id),
+        page: loadedPage.page.page,
+        pageSize: loadedPage.page.pageSize,
       });
   }, [loadedPage]);
   const rows = leads.data?.leads ?? [];

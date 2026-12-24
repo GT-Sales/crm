@@ -1501,16 +1501,20 @@ test('lead panel tabs preserve drafts and work on desktop and mobile', async ({
     path: testInfo.outputPath('design-inbox-table-options.png'),
     animations: 'disabled',
   });
-  await displayMenu.getByRole('button', { name: 'Board', exact: true }).click();
+  await page.keyboard.press('Escape');
+  // Table and Board sit in the toolbar itself, not in the menu.
+  const layout = page.getByRole('radiogroup', { name: 'Layout', exact: true });
+  await layout.getByRole('radio', { name: 'Board', exact: true }).click();
   await expect(page).toHaveURL(/layout=board/);
+  await openInboxMenu(page, 'View options');
   await expect(displayMenu.getByText('Board columns', { exact: true })).toBeVisible();
   await displayMenu.screenshot({
     path: testInfo.outputPath('design-inbox-board-options.png'),
     animations: 'disabled',
   });
-  await displayMenu.getByRole('button', { name: 'Table', exact: true }).click();
-  await expect(page).not.toHaveURL(/layout=board/);
   await page.keyboard.press('Escape');
+  await layout.getByRole('radio', { name: 'Table', exact: true }).click();
+  await expect(page).not.toHaveURL(/layout=board/);
   await changeAppearance(page, 'Light');
   await expect(page.locator('html')).not.toHaveClass(/dark/);
   await page.getByRole('link', { name: 'Avery Example', exact: true }).click();

@@ -823,7 +823,7 @@ describe('LeadRecord order details', () => {
     );
     render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} />);
     const timeline = await screen.findByRole('heading', { name: 'Timeline' });
-    const entries = within(timeline.parentElement!).getAllByRole('listitem');
+    const entries = within(timeline.closest('section')!).getAllByRole('listitem');
     expect(entries[0]?.textContent).toContain('Customer asked to change the phone (request #2)');
     expect(entries[1]?.textContent).toContain(
       'Old admin approved the customer’s change request #1',
@@ -928,9 +928,9 @@ describe('LeadRecord order details', () => {
         heading.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
       expect(screen.queryByText(/Waiting in the old admin/)).toBeNull();
-      expect(within(timeline.parentElement!).getAllByRole('listitem')[0]?.textContent).toContain(
-        'The customer asked to change the phone and sent a new passport (request #70)',
-      );
+      expect(
+        within(timeline.closest('section')!).getAllByRole('listitem')[0]?.textContent,
+      ).toContain('The customer asked to change the phone and sent a new passport (request #70)');
     });
 
     it('flags the waiting request under the header and takes staff to its card', async () => {
@@ -993,7 +993,7 @@ describe('LeadRecord order details', () => {
       ).toBeTruthy();
       // The record is read again so the approved document lands on the Documents card.
       await waitFor(() => expect(mocks.getStaffLead).toHaveBeenCalledTimes(2));
-      const timeline = screen.getByRole('heading', { name: 'Timeline' }).parentElement!;
+      const timeline = screen.getByRole('region', { name: 'Timeline' });
       expect(within(timeline).getAllByRole('listitem')[0]?.textContent).toContain(
         "You approved the customer's change request #70",
       );

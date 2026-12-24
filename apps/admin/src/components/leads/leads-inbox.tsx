@@ -56,6 +56,7 @@ import {
   KanbanSquareIcon,
   RotateCcwIcon,
   SearchIcon,
+  SlidersHorizontalIcon,
   TableIcon,
   XIcon,
 } from 'lucide-react';
@@ -87,6 +88,8 @@ import {
 } from './lead-fields';
 import { LeadExportDialog } from './lead-export-dialog';
 import { LeadRecordContent } from './lead-record';
+import { SegmentedControl } from '../affect/segmented-control-clean';
+import { LeadStepButtons, leadSteps, type LeadListing, type LeadStep } from './lead-steps';
 import { LeadsBoard } from './leads-board';
 import { LeadsTable, NO_LEAD_SELECTION, type LeadSelection } from './leads-table';
 import { SavedViewSwitcher } from './saved-view-switcher';
@@ -184,6 +187,9 @@ const BULK_ARCHIVE_MAX = 100;
 /** Each site's one lead type (or none), as last seen this session: see `soleType`. */
 const soleTypeBySite = new Map<string, string | undefined>();
 
+/** The saved-view tab for "no saved view"; a view's id is a uuid, so they never meet. */
+const DEFAULT_VIEW = 'default';
+
 export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   const pathname = usePathname();
   const workspace = useLeadWorkspace(workspaceSlug);
@@ -271,8 +277,21 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
         : inboxSearch(next),
     );
   }
+  // Previous and Next in the panel follow the list on screen; a step onto
+  // another page of the table opens its lead once that page is here.
+  const [listing, setListing] = useState<LeadListing>();
+  const pendingStep = useRef<Extract<LeadStep, { kind: 'page' }> | undefined>(undefined);
+  function openStep(step: LeadStep) {
+    if (step.kind === 'lead') {
+      setPanelLead(step.leadId);
+      return;
+    }
+    pendingStep.current = step;
+    update({ page: step.page });
+  }
   /** Opens a lead in the side panel (`?lead=`), or closes it, leaving the list as it is. */
   function setPanelLead(lead: string | undefined) {
+    pendingStep.current = undefined;
     const next: InboxQuery = { ...latestQuery.current, lead };
     openQuery(
       next,
@@ -480,6 +499,13 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
       // The lead open in the side panel stays open.
       lead: latestQuery.current.lead,
     };
+    openQuery(next, inboxSearch(next));
+  }
+  /** Back to the site's default table, on the lead type that is open. */
+  function leaveView() {
+    const { type, lead } = latestQuery.current;
+    setSearchText('');
+    const next: InboxQuery = { ...allLeadsQuery(siteDefaultState(type)), type, lead };
     openQuery(next, inboxSearch(next));
   }
   const activeView = views.find((entry) => entry.id === query.view);
@@ -1094,6 +1120,64 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     </Popover>
   );
 
+  const layoutSwitch = (
+    <SegmentedControl<'table' | 'board'>
+      aria-label="Layout"
+      variant="tray"
+      value={onBoard ? 'board' : 'table'}
+      onChange={(layout) =>
+        update(
+          layout === 'table'
+            ? { layout }
+            : {
+                layout,
+                type: boardType,
+                stage: undefined,
+                archived: false,
+                due: false,
+                ...(boardType ? propertiesFor(boardType) : {}),
+              },
+        )
+      }
+      options={[
+        { value: 'table', label: 'Table', icon: <TableIcon /> },
+        {
+          value: 'board',
+          label: 'Board',
+          icon: <KanbanSquareIcon />,
+          disabled: !boardType || query.archived,
+          ...(query.archived ? { title: 'The archive has no board' } : {}),
+        },
+      ]}
+    />
+  );
+
+  /** The viewer's saved views in plain sight; renaming, deleting and saving stay in the menu. */
+  const viewTabs =
+    views.length > 0 ? (
+      <SegmentedControl<string>
+        aria-label="Saved views"
+        kind="tabs"
+        value={activeView?.id ?? DEFAULT_VIEW}
+        onChange={(id) => (id === DEFAULT_VIEW ? leaveView() : selectView(id))}
+        options={[
+          { value: DEFAULT_VIEW, label: 'Default' },
+          ...views.map((view) => ({
+            value: view.id,
+            title: view.name,
+            label: (
+              <span className="flex items-center gap-1.5">
+                <span className="max-w-40 truncate">{view.name}</span>
+                {dirty && view.id === activeView?.id ? (
+                  <span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />
+                ) : null}
+              </span>
+            ),
+          })),
+        ]}
+      />
+    ) : null;
+
   const viewMenu = (
     <Popover>
       <PopoverTrigger asChild>
@@ -1105,13 +1189,9 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
           title="View options"
           className={TOOLBAR_BUTTON}
         >
-          {onBoard ? (
-            <KanbanSquareIcon aria-hidden="true" className={TOOLBAR_ICON} />
-          ) : (
-            <TableIcon aria-hidden="true" className={TOOLBAR_ICON} />
-          )}
+          <SlidersHorizontalIcon aria-hidden="true" className={TOOLBAR_ICON} />
           <span aria-hidden="true" className={TOOLBAR_LABEL}>
-            {onBoard ? 'Board' : 'Table'}
+            Display
           </span>
         </Button>
       </PopoverTrigger>
@@ -1121,45 +1201,6 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
         className="max-h-[70svh] w-80 max-w-[calc(100vw-2rem)] space-y-4 overflow-y-auto rounded-xl p-3"
       >
         <h2 className="sr-only">View options</h2>
-        <div
-          role="group"
-          aria-label="Layout"
-          className="flex w-full rounded-lg border bg-muted/40 p-1 text-[13px]"
-        >
-          <button
-            type="button"
-            aria-pressed={query.layout === 'table'}
-            onClick={() => update({ layout: 'table' })}
-            className={cn(
-              'inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 py-1',
-              query.layout === 'table' ? 'bg-muted text-foreground' : 'text-muted-foreground',
-            )}
-          >
-            <TableIcon className="size-4" aria-hidden="true" /> Table
-          </button>
-          <button
-            type="button"
-            aria-pressed={query.layout === 'board'}
-            disabled={!boardType || query.archived}
-            title={query.archived ? 'The archive has no board' : undefined}
-            onClick={() =>
-              update({
-                layout: 'board',
-                type: boardType,
-                stage: undefined,
-                archived: false,
-                due: false,
-                ...(boardType ? propertiesFor(boardType) : {}),
-              })
-            }
-            className={cn(
-              'inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 py-1 disabled:opacity-50',
-              query.layout === 'board' ? 'bg-muted text-foreground' : 'text-muted-foreground',
-            )}
-          >
-            <KanbanSquareIcon className="size-4" aria-hidden="true" /> Board
-          </button>
-        </div>
         {canSort ? (
           <div className="space-y-2">
             <label className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-3 text-xs">
@@ -1409,9 +1450,30 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     () => (selection.allMatching ? [] : [...selection.selected]),
     [selection],
   );
-  const onTableLoaded = useCallback((info: { total: number; rowIds: readonly string[] }) => {
+  function onTableLoaded(info: {
+    total: number;
+    rowIds: readonly string[];
+    page: number;
+    pageSize: number;
+  }) {
     setTableTotal(info.total);
     setPageRowIds(info.rowIds);
+    setListing({
+      layout: 'table',
+      ids: info.rowIds,
+      offset: (info.page - 1) * info.pageSize,
+      total: info.total,
+      page: info.page,
+      pages: Math.max(1, Math.ceil(info.total / info.pageSize)),
+    });
+    const step = pendingStep.current;
+    if (!step || step.page !== info.page) return;
+    pendingStep.current = undefined;
+    const lead = step.edge === 'first' ? info.rowIds[0] : info.rowIds.at(-1);
+    if (lead && latestQuery.current.lead) setPanelLead(lead);
+  }
+  const onBoardLoaded = useCallback((ids: readonly string[]) => {
+    setListing({ layout: 'board', ids, offset: 0, total: ids.length, page: 1, pages: 1 });
   }, []);
   const tickedCount = selection.allMatching ? (tableTotal ?? 0) : selection.selected.size;
   const pageAllTicked =
@@ -1569,6 +1631,10 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   }
 
   const panelOpen = query.lead !== undefined;
+  const steps = leadSteps(
+    listing?.layout === (onBoard ? 'board' : 'table') ? listing : undefined,
+    query.lead,
+  );
   return (
     // The panel sits beside the whole inbox, tabs included, so it can run the
     // window's full height; the column on the left narrows to make room.
@@ -1665,6 +1731,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
                 maxLength={100}
               />
             </label>
+            {layoutSwitch}
             {filterMenu}
             {viewMenu}
             {selectedActions ? null : exportButton}
@@ -1681,6 +1748,9 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
               onDelete={removeView}
             />
           </div>
+          {viewTabs ? (
+            <div className={cn('flex min-w-0', panelOpen && 'md:hidden')}>{viewTabs}</div>
+          ) : null}
         </div>
 
         {appliedFilters.length > 0 ? (
@@ -1746,6 +1816,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
               query={{ ...query, type: query.type }}
               waiting={waitingForCatalog}
               onReady={restorePanelFocus}
+              onLoaded={onBoardLoaded}
               stageTable={{
                 href: (stage) =>
                   `${pathname}${inboxSearch({ ...query, stage, layout: 'table', page: 1, lead: undefined })}`,
@@ -1799,13 +1870,16 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
         onClose={closePanel}
         actions={
           query.lead ? (
-            <Link
-              href={`/w/${workspaceSlug}/leads/${query.lead}`}
-              className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <ExternalLinkIcon aria-hidden="true" className="size-3.5" />
-              Open full page
-            </Link>
+            <>
+              <LeadStepButtons steps={steps} onStep={openStep} onHover={prefetchPanelLead} />
+              <Link
+                href={`/w/${workspaceSlug}/leads/${query.lead}`}
+                className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <ExternalLinkIcon aria-hidden="true" className="size-3.5" />
+                Open full page
+              </Link>
+            </>
           ) : undefined
         }
       >
