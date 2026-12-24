@@ -16,14 +16,7 @@ Both workspaces belong to [GT-Sales/crm on main](https://github.com/GT-Sales/crm
 3. `apps/backend/src/staff/store.ts:207-225` reads a live snapshot. `packages/db/drizzle/0004_staff_access_snapshot.sql:15-58` is a SECURITY DEFINER lookup by workspace and actor, with site-qualified joins. The backend supplies the verified actor. Passing a client-supplied actor here would break that boundary.
 4. `apps/backend/src/staff/authorization.ts:52-73,136-170` rejects missing, pending and revoked memberships. Individual deny wins over individual allow, then role grants apply. Unmatched actions fail. Overrides cover document download, financial data, bulk export, deletion, invoice approval and integration management.
 
-| Site role                 | Actions in addition to workspace.read          |
-| ------------------------- | ---------------------------------------------- |
-| owner                     | All defined site actions, subject to overrides |
-| leads                     | lead.manage, lead.export                       |
-| orders                    | order.manage, order.override, lead.export      |
-| finance                   | financial.read, invoice.approve, lead.export   |
-| hiring                    | hiring.manage                                  |
-| partners, content, viewer | None by role                                   |
+Site roles and their actions: [docs/ARCHITECTURE.md](../ARCHITECTURE.md) section 4. Only an owner may use the central staff commands; a manager invites and removes agents in the site's own Settings → Team.
 
 ## Database boundary
 

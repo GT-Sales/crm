@@ -5,6 +5,7 @@ import {
   ListTodoIcon,
   MailIcon,
   PencilLineIcon,
+  SendIcon,
   SplitIcon,
   UserPlusIcon,
   type LucideIcon,
@@ -16,6 +17,7 @@ export const STEP_ICONS: Readonly<Record<FlowStepKind, LucideIcon>> = {
   create_task: ListTodoIcon,
   assign_lead: UserPlusIcon,
   update_lead: PencilLineIcon,
+  send_data: SendIcon,
   wait: ClockIcon,
   if_else: SplitIcon,
 };

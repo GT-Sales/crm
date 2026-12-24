@@ -1102,7 +1102,7 @@ describe('LeadRecord order details', () => {
       const { unmount } = render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} />);
       await screen.findByRole('heading', { name: 'Change request #70' });
       expect(screen.queryByRole('button', { name: 'Approve changes' })).toBeNull();
-      expect(screen.getByText('Only someone with the Leads role can decide this.')).toBeTruthy();
+      expect(screen.getByText('Only someone who works leads can decide this.')).toBeTruthy();
       unmount();
 
       mocks.getStaffLead.mockResolvedValue(loaded({ lead: { ...orderLead(), deletedAt: NOW } }));
@@ -1111,7 +1111,7 @@ describe('LeadRecord order details', () => {
       expect(screen.queryByRole('button', { name: 'Approve changes' })).toBeNull();
       // A Leads member may decide it once the lead is restored.
       expect(screen.getByText('Restore this lead to decide this request.')).toBeTruthy();
-      expect(screen.queryByText('Only someone with the Leads role can decide this.')).toBeNull();
+      expect(screen.queryByText('Only someone who works leads can decide this.')).toBeNull();
     });
   });
 
@@ -1487,7 +1487,7 @@ describe('LeadRecord stage moves', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
     expect(
       await within(dialog).findByText(
-        'Approve the documents first, or ask someone with the Orders role.',
+        'Approve the documents first, or ask a manager or the owner.',
       ),
     ).toBeTruthy();
     expect(within(dialog).queryByLabelText(/^Reason for moving anyway/)).toBeNull();

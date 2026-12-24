@@ -76,28 +76,30 @@ export function NewAutomation({
             </p>
           ) : null}
           <ul className="grid gap-2 sm:grid-cols-2">
-            {RECIPES.map(({ id, icon: Icon, title, hint, build }) => (
-              <li key={id}>
-                <button
-                  type="button"
-                  disabled={creating !== undefined}
-                  aria-busy={creating === id}
-                  className="flex h-full w-full items-start gap-3 rounded-lg border bg-card p-3 text-left transition-colors outline-none hover:border-primary/50 hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60"
-                  onClick={() => void create(id, title, build(catalog))}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-crm-chip text-crm-chip-foreground"
+            {RECIPES.filter((recipe) => recipe.fits?.(catalog) ?? true).map(
+              ({ id, icon: Icon, title, hint, build }) => (
+                <li key={id}>
+                  <button
+                    type="button"
+                    disabled={creating !== undefined}
+                    aria-busy={creating === id}
+                    className="flex h-full w-full items-start gap-3 rounded-lg border bg-card p-3 text-left transition-colors outline-none hover:border-primary/50 hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60"
+                    onClick={() => void create(id, title, build(catalog))}
                   >
-                    <Icon className="size-4" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium">{title}</span>
-                    <span className="block text-sm text-muted-foreground">{hint}</span>
-                  </span>
-                </button>
-              </li>
-            ))}
+                    <span
+                      aria-hidden="true"
+                      className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-crm-chip text-crm-chip-foreground"
+                    >
+                      <Icon className="size-4" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium">{title}</span>
+                      <span className="block text-sm text-muted-foreground">{hint}</span>
+                    </span>
+                  </button>
+                </li>
+              ),
+            )}
           </ul>
           <div className="flex flex-wrap items-center gap-2 border-t pt-4">
             <Button

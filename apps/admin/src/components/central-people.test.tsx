@@ -132,11 +132,11 @@ it('changes one site and asks before removing', async () => {
   render(<CentralPeople />);
   fireEvent.click(await screen.findByRole('button', { name: 'Manage Ana Silva' }));
   const west = within(await screen.findByRole('region', { name: 'West' }));
-  const save = west.getByRole('button', { name: 'Save roles' });
+  const save = west.getByRole('button', { name: 'Save role' });
   expect(off(save)).toBe(true);
-  fireEvent.click(west.getByLabelText('Orders'));
+  fireEvent.click(west.getByLabelText('Manager'));
   fireEvent.click(save);
-  expect(api.setMemberRoles).toHaveBeenCalledWith('token', 'c', 'm3', ['leads', 'orders']);
+  expect(api.setMemberRoles).toHaveBeenCalledWith('token', 'c', 'm3', ['manager']);
   await waitFor(() => expect(off(west.getByRole('button', { name: 'Remove' }))).toBe(false));
   fireEvent.click(west.getByRole('button', { name: 'Remove' }));
   expect(api.revokeStaff).not.toHaveBeenCalled();
@@ -188,7 +188,7 @@ it('invites to several sites and keeps only the refused ones for a retry', async
     operation: 'invite',
     workspaceId: 'a',
     email: 'new@example.test',
-    roles: ['viewer'],
+    roles: ['leads'],
   });
   expect(dialog.getByRole('checkbox', { name: 'North', checked: false })).toBeTruthy();
   expect(dialog.getByRole('checkbox', { name: 'West', checked: true })).toBeTruthy();

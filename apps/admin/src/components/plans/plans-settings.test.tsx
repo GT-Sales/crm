@@ -175,7 +175,7 @@ describe('PlansSettings list', () => {
 });
 
 describe('PlansSettings permissions', () => {
-  it.each([['leads'], ['viewer'], ['finance']])(
+  it.each([['leads'], ['viewer'], ['orders']])(
     'shows no write controls to a %s member',
     async (role) => {
       mocks.roles = [role];
@@ -188,7 +188,7 @@ describe('PlansSettings permissions', () => {
     },
   );
 
-  it.each([['owner'], ['orders']])('shows write controls to a %s member', async (role) => {
+  it.each([['owner'], ['manager']])('shows write controls to a %s member', async (role) => {
     mocks.roles = [role];
     render(<PlansSettings workspaceSlug="canadawide" />);
     await screen.findByRole('list', { name: 'SIM order plans' });

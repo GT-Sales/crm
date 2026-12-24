@@ -51,6 +51,8 @@ export function stepGap(step: AnyStep): string | null {
       return step.change === null ? 'Choose what to change' : null;
     case 'notify_staff':
       return hasNotifyRecipient(step) ? null : 'Choose who gets it';
+    case 'send_data':
+      return step.connectionId === null ? 'Choose where to send it' : null;
     case 'if_else':
       return step.condition === null ? 'Choose what to check' : null;
     case 'wait':

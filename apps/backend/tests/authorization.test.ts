@@ -54,16 +54,18 @@ describe('central staff authorization', () => {
     }
   });
 
-  it('lets only an owner reveal a sealed value; no other role or permission grants it', async () => {
+  it('lets owners, managers and agents reveal a sealed value; no retired role or permission grants it', async () => {
     const store = new MemoryAccessStore();
     const authorize = createAuthorize({ accessStore: store });
     const reveal = () =>
       authorize({ actorId: ACTOR, workspaceId: WORKSPACE_A, action: 'sensitive.reveal' });
 
-    store.rows.set(`${ACTOR}:${WORKSPACE_A}`, activeAccess(['owner']));
-    await expect(reveal()).resolves.toMatchObject({ allowed: true, reason: 'role_allowed' });
+    for (const role of ['owner', 'manager', 'leads'] as const) {
+      store.rows.set(`${ACTOR}:${WORKSPACE_A}`, activeAccess([role]));
+      await expect(reveal()).resolves.toMatchObject({ allowed: true, reason: 'role_allowed' });
+    }
 
-    for (const role of ['leads', 'orders', 'partners', 'finance', 'content', 'viewer'] as const) {
+    for (const role of ['orders', 'partners', 'finance', 'content', 'viewer'] as const) {
       store.rows.set(
         `${ACTOR}:${WORKSPACE_A}`,
         activeAccess(
@@ -105,20 +107,18 @@ describe('central staff authorization', () => {
     await expect(override()).resolves.toMatchObject({ allowed: true });
   });
 
-  it('lets the roles that see contact details export leads, and anyone with the bulk export permission', () => {
+  it('lets only the owner export leads, and anyone with the bulk export permission', () => {
     const exportOf = (access: StaffAccessSnapshot) => decideAccess(access, 'lead.export');
 
-    for (const role of ['owner', 'leads', 'orders', 'finance'] as const) {
-      expect(exportOf(activeAccess([role]))).toMatchObject({
-        allowed: true,
-        reason: 'role_allowed',
-      });
-    }
+    expect(exportOf(activeAccess(['owner']))).toMatchObject({
+      allowed: true,
+      reason: 'role_allowed',
+    });
     // Every other permission together does not grant it.
     const others = staffPermissionNames
       .filter((name) => name !== 'bulk_export')
       .map((name) => ({ name, effect: 'allow' as const }));
-    for (const role of ['partners', 'content', 'viewer'] as const) {
+    for (const role of staffRoleNames.filter((name) => name !== 'owner')) {
       expect(exportOf(activeAccess([role], others))).toEqual({
         allowed: false,
         reason: 'permission_denied',
@@ -228,13 +228,13 @@ describe('central staff authorization', () => {
     }
   });
 
-  it('hiring.manage (applications, CVs, job posts) is the owner and Hiring roles only, never a permission', () => {
+  it('hiring.manage (applications, CVs, job posts) is for the owner, managers, agents and the old Hiring role, never a permission', () => {
     const everyPermission = staffPermissionNames.map((name) => ({
       name,
       effect: 'allow' as const,
     }));
     for (const role of staffRoleNames) {
-      const hires = role === 'owner' || role === 'hiring';
+      const hires = ['owner', 'manager', 'leads', 'hiring'].includes(role);
       expect(decideAccess(activeAccess([role]), 'hiring.manage').allowed).toBe(hires);
       expect(decideAccess(activeAccess([role], everyPermission), 'hiring.manage').allowed).toBe(
         hires,

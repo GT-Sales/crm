@@ -458,6 +458,58 @@ databaseTest('the automations scheduler task', () => {
     expect(await runs(leadId)).toHaveLength(3);
   });
 
+  it('emails only the leads still before Qualified when the two days are up', async () => {
+    const key = flowKey('8602', 4);
+    await insertActiveFlow(admin, {
+      workspaceId: TIME_SITE,
+      key,
+      name: 'Not qualified yet',
+      enabled: true,
+      definition: flow(
+        {
+          kind: 'after_submitted',
+          leadTypes: ['mobility'],
+          after: { amount: 2, unit: 'days' },
+          when: {
+            match: 'all',
+            items: [{ kind: 'stage', op: 'in', stages: ['new', 'contacted'] }],
+          },
+        },
+        [send('s_after', 'information_needed')],
+      ),
+      actorId: STAFF,
+    });
+    const submit = async (name: string) =>
+      (
+        await leadStore.createLead({
+          workspaceId: TIME_SITE,
+          actorId: CREDENTIAL,
+          requestId: randomUUID(),
+          leadType: 'mobility',
+          consentVersion: 'ci',
+          contact: { fullName: name, email: `${name.toLowerCase()}@example.test` },
+          submit: true,
+        })
+      ).lead.id;
+    const [waiting, contacted, qualified, lost] = [
+      await submit('Waiting'),
+      await submit('Contacted'),
+      await submit('Qualified'),
+      await submit('Lost'),
+    ];
+    await move(TIME_SITE, contacted, 'contacted');
+    await move(TIME_SITE, qualified, 'qualified');
+    await move(TIME_SITE, lost, 'lost');
+
+    const early = await tick(TIME_SITE, Date.now() + DAY);
+    expect(early).toMatchObject({ fired: 0 });
+    await tick(TIME_SITE, Date.now() + 2 * DAY + 60_000);
+    expect(await jobs(waiting)).toHaveLength(1);
+    expect(await jobs(contacted)).toHaveLength(1);
+    expect(await jobs(qualified)).toEqual([]);
+    expect(await jobs(lost)).toEqual([]);
+  });
+
   it('time triggers never back-fill', async () => {
     const leadId = await insertLead(VOID_SITE);
     await move(VOID_SITE, leadId, 'contacted');

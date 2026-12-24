@@ -44,9 +44,24 @@ describe('PendingInvitations', () => {
   it('lists pending invitations with their roles, sent date and expiry', async () => {
     render(<PendingInvitations workspaceSlug="canadawide" />);
     expect(await screen.findByText('ana@example.test')).toBeTruthy();
-    expect(screen.getByText('Leads')).toBeTruthy();
+    expect(screen.getByText('Agent')).toBeTruthy();
     expect(screen.getByText(/Sent Dec 13, 2026 · Expires Dec 27, 2026/)).toBeTruthy();
     expect(mocks.listInvitations).toHaveBeenCalledWith('staff-token', WORKSPACE);
+  });
+
+  it("gives a manager the buttons on agents' invitations only", async () => {
+    mocks.roles = ['manager'];
+    mocks.listInvitations.mockResolvedValue({
+      invitations: [
+        INVITE,
+        { ...INVITE, membershipId: 'other', email: 'boss@example.test', roles: ['owner'] },
+      ],
+      requestId: 'r',
+    });
+    render(<PendingInvitations workspaceSlug="canadawide" />);
+    expect(await screen.findByText('boss@example.test')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /ana@example.test/ })).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /boss@example.test/ })).toBeNull();
   });
 
   it('says so when nothing is waiting', async () => {

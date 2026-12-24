@@ -803,6 +803,22 @@ describe('createBackendClient automation flows and site-made templates', () => {
     requestId: UUID,
   };
 
+  const connectionBody = {
+    name: 'Zapier',
+    format: 'json',
+    url: 'https://hooks.example.com/abc',
+    auth: 'none',
+    headerName: null,
+  } as const;
+  const connection = {
+    ...connectionBody,
+    id: UUID,
+    hasSecret: false,
+    lastSentAt: null,
+    lastErrorCode: null,
+    lastErrorAt: null,
+  };
+
   it('issues each flow method on its path', async () => {
     const cases: [
       (client: BackendClient) => Promise<unknown>,
@@ -826,6 +842,46 @@ describe('createBackendClient automation flows and site-made templates', () => {
         catalog,
         'GET',
         '/automations/catalog',
+        undefined,
+      ],
+      [
+        (c) => c.staff.listAutomationConnections(UUID),
+        200,
+        { connections: [connection], requestId: UUID },
+        'GET',
+        '/automation-connections',
+        undefined,
+      ],
+      [
+        (c) => c.staff.createAutomationConnection(UUID, connectionBody),
+        201,
+        { connection, requestId: UUID },
+        'POST',
+        '/automation-connections',
+        connectionBody,
+      ],
+      [
+        (c) => c.staff.updateAutomationConnection(UUID, UUID, connectionBody),
+        200,
+        { connection, requestId: UUID },
+        'PUT',
+        `/automation-connections/${UUID}`,
+        connectionBody,
+      ],
+      [
+        (c) => c.staff.archiveAutomationConnection(UUID, UUID),
+        200,
+        { archived: true, requestId: UUID },
+        'POST',
+        `/automation-connections/${UUID}/archive`,
+        undefined,
+      ],
+      [
+        (c) => c.staff.testAutomationConnection(UUID, UUID),
+        200,
+        { delivered: false, errorCode: 'http_401', requestId: UUID },
+        'POST',
+        `/automation-connections/${UUID}/test`,
         undefined,
       ],
       [

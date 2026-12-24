@@ -494,9 +494,9 @@ databaseTest('Ask AI: wider cards (WRITES)', () => {
       expect(owner.cardActions).toEqual([...AI_CARD_KINDS]);
       expect(owner.actions).toEqual(['task', 'note', 'email', 'lead_update']);
       expect(owner.taskActions).toEqual(['plain_task', 'task_update']);
-      // Leads: no integration.manage, so no automation switch.
+      // An agent: no integration.manage or lead.archive, so neither of those cards.
       expect((await capabilities(LEADS)).cardActions).toEqual(
-        AI_CARD_KINDS.filter((kind) => kind !== 'automation_off'),
+        AI_CARD_KINDS.filter((kind) => kind !== 'automation_off' && kind !== 'lead_archive'),
       );
       // An individual deny takes the automation switch away from an owner.
       expect((await capabilities(DENIED)).cardActions).not.toContain('automation_off');

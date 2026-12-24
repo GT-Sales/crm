@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { AUTOMATION_MAX_FLOWS, automationKeySchema, customFlowKeySchema } from './automation-keys';
+import { CONNECTION_MAX, connectionSchema } from './automation-connections';
 import {
   AUTOMATION_RUN_PAGE,
   AUTOMATION_RUN_STATUSES,
@@ -325,6 +326,16 @@ export const flowCatalogResponseSchema = z.object({
     )
     .max(500),
   taskVariables: z.array(z.string()).max(50),
+  /**
+   * The apps the site can send a lead to, by name, each with why its last send
+   * did not arrive; null when this deployment cannot keep their keys, absent
+   * from an older backend.
+   */
+  connections: z
+    .array(connectionSchema.pick({ id: true, name: true, format: true, lastErrorCode: true }))
+    .max(CONNECTION_MAX)
+    .nullable()
+    .optional(),
   requestId: requestIdSchema,
 });
 export type FlowCatalogResponse = z.infer<typeof flowCatalogResponseSchema>;

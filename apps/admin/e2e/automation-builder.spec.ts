@@ -103,3 +103,60 @@ test('a status change email is set up from an idea, tested, turned on and found 
     await expect(page.getByRole('link', { name, exact: true })).toHaveCount(0);
   }
 });
+
+test('an email to leads that are not qualified yet is written and changed inside the automation', async ({
+  page,
+}) => {
+  await page.goto('/w/canadawide/automations');
+  await page.getByRole('button', { name: 'New automation' }).click();
+  await page
+    .getByRole('dialog', { name: 'What do you want to happen?' })
+    .getByRole('button', { name: /^Email leads that aren’t qualified yet/ })
+    .click();
+  await expect(page).toHaveURL(/\/automations\/flow_[a-z0-9_]+$/i);
+  const created = page.url();
+  const status = page.getByRole('region', { name: 'Status' });
+  const emailName = `Still interested ${created.slice(-6)}`;
+  try {
+    // Two days and the statuses are filled in; only the email is left, and its card is open.
+    await expect(status).toContainText('One thing still needs you');
+    const steps = page.getByRole('list', { name: 'What this automation does' });
+    await expect(steps).toContainText('2 days');
+    await expect(steps).toContainText(/New or Contacted/);
+
+    await page.getByRole('button', { name: 'Write a new email' }).click();
+    const writer = page.getByRole('dialog', { name: 'Write a new email' });
+    await writer.getByLabel('Name').fill(emailName);
+    await writer.getByLabel('Subject').fill('Still interested, {first name}?');
+    await writer.getByLabel('Message').fill('Hi {first name},\n\nCan we help with anything?');
+    await expect(writer.locator('[data-preview-subject]')).toHaveText('Still interested, Nadia?');
+    await writer.getByRole('button', { name: 'Save and use this email' }).click();
+    await expect(writer).toHaveCount(0);
+    const chosen = page.getByLabel('Which email?');
+    await expect(chosen.locator('option:checked')).toHaveText(emailName);
+    await expect(status).toContainText('Everything is filled in.');
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+
+    await page.reload();
+    await page.getByRole('button', { name: /^Email the customer/ }).click();
+    await expect(chosen.locator('option:checked')).toHaveText(emailName);
+    await page.getByRole('button', { name: 'See or change this email' }).click();
+    const editor = page.getByRole('dialog', { name: emailName });
+    await editor.getByLabel('Subject').fill('Can we help, {first name}?');
+    await editor.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(editor.getByText('Saved.')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(editor).toHaveCount(0);
+
+    await status.getByRole('button', { name: 'Turn on' }).click();
+    const question = page.getByRole('dialog', { name: 'This will email customers' });
+    await expect(question).toContainText(emailName);
+    await page.keyboard.press('Escape');
+  } finally {
+    await page.goto(created);
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Archive' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Archive', exact: true }).click();
+    await expect(page).toHaveURL('/w/canadawide/automations');
+  }
+});

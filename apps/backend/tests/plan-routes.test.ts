@@ -202,7 +202,7 @@ describe('staff plan routes', () => {
       type: 'percent',
       rateBps: 1250,
     });
-    for (const role of ['viewer', 'leads', 'orders', 'finance'] as const) {
+    for (const role of ['viewer', 'leads', 'manager', 'finance'] as const) {
       asRole(role);
       response = await call(plansUrl());
       const raw = z
@@ -210,7 +210,7 @@ describe('staff plan routes', () => {
         .parse(await response.json());
       expect(Object.hasOwn(raw.plans[0] ?? {}, 'commission'), role).toBe(false);
     }
-    asRole('orders');
+    asRole('manager');
     response = await call(plansUrl(), { method: 'POST', body: createBody });
     expect(response.status).toBe(201);
     expect(Object.hasOwn(planOnly(await response.json()), 'commission')).toBe(false);
@@ -223,7 +223,7 @@ describe('staff plan routes', () => {
   });
 
   it('refuses a commission set or change by anyone but the owner, before the store', async () => {
-    asRole('orders');
+    asRole('manager');
     let response = await call(plansUrl(), {
       method: 'POST',
       body: { ...createBody, commission: { type: 'fixed', amountMinor: 500 } },
@@ -286,14 +286,14 @@ describe('staff plan routes', () => {
     expect(plans.list).toHaveBeenCalledTimes(calls);
   });
 
-  it('POST /plans: orders and owner create (201); others are refused; outcomes map to codes', async () => {
-    for (const role of ['viewer', 'leads', 'finance'] as const) {
+  it('POST /plans: managers and owner create (201); others are refused; outcomes map to codes', async () => {
+    for (const role of ['viewer', 'leads', 'orders', 'finance'] as const) {
       asRole(role);
       expect((await call(plansUrl(), { method: 'POST', body: createBody })).status, role).toBe(403);
     }
     expect(plans.create).not.toHaveBeenCalled();
 
-    for (const role of ['orders', 'owner'] as const) {
+    for (const role of ['manager', 'owner'] as const) {
       asRole(role);
       const response = await call(plansUrl(), { method: 'POST', body: createBody });
       expect(response.status, role).toBe(201);
@@ -342,9 +342,9 @@ describe('staff plan routes', () => {
     expect(plans.create).toHaveBeenCalledTimes(created);
   });
 
-  it('PATCH /plans/:planId: orders and owner update; outcomes map to codes', async () => {
+  it('PATCH /plans/:planId: managers and owner update; outcomes map to codes', async () => {
     const url = plansUrl(`/${PLAN_ID}`);
-    for (const role of ['viewer', 'leads', 'finance'] as const) {
+    for (const role of ['viewer', 'leads', 'orders', 'finance'] as const) {
       asRole(role);
       const response = await call(url, {
         method: 'PATCH',
@@ -354,7 +354,7 @@ describe('staff plan routes', () => {
     }
     expect(plans.update).not.toHaveBeenCalled();
 
-    asRole('orders');
+    asRole('manager');
     const response = await call(url, {
       method: 'PATCH',
       body: { expectedVersion: 1, name: 'Unlimited 55', customValues: { custom_network: null } },

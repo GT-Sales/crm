@@ -96,14 +96,16 @@ afterEach(() => {
 });
 
 describe('TemplateEditor fields', () => {
-  it('edits the subject and a monospace body, listing only the fill-ins this email may use', () => {
+  it('edits the subject and the message, listing only the fill-ins this email may use', () => {
     setup(cancelled);
     expect(screen.getByRole('textbox', { name: 'Subject' })).toHaveProperty(
       'value',
       'Your order was cancelled',
     );
-    const body = screen.getByRole('textbox', { name: 'Body' });
-    expect(body.className).toContain('font-mono');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveProperty(
+      'value',
+      cancelled.body,
+    );
     const fillIns = screen.getByRole('region', { name: 'Fill-ins' });
     expect(within(fillIns).getByText('{first name}')).toBeTruthy();
     expect(within(fillIns).getByText('The customer’s first name')).toBeTruthy();
@@ -112,6 +114,16 @@ describe('TemplateEditor fields', () => {
     expect(within(fillIns).queryByText('{code}')).toBeNull();
     expect(within(fillIns).queryByText('{prop:<key>}')).toBeNull();
     expect(screen.getByRole('region', { name: 'Formatting' })).toBeTruthy();
+  });
+
+  it('puts a detail of the lead where the cursor is', () => {
+    setup(cancelled);
+    const message = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+    message.setSelectionRange(0, 2);
+    const details = screen.getByRole('combobox', { name: 'Add a detail' });
+    expect(within(details).queryByRole('option', { name: 'Courier' })).toBeNull();
+    fireEvent.change(details, { target: { value: 'full name' } });
+    expect(message.value).toBe('{full name} {first name},\n\nYour order was cancelled.');
   });
 
   it('offers the courier and tracking number to the Dispatched email', () => {
@@ -216,7 +228,7 @@ describe('TemplateEditor preview', () => {
 describe('TemplateEditor save and test', () => {
   it('saves the subject and body with the version it loaded', async () => {
     const { onSave } = setup();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Body' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), {
       target: { value: 'Hi {first name}, it shipped.' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));

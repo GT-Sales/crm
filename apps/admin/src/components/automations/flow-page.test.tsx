@@ -40,6 +40,15 @@ const mocks = vi.hoisted(() => {
     restoreAutomation: vi.fn(),
     testAutomation: vi.fn(),
     updateAutomationDetails: vi.fn(),
+    listEmailTemplates: vi.fn(),
+    createEmailTemplate: vi.fn(),
+    updateEmailTemplate: vi.fn(),
+    previewEmailTemplate: vi.fn(),
+    sendTestEmail: vi.fn(),
+    listAutomationConnections: vi.fn(),
+    saveAutomationConnection: vi.fn(),
+    archiveAutomationConnection: vi.fn(),
+    testAutomationConnection: vi.fn(),
   };
 });
 
@@ -184,6 +193,15 @@ beforeEach(() => {
     mocks.restoreAutomation,
     mocks.testAutomation,
     mocks.updateAutomationDetails,
+    mocks.listEmailTemplates,
+    mocks.createEmailTemplate,
+    mocks.updateEmailTemplate,
+    mocks.previewEmailTemplate,
+    mocks.sendTestEmail,
+    mocks.listAutomationConnections,
+    mocks.saveAutomationConnection,
+    mocks.archiveAutomationConnection,
+    mocks.testAutomationConnection,
   ]) {
     mock.mockReset();
   }
@@ -484,7 +502,7 @@ describe('turning it on', () => {
     expect(mocks.updateAutomation).not.toHaveBeenCalled();
   });
 
-  it('needs the Leads role to make lead changes live, and says so', async () => {
+  it('needs a role that works leads to make lead changes live, and says so', async () => {
     mocks.roles = ['orders'];
     open();
     const button = within(await status()).getByRole('button', { name: 'Turn on' });
@@ -556,6 +574,298 @@ describe('setting it up', () => {
     open();
     fireEvent.click(within(await status()).getByRole('button', { name: 'Show me' }));
     expect(await screen.findByRole('combobox', { name: 'Which email?' })).toBeTruthy();
+  });
+
+  describe('the email a step sends', () => {
+    const emailStep = (template: 'activated' | null) =>
+      detail({
+        draft: {
+          version: 2,
+          definition: {
+            ...structuredClone(definition),
+            steps: [{ id: 's_m', kind: 'send_email', template }],
+          },
+          issues: [],
+        },
+      });
+    const followUp = {
+      key: 'tpl_abcdefghij012345',
+      name: 'Still interested?',
+      subject: 'Still interested, {first name}?',
+      body: 'Hi {first name}, can we help?',
+      version: 1,
+      updatedAt: null,
+      updatedBy: null,
+      archived: false,
+      usedBy: [],
+    };
+
+    beforeEach(() => {
+      echoSaves();
+      mocks.previewEmailTemplate.mockResolvedValue({
+        subject: 'Still interested, Nadia?',
+        html: '<p>Hi</p>',
+        text: 'Hi',
+        requestId: 'req_test',
+      });
+    });
+
+    it('is written in the automation, and chosen once it is saved', async () => {
+      mocks.getAutomation.mockResolvedValue(emailStep(null));
+      mocks.createEmailTemplate.mockResolvedValue({ template: followUp, requestId: 'req_test' });
+      open();
+      fireEvent.click(within(await status()).getByRole('button', { name: 'Show me' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Write a new email' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Write a new email' });
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save and use this email' }));
+      expect(within(dialog).getByText('Write what you want to tell the customer.')).toBeTruthy();
+      expect(mocks.createEmailTemplate).not.toHaveBeenCalled();
+
+      const type = (name: string, value: string) =>
+        fireEvent.change(within(dialog).getByRole('textbox', { name }), { target: { value } });
+      type('Name', followUp.name);
+      type('Subject', followUp.subject);
+      type('Message', 'Hi {first name}, can we help?');
+      fireEvent.change(within(dialog).getByRole('combobox', { name: 'Add a detail' }), {
+        target: { value: 'prop:custom_size' },
+      });
+      mocks.getAutomationCatalog.mockResolvedValue({
+        ...catalog,
+        templates: [
+          ...catalog.templates,
+          {
+            key: followUp.key,
+            name: followUp.name,
+            builtIn: false,
+            archived: false,
+            fillIns: ['first name'],
+          },
+        ],
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save and use this email' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(mocks.createEmailTemplate).toHaveBeenCalledWith('staff-token', WORKSPACE, {
+        name: followUp.name,
+        subject: followUp.subject,
+        body: 'Hi {first name}, can we help?{prop:custom_size}',
+      });
+      const chosen = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Which email?' });
+      expect(chosen.value).toBe(followUp.key);
+      expect(chosen.selectedOptions[0]?.textContent).toBe(followUp.name);
+      await waitFor(
+        () =>
+          expect(JSON.stringify(mocks.saveAutomationDraft.mock.calls.at(-1)?.[3])).toContain(
+            `"template":"${followUp.key}"`,
+          ),
+        { timeout: 2000 },
+      );
+    });
+
+    it('keeps the dialog and the words when the save is refused', async () => {
+      mocks.getAutomation.mockResolvedValue(emailStep(null));
+      mocks.createEmailTemplate.mockRejectedValue(
+        new mocks.FakeBackendError('email_template_limit_reached'),
+      );
+      open();
+      fireEvent.click(within(await status()).getByRole('button', { name: 'Show me' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Write a new email' }));
+      const dialog = await screen.findByRole('dialog');
+      for (const name of ['Name', 'Subject', 'Message']) {
+        fireEvent.change(within(dialog).getByRole('textbox', { name }), {
+          target: { value: `My ${name}` },
+        });
+      }
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save and use this email' }));
+      expect((await within(dialog).findByRole('alert')).textContent).toContain(
+        'Archive one before adding another',
+      );
+      expect(within(dialog).getByRole('textbox', { name: 'Message' })).toHaveProperty(
+        'value',
+        'My Message',
+      );
+    });
+
+    it('is changed in place, saying the change counts right away', async () => {
+      mocks.getAutomation.mockResolvedValue(emailStep('activated'));
+      mocks.listEmailTemplates.mockResolvedValue({
+        templates: [{ ...followUp, key: 'activated', name: 'Activated', version: 4 }],
+        nextBefore: null,
+        requestId: 'req_test',
+      });
+      mocks.updateEmailTemplate.mockResolvedValue({ template: followUp, requestId: 'req_test' });
+      open();
+      fireEvent.click(await screen.findByRole('button', { name: /^Email the customer/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'See or change this email' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Activated' });
+      expect(dialog.textContent).toContain('right away, everywhere it is used');
+      fireEvent.change(await within(dialog).findByRole('textbox', { name: 'Subject' }), {
+        target: { value: 'You are live' },
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+      expect(await within(dialog).findByText('Saved.')).toBeTruthy();
+      expect(mocks.updateEmailTemplate).toHaveBeenCalledWith(
+        'staff-token',
+        WORKSPACE,
+        'activated',
+        {
+          expectedVersion: 4,
+          subject: 'You are live',
+          body: followUp.body,
+        },
+      );
+    });
+  });
+
+  describe('sending a lead to another app', () => {
+    const APP = '50000000-0000-4000-8000-000000000001';
+    const ROUTINE = 'https://api.anthropic.com/v1/claude_code/routines/trig_01ABC/fire';
+    const connection = {
+      id: APP,
+      name: 'Claude',
+      format: 'claude_routine',
+      url: ROUTINE,
+      auth: 'bearer',
+      headerName: null,
+      hasSecret: true,
+      lastSentAt: null,
+      lastErrorCode: null,
+      lastErrorAt: null,
+    };
+    const choice = { id: APP, name: 'Claude', format: 'claude_routine', lastErrorCode: null };
+    const sendStep = (connectionId: string | null) =>
+      detail({
+        draft: {
+          version: 2,
+          definition: {
+            ...structuredClone(definition),
+            steps: [{ id: 's_send', kind: 'send_data', connectionId, note: '' }],
+          },
+          issues: [],
+        },
+      });
+    const openStep = async () => {
+      open();
+      fireEvent.click(await screen.findByRole('button', { name: /^Send to another app/ }));
+    };
+    const lastSaved = () => JSON.stringify(mocks.saveAutomationDraft.mock.calls.at(-1)?.[3]);
+
+    beforeEach(() => {
+      echoSaves();
+      mocks.getAutomationCatalog.mockResolvedValue({ ...catalog, connections: [choice] });
+      mocks.listAutomationConnections.mockResolvedValue({
+        connections: [connection],
+        requestId: 'req_test',
+      });
+    });
+
+    it('connects Claude inside the automation, uses it, and can test it', async () => {
+      mocks.getAutomation.mockResolvedValue(sendStep(null));
+      mocks.getAutomationCatalog.mockResolvedValueOnce({ ...catalog, connections: [] });
+      mocks.saveAutomationConnection.mockResolvedValue({ connection, requestId: 'req_test' });
+      open();
+      fireEvent.click(within(await status()).getByRole('button', { name: 'Show me' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Connect an app' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Connect an app' });
+      fireEvent.click(within(dialog).getByRole('button', { name: /^Claude/ }));
+      const type = (label: string, value: string) =>
+        fireEvent.change(within(dialog).getByLabelText(label), { target: { value } });
+      type('Web address', 'https://claude.ai/code/routines');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Connect' }));
+      expect(within(dialog).getByText(/ends with \/fire/)).toBeTruthy();
+      expect(within(dialog).getByText('Paste the token.')).toBeTruthy();
+      expect(mocks.saveAutomationConnection).not.toHaveBeenCalled();
+
+      type('Web address', ROUTINE);
+      type('Token', 'sk-test');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Connect' }));
+      const test = await screen.findByRole('button', { name: 'Send a test' });
+      expect(mocks.saveAutomationConnection).toHaveBeenCalledWith('staff-token', WORKSPACE, null, {
+        name: 'Claude',
+        format: 'claude_routine',
+        url: ROUTINE,
+        auth: 'bearer',
+        headerName: null,
+        secret: 'sk-test',
+      });
+      expect(within(dialog).getByLabelText<HTMLInputElement>('Token').value).toBe('');
+      expect(dialog.textContent).toContain('starts your routine for real');
+
+      mocks.testAutomationConnection.mockResolvedValueOnce({
+        delivered: false,
+        errorCode: 'http_401',
+        requestId: 'req_test',
+      });
+      fireEvent.click(test);
+      expect((await within(dialog).findByRole('alert')).textContent).toContain('refused the key');
+      mocks.testAutomationConnection.mockResolvedValueOnce({
+        delivered: true,
+        errorCode: null,
+        requestId: 'req_test',
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Send a test' }));
+      expect((await within(dialog).findByRole('status')).textContent).toContain('It arrived');
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+      expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Which app?' }).value).toBe(
+        APP,
+      );
+      expect(screen.getByLabelText('What should Claude do with it?')).toBeTruthy();
+      await waitFor(() => expect(lastSaved()).toContain(`"connectionId":"${APP}"`), {
+        timeout: 2000,
+      });
+    });
+
+    it('sends everything, or only the details chosen', async () => {
+      mocks.getAutomation.mockResolvedValue(sendStep(APP));
+      await openStep();
+      const what = screen.getByRole('combobox', { name: 'What should it send?' });
+      fireEvent.change(what, { target: { value: 'some' } });
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Phone' }));
+      await waitFor(() => expect(lastSaved()).toContain('"fields":["name","email"]'), {
+        timeout: 2000,
+      });
+      fireEvent.change(what, { target: { value: 'all' } });
+      await waitFor(() => expect(lastSaved()).not.toContain('"fields"'), { timeout: 2000 });
+      expect(screen.getByText('The SIN and date of birth are never sent.')).toBeTruthy();
+    });
+
+    it('says when the last send did not arrive', async () => {
+      mocks.getAutomation.mockResolvedValue(sendStep(APP));
+      mocks.getAutomationCatalog.mockResolvedValue({
+        ...catalog,
+        connections: [{ ...choice, lastErrorCode: 'http_404' }],
+      });
+      await openStep();
+      expect(screen.getByText(/did not arrive/).textContent).toContain('Check the address');
+    });
+
+    it('removes an app only after asking, and the step asks for another', async () => {
+      mocks.getAutomation.mockResolvedValue(sendStep(APP));
+      mocks.archiveAutomationConnection.mockResolvedValue({
+        archived: true,
+        requestId: 'req_test',
+      });
+      await openStep();
+      fireEvent.click(screen.getByRole('button', { name: 'Test or change this app' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Claude' });
+      fireEvent.click(await within(dialog).findByRole('button', { name: 'Remove' }));
+      expect(mocks.archiveAutomationConnection).not.toHaveBeenCalled();
+      mocks.getAutomationCatalog.mockResolvedValue({ ...catalog, connections: [] });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Yes, remove it' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(mocks.archiveAutomationConnection).toHaveBeenCalledWith('staff-token', WORKSPACE, APP);
+      await waitFor(() => expect(lastSaved()).toContain('"connectionId":null'), { timeout: 2000 });
+    });
+
+    it('says so where the CRM cannot keep an app’s key', async () => {
+      mocks.getAutomation.mockResolvedValue(sendStep(null));
+      mocks.getAutomationCatalog.mockResolvedValue({ ...catalog, connections: null });
+      await openStep();
+      expect(screen.getByText(/not set up on this CRM yet/)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Connect an app' })).toBeNull();
+    });
   });
 
   it('shows what the site refused on the step it is about', async () => {

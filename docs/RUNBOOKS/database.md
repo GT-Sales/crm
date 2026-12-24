@@ -103,7 +103,10 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0064         | The CanadaWide mirror also copies the Rogers/Fido answer; needs Get Canada Sim migration 0047 first                                                             | 2026-12-22              |
 | 0065         | SINs leave the old admin's table: the mirror skips them, and the backend seals then removes the plain ones                                                      | 2026-12-23              |
 | 0066, 0067   | `staff_sign_ins` (each staff sign-in, once per Auth session), its record and read functions, and a backfill of the sign-ins Supabase Auth still knows           | 2026-12-24              |
-| 0068, 0069   | `staff_photos` (one photo per staff member), its save and list functions, and `staff_profile()`, which the admin asks before it opens                           | **Not applied**         |
+| 0068, 0069   | `staff_photos` (one photo per staff member), its save and list functions, and `staff_profile()`, which the admin asks before it opens                           | 2026-12-24              |
+| 0070, 0071   | `automation_connections` (the apps automations send leads to, keys sealed), its runtime privileges and FORCE RLS; the `send_data` step kind                     | 2026-12-24              |
+| 0072         | `manager` added to `role_name`; before the backend that uses it                                                                                                 | **Not applied**         |
+| 0073         | members and invitations with the retired `hiring` role get `leads` (Agent); after that backend is live                                                          | **Not applied**         |
 
 "By 2026-11-19" means the migration was found applied when the whole
 database was checked that day. What each migration contains is its SQL file
@@ -477,7 +480,25 @@ Integration suites need `TEST_MIGRATION_DATABASE_URL` (same URL) and
 `DB_TEST_ALLOW_DESTRUCTIVE=1`; they set `app_runtime`'s password to a fixed
 CI value on that database, which is why the name must end in `_test`.
 
+## 0072 and 0073 three staff roles
+
+0072 only adds the enum value `manager`; the running backend ignores it. Apply it, on its own, before deploying the backend that offers Manager: until then inviting a manager fails.
+
+0073 gives every member and invitation with the `hiring` role the `leads` role (shown as Agent) and takes `hiring` away. Apply it after that backend is live: the older one does not let `leads` open Hiring. Safe to run twice. Check that no one holds a retired role:
+
+```sql
+select w.slug, r.name, count(*)
+from app.membership_roles mr
+join app.roles r on r.id = mr.role_id and r.workspace_id = mr.workspace_id
+join app.workspaces w on w.id = mr.workspace_id
+group by 1, 2 order by 1, 2;
+```
+
+To undo: revert the backend, then give those members `hiring` again under Settings → Team.
+
 ## 0068 and 0069 staff photos
+
+Applied to production on 2026-12-24.
 
 Apply both files in order, in one transaction, as the migration owner. Additive: the running backend does not use them, and a newer backend without them sends no `profile`, so the admin asks nobody for a name or photo (`staff/profile-store.ts` asks the catalogue, again every five minutes while absent). Once applied, everyone without a name or photo is asked for it the next time they open the admin. Verify FORCE RLS, `backup_reader` SELECT, no `app_runtime` table privileges, and execute only on `app.set_staff_photo(text, uuid)`, `app.list_staff_photos()` and `app.staff_profile()`.
 

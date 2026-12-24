@@ -150,7 +150,7 @@ const siteRowSchema = z.object({ slug: z.string().min(1), name: z.string().min(1
  * `app.workspaces`. No row (no site context) is a bug, so it throws: the
  * step is recorded `failed`, not blamed on a member.
  */
-async function siteIdentity(tx: TenantTransaction): Promise<{ slug: string; name: string }> {
+export async function siteIdentity(tx: TenantTransaction): Promise<{ slug: string; name: string }> {
   const rows = await tx.execute(sql`
     select workspace_slug as slug, workspace_name as name from app.current_workspace_identity()
   `);

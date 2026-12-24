@@ -68,6 +68,7 @@ import {
 } from '../../lib/api';
 import { dateTimeLabel } from '../../lib/dates';
 import { describeError } from '../../lib/error-text';
+import { currentRole } from '../../lib/people';
 import { toast } from '../../lib/toast';
 import { useResource } from '../../lib/use-resource';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
@@ -95,7 +96,7 @@ import { TurnOnDialog } from './turn-on-dialog';
 
 const AUTOSAVE_DELAY_MS = 600;
 export const NEEDS_LEADS_FOR_ACTIVATION =
-  'It changes leads, creates tasks or emails customer details, so making it live needs the Leads role (the owner has it).';
+  'It changes leads, creates tasks or emails customer details, so making it live needs a role that works leads (Owner, Manager or Agent).';
 // UI-4: Reload replaces this page's unsaved edits with the saved automation; say so.
 export const CONFLICT_RELOAD_MESSAGE =
   'Someone else changed this automation. Reload to see their changes; your unsaved edits here will be lost.';
@@ -151,8 +152,7 @@ function FlowPageEditor({
   const workspace = staff.workspaces.find((item) => item.slug === workspaceSlug);
   const workspaceId = workspace?.id;
   const accessToken = staff.accessToken;
-  const canManageLeads =
-    workspace?.roles.some((role) => role === 'owner' || role === 'leads') ?? false;
+  const canManageLeads = currentRole(workspace?.roles) !== undefined;
 
   const parsedKey = automationKeySchema.safeParse(flowKey);
   const key: AutomationKey | undefined = parsedKey.success ? parsedKey.data : undefined;
@@ -186,6 +186,13 @@ function FlowPageEditor({
     () => (data?.catalog ? namesFromCatalog(data.catalog) : namesFromCode()),
     [data?.catalog],
   );
+
+  const onChoicesChanged = useCallback(async () => {
+    if (!accessToken || !workspaceId) return;
+    // Without it a new email or app still works; only its name waits for the next load.
+    const catalog = await getAutomationCatalog(accessToken, workspaceId).catch(() => undefined);
+    if (catalog) mutate((current) => ({ ...current, catalog }));
+  }, [accessToken, workspaceId, mutate]);
 
   const [tab, setTab] = useState<'steps' | 'history'>('steps');
   const [openId, setOpenId] = useState<string>();
@@ -710,7 +717,8 @@ function FlowPageEditor({
   const problems = problemIds(workingDraft, issues);
   const ready = check.success && problems.length === 0;
   const needsLeadsRole =
-    !canManageLeads && hasStep(workingDraft.steps, ['assign_lead', 'update_lead', 'create_task']);
+    !canManageLeads &&
+    hasStep(workingDraft.steps, ['assign_lead', 'update_lead', 'create_task', 'send_data']);
   const emailsCustomers = hasStep(workingDraft.steps, ['send_email']);
   const needsRepublish =
     flow.needsAttention !== null && REPUBLISH_FIXES.has(flow.needsAttention.code);
@@ -963,7 +971,7 @@ function FlowPageEditor({
                   canEdit && !actionBusy
                     ? {
                         draft: workingDraft,
-                        site: { workspaceSlug, catalog: data.catalog, names },
+                        site: { workspaceSlug, catalog: data.catalog, names, onChoicesChanged },
                         openId,
                         onOpen: setOpenId,
                         onChange: (next) => scheduleAutosave(next),

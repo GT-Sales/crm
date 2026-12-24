@@ -38,7 +38,7 @@ const messages: Partial<Record<ApiErrorCode, string>> = {
     'That stage move is not allowed; `details.allowed` lists the moves from this stage.',
   activation_details_required: 'An activation date is required to activate this order.',
   documents_override_not_allowed:
-    'Only the site owner or an Orders member can override the documents check.',
+    'Only the site owner or a manager can override the documents check.',
   documents_incomplete: 'Required documents are not yet approved for this order.',
   document_override_reason_required: 'A reason is required to override the document checklist.',
   feature_not_ready: 'This action is not enabled for this site yet.',
@@ -84,6 +84,9 @@ const messages: Partial<Record<ApiErrorCode, string>> = {
   automation_not_found: 'No automation rule with this key on this site.',
   plan_not_available: 'The chosen plan is not available on this site for this kind of order.',
   intake_check_off: 'The intake check is off on this deployment.',
+  connection_not_found: 'That app is not connected to this site.',
+  connection_limit_reached: 'This site already has 20 connected apps. Remove one first.',
+  connection_secret_required: 'Enter the key again.',
   automation_limit_reached: 'This site already has 50 flows. Archive one first.',
   revision_conflict: 'Someone else changed this flow. Reload to see their changes.',
   flow_invalid: 'The flow is not ready to be activated.',

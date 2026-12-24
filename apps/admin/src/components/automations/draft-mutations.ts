@@ -42,6 +42,8 @@ export function createBlankDraftStep(kind: FlowStepKind, id: string): FlowDraftS
       return { id, kind: 'update_lead', change: null };
     case 'notify_staff':
       return { id, kind: 'notify_staff', toAssignee: true, actorIds: [], note: '' };
+    case 'send_data':
+      return { id, kind: 'send_data', connectionId: null, note: '' };
     case 'if_else':
       return { id, kind: 'if_else', condition: null, then: [], else: [] };
     case 'wait':

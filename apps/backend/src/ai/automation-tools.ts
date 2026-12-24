@@ -248,6 +248,7 @@ export function createAutomationTools(input: {
                     'assign_lead',
                     'update_lead',
                     'notify_staff',
+                    'send_data',
                     'if_else',
                     'wait',
                   ],

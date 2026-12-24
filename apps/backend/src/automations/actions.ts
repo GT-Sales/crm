@@ -38,6 +38,7 @@ import {
 import { type UpdateLeadWorkOutcome } from '../leads/work-types.js';
 import { decideAccess, type StaffAccessSnapshot } from '../staff/authorization.js';
 import type { FireFlowsContext, FireFlowsResult, LiveFlow, RunState } from './engine.js';
+import { sendDataStep } from './send-data.js';
 import { notifyStaffStep } from './staff-notification.js';
 import type { AutomationLead } from './run.js';
 
@@ -83,6 +84,8 @@ export function runActionStep(ctx: StepContext, step: ActionStep): Promise<StepR
       return updateLeadStep(ctx, step);
     case 'notify_staff':
       return notifyStep(ctx, step);
+    case 'send_data':
+      return sendStep(ctx, step);
   }
 }
 
@@ -98,6 +101,17 @@ async function notifyStep(
     return NOT_ALLOWED;
   }
   return notifyStaffStep(ctx, step);
+}
+
+/** As `notifyStep`: a lead leaves the CRM only while the activator may still work leads (R5). */
+async function sendStep(
+  ctx: StepContext,
+  step: Extract<FlowStep, { kind: 'send_data' }>,
+): Promise<StepResult> {
+  if (!(await activatorMayChangeLeads(ctx.tx, ctx.fire.workspaceId, ctx.run.flow.activatedBy))) {
+    return NOT_ALLOWED;
+  }
+  return sendDataStep(ctx, step);
 }
 
 const permissionEffectSchema = z.enum(permissionEffects);

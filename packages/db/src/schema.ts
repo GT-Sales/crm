@@ -2098,6 +2098,7 @@ const automationStepKindList = quotedList([
   'assign_lead',
   'update_lead',
   'notify_staff',
+  'send_data',
   'if_else',
   'wait',
 ]);
@@ -3294,6 +3295,70 @@ export const aiAttachments = appSchema
   .enableRLS();
 
 /**
+ * The apps a site's automations may send a lead's details to (the `send_data`
+ * step): an https address, how it is signed in to and the shape of the data.
+ * `sealed_secret` is the app's key sealed by the backend (AES-256-GCM, bound
+ * to this row; `crypto/cipher.ts`), never the key itself, and is emptied when
+ * the row is archived. `last_*` say how the latest send went, by code only:
+ * no lead, no answer of the app's.
+ */
+export const automationConnections = appSchema
+  .table(
+    'automation_connections',
+    {
+      id: uuid('id').defaultRandom().primaryKey(),
+      workspaceId: uuid('workspace_id')
+        .notNull()
+        .references(() => workspaces.id, { onDelete: 'cascade' }),
+      name: text('name').notNull(),
+      format: text('format').notNull(),
+      url: text('url').notNull(),
+      auth: text('auth').notNull(),
+      headerName: text('header_name'),
+      sealedSecret: text('sealed_secret'),
+      lastSentAt: timestamp('last_sent_at', { withTimezone: true, mode: 'date' }),
+      lastErrorCode: text('last_error_code'),
+      lastErrorAt: timestamp('last_error_at', { withTimezone: true, mode: 'date' }),
+      createdBy: uuid('created_by').notNull(),
+      updatedBy: uuid('updated_by').notNull(),
+      createdAt: createdAt(),
+      updatedAt: updatedAt(),
+      archivedAt: timestamp('archived_at', { withTimezone: true, mode: 'date' }),
+    },
+    (table) => [
+      index('automation_connections_workspace_idx').on(table.workspaceId),
+      check('automation_connections_name_check', sql`char_length(${table.name}) between 1 and 80`),
+      check(
+        'automation_connections_format_check',
+        sql`${table.format} in ('json', 'claude_routine')`,
+      ),
+      check(
+        'automation_connections_url_check',
+        sql`char_length(${table.url}) <= 2000 and ${table.url} ~ '^https://'`,
+      ),
+      check(
+        'automation_connections_auth_check',
+        sql`${table.auth} in ('none', 'bearer', 'header')`,
+      ),
+      check(
+        'automation_connections_header_name_check',
+        sql`(${table.auth} = 'header') = (${table.headerName} is not null) and (${table.headerName} is null or ${table.headerName} ~ '^[A-Za-z0-9-]{1,64}$')`,
+      ),
+      check(
+        'automation_connections_sealed_secret_check',
+        sql`(${table.sealedSecret} is not null) = (${table.auth} <> 'none' and ${table.archivedAt} is null) and (${table.sealedSecret} is null or char_length(${table.sealedSecret}) <= 4000)`,
+      ),
+      check(
+        'automation_connections_last_error_check',
+        sql`(${table.lastErrorCode} is null) = (${table.lastErrorAt} is null) and (${table.lastErrorCode} is null or ${table.lastErrorCode} ~ '^[a-z0-9_]{1,64}$')`,
+      ),
+      tenantPolicy('automation_connections_tenant_policy', table.workspaceId),
+      backupReadPolicy('automation_connections'),
+    ],
+  )
+  .enableRLS();
+
+/**
  * The Ask AI models a site's owner allows (Settings → AI models, migration
  * 0040): up to 8 Gateway model ids, each with the catalogue's name as its
  * label when it was saved, and the one that serves a turn nobody chose a
@@ -3337,6 +3402,7 @@ export const schema = {
   aiMessages,
   aiAttachments,
   aiModelSettings,
+  automationConnections,
   workspaces,
   memberships,
   roles,

@@ -242,7 +242,7 @@ describe('StageMoveDialog', () => {
 
     expect(await within(view).findByText('Missing approved documents: Passport')).toBeTruthy();
     expect(
-      within(view).getByText('Approve the documents first, or ask someone with the Orders role.'),
+      within(view).getByText('Approve the documents first, or ask a manager or the owner.'),
     ).toBeTruthy();
     expect(within(view).queryByLabelText(/^Reason for moving anyway/)).toBeNull();
     expect(within(view).queryByRole('button', { name: 'Move anyway' })).toBeNull();

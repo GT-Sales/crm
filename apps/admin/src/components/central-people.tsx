@@ -9,7 +9,7 @@ import type {
   CentralPeopleSite,
   StaffWorkspace,
 } from '@gt-sales/contracts';
-import { staffRoleNames } from '@gt-sales/types';
+import { assignableStaffRoleNames } from '@gt-sales/types';
 import {
   Badge,
   Button,
@@ -24,7 +24,7 @@ import {
 
 import { centralPeople, centralStaff, resendInvitation, revokeStaff } from '../lib/api';
 import { describeError } from '../lib/error-text';
-import { memberName, ROLE_LABELS } from '../lib/people';
+import { currentRole, memberName, ROLE_LABELS } from '../lib/people';
 import { toastPromise } from '../lib/toast';
 import { InvitePersonDialog, ManagePersonDialog, type Person } from './central-people-dialogs';
 import { useCentralResource, type CentralAnswers } from './central-context';
@@ -173,7 +173,8 @@ export function CentralPeople() {
             operation: 'invite',
             workspaceId: site.id,
             email: invite.email,
-            roles: invite.roles,
+            // One sent with a retired role goes out again as an agent.
+            roles: [currentRole(invite.roles) ?? 'leads'],
           })
         : resendInvitation(token, site.id, invite.membershipId),
       {
@@ -236,7 +237,7 @@ export function CentralPeople() {
               onChange={(event) => setRole(event.target.value)}
             >
               <option value="">All roles</option>
-              {staffRoleNames.map((name) => (
+              {assignableStaffRoleNames.map((name) => (
                 <option key={name} value={name}>
                   {ROLE_LABELS[name]}
                 </option>

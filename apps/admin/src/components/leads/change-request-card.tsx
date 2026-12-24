@@ -192,7 +192,7 @@ function refusal(error: unknown): { text: string; reload: boolean } {
  * changed it). After a decision the card keeps saying what happened, including
  * an email that was not sent, and the focus moves to that outcome (the button
  * that was pressed is gone); `onDone` hands the backend's answer to the page.
- * `canDecide` is the right to decide (the Leads role); an archived lead is
+ * `canDecide` is the right to decide (any role that works leads); an archived lead is
  * restored first.
  */
 export function ChangeRequestCard({
@@ -419,7 +419,7 @@ export function ChangeRequestCard({
             <p className="text-sm text-muted-foreground">
               {canDecide
                 ? 'Restore this lead to decide this request.'
-                : 'Only someone with the Leads role can decide this.'}
+                : 'Only someone who works leads can decide this.'}
             </p>
           )}
         </section>

@@ -98,7 +98,7 @@ line gives the routes and the action needed.
   works on plan properties instead of lead properties. Saves carry
   `expectedVersion`. A custom property in use cannot be deleted
   (`property_in_use`).
-- **Plans** (`/plans[/:planId]`; `order.manage` to change). Never deleted;
+- **Plans** (`/plans[/:planId]`; `plan.manage` to change). Never deleted;
   `active` off hides one. Names are unique per lead type, 200 plans per site.
 - **Email settings, templates** (`/email/settings`, `/email/templates[/:key]`,
   `…/{preview,test,archive,restore}`; `integration.manage`, reading included).
@@ -117,11 +117,12 @@ line gives the routes and the action needed.
 - **Automations** (`/automations[/:key]`,
   `…/{draft,activate,reset,archive,restore,test,runs,versions}`,
   `/automations/catalog`; `workspace.read` to read, `integration.manage` to
-  change; activating a flow that changes leads also needs `lead.manage`).
-  §6.8.
+  change; activating a flow that changes leads, or sends them to another app,
+  also needs `lead.manage`), and `/automation-connections[/:id[/archive|/test]]`
+  (`integration.manage`; keys go in, never out). §6.8.
 - **Documents** (`POST /files/:fileId/review`, `/files/:fileId/download-link`,
   `/leads/:leadId/identities/:id/reveal`; `order.manage`, `document.download`,
-  `sensitive.reveal` (owner)). Downloads are short-lived signed URLs, audited.
+  `sensitive.reveal`). Downloads are short-lived signed URLs, audited.
   A SIN reveal is audited before the number is returned.
 - **Export** (`POST /leads/export`; `lead.export`). An `.xlsx` of the ticked
   leads or of everything the list's filters match, at most 5,000 leads, 10
@@ -134,7 +135,10 @@ line gives the routes and the action needed.
   analytics is read from Umami, cached 60 s.
 - **Team, keys, jobs** (`/invitations`, `/memberships/:id`,
   `/service-credentials[/:id]`, `/jobs`, `/jobs/:id/{retry,resolve}`;
-  `staff.invite`, `staff.remove`, `integration.manage`). A site key is shown
+  `staff.invite`, `staff.remove`, `integration.manage`). A manager may invite,
+  invite again and remove agents only (`mayGiveRoles`, and `managerMayRemove`
+  inside the removal's transaction); changing roles is `staff.roles.manage`,
+  owner only. A site key is shown
   once and stored hashed, with its scopes and lead types; `PATCH
 /service-credentials/:id` changes an active key's lead types (audit event
   `service_credential.lead_types_updated`). Removing
@@ -144,8 +148,8 @@ line gives the routes and the action needed.
   `workspace.read` plus `lead.manage`, `order.manage` or `financial.read`;
   each card its own staff actions). design/ai-assistant.md, ai-actions.md,
   ai-chat.md.
-- **Hiring, owner** (`/hiring/jobs`, `/hiring/applications`;
-  `hiring.manage`, owner only). Job posts and the careers page's
+- **Hiring, staff** (`/hiring/jobs`, `/hiring/applications`;
+  `hiring.manage`). Job posts and the careers page's
   applications: stage, notes, short-lived file links (§6.13).
 - **Ask AI, owner** (`/ai/usage`, `/ai/model-settings`; `staff.remove`). Usage
   counts and approximate cost; the site's allowed models and default
@@ -221,7 +225,7 @@ Schema `app`. Every table carries `workspace_id` except `contacts` and
 | Properties   | `properties` (built-in overrides and custom properties; tombstones keep keys reserved), `property_layouts`, `saved_views`, `plans`                                                                                                                                                |
 | Documents    | `files`, `file_revisions`, `file_review_events`, `file_object_deletions`                                                                                                                                                                                                          |
 | Email        | `workspace_email_settings`, `email_templates`, `email_template_versions` (append-only), `email_messages`, `email_provider_events`, `email_suppressions`, `marketing_consents`, `follow_up_schedules`, `deleted_email_messages`                                                    |
-| Automations  | `automations`, `automation_versions`, `automation_runs`, `automation_step_runs` (append-only), `automation_waits`, `automation_timers`                                                                                                                                            |
+| Automations  | `automations`, `automation_versions`, `automation_runs`, `automation_step_runs` (append-only), `automation_waits`, `automation_timers`, `automation_connections` (sealed keys)                                                                                                    |
 | Ask AI       | `ai_turns` (counts per turn, no text, 90 days), `ai_automation_proposals`, `ai_conversations`, `ai_messages` (written once), `ai_attachments` (rows only; bytes in the `documents` bucket), `ai_model_settings`                                                                   |
 | Operations   | `outbox_jobs`, `outbox_job_alerts`, `audit_events` (redaction-only updates), `rate_limit_buckets`                                                                                                                                                                                 |
 
@@ -251,29 +255,40 @@ Every legacy row is also in `app.leads` under its own id
 
 **Seeded sites.** `getcanadasim` (`10000000-0000-4000-8000-000000000101`)
 and `canadawide` (`…102`, domain `canadawideinternet.com`), each with the
-roles and six permissions (a role added later, such as `hiring`, gets its row on the first invitation that names it). The test site `intake-check`
+roles and six permissions (a role added later, such as `manager`, gets its row on the first invitation that names it). The test site `intake-check`
 (`abf5dabe-5fcc-4976-a3d1-d4b1838dd39f`) has no members, roles, site keys,
 email settings or automations, by design.
 
 ## 4. Identity, roles, permissions
 
-Roles: `owner` (everything), `leads` (`workspace.read`, `lead.manage`),
-`orders` (`order.manage`, `order.override`), `finance` (`financial.read`,
-`invoice.approve`), `partners`, `content`, `viewer` (read only), `hiring`
-(`workspace.read`, `hiring.manage`: job posts and applications, no lead
-detail or money).
+Three roles are in use (owner's decision, 24 December 2026), one per member
+and site:
 
-Actions: `workspace.read`, `lead.manage`, `order.manage`, `order.override`,
+| Role      | Shown as | Actions                                                                                                          |
+| --------- | -------- | ---------------------------------------------------------------------------------------------------------------- |
+| `owner`   | Owner    | Everything                                                                                                       |
+| `manager` | Manager  | An agent's, and `lead.archive`, `order.override`, `plan.manage`, `staff.invite` and `staff.remove` (agents only) |
+| `leads`   | Agent    | `workspace.read`, `lead.manage`, `order.manage`, `document.download`, `sensitive.reveal`, `hiring.manage`        |
+
+The stored name of Agent stays `leads`, so saved data and history keep their
+meaning. `orders`, `partners`, `finance`, `content`, `viewer` and `hiring` are
+retired: they stay in the enum and in `authorization.ts` for history, but an
+invitation or a role change accepts only `assignableStaffRoleNames`.
+
+Actions: `workspace.read`, `lead.manage`, `lead.archive`, `order.manage`,
+`order.override`, `plan.manage`, `hiring.manage`,
 `staff.invite`, `staff.remove`, `staff.roles.manage`, `document.download`,
 `financial.read`, `export.bulk`, `lead.export`, `record.delete`,
 `invoice.approve`, `integration.manage`, `sensitive.reveal`,
 `property.manage`, `revenue.view`.
 
-- `sensitive.reveal`, `property.manage` and `revenue.view` (every money
-  figure) are owner only.
-- `order.override` belongs to `owner` and `orders`; no individual permission
+- `property.manage`, `revenue.view` (every money figure) and
+  `staff.roles.manage` are owner only.
+- `sensitive.reveal` belongs to all three roles in use; every SIN opened is
+  audited with who and when.
+- `order.override` belongs to `owner` and `manager`; no individual permission
   grants it.
-- `lead.export` belongs to `owner`, `leads`, `orders` and `finance`, or the
+- `lead.export` belongs to `owner`, or the
   individual `bulk_export` permission (as a deny it also takes it away).
 - Per-member overrides (`membership_permissions`, allow or deny) map to
   `document.download` through `integration.manage`; a deny always wins.
@@ -453,8 +468,7 @@ The **override** moves an order
 on without them: action `order.override` and a reason of 1–2000 characters,
 recorded as a `documents_override` timeline entry and a
 `lead.documents_overridden` audit. Moving a stage still needs `lead.manage`,
-so in practice the override is for the owner or a member with both the Leads
-and Orders roles. The timeline and audit name field keys, never values.
+so in practice the override is for the owner and managers. The timeline and audit name field keys, never values.
 
 ### 6.4 Submission and rescued checkouts
 

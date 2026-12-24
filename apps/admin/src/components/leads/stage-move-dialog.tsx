@@ -40,7 +40,7 @@ type DetailKey =
 
 /** For staff who may not move an order on without its documents (no `order.override`). */
 export const APPROVE_DOCUMENTS_FIRST =
-  'Approve the documents first, or ask someone with the Orders role.';
+  'Approve the documents first, or ask a manager or the owner.';
 
 /**
  * What staff read when the backend refuses a stage move for a reason of its

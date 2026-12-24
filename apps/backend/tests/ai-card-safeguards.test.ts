@@ -44,7 +44,11 @@ describe('the card action table (C1)', () => {
     for (const kind of AI_CARD_KINDS) {
       expect(AI_CARD_ACTIONS[kind]).toContain('workspace.read');
       expect(AI_CARD_ACTIONS[kind]).toContain(
-        kind === 'automation_off' ? 'integration.manage' : 'lead.manage',
+        kind === 'automation_off'
+          ? 'integration.manage'
+          : kind === 'lead_archive'
+            ? 'lead.archive'
+            : 'lead.manage',
       );
     }
   });
@@ -53,6 +57,8 @@ describe('the card action table (C1)', () => {
     const site = { automations: true };
     expect(cardKindsFor(access(['owner']), site)).toEqual([...AI_CARD_KINDS]);
     expect(cardKindsFor(access(['leads']), site)).not.toContain('automation_off');
+    expect(cardKindsFor(access(['leads']), site)).not.toContain('lead_archive');
+    expect(cardKindsFor(access(['manager']), site)).toContain('lead_archive');
     expect(cardKindsFor(access(['finance', 'orders']), site)).toEqual([]);
     // An individual allow grants the switch; an individual deny beats the owner role.
     expect(

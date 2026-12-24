@@ -1314,9 +1314,10 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
 
   // Export: the ticked leads, or every lead matching the filters as the list reads them.
   const canExport = access?.export === true;
-  // Archive (or, in the Archive tab, restore) the ticked leads, for whoever manages leads.
-  const canManage = access?.manage === true;
-  const canSelect = canExport || canManage;
+  // Archive (or, in the Archive tab, restore) the ticked leads, for the owner and managers.
+  // An older backend does not say; there, whoever manages leads may.
+  const canArchive = (access?.archive ?? access?.manage) === true;
+  const canSelect = canExport || canArchive;
   const [selection, setSelection] = useState<LeadSelection>(NO_LEAD_SELECTION);
   const [exportOpen, setExportOpen] = useState(false);
   const [tableTotal, setTableTotal] = useState<number>();
@@ -1485,7 +1486,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
             <DownloadIcon aria-hidden="true" className="size-3.5" /> Export
           </Button>
         ) : null}
-        {canManage ? (
+        {canArchive ? (
           <Button
             type="button"
             variant="ghost"
@@ -1782,7 +1783,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
           />
         ) : null}
       </SidePanel>
-      {canManage ? (
+      {canArchive ? (
         <Dialog open={archiveOpen} onOpenChange={(open) => !archiving && setArchiveOpen(open)}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>

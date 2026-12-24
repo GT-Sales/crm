@@ -39,7 +39,7 @@ export function withoutCommission(plan: Plan): Plan {
 
 /**
  * A site's plans, under `/workspaces/:workspaceId/plans`. Everyone who reads
- * the site reads them (a lead's plan choice needs them); `order.manage`
+ * the site reads them (a lead's plan choice needs them); `plan.manage`
  * (orders and owner) adds and changes them. Plans are never deleted: one no
  * longer sold is made inactive. A plan's commission is money: it is sent
  * only to a caller with `revenue.view` (the owner), and a create or change
@@ -119,7 +119,7 @@ export function createPlanRoutes(dependencies: PlanRouteDependencies): Router {
       return;
     }
     try {
-      const ctx = await allowedContext(req, res, workspaceId, 'order.manage');
+      const ctx = await allowedContext(req, res, workspaceId, 'plan.manage');
       if (!ctx) return;
       if (!ctx.revenue && namesCommission(req.body)) {
         sendStaffAuthError(res, req.id, 'permission_denied', 403);
@@ -155,7 +155,7 @@ export function createPlanRoutes(dependencies: PlanRouteDependencies): Router {
       return;
     }
     try {
-      const ctx = await allowedContext(req, res, workspaceId, 'order.manage');
+      const ctx = await allowedContext(req, res, workspaceId, 'plan.manage');
       if (!ctx) return;
       if (!ctx.revenue && namesCommission(req.body)) {
         sendStaffAuthError(res, req.id, 'permission_denied', 403);

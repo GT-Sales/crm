@@ -470,5 +470,11 @@ model. B8: a follow-up question has two to five choices of at most 80
 characters, and a picked choice is never a confirmation. C13: the chats of a
 member gone from a site for 30 days are deleted.
 
+**Three roles (2026-12-24).** The owner asked for three roles instead of
+eight: Owner, Manager and Agent. An agent works leads and hiring, opens ID
+files, approves documents and sees SINs. A manager also archives leads, edits
+plans, and invites and removes agents. Excel export, money, settings and
+changing roles stay with the owner. This replaces "SINs are owner only".
+
 **Audit of 21 Nov 2026.** Issues #81 to #114, all fixed in PR #115; a code
 comment that cites one of those numbers refers to that audit.

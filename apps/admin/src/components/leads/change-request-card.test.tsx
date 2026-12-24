@@ -407,18 +407,18 @@ describe('ChangeRequestCard', () => {
     const { onDecide } = mount({ canDecide: false });
     expect(screen.queryByRole('button', { name: 'Approve changes' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull();
-    expect(screen.getByText('Only someone with the Leads role can decide this.')).toBeTruthy();
+    expect(screen.getByText('Only someone who works leads can decide this.')).toBeTruthy();
     expect(onDecide).not.toHaveBeenCalled();
     // The request itself is still readable.
     expect(within(row('Phone')).getByText('+1 403 555 0199')).toBeTruthy();
   });
 
-  it('asks to restore an archived lead first, rather than for the Leads role', () => {
+  it('asks to restore an archived lead first, rather than for someone who works leads', () => {
     const { onDecide } = mount({ lead: { ...lead, deletedAt: NOW } });
     expect(screen.queryByRole('button', { name: 'Approve changes' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull();
     expect(screen.getByText('Restore this lead to decide this request.')).toBeTruthy();
-    expect(screen.queryByText(/Leads role/)).toBeNull();
+    expect(screen.queryByText(/who works leads/)).toBeNull();
     expect(onDecide).not.toHaveBeenCalled();
   });
 

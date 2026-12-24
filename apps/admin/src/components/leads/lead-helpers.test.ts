@@ -164,7 +164,7 @@ describe('dates', () => {
 describe('people', () => {
   it('names a member by the name they chose, or their role', () => {
     expect(memberName(self)).toBe('Takib');
-    expect(memberName(colleague)).toBe('Unnamed leads');
+    expect(memberName(colleague)).toBe('Unnamed agent');
     expect(actorName(SELF, members)).toBe('You');
     expect(actorName(LEGACY_IMPORT_ACTOR_ID, members)).toBe('Old admin');
     expect(actorName('20000000-0000-4000-8000-0000000000ff', members)).toBe('Former teammate');
