@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StaffWorkspace } from '@gt-sales/contracts';
 
@@ -83,17 +83,24 @@ describe('the central admin entry', () => {
 
   it('is there for an owner as soon as the menu opens, before any answer', () => {
     central.mockReturnValue(new Promise(() => {}));
-    expect(open('owner-waiting', ['owner'])).toBe(1);
+    expect(open('owner-waiting', ['owner'])).toBe(0);
     fireEvent.click(screen.getByText('Central admin'));
     expect(push).toHaveBeenCalledWith('/central');
   });
 
-  it('goes away for an owner without access, and stays away in a new menu', async () => {
+  it('is gone the next time for an owner without access, not mid-menu', async () => {
     central.mockRejectedValue(new BackendError('permission_denied', 403));
     open('owner-denied', ['owner']);
-    await waitFor(() => expect(screen.queryByText('Central admin')).toBeNull());
-    cleanup();
-    open('owner-denied', ['owner']);
+    await waitFor(() => expect(central).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    expect(screen.getByText('Central admin')).toBeDefined();
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Switch site' }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    expect(screen.getByRole('menu')).toBeDefined();
     expect(screen.queryByText('Central admin')).toBeNull();
     expect(central).toHaveBeenCalledTimes(1);
   });
