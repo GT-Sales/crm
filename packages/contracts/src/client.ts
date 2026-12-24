@@ -246,9 +246,11 @@ import {
 } from './lead-work';
 import {
   listAssignableMembersResponseSchema,
+  listStaffPhotosResponseSchema,
   updateStaffProfileRequestSchema,
   updateStaffProfileResponseSchema,
   type ListAssignableMembersResponse,
+  type ListStaffPhotosResponse,
   type UpdateStaffProfileRequest,
   type UpdateStaffProfileResponse,
 } from './members';
@@ -695,6 +697,7 @@ export interface BackendClient {
     centralSession(): Promise<CentralAdminSessionResponse>;
     listWorkspaces(): Promise<StaffWorkspacesResponse>;
     updateProfile(body: UpdateStaffProfileRequest): Promise<UpdateStaffProfileResponse>;
+    listPhotos(): Promise<ListStaffPhotosResponse>;
     workspaceAccess(workspaceId: string): Promise<StaffWorkspaceAccessResponse>;
     invite(workspaceId: string, body: InviteStaffRequest): Promise<InviteStaffResponse>;
     revokeMembership(workspaceId: string, membershipId: string): Promise<RevokeStaffResponse>;
@@ -1543,6 +1546,12 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           path: '/api/v1/staff/profile',
           body: updateStaffProfileRequestSchema.parse(body),
           responseSchema: updateStaffProfileResponseSchema,
+        }),
+      listPhotos: () =>
+        call({
+          method: 'GET',
+          path: '/api/v1/staff/photos',
+          responseSchema: listStaffPhotosResponseSchema,
         }),
       workspaceAccess: (workspaceId) =>
         call({

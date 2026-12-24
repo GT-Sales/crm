@@ -4,6 +4,7 @@ import { Inter } from 'next/font/google';
 import { SkipLink } from '@gt-sales/ui';
 
 import { StaffSessionProvider } from '../components/staff-session-provider';
+import { StaffPhotosProvider } from '../components/staff-photos';
 import { TopLoadingBar } from '../components/top-loading-bar';
 import { Toaster } from '../lib/toast';
 import './globals.css';
@@ -41,7 +42,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <TopLoadingBar />
         </Suspense>
         <SkipLink />
-        <StaffSessionProvider>{children}</StaffSessionProvider>
+        <StaffSessionProvider>
+          <StaffPhotosProvider>{children}</StaffPhotosProvider>
+        </StaffSessionProvider>
         <Toaster />
       </body>
     </html>

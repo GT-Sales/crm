@@ -10,6 +10,7 @@ import { useSiteTheme } from '../lib/site-theme';
 
 import { AppSidebar } from './app-sidebar';
 import { homeSection, navAccess, sectionAllowed } from './nav-items';
+import { ProfileGate } from './profile-gate';
 import { useStaffSession } from './staff-session-provider';
 import { TopBar } from './top-bar';
 import { AssistantPanel } from './ai/assistant-panel';
@@ -155,27 +156,29 @@ export function ProtectedWorkspaceShell({
   }
 
   return (
-    <SidebarProvider>
-      <AssistantProvider
-        key={`${workspace.id}:${workspace.membershipId}`}
-        actorIdentity={workspace.membershipId}
-        workspace={workspace}
-        accessToken={staff.accessToken ?? ''}
-        activeLeadId={activeLeadId(pathname, searchParams)}
-      >
-        <AppSidebar workspace={workspace.slug} />
-        <div className="crm-workspace flex min-w-0 flex-1 flex-col bg-background">
-          <TopBar workspace={workspace} />
-          <SidebarInset
-            id="main-content"
-            tabIndex={-1}
-            className="crm-content flex-1 p-4 outline-none md:p-6"
-          >
-            {children}
-          </SidebarInset>
-        </div>
-        <AssistantPanel />
-      </AssistantProvider>
-    </SidebarProvider>
+    <ProfileGate>
+      <SidebarProvider>
+        <AssistantProvider
+          key={`${workspace.id}:${workspace.membershipId}`}
+          actorIdentity={workspace.membershipId}
+          workspace={workspace}
+          accessToken={staff.accessToken ?? ''}
+          activeLeadId={activeLeadId(pathname, searchParams)}
+        >
+          <AppSidebar workspace={workspace.slug} />
+          <div className="crm-workspace flex min-w-0 flex-1 flex-col bg-background">
+            <TopBar workspace={workspace} />
+            <SidebarInset
+              id="main-content"
+              tabIndex={-1}
+              className="crm-content flex-1 p-4 outline-none md:p-6"
+            >
+              {children}
+            </SidebarInset>
+          </div>
+          <AssistantPanel />
+        </AssistantProvider>
+      </SidebarProvider>
+    </ProfileGate>
   );
 }

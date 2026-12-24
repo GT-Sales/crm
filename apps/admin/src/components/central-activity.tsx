@@ -80,6 +80,7 @@ const ACTIONS: ReadonlyMap<string, string> = new Map([
   ['membership.roles_changed', 'Changed the roles of'],
   ['membership.revoked', 'Removed the access of'],
   ['membership.display_name_set', 'Set the display name'],
+  ['membership.photo_set', 'Set their photo'],
   ['lead.created', 'Created a lead'],
   ['lead.updated', 'Changed a lead'],
   ['lead.trashed', 'Moved a lead to the trash'],

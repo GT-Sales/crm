@@ -93,7 +93,11 @@ export function TaskRow({
       {task.dueAt ? dueSentence(task.dueAt) : 'No due date'}
     </span>
   );
-  const person = assignee ? <PersonChip name={assignee} size="xs" /> : <span>Unassigned</span>;
+  const person = assignee ? (
+    <PersonChip name={assignee} actorId={task.assignedActorId} size="xs" />
+  ) : (
+    <span>Unassigned</span>
+  );
   const badge =
     status === 'in_progress' ? (
       <TaskStatusBadge status={status} />

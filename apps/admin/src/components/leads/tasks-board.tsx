@@ -384,7 +384,12 @@ export function TasksBoard({
           {groupBy === 'date' && active ? <TaskStatusBadge status={task.status} /> : null}
           <span className="ml-auto flex min-w-0 max-w-full justify-end">
             {assignee ? (
-              <PersonChip name={assignee} size="xs" className="max-w-[8rem]" />
+              <PersonChip
+                name={assignee}
+                actorId={task.assignedActorId}
+                size="xs"
+                className="max-w-[8rem]"
+              />
             ) : (
               <span>Unassigned</span>
             )}

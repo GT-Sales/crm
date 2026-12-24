@@ -818,7 +818,11 @@ export function LeadsTable({
                               className={QUICK_TRIGGER}
                             >
                               {assignee ? (
-                                <PersonChip name={assignee} size="xs" />
+                                <PersonChip
+                                  name={assignee}
+                                  actorId={lead.assignedActorId}
+                                  size="xs"
+                                />
                               ) : (
                                 <span className="text-muted-foreground">Unassigned</span>
                               )}
@@ -849,7 +853,7 @@ export function LeadsTable({
                             </DropdownMenuContent>
                           </DropdownMenu>
                         ) : assignee ? (
-                          <PersonChip name={assignee} size="xs" />
+                          <PersonChip name={assignee} actorId={lead.assignedActorId} size="xs" />
                         ) : (
                           <span className="text-muted-foreground">—</span>
                         )}

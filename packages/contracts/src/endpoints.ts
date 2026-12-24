@@ -151,6 +151,7 @@ import {
 } from './saved-views';
 import {
   listAssignableMembersResponseSchema,
+  listStaffPhotosResponseSchema,
   updateStaffProfileRequestSchema,
   updateStaffProfileResponseSchema,
 } from './members';
@@ -456,11 +457,20 @@ export const endpoints: readonly EndpointDef[] = [
     operationId: 'updateStaffProfile',
     method: 'PATCH',
     path: '/api/v1/staff/profile',
-    summary: "Set the caller's own display name on every site they belong to.",
+    summary: "Set the caller's own display name and photo on every site they belong to.",
     auth: 'staff',
     successStatus: 200,
     request: updateStaffProfileRequestSchema,
     response: updateStaffProfileResponseSchema,
+  },
+  {
+    operationId: 'listStaffPhotos',
+    method: 'GET',
+    path: '/api/v1/staff/photos',
+    summary: "List the photos of the caller and of the active staff on the caller's sites.",
+    auth: 'staff',
+    successStatus: 200,
+    response: listStaffPhotosResponseSchema,
   },
   {
     operationId: 'updateSiteBranding',

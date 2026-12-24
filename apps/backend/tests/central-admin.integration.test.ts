@@ -13,7 +13,10 @@ import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import {
   CENTRAL_ACTIVITY_PAGE,
+  listStaffPhotosResponseSchema,
+  STAFF_PHOTO_MAX_CHARS,
   STAFF_SIGNED_IN,
+  staffWorkspacesResponseSchema,
   centralActivityResponseSchema,
   centralOverviewResponseSchema,
   centralPeopleResponseSchema,
@@ -25,6 +28,7 @@ import { createApp } from '../src/app.js';
 import { createCentralAuthorize } from '../src/central-admin/authorization.js';
 import { DatabaseCentralAdminStore } from '../src/central-admin/store.js';
 import { DatabaseLeadStore } from '../src/leads/store.js';
+import { DatabaseStaffProfileStore } from '../src/staff/profile-store.js';
 import { DatabaseStaffStore } from '../src/staff/store.js';
 import { DatabaseWebsiteCredentialStore } from '../src/website/store.js';
 
@@ -129,6 +133,7 @@ databaseTest('central admin authorization with the runtime database role', () =>
           },
         },
         store: staff,
+        profileStore: new DatabaseStaffProfileStore(db.withActorTx),
         centralAdminStore: {
           confirmReport: (...args) => grants.confirmReport(...args),
           listSites: (actorId) => grants.listSites(actorId),
@@ -162,6 +167,7 @@ databaseTest('central admin authorization with the runtime database role', () =>
         await admin`delete from app.central_admin_audit_events where actor_id in ${admin(actorIds)}`;
         await admin`delete from app.central_admin_grants where actor_id = ${operator}`;
         await admin`delete from app.staff_sign_ins where actor_id in ${admin(actorIds)}`;
+        await admin`delete from app.staff_photos where actor_id in ${admin(actorIds)}`;
         await admin`delete from app.workspaces where id in ${admin(siteIds)}`;
       } finally {
         await admin.end();
@@ -492,6 +498,66 @@ databaseTest('central admin authorization with the runtime database role', () =>
     }
   });
 
+  test('keeps a name and photo for every site, shown only to colleagues', async () => {
+    const photo = `data:image/jpeg;base64,${'A'.repeat(8)}`;
+    const patch = (body: unknown, token = 'operator') =>
+      fetch(`${baseUrl}/api/v1/staff/profile`, {
+        method: 'PATCH',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const profile = async () =>
+      staffWorkspacesResponseSchema.parse(await (await request('/workspaces', 'operator')).json())
+        .profile;
+    const photos = async (token: string) =>
+      listStaffPhotosResponseSchema.parse(await (await request('/photos', token)).json()).photos;
+
+    expect(await profile()).toEqual({ displayName: null, hasPhoto: false });
+    for (const body of [
+      {},
+      { photo: 'https://example.test/a.png' },
+      { photo: `data:image/svg+xml;base64,AAAA` },
+      { photo: `data:image/png;base64,${'A'.repeat(STAFF_PHOTO_MAX_CHARS)}` },
+    ])
+      expect((await patch(body)).status).toBe(400);
+    try {
+      expect((await patch({ displayName: 'Operator', photo })).status).toBe(200);
+      expect(await profile()).toEqual({ displayName: 'Operator', hasPhoto: true });
+      expect(await photos('operator')).toEqual([{ actorId: operator, photo, isSelf: true }]);
+      // The other person shares no site with the operator.
+      expect(await photos('viewer')).toEqual([]);
+      const noted = await admin`
+        select workspace_id, after from app.audit_events
+        where actor_id = ${operator} and action = 'membership.photo_set'
+      `;
+      expect(noted.map((row) => row['workspace_id']).sort()).toEqual(
+        [ownerSite, viewerSite].sort(),
+      );
+      expect(JSON.stringify(noted)).not.toContain('base64');
+
+      // A site joined later has no name yet: the next sign-in fills it in.
+      await admin`
+        update app.memberships set display_name = null
+        where user_id = ${operator} and workspace_id = ${viewerSite}
+      `;
+      expect(await profile()).toEqual({ displayName: 'Operator', hasPhoto: true });
+      const names = await admin`
+        select display_name from app.memberships where user_id = ${operator}
+      `;
+      expect(names.map((row) => row['display_name'])).toEqual(['Operator', 'Operator']);
+
+      await expect(runtime`select * from app.staff_photos`).rejects.toThrow(/permission denied/);
+      const outsider = await db.withActorTx(randomUUID(), async (tx) => [
+        ...(await tx.execute(
+          sql`select app.set_staff_photo(${photo}, ${randomUUID()}::uuid) as saved`,
+        )),
+      ]);
+      expect(outsider).toEqual([{ saved: false }]);
+    } finally {
+      await admin`update app.memberships set display_name = null where user_id = ${operator}`;
+    }
+  });
+
   test('lists each sign-in once, beside what that person changed', async () => {
     const session = randomUUID();
     const signIns = () =>
@@ -553,7 +619,7 @@ databaseTest('central admin authorization with the runtime database role', () =>
       expect(all.filter((entry) => entry.leadId === lead)).toMatchObject([
         { action: 'lead.updated', stage: 'won', workspaceId: ownerSite },
       ]);
-      expect(all.at(-1)).toMatchObject({
+      expect(all.filter((entry) => entry.action === STAFF_SIGNED_IN).at(-1)).toMatchObject({
         id: mine?.id,
         action: STAFF_SIGNED_IN,
         workspaceId: null,

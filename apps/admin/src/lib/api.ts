@@ -116,6 +116,8 @@ import {
   type ListWorkspaceTasksQuery,
   type ListWorkspaceTasksResponse,
   type UpdateLeadTaskRequest,
+  type ListStaffPhotosResponse,
+  type UpdateStaffProfileRequest,
   type UpdateStaffProfileResponse,
   type UpdateWorkspaceLeadRequest,
   type UpdateWorkspaceLeadResponse,
@@ -602,9 +604,13 @@ export async function resendInvitation(
 
 export async function updateStaffProfile(
   accessToken: string,
-  displayName: string,
+  profile: UpdateStaffProfileRequest,
 ): Promise<UpdateStaffProfileResponse> {
-  return afterReferenceChange(client(accessToken).staff.updateProfile({ displayName }));
+  return afterReferenceChange(client(accessToken).staff.updateProfile(profile));
+}
+
+export async function listStaffPhotos(accessToken: string): Promise<ListStaffPhotosResponse> {
+  return client(accessToken).staff.listPhotos();
 }
 
 export async function listWorkspaceJobs(

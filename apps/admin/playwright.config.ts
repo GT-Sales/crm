@@ -8,6 +8,7 @@ export default defineConfig({
   // from playwright.leads.config.ts (pnpm --filter admin test:e2e:leads).
   testIgnore: [
     'central-admin.spec.ts',
+    'staff-profile.spec.ts',
     'leads.spec.ts',
     'ai-assistant.spec.ts',
     'ai-chat.spec.ts',
