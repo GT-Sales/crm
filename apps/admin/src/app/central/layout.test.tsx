@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useCentralResource, type CentralAnswers } from '../../components/central-context';
+import { useSiteSettings, type SiteAnswer } from '../../components/central-settings';
 import { CentralSites, useCentralSites } from '../../components/central-sites';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -213,6 +214,27 @@ it('does not load a page again when a recheck returns the same sites', async () 
   await waitFor(() => expect(mocks.check).toHaveBeenCalledTimes(2));
   await act(async () => {});
   expect(seen.size).toBe(1);
+});
+
+it('reads each site once for a shared setting, not again on every render', async () => {
+  mocks.check.mockImplementation(async () => structuredClone(allowed));
+  const answers: CentralAnswers<SiteAnswer<string>[]> = new WeakMap();
+  const roles = allowed.workspaces.flatMap((site) => site.roles);
+  const read = vi.fn(async (_token: string, id: string) => `plans of ${id}`);
+  function Page() {
+    const { rows } = useSiteSettings(answers, 'plans', roles, read);
+    return <p>{rows?.length ? 'Loaded' : 'Loading'}</p>;
+  }
+  render(
+    <CentralLayout>
+      <Page />
+    </CentralLayout>,
+  );
+  await screen.findByText('Loaded');
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  expect(read).toHaveBeenCalledTimes(allowed.workspaces.length);
 });
 
 const figures = {
