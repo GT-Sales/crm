@@ -376,11 +376,17 @@ databaseTest('sending a lead to another app', () => {
   it('sends nothing for a lead that is gone or restricted, or to an app that was removed', async () => {
     const connection = await connect(json);
     await useStep({ connectionId: connection.id });
-    const [archived, removed, later] = [await insertLead(), await insertLead(), await insertLead()];
+    const archived = await insertLead();
+    const restricted = await insertLead();
+    const removed = await insertLead();
+    const later = await insertLead();
     await fire(archived);
+    await fire(restricted);
     await fire(removed);
     await admin`update app.leads set deleted_at = now() where id = ${archived}`;
     expect(await send(archived)).toMatchObject({ providerId: 'skipped:lead_unavailable' });
+    await admin`update app.leads set customer_data_restricted_at = now() where id = ${restricted}`;
+    expect(await send(restricted)).toMatchObject({ providerId: 'skipped:lead_unavailable' });
     await store.archive(write(), connection.id);
     expect(await send(removed)).toMatchObject({ providerId: 'skipped:connection_unavailable' });
     expect(post).not.toHaveBeenCalled();
