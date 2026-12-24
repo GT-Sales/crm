@@ -55,23 +55,56 @@ const QUICK_PERIODS = [
   { key: 'this_month', label: 'This month' },
 ] as const satisfies readonly { key: PeriodKey; label: string }[];
 
+/**
+ * The bar is one row when its own width has room for it. Otherwise the lead
+ * types and Filters share the first row and the period takes the second.
+ * Sites with more lead types need more room for the one row.
+ */
+const BAR_LAYOUT = {
+  none: {
+    row: 'flex flex-wrap items-center gap-2',
+    period: 'contents',
+    quick: 'basis-full @[40rem]:basis-auto',
+    presetName: '',
+  },
+  few: {
+    row: 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 @[52rem]:grid-cols-[auto_minmax(0,1fr)_auto]',
+    period:
+      'order-last col-span-2 @[52rem]:order-none @[52rem]:col-span-1 @[52rem]:flex-nowrap @[52rem]:justify-self-end',
+    quick: '',
+    presetName: '@[52rem]:hidden @[60rem]:inline',
+  },
+  many: {
+    row: 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 @[76rem]:grid-cols-[auto_minmax(0,1fr)_auto]',
+    period:
+      'order-last col-span-2 @[76rem]:order-none @[76rem]:col-span-1 @[76rem]:flex-nowrap @[76rem]:justify-self-end',
+    quick: '',
+    presetName: '',
+  },
+} as const;
+
 /** One choice of a few, side by side. */
 function Segments<T extends string>({
   label,
   value,
   options,
   onChange,
+  className,
 }: {
   label: string;
   value: string | undefined;
   options: readonly { key: T; label: string }[];
   onChange(key: T): void;
+  className?: string;
 }) {
   return (
     <div
       role="group"
       aria-label={label}
-      className="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-muted p-0.5"
+      className={cn(
+        'flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-muted p-0.5',
+        className,
+      )}
     >
       {options.map((option) => (
         <button
@@ -80,7 +113,7 @@ function Segments<T extends string>({
           aria-pressed={option.key === value}
           onClick={() => onChange(option.key)}
           className={cn(
-            'h-8 rounded-md px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+            'h-8 grow rounded-md px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
             option.key === value && 'bg-card font-medium text-foreground shadow-sm',
           )}
         >
@@ -97,17 +130,20 @@ const PAYMENT_LABELS: Record<string, string> = {
   paid: 'Paid',
 };
 
-const shortDate = (day: string) =>
+const shortDate = (day: string, withYear: boolean) =>
   new Date(`${day}T00:00:00.000Z`).toLocaleDateString('en-CA', {
     month: 'short',
     day: 'numeric',
-    year: 'numeric',
+    ...(withYear ? { year: 'numeric' } : {}),
     timeZone: 'UTC',
   });
 
-/** "Nov 1, 2026 – Nov 7, 2026". */
-export function rangeLabel(from: string, to: string): string {
-  return from === to ? shortDate(from) : `${shortDate(from)} – ${shortDate(to)}`;
+/** "Nov 1 – Nov 7", with the years once either day is outside today's year. */
+export function rangeLabel(from: string, to: string, today: string): string {
+  const withYear = [from, to].some((day) => day.slice(0, 4) !== today.slice(0, 4));
+  return from === to
+    ? shortDate(from, withYear)
+    : `${shortDate(from, withYear)} – ${shortDate(to, withYear)}`;
 }
 
 function monthStart(day: string): string {
@@ -221,7 +257,7 @@ export function RangeCalendar({
                   <button
                     key={day}
                     type="button"
-                    aria-label={shortDate(day)}
+                    aria-label={shortDate(day, true)}
                     aria-pressed={day === start || day === end}
                     disabled={day > today}
                     onClick={() => pick(day)}
@@ -402,13 +438,16 @@ export function FilterBar({
     onChange({ ...rest, type });
   };
 
+  const layout =
+    BAR_LAYOUT[options.types.length <= 1 ? 'none' : options.types.length === 2 ? 'few' : 'many'];
+
   return (
     <div
       role="search"
       aria-label="Dashboard filters"
-      className="flex min-w-0 flex-col gap-2.5 rounded-xl border bg-card p-2.5"
+      className="@container flex min-w-0 flex-col gap-2.5 rounded-xl border bg-card p-2.5"
     >
-      <div className="flex flex-wrap items-center gap-2">
+      <div className={layout.row}>
         {options.types.length > 1 ? (
           <Segments
             label="Lead type"
@@ -418,29 +457,33 @@ export function FilterBar({
               { key: 'all', label: 'All' },
             ]}
             onChange={setType}
+            className="justify-self-start"
           />
         ) : null}
-        <div
-          className={cn(
-            'flex max-w-full flex-wrap items-center gap-2',
-            options.types.length > 1 && 'lg:ml-auto',
-          )}
-        >
+        <div className={cn('flex max-w-full min-w-0 flex-wrap items-center gap-2', layout.period)}>
           <Segments
             label="Quick ranges"
             value={state.period}
             options={QUICK_PERIODS}
             onChange={setPeriod}
+            className={cn('grow @[40rem]:grow-0', layout.quick)}
           />
           <Popover open={dateOpen} onOpenChange={setDateOpen}>
             <PopoverTrigger asChild>
-              <Button type="button" variant="outline" size="sm" className="h-9 gap-2 bg-card">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 min-w-0 shrink grow gap-2 bg-card @[40rem]:grow-0"
+              >
                 <CalendarIcon className="size-4 text-muted-foreground" aria-hidden="true" />
                 {QUICK_PERIODS.some((period) => period.key === state.period) ? null : (
-                  <span className="font-medium">{PERIOD_LABELS[state.period]}</span>
+                  <span className={cn('font-medium', layout.presetName)}>
+                    {PERIOD_LABELS[state.period]}
+                  </span>
                 )}
-                <span className="text-muted-foreground tabular-nums">
-                  {rangeLabel(state.from, state.to)}
+                <span className="truncate text-muted-foreground tabular-nums">
+                  {rangeLabel(state.from, state.to, today)}
                 </span>
                 <span className="sr-only">, change the period or choose a custom range</span>
                 <ChevronDownIcon className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -506,119 +549,119 @@ export function FilterBar({
               </div>
             </PopoverContent>
           </Popover>
-          <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
-            <PopoverTrigger asChild>
-              <Button type="button" variant="outline" size="sm" className="h-9 gap-2 bg-card">
-                <ListFilterIcon className="size-4 text-muted-foreground" aria-hidden="true" />
-                Filters
-                {active.length > 0 ? (
-                  <span className="rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground tabular-nums">
-                    {active.length}
-                  </span>
-                ) : null}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-[min(92vw,30rem)]">
-              <div className="flex flex-col gap-4">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {options.sources.length > 0 || state.source ? (
-                    <FilterField label="Source">
-                      <Select
-                        label="Source"
-                        value={state.source ?? ''}
-                        onChange={(value) => onChange(withFilter(state, 'source', value))}
-                      >
-                        <option value="">Any source</option>
-                        {unique([...(state.source ? [state.source] : []), ...options.sources]).map(
-                          (source) => (
-                            <option key={source} value={source}>
-                              {sourceLabel(source)}
-                            </option>
-                          ),
-                        )}
-                      </Select>
-                    </FilterField>
-                  ) : null}
-                  {options.assignees || state.assignee ? (
-                    <FilterField label="Assigned to">
-                      <Select
-                        label="Assigned to"
-                        value={state.assignee ?? ''}
-                        onChange={(value) => onChange(withFilter(state, 'assignee', value))}
-                      >
-                        <option value="">Anyone</option>
-                        <option value="none">Unassigned</option>
-                        {options.members.map((member) => (
-                          <option key={member.actorId} value={member.actorId}>
-                            {member.name}
-                          </option>
-                        ))}
-                      </Select>
-                    </FilterField>
-                  ) : null}
-                  {options.payments || state.payment ? (
-                    <FilterField label="Payment status">
-                      <Select
-                        label="Payment status"
-                        value={state.payment ?? ''}
-                        onChange={(value) => onChange(withFilter(state, 'payment', value))}
-                      >
-                        <option value="">Any payment</option>
-                        {Object.entries(PAYMENT_LABELS).map(([key, label]) => (
-                          <option key={key} value={key}>
-                            {label}
-                          </option>
-                        ))}
-                      </Select>
-                    </FilterField>
-                  ) : null}
-                  {options.plans.length > 0 ? (
-                    <FilterField label="Plan">
-                      <Select
-                        label="Plan"
-                        value={state.plan ?? ''}
-                        onChange={(value) => onChange(withFilter(state, 'plan', value))}
-                      >
-                        <option value="">Any plan</option>
-                        {options.plans.map((plan) => (
-                          <option key={plan.id} value={plan.id}>
-                            {plan.name}
-                          </option>
-                        ))}
-                      </Select>
-                    </FilterField>
-                  ) : null}
-                  {leadType === 'sim_order' ? (
-                    <FilterField label="Delivery">
-                      <Select
-                        label="Delivery"
-                        value={state.delivery ?? ''}
-                        onChange={(value) => onChange(withFilter(state, 'delivery', value))}
-                      >
-                        <option value="">Any delivery</option>
-                        <option value="esim">eSIM</option>
-                        <option value="pickup">Physical SIM</option>
-                      </Select>
-                    </FilterField>
-                  ) : null}
-                </div>
-                <fieldset className="flex flex-col gap-2 border-t pt-3">
-                  <legend className="sr-only">Any other field</legend>
-                  <p aria-hidden="true" className="text-xs font-medium text-muted-foreground">
-                    Or filter by any other field
-                  </p>
-                  <FieldFilterForm
-                    catalog={catalog}
-                    leadType={leadType}
-                    types={summaryTypes}
-                    filters={fields}
-                    onChange={setFields}
-                  />
-                </fieldset>
-              </div>
-            </PopoverContent>
-          </Popover>
         </div>
+        <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
+          <PopoverTrigger asChild>
+            <Button type="button" variant="outline" size="sm" className="h-9 gap-2 bg-card">
+              <ListFilterIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+              Filters
+              {active.length > 0 ? (
+                <span className="rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground tabular-nums">
+                  {active.length}
+                </span>
+              ) : null}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-[min(92vw,30rem)]">
+            <div className="flex flex-col gap-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                {options.sources.length > 0 || state.source ? (
+                  <FilterField label="Source">
+                    <Select
+                      label="Source"
+                      value={state.source ?? ''}
+                      onChange={(value) => onChange(withFilter(state, 'source', value))}
+                    >
+                      <option value="">Any source</option>
+                      {unique([...(state.source ? [state.source] : []), ...options.sources]).map(
+                        (source) => (
+                          <option key={source} value={source}>
+                            {sourceLabel(source)}
+                          </option>
+                        ),
+                      )}
+                    </Select>
+                  </FilterField>
+                ) : null}
+                {options.assignees || state.assignee ? (
+                  <FilterField label="Assigned to">
+                    <Select
+                      label="Assigned to"
+                      value={state.assignee ?? ''}
+                      onChange={(value) => onChange(withFilter(state, 'assignee', value))}
+                    >
+                      <option value="">Anyone</option>
+                      <option value="none">Unassigned</option>
+                      {options.members.map((member) => (
+                        <option key={member.actorId} value={member.actorId}>
+                          {member.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </FilterField>
+                ) : null}
+                {options.payments || state.payment ? (
+                  <FilterField label="Payment status">
+                    <Select
+                      label="Payment status"
+                      value={state.payment ?? ''}
+                      onChange={(value) => onChange(withFilter(state, 'payment', value))}
+                    >
+                      <option value="">Any payment</option>
+                      {Object.entries(PAYMENT_LABELS).map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                    </Select>
+                  </FilterField>
+                ) : null}
+                {options.plans.length > 0 ? (
+                  <FilterField label="Plan">
+                    <Select
+                      label="Plan"
+                      value={state.plan ?? ''}
+                      onChange={(value) => onChange(withFilter(state, 'plan', value))}
+                    >
+                      <option value="">Any plan</option>
+                      {options.plans.map((plan) => (
+                        <option key={plan.id} value={plan.id}>
+                          {plan.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </FilterField>
+                ) : null}
+                {leadType === 'sim_order' ? (
+                  <FilterField label="Delivery">
+                    <Select
+                      label="Delivery"
+                      value={state.delivery ?? ''}
+                      onChange={(value) => onChange(withFilter(state, 'delivery', value))}
+                    >
+                      <option value="">Any delivery</option>
+                      <option value="esim">eSIM</option>
+                      <option value="pickup">Physical SIM</option>
+                    </Select>
+                  </FilterField>
+                ) : null}
+              </div>
+              <fieldset className="flex flex-col gap-2 border-t pt-3">
+                <legend className="sr-only">Any other field</legend>
+                <p aria-hidden="true" className="text-xs font-medium text-muted-foreground">
+                  Or filter by any other field
+                </p>
+                <FieldFilterForm
+                  catalog={catalog}
+                  leadType={leadType}
+                  types={summaryTypes}
+                  filters={fields}
+                  onChange={setFields}
+                />
+              </fieldset>
+            </div>
+          </PopoverContent>
+        </Popover>
       </div>
       {active.length > 0 ? (
         <ul
