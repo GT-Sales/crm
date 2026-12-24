@@ -39,6 +39,7 @@ import {
   SiteChoices,
   SiteName,
   UnreadSites,
+  centralSelectClass,
   copyToSites,
   useSiteSettings,
   type SiteAnswer,
@@ -88,8 +89,6 @@ export function CentralPlans({ unpriced = false }: { unpriced?: boolean }) {
       (status !== 'unpriced' || plan.priceMinor === 0),
   );
   const sites = (rows ?? []).filter((row) => row.value).map((row) => row.site);
-  const selectClass =
-    'h-9 rounded-md border border-input bg-card px-3 text-sm max-sm:min-w-0 max-sm:flex-1';
 
   return (
     <CentralSettingPage
@@ -110,7 +109,7 @@ export function CentralPlans({ unpriced = false }: { unpriced?: boolean }) {
         />
         <select
           aria-label="Filter by site"
-          className={selectClass}
+          className={centralSelectClass}
           value={siteId}
           onChange={(event) => setSiteId(event.target.value)}
         >
@@ -123,7 +122,7 @@ export function CentralPlans({ unpriced = false }: { unpriced?: boolean }) {
         </select>
         <select
           aria-label="Filter by type"
-          className={selectClass}
+          className={centralSelectClass}
           value={leadType}
           onChange={(event) => setLeadType(event.target.value)}
         >
@@ -136,7 +135,7 @@ export function CentralPlans({ unpriced = false }: { unpriced?: boolean }) {
         </select>
         <select
           aria-label="Filter by status"
-          className={selectClass}
+          className={centralSelectClass}
           value={status}
           onChange={(event) => setStatus(event.target.value)}
         >

@@ -1,6 +1,7 @@
 import { centralStaffRequestSchema } from '@gt-sales/contracts';
 import { centralStaffAction, manageCentralStaff } from '../central-admin/staff.js';
 import { centralSalesRequestSchema, centralSalesResponseSchema } from '@gt-sales/contracts';
+import { activityCursor, compareActivity, readSiteActivity } from '../central-admin/activity.js';
 import { readSiteOverview } from '../central-admin/overview.js';
 import { readSitePeople } from '../central-admin/people.js';
 import { readSiteCounts } from '../analytics/store.js';
@@ -8,7 +9,10 @@ import { centralSettingsRequestSchema } from '@gt-sales/contracts';
 import { reportDefaults } from '../central-admin/settings.js';
 import { Router, type Request } from 'express';
 import {
+  CENTRAL_ACTIVITY_PAGE,
   CENTRAL_OVERVIEW_DAYS,
+  centralActivityQuerySchema,
+  type CentralActivityResponse,
   type CentralAdminSessionResponse,
   type CentralOverviewResponse,
   type CentralPeopleResponse,
@@ -282,6 +286,48 @@ export function createCentralAdminRouter(options: {
         for (const row of rows) if (row) sites.push(row);
       }
       const body: CentralPeopleResponse = { sites, requestId: req.id };
+      res.json(body);
+    } catch (error) {
+      options.reportFailure(req, error);
+      sendStaffAuthError(res, req.id, 'internal_error', 500);
+    }
+  });
+
+  router.get('/activity', async (req, res) => {
+    try {
+      const { actorId } = session(req);
+      const query = centralActivityQuerySchema.safeParse(req.query);
+      if (!query.success) {
+        sendStaffAuthError(res, req.id, 'invalid_request', 400);
+        return;
+      }
+      const { kind, workspaceId, cursor } = query.data;
+      const [allowed, workspaces] = await Promise.all([
+        authorize(actorId, req.id, { action: 'central.activity' }),
+        options.grants.listSites(actorId),
+      ]);
+      if (!allowed) {
+        sendStaffAuthError(res, req.id, 'permission_denied', 403);
+        return;
+      }
+      // A site that is not theirs, or that they do not own, simply has no entries.
+      const chosen = workspaces.filter((site) => !workspaceId || site.id === workspaceId);
+      const found = [];
+      for (let i = 0; i < chosen.length; i += SITES_AT_ONCE) {
+        const batch = chosen.slice(i, i + SITES_AT_ONCE);
+        const rows = await Promise.all(
+          batch.map((site) => readSiteActivity(actorId, site.id, kind, cursor)),
+        );
+        for (const row of rows) if (row) found.push(...row);
+      }
+      found.sort(compareActivity);
+      const page = found.slice(0, CENTRAL_ACTIVITY_PAGE);
+      const last = page.at(-1);
+      const body: CentralActivityResponse = {
+        entries: page.map((row) => row.entry),
+        nextCursor: last && found.length > page.length ? activityCursor(last) : null,
+        requestId: req.id,
+      };
       res.json(body);
     } catch (error) {
       options.reportFailure(req, error);

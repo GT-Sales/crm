@@ -1,4 +1,9 @@
-import { centralOverviewResponseSchema, centralPeopleResponseSchema } from './central-sales';
+import {
+  centralActivityQuerySchema,
+  centralActivityResponseSchema,
+  centralOverviewResponseSchema,
+  centralPeopleResponseSchema,
+} from './central-sales';
 import { centralSettingsRequestSchema, centralSettingsResponseSchema } from './central-sales';
 import { centralSalesRequestSchema, centralSalesResponseSchema } from './central-sales';
 import {
@@ -385,6 +390,17 @@ export const endpoints: readonly EndpointDef[] = [
     auth: 'staff',
     successStatus: 200,
     response: centralPeopleResponseSchema,
+  },
+  {
+    operationId: 'centralActivity',
+    method: 'GET',
+    path: '/api/v1/staff/central/activity',
+    summary:
+      'The audit log of the assigned sites the caller owns, newest first, 50 at a time: who, what, when and on which plan, automation, template, field, job post, member or lead. Recorded values and customer details are never returned.',
+    auth: 'staff',
+    successStatus: 200,
+    query: centralActivityQuerySchema,
+    response: centralActivityResponseSchema,
   },
   {
     operationId: 'centralStaff',

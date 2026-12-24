@@ -132,3 +132,9 @@ Changes use existing commands, each checked and audited by the site: roles, remo
 - Branding has no copy, because the look exists to tell sites apart; sites sharing a colour are pointed out.
 
 There is no stored central default a site would inherit. Only AI models have one, the deployment's.
+
+## Monitoring
+
+`/central/ai-usage` and `/central/jobs` add no API: they read each site's own usage and jobs routes through `useSiteSettings` and act through the site's retry and resolve routes, so permissions and the audit log are the site's. AI usage adds a person up across sites by account ID. Jobs lists only failed and unconfirmed ones; those staff marked "not delivered" are settled and hidden until asked for, as on the overview.
+
+GET `/api/v1/staff/central/activity` is the audit log of the sites the caller owns (`staff.remove`, the AI usage page's action), 50 at a time. `kind` is `settings` (default), `people` or `records`; `records` holds only what a staff member did, because website intake alone writes thousands of rows. The decision is recorded once as `central.activity` with no site ID and each site is one statement that also reads the live grant and the caller's membership (`central-admin/activity.ts`). Pages follow a keyset cursor of microseconds and id over all sites. Recorded before and after values are never returned, except whether an automation was switched on; a row names the plan, automation, template, field, job post or member, never a customer. No migration.

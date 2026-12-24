@@ -11,6 +11,8 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import {
+  CENTRAL_ACTIVITY_PAGE,
+  centralActivityResponseSchema,
   centralOverviewResponseSchema,
   centralPeopleResponseSchema,
   centralSalesResponseSchema,
@@ -410,6 +412,73 @@ databaseTest('central admin authorization with the runtime database role', () =>
         where workspace_id = ${ownerSite} and user_id = ${operator}
       `;
       await admin`delete from app.memberships where workspace_id in ${admin(siteIds)} and status = 'pending'`;
+    }
+  });
+
+  test('lists the audit log of owned sites a page at a time, without recorded values', async () => {
+    const denied = await request('/central/activity', 'operator');
+    expect(denied.status).toBe(403);
+    await setGrant(true);
+    const entity = randomUUID();
+    const lead = randomUUID();
+    const read = async (query: string) => {
+      const response = await request(`/central/activity?${query}`, 'operator');
+      expect(response.status).toBe(200);
+      const text = await response.text();
+      expect(text).not.toContain('secret@example.test');
+      return centralActivityResponseSchema.parse(JSON.parse(text));
+    };
+    const add = (
+      site: string,
+      actor: string,
+      action: string,
+      on: string,
+      id: string,
+      ago: number,
+    ) =>
+      admin`
+        insert into app.audit_events
+          (workspace_id, actor_id, actor_label, action, entity, entity_id, after, request_id, created_at)
+        values (${site}, ${actor}, 'test', ${action}, ${on}, ${id},
+          ${admin.json({ email: 'secret@example.test' })}, ${randomUUID()},
+          timestamptz '2030-01-01' - ${ago} * interval '1 minute')
+      `;
+    try {
+      await add(ownerSite, operator, 'lead.updated', 'lead', lead, 1);
+      await add(ownerSite, randomUUID(), 'lead.created', 'lead', lead, 0);
+      await add(viewerSite, operator, 'plan.updated', 'plan', entity, 0);
+      await add(foreignSite, operator, 'plan.updated', 'plan', entity, 0);
+      // The same instant throughout, so only the id orders them.
+      for (let i = 0; i < CENTRAL_ACTIVITY_PAGE + 5; i += 1)
+        await add(ownerSite, operator, 'plan.updated', 'plan', entity, 5);
+
+      const first = await read('');
+      expect(first.entries).toHaveLength(CENTRAL_ACTIVITY_PAGE);
+      expect(first.entries.every((entry) => entry.workspaceId === ownerSite)).toBe(true);
+      expect(first.entries[0]).toMatchObject({
+        action: 'plan.updated',
+        leadId: null,
+        switchedOn: null,
+      });
+      const second = await read(`cursor=${first.nextCursor ?? ''}`);
+      const ids = [...first.entries, ...second.entries]
+        .filter((entry) => entry.at === '2029-12-31T23:55:00.000Z')
+        .map((entry) => entry.id);
+      expect(new Set(ids).size).toBe(CENTRAL_ACTIVITY_PAGE + 5);
+      expect(ids).toHaveLength(CENTRAL_ACTIVITY_PAGE + 5);
+
+      // What the website did is left out; what a member did links to the lead.
+      const records = await read('kind=records');
+      expect(records.entries.filter((entry) => entry.leadId === lead)).toMatchObject([
+        { action: 'lead.updated' },
+      ]);
+      expect((await read(`workspaceId=${viewerSite}`)).entries).toEqual([]);
+      expect((await read(`workspaceId=${foreignSite}`)).entries).toEqual([]);
+      for (const bad of ['kind=other', 'cursor=1', "cursor=1_' or true", 'extra=1'])
+        expect((await request(`/central/activity?${bad}`, 'operator')).status).toBe(400);
+    } finally {
+      await setGrant(false);
+      await admin`delete from app.audit_events where actor_label = 'test' and workspace_id in ${admin(siteIds)}`;
     }
   });
 
