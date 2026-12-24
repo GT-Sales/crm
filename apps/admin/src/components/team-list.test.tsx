@@ -43,7 +43,7 @@ const members: AssignableMember[] = [
     membershipId: '30000000-0000-4000-8000-000000000002',
     actorId: '20000000-0000-4000-8000-000000000002',
     displayName: null,
-    roles: ['leads', 'viewer'],
+    roles: ['leads'],
     isSelf: false,
   },
 ];
@@ -63,8 +63,8 @@ describe('TeamList', () => {
     const rows = within(list).getAllByRole('listitem');
     expect(rows[0]?.textContent).toContain('Takib');
     expect(rows[0]?.textContent).toContain('You');
-    expect(rows[1]?.textContent).toContain('Unnamed leads');
-    expect(rows[1]?.textContent).toContain('Leads, Viewer');
+    expect(rows[1]?.textContent).toContain('Unnamed agent');
+    expect(rows[1]?.textContent).toContain('Agent');
     expect(mocks.listWorkspaceMembers).toHaveBeenCalledWith('staff-token', WORKSPACE);
   });
 
@@ -73,7 +73,7 @@ describe('TeamList', () => {
     render(<TeamList workspaceSlug="canadawide" />);
     expect(screen.queryByRole('button', { name: 'Remove Takib' })).toBeNull();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove Unnamed leads' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Unnamed agent' }));
     expect(mocks.revokeStaff).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole('button', { name: 'Remove access' }));
 
@@ -86,26 +86,44 @@ describe('TeamList', () => {
     );
     expect(mocks.revokeStaff).toHaveBeenCalledTimes(1);
     expect(
-      await screen.findByText('Unnamed leads no longer has access to this site.'),
+      await screen.findByText('Unnamed agent no longer has access to this site.'),
     ).toBeTruthy();
     expect(
       within(screen.getByRole('list', { name: 'Team' })).getAllByRole('listitem'),
     ).toHaveLength(1);
   });
 
-  it('offers no removal to anyone but the owner', async () => {
+  it('lets a manager remove agents, never an owner or a manager, and change no role', async () => {
+    mocks.roles = ['manager'];
+    mocks.listWorkspaceMembers.mockResolvedValue({
+      members: [
+        { ...members[0], isSelf: false },
+        members[1],
+        { ...members[1], membershipId: 'm3', displayName: 'Mo', roles: ['manager'] },
+      ],
+      requestId: 'r',
+    });
+    render(<TeamList workspaceSlug="canadawide" />);
+    await screen.findByRole('list', { name: 'Team' });
+    expect(
+      screen.getAllByRole('button', { name: /^Remove/ }).map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Remove Unnamed agent']);
+    expect(screen.queryByRole('button', { name: /^Edit access/ })).toBeNull();
+  });
+
+  it('offers no removal to an agent', async () => {
     mocks.roles = ['leads'];
     render(<TeamList workspaceSlug="canadawide" />);
     await screen.findByRole('list', { name: 'Team' });
     expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
   });
 
-  it('shows each role as its own chip, with the commas kept for the wide table', async () => {
+  it('shows the role as a chip on phones', async () => {
     render(<TeamList workspaceSlug="canadawide" />);
     const list = await screen.findByRole('list', { name: 'Team' });
     const second = within(list).getAllByRole('listitem')[1] ?? list;
-    expect(within(second).getByText('Leads').className).toContain('max-md:rounded-md');
-    expect(within(second).getByText('Viewer').className).toContain('max-md:border');
+    expect(within(second).getByText('Agent').className).toContain('max-md:rounded-md');
+    expect(within(second).getByText('Agent').className).toContain('max-md:border');
   });
 
   it('lines the Access header up with its cells', async () => {
@@ -121,28 +139,32 @@ describe('TeamList', () => {
     expect(columns(row)).not.toContain('auto');
     expect(header.className).toContain('text-right');
     expect(
-      within(row).getByRole('button', { name: 'Remove Unnamed leads' }).parentElement?.className,
+      within(row).getByRole('button', { name: 'Remove Unnamed agent' }).parentElement?.className,
     ).toContain('justify-end');
   });
 
   it('keeps Remove and Edit access plain buttons, not a menu', async () => {
     render(<TeamList workspaceSlug="canadawide" />);
     await screen.findByRole('list', { name: 'Team' });
-    const remove = screen.getByRole('button', { name: 'Remove Unnamed leads' });
+    const remove = screen.getByRole('button', { name: 'Remove Unnamed agent' });
     expect(remove.getAttribute('aria-haspopup')).toBeNull();
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  it("lets the owner change someone else's roles, never their own", async () => {
-    mocks.setMemberRoles.mockResolvedValue({ roles: ['viewer', 'hiring'] });
+  it("lets the owner change someone else's role, never their own", async () => {
+    mocks.setMemberRoles.mockResolvedValue({ roles: ['manager'] });
     render(<TeamList workspaceSlug="canadawide" />);
     await screen.findByRole('list', { name: 'Team' });
     expect(screen.queryByRole('button', { name: 'Edit access for Takib' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit access for Unnamed leads' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit access for Unnamed agent' }));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Leads' }));
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Hiring' }));
+    expect(
+      within(dialog)
+        .getAllByRole('radio')
+        .map((radio) => radio.getAttribute('aria-label')),
+    ).toEqual(['Owner', 'Manager', 'Agent']);
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Manager' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save access' }));
 
     await waitFor(() =>
@@ -150,24 +172,28 @@ describe('TeamList', () => {
         'staff-token',
         WORKSPACE,
         '30000000-0000-4000-8000-000000000002',
-        ['viewer', 'hiring'],
+        ['manager'],
       ),
     );
     const list = screen.getByRole('list', { name: 'Team' });
     await waitFor(() =>
-      expect(within(list).getAllByRole('listitem')[1]?.textContent).toContain('Viewer, Hiring'),
+      expect(within(list).getAllByRole('listitem')[1]?.textContent).toContain('Manager'),
     );
   });
 
-  it('will not save an empty role list', async () => {
+  it('makes someone with only a retired role get one of the three', async () => {
+    mocks.listWorkspaceMembers.mockResolvedValue({
+      members: members.map((member) => (member.isSelf ? member : { ...member, roles: ['viewer'] })),
+      requestId: 'r',
+    });
     render(<TeamList workspaceSlug="canadawide" />);
     await screen.findByRole('list', { name: 'Team' });
-    fireEvent.click(screen.getByRole('button', { name: 'Edit access for Unnamed leads' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit access for Unnamed viewer' }));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Leads' }));
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Viewer' }));
     const save = within(dialog).getByRole('button', { name: 'Save access' });
     expect(save.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Agent' }));
+    expect(save.hasAttribute('disabled')).toBe(false);
     expect(mocks.setMemberRoles).not.toHaveBeenCalled();
   });
 

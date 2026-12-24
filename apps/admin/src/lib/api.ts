@@ -10,7 +10,7 @@ import type {
   AiAutomationSaveResponse,
   AiAutomationSimulation,
 } from '@gt-sales/contracts';
-import type { StaffRoleName } from '@gt-sales/types';
+import type { AssignableStaffRoleName } from '@gt-sales/types';
 import type { AiAutomationSimulateRequest } from '@gt-sales/contracts';
 import type {
   AiAttachmentLinkResponse,
@@ -241,7 +241,7 @@ export async function setMemberRoles(
   accessToken: string,
   workspaceId: string,
   membershipId: string,
-  roles: readonly StaffRoleName[],
+  roles: readonly AssignableStaffRoleName[],
 ): Promise<SetMemberRolesResponse> {
   return afterReferenceChange(
     client(accessToken).staff.setMemberRoles(workspaceId, membershipId, { roles: [...roles] }),

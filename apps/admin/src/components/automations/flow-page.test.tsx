@@ -502,7 +502,7 @@ describe('turning it on', () => {
     expect(mocks.updateAutomation).not.toHaveBeenCalled();
   });
 
-  it('needs the Leads role to make lead changes live, and says so', async () => {
+  it('needs a role that works leads to make lead changes live, and says so', async () => {
     mocks.roles = ['orders'];
     open();
     const button = within(await status()).getByRole('button', { name: 'Turn on' });

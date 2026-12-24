@@ -98,13 +98,13 @@ databaseTest('staff invitation email queue', () => {
     });
   });
 
-  it('invites to the Hiring role on a site set up before the role existed', async () => {
-    // The site's role rows (beforeAll) predate Hiring: the invite creates it.
+  it('invites a manager on a site set up before the role existed', async () => {
+    // The site's role rows (beforeAll) predate Manager: the invite creates it.
     const membershipId = await store.inviteStaff({
       actorId: OWNER,
       workspaceId: SITE,
-      normalizedEmail: 'hiring.queue@example.test',
-      roleNames: ['hiring'],
+      normalizedEmail: 'manager.queue@example.test',
+      roleNames: ['manager'],
       requestId: randomUUID(),
     });
     const [row] = await admin<{ roles: string[] }[]>`
@@ -113,9 +113,9 @@ databaseTest('staff invitation email queue', () => {
       join app.roles r on r.workspace_id = mr.workspace_id and r.id = mr.role_id
       where mr.membership_id = ${membershipId}
     `;
-    expect(row?.roles).toEqual(['hiring']);
+    expect(row?.roles).toEqual(['manager']);
     const [count] = await admin<{ n: number }[]>`
-      select count(*)::int as n from app.roles where workspace_id = ${SITE} and name = 'hiring'
+      select count(*)::int as n from app.roles where workspace_id = ${SITE} and name = 'manager'
     `;
     expect(count?.n).toBe(1);
   });

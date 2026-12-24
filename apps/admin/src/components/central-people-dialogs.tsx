@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { AssignableMember, StaffWorkspace } from '@gt-sales/contracts';
-import { staffRoleNames, type StaffRoleName } from '@gt-sales/types';
+import type { AssignableStaffRoleName } from '@gt-sales/types';
 import {
   Button,
   Dialog,
@@ -17,8 +17,9 @@ import {
 
 import { BackendError, centralStaff, revokeStaff, setMemberRoles } from '../lib/api';
 import { describeError } from '../lib/error-text';
-import { ROLE_LABELS } from '../lib/people';
+import { currentRole } from '../lib/people';
 import { toastPromise } from '../lib/toast';
+import { RoleChoice } from './role-choice';
 
 export interface Person {
   actorId: string;
@@ -27,46 +28,8 @@ export interface Person {
   access: { site: StaffWorkspace; member: AssignableMember }[];
 }
 
-function RoleChoices({
-  legend,
-  roles,
-  disabled,
-  onChange,
-}: {
-  legend: string;
-  roles: readonly StaffRoleName[];
-  disabled: boolean;
-  onChange: (roles: StaffRoleName[]) => void;
-}) {
-  return (
-    <fieldset disabled={disabled} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-      <legend className="mb-2 text-sm font-medium">{legend}</legend>
-      {staffRoleNames.map((role) => (
-        <label key={role} className="flex cursor-pointer items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="size-4 accent-primary"
-            checked={roles.includes(role)}
-            onChange={() =>
-              onChange(
-                staffRoleNames.filter((name) =>
-                  name === role ? !roles.includes(role) : roles.includes(name),
-                ),
-              )
-            }
-          />
-          {ROLE_LABELS[role]}
-        </label>
-      ))}
-    </fieldset>
-  );
-}
-
-const sameRoles = (a: readonly StaffRoleName[], b: readonly StaffRoleName[]) =>
-  a.length === b.length && a.every((role) => b.includes(role));
-
 /**
- * One address invited to any number of sites with the same roles. `name` is set
+ * One address invited to any number of sites with the same role. `name` is set
  * when it is someone already on another site: their address is not shown to
  * anyone, so it is typed here too.
  */
@@ -87,7 +50,7 @@ export function InvitePersonDialog({
   const [chosen, setChosen] = useState<readonly string[]>(
     sites.length === 1 ? sites.map((site) => site.id) : [],
   );
-  const [roles, setRoles] = useState<StaffRoleName[]>(['viewer']);
+  const [role, setRole] = useState<AssignableStaffRoleName>('leads');
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<readonly string[]>([]);
 
@@ -103,14 +66,14 @@ export function InvitePersonDialog({
           operation: 'invite',
           workspaceId: site.id,
           email: address,
-          roles,
+          roles: [role],
         });
       } catch (error) {
         failed.push({
           id: site.id,
           text:
             error instanceof BackendError && error.status === 409
-              ? `${site.name}: this person already has access or an invite with other roles.`
+              ? `${site.name}: this person already has access or an invite with another role.`
               : `${site.name}: ${describeError(error, 'send the invite')}`,
         });
       }
@@ -175,11 +138,11 @@ export function InvitePersonDialog({
               </label>
             ))}
           </fieldset>
-          <RoleChoices
-            legend="Roles on these sites"
-            roles={roles}
+          <RoleChoice
+            legend="Role on these sites"
+            value={role}
             disabled={busy}
-            onChange={setRoles}
+            onChange={setRole}
           />
           {problems.length ? (
             <ul role="alert" className="flex flex-col gap-1 text-sm text-destructive">
@@ -192,7 +155,7 @@ export function InvitePersonDialog({
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
               Close
             </Button>
-            <Button type="submit" disabled={busy || !chosen.length || !roles.length}>
+            <Button type="submit" disabled={busy || !chosen.length}>
               {busy ? 'Sending…' : 'Send invite'}
             </Button>
           </DialogFooter>
@@ -202,7 +165,7 @@ export function InvitePersonDialog({
   );
 }
 
-/** One person's roles on every site, each saved or removed on its own. */
+/** One person's role on every site, each saved or removed on its own. */
 export function ManagePersonDialog({
   person,
   token,
@@ -262,7 +225,7 @@ function SiteAccess({
   token: string;
   onChanged: () => void;
 }) {
-  const [roles, setRoles] = useState<StaffRoleName[]>([...member.roles]);
+  const [role, setRole] = useState(currentRole(member.roles));
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -285,11 +248,11 @@ function SiteAccess({
 
   return (
     <section aria-label={site.name} className="flex flex-col gap-3 rounded-lg border p-4">
-      <RoleChoices
+      <RoleChoice
         legend={site.name}
-        roles={roles}
+        value={role}
         disabled={busy || confirming}
-        onChange={setRoles}
+        onChange={setRole}
       />
       {confirming ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -316,16 +279,17 @@ function SiteAccess({
         <div className="flex gap-2">
           <Button
             size="sm"
-            disabled={busy || !roles.length || sameRoles(roles, member.roles)}
+            disabled={busy || !role || (member.roles.length === 1 && member.roles[0] === role)}
             onClick={() =>
+              role &&
               void run(
-                setMemberRoles(token, site.id, member.membershipId, roles),
-                `${person}’s roles on ${site.name} were saved.`,
-                'change their roles',
+                setMemberRoles(token, site.id, member.membershipId, [role]),
+                `${person}’s role on ${site.name} was saved.`,
+                'change their role',
               )
             }
           >
-            Save roles
+            Save role
           </Button>
           <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(true)}>
             Remove

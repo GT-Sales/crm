@@ -70,7 +70,7 @@ open (only the card is refused; the chat stays), and the wider reads. Every
 journey makes its own leads through the website's intake, and the file sorts
 last (`zz-`) so the lead counts the other suites assert are unchanged when it
 runs. Besides the session verifier the harness has a second token for the
-seeded colleague (Leads role) and one test-only route in front of the app,
+seeded colleague (an Agent, stored as `leads`) and one test-only route in front of the app,
 `POST /__e2e/colleague-role`, that changes that colleague's role on CanadaWide.
 
 ## Google redirect rehearsal

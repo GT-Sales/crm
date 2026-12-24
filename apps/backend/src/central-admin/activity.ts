@@ -148,7 +148,8 @@ export function readSiteActivity(
       from app.staff_access_snapshot(${contextWorkspaceId}, ${uuidSql(actorId)}) access
       where app.central_admin_grant_status() = 'active'
     `);
-    if (!row || !decideAccess(parseStaffAccess(row), 'staff.remove').allowed) return undefined;
+    if (!row || !decideAccess(parseStaffAccess(row), 'staff.roles.manage').allowed)
+      return undefined;
     return rowsSchema.parse(row['entries']).map(({ micros, leadType, ...entry }) => ({
       micros,
       entry: {

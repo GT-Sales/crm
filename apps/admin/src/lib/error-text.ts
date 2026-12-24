@@ -116,7 +116,7 @@ const KNOWN: Record<string, string | ((action: string) => string)> = {
     'Some required documents are missing or not approved yet. Approve them on the Documents card, then try again.',
   document_override_reason_required: 'Write a reason for moving on without the documents.',
   documents_override_not_allowed:
-    'Only the owner or someone with the Orders role can move on without the documents. Ask them to do it.',
+    'Only the owner or a manager can move on without the documents. Ask them to do it.',
   cancellation_reason_required: 'Write a reason for cancelling, then try again.',
   external_ref_taken: 'Another lead already has that order number. Use a different one.',
   lead_id_taken: 'A lead with this id already exists. Reload the page.',

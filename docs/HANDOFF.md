@@ -138,9 +138,10 @@ ENV.md and set on Railway, Coolify or GitHub.
 
 ## 3. Waiting for the owner
 
-- **Migrations 0068 and 0069** (staff photos). Not applied. Until then nobody is
-  asked for a name and photo, and people show as initials. _How:_
-  [database runbook](RUNBOOKS/database.md#0068-and-0069-staff-photos).
+- **Three staff roles: migrations 0072 and 0073**. Not applied. The order
+  matters: 0072 (the `manager` value) before the backend is deployed, 0073
+  (Hiring members become agents) after it is live. _How:_
+  [database runbook](RUNBOOKS/database.md#0072-and-0073-three-staff-roles).
 - **Migration 0048**. Not applied: the tool asked for the owner's confirmation
   and got no answer. Nothing breaks without it; a rescued Get Canada Sim order
   whose name or email is completed later is still not copied to the old admin.
@@ -154,11 +155,6 @@ ENV.md and set on Railway, Coolify or GitHub.
   applied to the hosted database. Apply both after 0048 and 0049 before
   enabling confirmation links on Get Canada Sim.
   [RUNBOOKS/database.md](RUNBOOKS/database.md#0050-and-0051-not-applied-yet).
-- **Migrations 0070 and 0071** (the apps automations send leads to). Not
-  applied. Until they are, the **Send to another app** step says it is not set
-  up; nothing else depends on them, so they may go before or after the
-  release. _How:_ apply 0070, then 0071, each with its tracker row, as the
-  [database runbook](RUNBOOKS/database.md) describes.
 - **Careers: deploy, open the job, switch the website on**. Migrations 0052
   and 0053 were applied and the Cold Callers job pre-loaded as a draft on
   2026-12-09. Left: deploy the CRM, open the job under Hiring, check Settings
@@ -171,14 +167,11 @@ ENV.md and set on Railway, Coolify or GitHub.
   (migrations 0054 and 0055 applied with their tracker rows; Magic Link and
   Confirm signup templates carry `{{ .Token }}`; OTP expiry 3600 s, length 6).
   Left: invite a spare address and walk through `/join` once.
-- **The Hiring role**: migration 0056 applied 2026-12-13 (57 tracker rows).
 - **Site branding** (Settings → Branding): migrations 0057 and 0058 applied
   2026-12-17 (59 tracker rows). Left: each site's owner picks its colour and
   logo.
 - **Hiring stages** "Called for interview" and "No show": migration 0059 applied
   2026-12-20 (60 tracker rows).
-  A site's `hiring` row in `app.roles` is created by the first invitation
-  that names the role.
 - **Does either site have a contact form?** `contact_message` is on all four
   active keys as a precaution. _How:_ Confirm; remove the type from a key that
   does not need it.
@@ -236,9 +229,7 @@ ENV.md and set on Railway, Coolify or GitHub.
   [RUNBOOKS/intake-check.md](RUNBOOKS/intake-check.md), "The controlled
   failure". Record the result here.
 - **Automations**. On for USA Wide only. _How:_ Turn a ready-made email on only after
-  checking the website does not send the same email. Decide whether the Orders
-  role alone may override the documents check (today it also needs
-  `lead.manage`).
+  checking the website does not send the same email.
 - **Team**. The other admins are not invited. _How:_ Settings → Team (after
   the 0055 step above): each gets an email with a link to `/join`, where they
   enter their email, a one-time code, their name and a password. An

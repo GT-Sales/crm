@@ -354,12 +354,38 @@ describe('protected staff routes', () => {
         authorization: 'Bearer token',
         'content-type': 'application/json',
       },
-      body: JSON.stringify({ email: 'new.staff@example.test', roles: ['orders'] }),
+      body: JSON.stringify({ email: 'new.staff@example.test', roles: ['leads'] }),
     });
 
     expect(response.status).toBe(201);
     expect(inviteStaffResponseSchema.parse(await response.json()).status).toBe('pending');
     expect(store.inviteStaff).toHaveBeenCalledOnce();
+  });
+
+  it('lets a manager invite agents and nobody else, and refuses the retired roles', async () => {
+    const invite = async (roles: string[]) =>
+      (
+        await fetch(`${baseUrl}/api/v1/staff/workspaces/${WORKSPACE}/invitations`, {
+          method: 'POST',
+          headers: { authorization: 'Bearer token', 'content-type': 'application/json' },
+          body: JSON.stringify({ email: 'new.staff@example.test', roles }),
+        })
+      ).status;
+    store.access = { ...store.access, roles: ['manager'] };
+    for (const roles of [['owner'], ['manager'], ['leads', 'manager']]) {
+      expect(await invite(roles)).toBe(403);
+    }
+    expect(store.inviteStaff).not.toHaveBeenCalled();
+    expect(await invite(['leads'])).toBe(201);
+
+    store.access = { ...store.access, roles: ['owner'] };
+    expect(await invite(['manager'])).toBe(201);
+    for (const role of ['orders', 'partners', 'finance', 'content', 'viewer', 'hiring']) {
+      expect(await invite([role])).toBe(400);
+    }
+    store.access = { ...store.access, roles: ['leads'] };
+    expect(await invite(['leads'])).toBe(403);
+    expect(store.inviteStaff).toHaveBeenCalledTimes(2);
   });
 
   it('lists pending invitations for an owner', async () => {
@@ -620,31 +646,38 @@ describe('PUT /workspaces/:workspaceId/memberships/:membershipId/roles', () => {
     });
 
   it("replaces a member's roles for an owner", async () => {
-    const response = await put({ roles: ['leads', 'hiring'] });
+    const response = await put({ roles: ['manager'] });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       membershipId: TARGET,
-      roles: ['leads', 'hiring'],
+      roles: ['manager'],
     });
     expect(store.setMemberRoles).toHaveBeenCalledWith(
       expect.objectContaining({
         actorId: ACTOR,
         workspaceId: WORKSPACE,
         membershipId: TARGET,
-        roleNames: ['leads', 'hiring'],
+        roleNames: ['manager'],
       }),
     );
   });
 
   it('refuses anyone who is not an owner, before touching the store', async () => {
-    store.access = { ...store.access, roles: ['leads'] };
-    const response = await put({ roles: ['viewer'] });
-    expect(response.status).toBe(403);
+    for (const role of ['manager', 'leads'] as const) {
+      store.access = { ...store.access, roles: [role] };
+      expect((await put({ roles: ['leads'] })).status).toBe(403);
+    }
     expect(store.setMemberRoles).not.toHaveBeenCalled();
   });
 
   it('refuses an empty, repeated or unknown role list', async () => {
-    for (const body of [{ roles: [] }, { roles: ['leads', 'leads'] }, { roles: ['admin'] }, {}]) {
+    for (const body of [
+      { roles: [] },
+      { roles: ['leads', 'leads'] },
+      { roles: ['admin'] },
+      { roles: ['viewer'] },
+      {},
+    ]) {
       expect((await put(body)).status).toBe(400);
     }
     expect(store.setMemberRoles).not.toHaveBeenCalled();
@@ -659,7 +692,7 @@ describe('PUT /workspaces/:workspaceId/memberships/:membershipId/roles', () => {
     ];
     for (const [result, status] of cases) {
       store.setMemberRoles.mockResolvedValueOnce(result);
-      expect((await put({ roles: ['viewer'] })).status).toBe(status);
+      expect((await put({ roles: ['leads'] })).status).toBe(status);
     }
   });
 });

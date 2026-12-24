@@ -1,12 +1,19 @@
 import { z } from 'zod';
 
-import { membershipStatuses, staffPermissionNames, staffRoleNames } from '@gt-sales/types';
+import {
+  assignableStaffRoleNames,
+  membershipStatuses,
+  staffPermissionNames,
+  staffRoleNames,
+} from '@gt-sales/types';
 
 import { domainErrorCodeSchema, errorDetailsSchema, requestIdSchema } from './common';
 import { siteBrandingSchema } from './site-branding';
 import { websiteAuthErrorCodeSchema } from './website-auth';
 
 export const staffRoleNameSchema = z.enum(staffRoleNames);
+/** The roles someone may be given now; the retired ones are only read. */
+export const assignableStaffRoleNameSchema = z.enum(assignableStaffRoleNames);
 export const staffPermissionNameSchema = z.enum(staffPermissionNames);
 export const membershipStatusSchema = z.enum(membershipStatuses);
 
@@ -118,7 +125,7 @@ export type StaffWorkspaceAccessResponse = z.infer<typeof staffWorkspaceAccessRe
 
 export const inviteStaffRequestSchema = z.object({
   email: z.email().max(254),
-  roles: z.array(staffRoleNameSchema).min(1).max(staffRoleNames.length),
+  roles: z.array(assignableStaffRoleNameSchema).min(1).max(assignableStaffRoleNames.length),
 });
 
 export type InviteStaffRequest = z.infer<typeof inviteStaffRequestSchema>;
@@ -180,9 +187,9 @@ export type RevokeStaffResponse = z.infer<typeof revokeStaffResponseSchema>;
 export const setMemberRolesRequestSchema = z
   .object({
     roles: z
-      .array(staffRoleNameSchema)
+      .array(assignableStaffRoleNameSchema)
       .min(1)
-      .max(staffRoleNames.length)
+      .max(assignableStaffRoleNames.length)
       .refine((roles) => new Set(roles).size === roles.length, 'roles must not repeat'),
   })
   .strict();

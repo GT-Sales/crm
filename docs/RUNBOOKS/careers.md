@@ -2,13 +2,10 @@
 
 The GT Sales website's careers pages (`/careers`, `/careers/<slug>`) read open job
 posts from the CRM and send applications back to it. Staff work both under
-**Hiring** in the sidebar. Only owners and members with the **Hiring** role
-see it (`hiring.manage`); the backend checks this on every call. To give
-someone Hiring without making them an owner, invite them with the Hiring
-role, or choose **Edit access** beside an existing member (Settings → Team).
-A member who holds only the Hiring role sees just Hiring and Settings (General
-and Team): no Dashboard, Leads, Tasks, Mail, Analytics, Automations, Ask AI or
-lead search, and they land on Hiring after signing in.
+**Hiring** in the sidebar. Owners, managers and agents of the site see it
+(`hiring.manage`); the backend checks this on every call. There is no separate
+Hiring role: invite someone as an Agent under Settings → Team, and they work
+both the site's leads and its hiring.
 
 In Hiring → Applications, use **Filter** beside the tabs to narrow the list by
 job, stage (Table only), or applicants who answered “No.” Remove an active filter

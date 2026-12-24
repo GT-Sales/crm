@@ -711,9 +711,9 @@ databaseTest('leads export (POST /leads/export against the database)', () => {
       'openTaskCount',
       'noteCount',
     ];
-    // Leads, Orders and Finance see contacts, forms and orders, but not money.
+    // With the bulk export permission these see contacts, forms and orders, but not money.
     for (const role of ['leads', 'orders', 'finance'] as const) {
-      as(role);
+      as(role, [{ name: 'bulk_export', effect: 'allow' }]);
       const { sheets } = await exportSheets(byFilter({ type: 'sim_order' }, everything));
       const [first] = sheets;
       if (!first) throw new Error('expected a sheet');

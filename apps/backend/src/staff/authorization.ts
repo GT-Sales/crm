@@ -10,7 +10,12 @@ const tuple = <const Values extends readonly string[]>(...values: Values): Value
 const actionNames = tuple(
   'workspace.read',
   'lead.manage',
+  // Archiving and restoring leads: the owner and managers (owner, 24 Dec 2026).
+  'lead.archive',
+  // Approving or rejecting a lead's documents.
   'order.manage',
+  // Adding and changing the site's plans: the owner and managers.
+  'plan.manage',
   'staff.invite',
   'staff.remove',
   'staff.roles.manage',
@@ -20,29 +25,27 @@ const actionNames = tuple(
   'record.delete',
   'invoice.approve',
   'integration.manage',
-  // Opening a sealed value (a customer's SIN). No role but owner has it, and no
-  // individual permission grants it.
+  // Opening a sealed value (a customer's SIN), audited each time. Every role in
+  // use has it (owner, 24 Dec 2026); no individual permission grants it.
   'sensitive.reveal',
   // Defining the site's properties and record layouts (custom properties,
   // built-in relabels and hides). Owner only; no individual permission grants it.
   'property.manage',
   // Moving an order on without its required documents approved, with a reason.
-  // The owner and the Orders role have it; no individual permission grants it.
+  // The owner and managers have it; no individual permission grants it.
   'order.override',
   // Seeing money: plan commissions, commission earned and expected, revenue
   // totals. Owner only; no individual permission grants it (owner, 8 Nov 2026).
   'revenue.view',
-  // Exporting leads to Excel (`POST /leads/export`). The roles that already
-  // see contact details have it (owner, Leads, Orders, Finance), since the
-  // file holds nothing the inbox and the lead page do not show them; the
+  // Exporting leads to Excel (`POST /leads/export`). Owner only (owner, 24 Dec
+  // 2026; until then every role that saw contact details had it); the
   // individual `bulk_export` permission grants it to anyone else (who then
   // gets only what the list shows their role: no contact, form or order
   // column) and, as a deny, takes it away (owner, 11 Nov 2026).
   'lead.export',
   // Hiring: the site's job posts and the applications its careers page sends
-  // (CVs, voice notes, applicants' contact details). The owner and the Hiring
-  // role have it; no individual permission grants it (owner, 9 Dec 2026; the
-  // Hiring role, 13 Dec 2026).
+  // (CVs, voice notes, applicants' contact details). Every role in
+  // use has it (owner, 24 Dec 2026); no individual permission grants it.
   'hiring.manage',
 );
 
@@ -52,10 +55,35 @@ const actions = (...values: StaffAction[]): ReadonlySet<StaffAction> => new Set(
 
 const roleActions = {
   owner: actions(...actionNames),
-  leads: actions('workspace.read', 'lead.manage', 'lead.export'),
-  orders: actions('workspace.read', 'order.manage', 'order.override', 'lead.export'),
+  // Runs the site's leads, plans, hiring and agents; no export, money, settings
+  // or role changes. `staff.invite` and `staff.remove` reach agents only
+  // (`mayGiveRoles` and staff/store.ts).
+  manager: actions(
+    'workspace.read',
+    'lead.manage',
+    'lead.archive',
+    'order.manage',
+    'order.override',
+    'plan.manage',
+    'document.download',
+    'sensitive.reveal',
+    'hiring.manage',
+    'staff.invite',
+    'staff.remove',
+  ),
+  // Shown as "Agent".
+  leads: actions(
+    'workspace.read',
+    'lead.manage',
+    'order.manage',
+    'document.download',
+    'sensitive.reveal',
+    'hiring.manage',
+  ),
+  // The roles below are retired: nobody can be given one any more.
+  orders: actions('workspace.read', 'order.manage', 'order.override'),
   partners: actions('workspace.read'),
-  finance: actions('workspace.read', 'financial.read', 'invoice.approve', 'lead.export'),
+  finance: actions('workspace.read', 'financial.read', 'invoice.approve'),
   content: actions('workspace.read'),
   viewer: actions('workspace.read'),
   // Job posts and applicants only: no lead, contact, order or money.
@@ -159,6 +187,19 @@ export function decideAccess(
     reason: individualAllowed ? 'individual_allowed' : 'role_allowed',
     access,
   };
+}
+
+/**
+ * Whether this member may invite someone with `roles`, or invite them again:
+ * whoever may change roles (the owner) may give any, a manager only Agent.
+ */
+export function mayGiveRoles(
+  access: StaffAccessSnapshot,
+  roles: readonly StaffRoleName[],
+): boolean {
+  if (!decideAccess(access, 'staff.invite').allowed) return false;
+  if (decideAccess(access, 'staff.roles.manage').allowed) return true;
+  return roles.length > 0 && roles.every((role) => role === 'leads');
 }
 
 /** Per-action authorization from a live membership read. */

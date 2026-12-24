@@ -760,7 +760,7 @@ databaseTest('central admin authorization with the runtime database role', () =>
             workspaceId: ownerSite,
             email,
             operation: 'invite',
-            roles: ['viewer'],
+            roles: ['leads'],
           }),
         });
         // Wait for this transaction to actually block the owner lock request.
@@ -801,7 +801,7 @@ databaseTest('central admin authorization with the runtime database role', () =>
         headers: { authorization: 'Bearer operator', 'content-type': 'application/json' },
         body: JSON.stringify({ workspaceId, email, ...changes }),
       });
-    const invite = { operation: 'invite', roles: ['viewer'] };
+    const invite = { operation: 'invite', roles: ['manager'] };
     expect((await call(ownerSite, invite)).status).toBe(403);
     await setGrant(true);
     try {
@@ -813,6 +813,7 @@ databaseTest('central admin authorization with the runtime database role', () =>
       expect((await call(viewerSite, invite)).status).toBe(403);
       expect((await call(foreignSite, invite)).status).toBe(403);
       expect((await call(ownerSite, { ...invite, roles: ['admin'] })).status).toBe(400);
+      expect((await call(ownerSite, { ...invite, roles: ['viewer'] })).status).toBe(400);
       const [first, retry] = await Promise.all([call(ownerSite, invite), call(ownerSite, invite)]);
       expect(first.status).toBe(200);
       const { membership } = await first.json();
@@ -831,10 +832,10 @@ databaseTest('central admin authorization with the runtime database role', () =>
       const update = {
         operation: 'update',
         membershipId: membership.membershipId,
-        roles: ['orders'],
+        roles: ['leads'],
       };
       expect((await call(second, update)).status).toBe(409);
-      expect((await (await call(ownerSite, update)).json()).membership.roles).toEqual(['orders']);
+      expect((await (await call(ownerSite, update)).json()).membership.roles).toEqual(['leads']);
       expect(
         (await call(ownerSite, { operation: 'revoke', membershipId: membership.membershipId }))
           .status,

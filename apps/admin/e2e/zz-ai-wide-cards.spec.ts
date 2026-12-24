@@ -619,7 +619,7 @@ test('the owner can switch an automation off with a card; a member without integ
     'It does nothing until you turn it on.',
   );
 
-  // Sam (Leads role, no integration access): the capabilities and the app offer no such card.
+  // Sam (an Agent, no integration access): the capabilities and the app offer no such card.
   const cardActions = async (bearer: string) =>
     aiCapabilitiesResponseSchema.parse(
       await (

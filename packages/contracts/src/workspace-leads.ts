@@ -393,12 +393,14 @@ export type SearchWorkspaceLeadsRequest = z.infer<typeof searchWorkspaceLeadsReq
  * What the caller may do with this workspace's leads, so the admin shows only
  * the controls that will work: `contacts` — see names, emails, phones, form
  * details, notes and tasks (and search); `manage` — change stage, assignee and
- * contact details, write notes and tasks, move to the trash.
+ * contact details, write notes and tasks; `archive` — archive and restore.
  */
 export const leadAccessSchema = z.object({
   contacts: z.boolean(),
   manage: z.boolean(),
-  /** May open a sealed identity number (a SIN): owners only. Absent means no. */
+  /** May archive and restore leads (`lead.archive`). Absent (an older backend) means as `manage`. */
+  archive: z.boolean().optional(),
+  /** May open a sealed identity number (`sensitive.reveal`). Absent means no. */
   revealSensitive: z.boolean().optional(),
   /** May email the lead's customer (works leads, and the site can send mail). Absent means no. */
   emailCustomer: z.boolean().optional(),

@@ -32,8 +32,8 @@ import { LoadingSkeleton } from '../crm/loading-skeleton';
 
 const price = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' });
 
-/** Roles whose members hold `order.manage`; the backend checks it again on every write. */
-const ORDER_MANAGER_ROLES = ['owner', 'orders'];
+/** Roles whose members hold `plan.manage`; the backend checks it again on every write. */
+const PLAN_MANAGER_ROLES = ['owner', 'manager'];
 
 /** What went wrong with a write, in words staff can act on. */
 function planError(error: unknown): string {
@@ -60,7 +60,7 @@ function activeFirst(plans: readonly Plan[]): Plan[] {
 /**
  * Settings → Plans: the plans the site sells, one list per order lead type.
  * Every member can read it; adding, editing and the Active switch show only to
- * members with `order.manage` (the owner and orders roles), which the backend
+ * members with `plan.manage` (the owner and managers), which the backend
  * checks again on every write.
  */
 export function PlansSettings({ workspaceSlug }: { workspaceSlug: string }): JSX.Element {
@@ -68,7 +68,7 @@ export function PlansSettings({ workspaceSlug }: { workspaceSlug: string }): JSX
   const workspace = staff.workspaces.find((item) => item.slug === workspaceSlug);
   const workspaceId = workspace?.id;
   const accessToken = staff.accessToken;
-  const canWrite = workspace?.roles.some((role) => ORDER_MANAGER_ROLES.includes(role)) ?? false;
+  const canWrite = workspace?.roles.some((role) => PLAN_MANAGER_ROLES.includes(role)) ?? false;
 
   const {
     plans,

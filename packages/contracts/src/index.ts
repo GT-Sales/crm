@@ -112,6 +112,7 @@ export {
   setMemberRolesResponseSchema,
   staffAuthErrorCodeSchema,
   staffPermissionNameSchema,
+  assignableStaffRoleNameSchema,
   staffRoleNameSchema,
   staffWorkspaceAccessResponseSchema,
   staffWorkspaceSchema,

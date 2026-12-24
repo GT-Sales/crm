@@ -52,7 +52,7 @@ import {
  */
 
 /** The action that guards Settings → Team member management (owner only, no permission grants it). */
-export const AI_USAGE_ACTION = 'staff.remove' as const;
+export const AI_USAGE_ACTION = 'staff.roles.manage' as const;
 
 /**
  * How long the usage page waits for the Gateway catalogue before it answers
