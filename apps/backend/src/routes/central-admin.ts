@@ -1,7 +1,12 @@
 import { centralStaffRequestSchema } from '@gt-sales/contracts';
 import { centralStaffAction, manageCentralStaff } from '../central-admin/staff.js';
 import { centralSalesRequestSchema, centralSalesResponseSchema } from '@gt-sales/contracts';
-import { activityCursor, compareActivity, readSiteActivity } from '../central-admin/activity.js';
+import {
+  activityCursor,
+  compareActivity,
+  readSiteActivity,
+  readStaffSignIns,
+} from '../central-admin/activity.js';
 import { readSiteOverview } from '../central-admin/overview.js';
 import { readSitePeople } from '../central-admin/people.js';
 import { readSiteCounts } from '../analytics/store.js';
@@ -301,7 +306,7 @@ export function createCentralAdminRouter(options: {
         sendStaffAuthError(res, req.id, 'invalid_request', 400);
         return;
       }
-      const { kind, workspaceId, cursor } = query.data;
+      const { kind, workspaceId, actorId: person, cursor } = query.data;
       const [allowed, workspaces] = await Promise.all([
         authorize(actorId, req.id, { action: 'central.activity' }),
         options.grants.listSites(actorId),
@@ -313,13 +318,17 @@ export function createCentralAdminRouter(options: {
       // A site that is not theirs, or that they do not own, simply has no entries.
       const chosen = workspaces.filter((site) => !workspaceId || site.id === workspaceId);
       const found = [];
-      for (let i = 0; i < chosen.length; i += SITES_AT_ONCE) {
-        const batch = chosen.slice(i, i + SITES_AT_ONCE);
-        const rows = await Promise.all(
-          batch.map((site) => readSiteActivity(actorId, site.id, kind, cursor)),
-        );
-        for (const row of rows) if (row) found.push(...row);
-      }
+      // A sign-in is to the whole CRM, so it is not one site's activity.
+      if ((kind === 'staff' || kind === 'sign_ins') && !workspaceId)
+        found.push(...(await readStaffSignIns(actorId, cursor, person)));
+      if (kind !== 'sign_ins')
+        for (let i = 0; i < chosen.length; i += SITES_AT_ONCE) {
+          const batch = chosen.slice(i, i + SITES_AT_ONCE);
+          const rows = await Promise.all(
+            batch.map((site) => readSiteActivity(actorId, site.id, kind, cursor, person)),
+          );
+          for (const row of rows) if (row) found.push(...row);
+        }
       found.sort(compareActivity);
       const page = found.slice(0, CENTRAL_ACTIVITY_PAGE);
       const last = page.at(-1);

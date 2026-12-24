@@ -138,6 +138,9 @@ ENV.md and set on Railway, Coolify or GitHub.
 
 ## 3. Waiting for the owner
 
+- **Migrations 0066 and 0067** (staff logins in the central admin). Not
+  applied. Until then Staff activity lists changes but no logins. _How:_
+  [database runbook](RUNBOOKS/database.md#0066-and-0067-staff-sign-ins).
 - **Migration 0048**. Not applied: the tool asked for the owner's confirmation
   and got no answer. Nothing breaks without it; a rescued Get Canada Sim order
   whose name or email is completed later is still not copied to the old admin.

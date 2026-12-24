@@ -213,7 +213,7 @@ databaseTest('automation flows tables and migrations 0019 and 0020', () => {
       where schemaname = 'app' and policyname like '%\\_backup\\_reader\\_read'
         and 'backup_reader' = any (roles)
     `;
-    expect(backupPolicies?.count).toBe(58);
+    expect(backupPolicies?.count).toBe(59);
   });
 
   it('app_runtime may select, insert and update versions, waits and timers, update five columns of runs, insert step runs, and never delete; backup_reader reads all four', async () => {

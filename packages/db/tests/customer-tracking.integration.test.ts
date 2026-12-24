@@ -177,7 +177,7 @@ databaseTest('customer tracking tables, held files and migration 0018', () => {
       where schemaname = 'app' and policyname like '%\\_backup\\_reader\\_read'
         and 'backup_reader' = any (roles)
     `;
-    expect(backupPolicies?.count).toBe(58);
+    expect(backupPolicies?.count).toBe(59);
   });
 
   it('app_runtime may select, insert and update the tracking tables; backup_reader may read them', async () => {

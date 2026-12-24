@@ -1,5 +1,6 @@
 export {
   CENTRAL_ACTIVITY_PAGE,
+  STAFF_SIGNED_IN,
   CENTRAL_OVERVIEW_DAYS,
   centralActivityEntrySchema,
   centralActivityQuerySchema,
