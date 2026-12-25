@@ -200,6 +200,9 @@ const KNOWN: Record<string, string | ((action: string) => string)> = {
     'This site has as many connected apps as it can hold. Remove one you no longer use first.',
   connection_secret_required:
     'Enter the key again. The saved one is only ever sent to the address it was added for.',
+  app_key_not_found: `This key no longer exists. ${RELOAD}`,
+  app_key_limit_reached:
+    'This site has as many app keys as it can hold. Remove one you no longer use first.',
   automation_not_found: `This automation no longer exists. ${RELOAD}`,
   automation_limit_reached:
     'This site has as many automations as it can hold. Archive one you no longer use first.',

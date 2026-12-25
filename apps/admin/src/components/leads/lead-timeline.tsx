@@ -577,7 +577,9 @@ export function LeadTimeline({
                     ? 'Customer'
                     : approvingMember
                       ? memberName(approvingMember)
-                      : actorName(activity.actorId, members)}
+                      : activity.appName
+                        ? `App: ${activity.appName}`
+                        : actorName(activity.actorId, members)}
                   {activity.viaAi && !activity.automation ? (
                     <span className="text-xs font-normal text-primary"> · via Ask AI</span>
                   ) : null}

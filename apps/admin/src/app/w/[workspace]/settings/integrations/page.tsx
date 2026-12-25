@@ -1,5 +1,6 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@gt-sales/ui';
 
+import { ConnectedApps } from '../../../../../components/connected-apps';
 import { ServiceCredentialsManager } from '../../../../../components/service-credentials-manager';
 
 export default async function IntegrationsSettingsPage({
@@ -14,9 +15,10 @@ export default async function IntegrationsSettingsPage({
         <CardTitle asChild>
           <h1>Integrations</h1>
         </CardTitle>
-        <CardDescription>Manage this website’s connection to your CRM.</CardDescription>
+        <CardDescription>Connect other apps and this website to your CRM.</CardDescription>
       </CardHeader>
       <CardContent className="crm-settings-sections flex flex-col gap-10">
+        <ConnectedApps workspaceSlug={workspace} />
         <ServiceCredentialsManager workspaceSlug={workspace} />
       </CardContent>
     </Card>

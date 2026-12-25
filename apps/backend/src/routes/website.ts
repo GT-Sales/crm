@@ -180,7 +180,7 @@ function documentsDependencies(): Pick<WebsiteRouteDependencies, 'documents'> {
  * Each failure is logged with scrubbed identifiers only.
  */
 export function failRequest(req: Request, res: Response, route: string, error: unknown): void {
-  const workspaceId = req.websiteContext?.workspaceId;
+  const workspaceId = req.websiteContext?.workspaceId ?? req.appContext?.workspaceId;
   if (isConnectionLevelError(error)) {
     logRequestError({
       requestId: req.id,

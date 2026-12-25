@@ -48,7 +48,7 @@ import {
 import { iso } from './staff-queries.js';
 import { selectWorkspaceTasks, toLeadActivity, type ActivityRow } from './lead-work-queries.js';
 import { LeadReads } from './work-reads.js';
-import type { Scope, WriteScope } from '../tenant-scope.js';
+import { auditActorLabel, entryApp, type Scope, type WriteScope } from '../tenant-scope.js';
 import { cancelLeadWork } from '../automations/records.js';
 import {
   type AiLeadUpdateConfirmOutcome,
@@ -805,7 +805,11 @@ export class DatabaseLeadWorkStore extends LeadReads implements LeadWorkStore {
           actorId: input.actorId,
           kind: 'note',
           body: input.body,
-          ...(input.creationId ? { data: { viaAi: true } } : {}),
+          ...(input.app
+            ? { data: entryApp(input) }
+            : input.creationId
+              ? { data: { viaAi: true } }
+              : {}),
         })
         .returning(ACTIVITY_RETURNING);
       if (!entry) throw new Error('activity insert did not return a row');
@@ -817,14 +821,14 @@ export class DatabaseLeadWorkStore extends LeadReads implements LeadWorkStore {
       await tx.insert(auditEvents).values({
         workspaceId: input.workspaceId,
         actorId: input.actorId,
-        actorLabel: 'staff actor',
+        actorLabel: auditActorLabel(input),
         action: 'lead.note_added',
         entity: 'lead',
         entityId: input.leadId,
         requestId: input.requestId,
         after: {
           activityId: entry.id,
-          ...(input.creationId === undefined ? {} : { aiActionId: input.creationId }),
+          ...(input.creationId === undefined || input.app ? {} : { aiActionId: input.creationId }),
           ...(input.aiCardId === undefined ? {} : { aiCardId: input.aiCardId }),
         },
       });
@@ -866,6 +870,7 @@ export class DatabaseLeadWorkStore extends LeadReads implements LeadWorkStore {
         workspaceId: input.workspaceId,
         actorId: input.actorId,
         requestId: input.requestId,
+        ...(input.app ? { app: input.app } : {}),
         leadId: input.leadId,
         title: input.title,
         dueAt: input.dueAt ?? null,

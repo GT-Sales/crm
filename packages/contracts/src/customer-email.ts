@@ -286,6 +286,8 @@ export const customerEmailJobPayloadSchema = z
       })
       .strict(),
     test: z.literal(true).optional(),
+    /** A follow-up's one-click unsubscribe address, already in the rendered mail; absent for other mail. */
+    unsubscribeUrl: httpsUrlSchema.optional(),
   })
   .strict();
 export type CustomerEmailJobPayload = z.infer<typeof customerEmailJobPayloadSchema>;

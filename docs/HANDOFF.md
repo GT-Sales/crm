@@ -142,6 +142,10 @@ ENV.md and set on Railway, Coolify or GitHub.
 
 ## 3. Waiting for the owner
 
+- **Connected apps** (Settings → Integrations): migrations 0074 and 0075 not
+  applied. Until then the page says it is not switched on and nothing is sent.
+  _How:_ [RUNBOOKS/database.md](RUNBOOKS/database.md), then
+  [RUNBOOKS/connected-apps.md](RUNBOOKS/connected-apps.md).
 - **Migration 0048**. Not applied: the tool asked for the owner's confirmation
   and got no answer. Nothing breaks without it; a rescued Get Canada Sim order
   whose name or email is completed later is still not copied to the old admin.
@@ -190,15 +194,8 @@ ENV.md and set on Railway, Coolify or GitHub.
   directly. _How:_ Vercel → CanadaWide → Environment Variables:
   `CRM_ID_STEP=on` for Production, redeploy. Then drop the last two anonymous
   policies (§5).
-- **CanadaWide's last old-admin data**. Two scripts, prepared and not run: the
-  ID photos only the old admin holds, and the new-lead email. _How:_
-  [RUNBOOKS/legacy-import.md](RUNBOOKS/legacy-import.md#leaving-the-old-admin).
 - **CanadaWide's email style**. Not recorded as set. _How:_ Settings → Email →
   Style "Website hero", brand colour `#0966ff`, accent `#c0ff72`.
-- **CanadaWide intake fallback**. Prepared, not applied. CanadaWide's side is
-  on its branch `claude/crm-intake-fallback`. _How:_
-  [RUNBOOKS/intake-fallback.md](RUNBOOKS/intake-fallback.md), "Switching it
-  on".
 - **`AI_ACTION_SIGNING_SECRET`**. Not confirmed as set. Until it is, the
   Gateway key signs AI cards and the startup log warns. _How:_ ENV.md,
   Railway.

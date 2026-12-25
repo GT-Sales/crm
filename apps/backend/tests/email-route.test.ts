@@ -4,7 +4,8 @@ import { createApp } from '../src/app.js';
 import { MachineRegistry } from '../src/machines/registry.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { buildUnsubscribeToken, type EmailRouteDependencies } from '../src/routes/email.js';
+import { buildUnsubscribeToken } from '../src/email/unsubscribe.js';
+import type { EmailRouteDependencies } from '../src/routes/email.js';
 import { hashContact } from '../src/email/hash.js';
 import type {
   ApplyProviderEventOutcome,

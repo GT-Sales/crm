@@ -41,7 +41,8 @@ import { submittedAtReady } from './submitted-at-schema.js';
 import { isClosingStage } from './types.js';
 import { selectLeadDetail } from './staff-queries.js';
 import { selectTask, toLeadActivity } from './lead-work-queries.js';
-import type { WriteScope } from '../tenant-scope.js';
+import { emitAppEvent, type AppEventInput } from '../apps/emit.js';
+import { auditActorLabel, entryApp, type WriteScope } from '../tenant-scope.js';
 import { upsertContact } from './store.js';
 import {
   type TaskOutcome,
@@ -290,7 +291,7 @@ async function auditLead(
   await tx.insert(auditEvents).values({
     workspaceId: scope.workspaceId,
     actorId: scope.actorId,
-    actorLabel: automation ? 'automation' : 'staff actor',
+    actorLabel: automation ? 'automation' : auditActorLabel(scope),
     action,
     entity: 'lead',
     entityId: scope.leadId,
@@ -337,13 +338,13 @@ export async function insertLeadTask(
     leadId: input.leadId,
     dueAt: input.dueAt,
     assignedActorId: input.assignedActorId,
-    ...(input.creationId === undefined ? {} : { aiActionId: input.creationId }),
+    ...(input.creationId === undefined || input.app ? {} : { aiActionId: input.creationId }),
     ...(input.aiCardId === undefined ? {} : { aiCardId: input.aiCardId }),
   };
   await tx.insert(auditEvents).values({
     workspaceId: input.workspaceId,
     actorId: input.actorId,
-    actorLabel: input.automation ? 'automation' : 'staff actor',
+    actorLabel: input.automation ? 'automation' : auditActorLabel(input),
     action: 'lead.task_created',
     entity: 'lead_task',
     entityId: row.id,
@@ -748,6 +749,7 @@ export async function applyLeadUpdate(
           ...entry.data,
           ...entryAutomation(automation),
           ...(context.aiActionId && !automation ? { viaAi: true } : {}),
+          ...(automation ? {} : entryApp(input)),
         },
       })),
     )
@@ -762,6 +764,31 @@ export async function applyLeadUpdate(
         reason: override.reason,
       },
     });
+  }
+
+  // The site's connected apps are told of the same entries, in this transaction.
+  const by: AppEventInput['by'] = automation
+    ? { kind: 'automation', name: automation.name }
+    : input.app
+      ? { kind: 'app', name: input.app.name }
+      : { kind: 'staff', name: null };
+  for (const row of inserted) {
+    const told = { leadId: input.leadId, eventId: row.id, at: row.createdAt, by };
+    if (isStoredObject(row.data) && row.data['event'] === 'submitted') {
+      await emitAppEvent(tx, input.workspaceId, { ...told, event: 'lead.created' });
+    } else if (row.kind === 'status_change' && set.stage !== undefined) {
+      await emitAppEvent(tx, input.workspaceId, {
+        ...told,
+        event: 'lead.status_changed',
+        status: { from: lead.stage, to: set.stage },
+      });
+    } else if (row.kind === 'edit') {
+      await emitAppEvent(tx, input.workspaceId, {
+        ...told,
+        event: 'lead.updated',
+        fields: changedFields,
+      });
+    }
   }
 
   // The flows of the stage entered, from the lead as just written; each

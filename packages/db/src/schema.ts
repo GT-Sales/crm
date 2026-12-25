@@ -3359,6 +3359,74 @@ export const automationConnections = appSchema
   .enableRLS();
 
 /**
+ * What a connected app is told about the site's leads (migrations 0074 and
+ * 0075): the events of `APP_EVENTS` (packages/contracts/src/connected-apps.ts)
+ * one connection subscribed to. No row, or an empty list, is told nothing.
+ */
+export const appSubscriptions = appSchema
+  .table(
+    'app_subscriptions',
+    {
+      connectionId: uuid('connection_id')
+        .primaryKey()
+        .references(() => automationConnections.id, { onDelete: 'cascade' }),
+      workspaceId: uuid('workspace_id')
+        .notNull()
+        .references(() => workspaces.id, { onDelete: 'cascade' }),
+      events: text('events').array().notNull(),
+      updatedBy: uuid('updated_by').notNull(),
+      updatedAt: updatedAt(),
+    },
+    (table) => [
+      index('app_subscriptions_workspace_idx').on(table.workspaceId),
+      check(
+        'app_subscriptions_events_check',
+        sql`${table.events} <@ array['lead.created', 'lead.status_changed', 'lead.updated', 'lead.replied', 'lead.unsubscribed']::text[]`,
+      ),
+      tenantPolicy('app_subscriptions_tenant_policy', table.workspaceId),
+      backupReadPolicy('app_subscriptions'),
+    ],
+  )
+  .enableRLS();
+
+/**
+ * The keys other apps work a site's leads with (`/api/v1/apps`). Only the
+ * SHA-256 of a key is kept. A key's row id is the actor of everything done
+ * with it, so a row is revoked, never deleted.
+ */
+export const appKeys = appSchema
+  .table(
+    'app_keys',
+    {
+      id: uuid('id').defaultRandom().primaryKey(),
+      workspaceId: uuid('workspace_id')
+        .notNull()
+        .references(() => workspaces.id, { onDelete: 'cascade' }),
+      name: text('name').notNull(),
+      secretHash: text('secret_hash').notNull(),
+      permissions: text('permissions').array().notNull(),
+      lastUsedAt: timestamp('last_used_at', { withTimezone: true, mode: 'date' }),
+      createdBy: uuid('created_by').notNull(),
+      createdAt: createdAt(),
+      revokedAt: timestamp('revoked_at', { withTimezone: true, mode: 'date' }),
+    },
+    (table) => [
+      // A key resolves to one site before any tenant context exists.
+      unique('app_keys_secret_hash_unique').on(table.secretHash),
+      index('app_keys_workspace_idx').on(table.workspaceId),
+      check('app_keys_name_check', sql`char_length(${table.name}) between 1 and 80`),
+      check('app_keys_secret_hash_check', sql`${table.secretHash} ~ '^[0-9a-f]{64}$'`),
+      check(
+        'app_keys_permissions_check',
+        sql`cardinality(${table.permissions}) > 0 and ${table.permissions} <@ array['leads:read', 'leads:write', 'notes:write', 'tasks:write', 'emails:send']::text[]`,
+      ),
+      tenantPolicy('app_keys_tenant_policy', table.workspaceId),
+      backupReadPolicy('app_keys'),
+    ],
+  )
+  .enableRLS();
+
+/**
  * The Ask AI models a site's owner allows (Settings → AI models, migration
  * 0040): up to 8 Gateway model ids, each with the catalogue's name as its
  * label when it was saved, and the one that serves a turn nobody chose a

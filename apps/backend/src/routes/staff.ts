@@ -28,9 +28,11 @@ import {
 import { isConnectionLevelError, logRequestError } from '../http/logger.js';
 import { sendStaffAuthError } from '../http/staff-errors.js';
 import { sensitiveFieldsKey } from '../crypto/cipher.js';
+import { DatabaseConnectedAppStore, type ConnectedAppStore } from '../apps/keys.js';
 import { DatabaseConnectionStore, type ConnectionStore } from '../automations/connection-store.js';
 import { staffNotificationEnvironmentFromEnv } from '../automations/staff-notification.js';
 import { createAutomationConnectionRoutes } from './automation-connections.js';
+import { createConnectedAppRoutes } from './connected-apps.js';
 import { DatabaseFlowStore, type FlowStore } from '../automations/flow-store.js';
 import {
   customerEmailEnvironmentFromEnv,
@@ -135,6 +137,8 @@ export interface StaffRouteDependencies {
   flowStore?: FlowStore;
   /** The apps automations send leads to; the database store when absent. */
   connectionStore?: ConnectionStore;
+  /** What connected apps are told, and their keys; by default the database's. */
+  connectedAppStore?: ConnectedAppStore;
   /** Documents → review queue; the database store when absent. */
   documentReviewQueue?: DocumentReviewQueueStore;
   mailbox?: MailboxStore;
@@ -589,6 +593,14 @@ export function createStaffRouter(dependencies: StaffRouteDependencies): Router 
       decide,
       reportFailure,
       ...(dependencies.rateLimit === undefined ? {} : { rateLimit: dependencies.rateLimit }),
+    }),
+  );
+
+  router.use(
+    createConnectedAppRoutes({
+      store: dependencies.connectedAppStore ?? new DatabaseConnectedAppStore(),
+      decide,
+      reportFailure,
     }),
   );
 

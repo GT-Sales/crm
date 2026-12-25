@@ -519,6 +519,20 @@
       "when": 1798097308318,
       "tag": "0073_agents_from_hiring",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798173170520,
+      "tag": "0074_connected_apps",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1798173172001,
+      "tag": "0075_connected_apps_runtime",
+      "breakpoints": true
     }
   ]
 }

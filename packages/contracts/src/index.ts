@@ -521,6 +521,7 @@ export {
 
 export * from './automation-keys';
 export * from './automation-connections';
+export * from './connected-apps';
 export * from './automation-flows';
 export * from './automation-api';
 

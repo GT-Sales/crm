@@ -22,9 +22,10 @@ describe('OpenAPI generation', () => {
     expect(asObject(doc['info'])['version']).toBe('9.9.9');
   });
 
-  it('declares the three security schemes', () => {
+  it('declares the four security schemes', () => {
     const schemes = asObject(asObject(doc['components'])['securitySchemes']);
     expect(Object.keys(schemes).sort()).toEqual([
+      'appKey',
       'machineSignature',
       'staffSession',
       'websiteCredential',
