@@ -112,6 +112,14 @@ describe('lead_customer_email', () => {
     expect(context.prepared).toHaveLength(1);
   });
 
+  it('sends a follow-up as marketing, with its unsubscribe link', async () => {
+    const context = setup();
+    const unsubscribeUrl = 'https://api.example.test/api/v1/email/unsubscribe?token=abc';
+    await context.handler(job({ payload: { ...payload, unsubscribeUrl } }));
+    expect(context.sent[0]).toMatchObject({ unsubscribeUrl });
+    expect(context.prepared[0]).toMatchObject({ messageClass: 'marketing' });
+  });
+
   it('is an outbox job type', () => {
     expect(outboxJobTypes).toContain('lead_customer_email');
     // The SIM number mail is a site template now; its old job type is gone.

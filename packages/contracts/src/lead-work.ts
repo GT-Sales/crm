@@ -88,6 +88,8 @@ const activityBase = {
   automation: automationKeySchema.optional(),
   /** That flow's name when it wrote the entry, so the timeline reads "by automation <name>". */
   automationName: z.string().min(1).max(80).optional(),
+  /** The connected app whose key wrote the entry, by the key's name then. */
+  appName: z.string().min(1).max(80).optional(),
 };
 
 /** A value a customer filled in is kept on the timeline cut to this many characters. */

@@ -36,6 +36,18 @@ export interface WebsiteCredentialResolution {
   revoked: boolean;
 }
 
+/** A connected app's key as the pre-tenant lookup answers it (migration 0075). */
+export interface AppKeyResolution {
+  /** The key's own row id, the actor of what is done with it. */
+  keyId: string;
+  workspaceId: string;
+  name: string;
+  permissions: string[];
+  revoked: boolean;
+  /** Its last use is not noted in the last five minutes. */
+  useDue: boolean;
+}
+
 export interface RateLimitResult {
   allowed: boolean;
   retryAfterSeconds: number;
@@ -60,6 +72,7 @@ export interface DatabaseClient {
   withActorTx<T>(actorId: string, fn: (tx: TenantTransaction) => Promise<T> | T): Promise<T>;
   withTenantTx<T>(ctx: TenantContext, fn: (tx: TenantTransaction) => Promise<T> | T): Promise<T>;
   resolveWebsiteCredential(secretHash: string): Promise<WebsiteCredentialResolution | undefined>;
+  resolveAppKey(secretHash: string): Promise<AppKeyResolution | undefined>;
   rateLimitHit(input: RateLimitInput): Promise<RateLimitResult>;
   /**
    * Pre-sign-in: whether the address has a staff invitation still claimable
@@ -277,6 +290,19 @@ export function createDatabaseClient(options: DatabaseClientOptions): DatabaseCl
           }
         : undefined;
     },
+    resolveAppKey: async (secretHash) => {
+      const rows = await db.execute<{ [key: string]: unknown } & AppKeyResolution>(sql`
+        select
+          id as "keyId",
+          workspace_id as "workspaceId",
+          name,
+          permissions,
+          revoked,
+          use_due as "useDue"
+        from app.resolve_app_key(${secretHash})
+      `);
+      return rows[0];
+    },
     rateLimitHit: async (input) => {
       const rows = await db.execute<RateLimitRow>(rateLimitStatement(input));
       const row = rows[0];
@@ -396,6 +422,11 @@ export function resolveWebsiteCredential(
   secretHash: string,
 ): Promise<WebsiteCredentialResolution | undefined> {
   return getDefaultClient().resolveWebsiteCredential(secretHash);
+}
+
+/** Connected apps: resolve a key's hash to its site, name and permissions. */
+export function resolveAppKey(secretHash: string): Promise<AppKeyResolution | undefined> {
+  return getDefaultClient().resolveAppKey(secretHash);
 }
 
 /** Records one hit against a bounded per-key rate-limit window and reports whether it is allowed. */

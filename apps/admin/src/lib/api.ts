@@ -126,6 +126,14 @@ import {
   type UpdateStaffProfileResponse,
   type UpdateWorkspaceLeadRequest,
   type UpdateWorkspaceLeadResponse,
+  type AppKeyResponse,
+  type AppSubscriptionResponse,
+  type ConnectedAppOptionsResponse,
+  type ConnectedAppsResponse,
+  type ListAppMessagesResponse,
+  type CreateAppKeyRequest,
+  type CreateAppKeyResponse,
+  type SaveAppSubscriptionRequest,
   type CreateServiceCredentialRequest,
   type CreateServiceCredentialResponse,
   type HealthResponse,
@@ -163,7 +171,7 @@ import {
   propertiesInFlight,
 } from './reference-reads';
 
-const API_BASE_URL =
+export const API_BASE_URL =
   process.env.NEXT_PUBLIC_DEPLOYMENT_ENV === 'preview' && typeof window !== 'undefined'
     ? window.location.origin
     : (process.env['NEXT_PUBLIC_API_BASE_URL'] ??
@@ -912,6 +920,54 @@ export async function testAutomationConnection(
   connectionId: string,
 ): Promise<TestConnectionResponse> {
   return client(accessToken).staff.testAutomationConnection(workspaceId, connectionId);
+}
+
+/** What the site's connected apps are told, and the keys apps work leads with. */
+export async function getConnectedApps(
+  accessToken: string,
+  workspaceId: string,
+): Promise<ConnectedAppsResponse> {
+  return client(accessToken).staff.getConnectedApps(workspaceId);
+}
+
+/** The names an app uses for a site's statuses, fields and saved emails. */
+export async function getConnectedAppOptions(
+  accessToken: string,
+  workspaceId: string,
+): Promise<ConnectedAppOptionsResponse> {
+  return client(accessToken).staff.getConnectedAppOptions(workspaceId);
+}
+
+export async function listAppMessages(
+  accessToken: string,
+  workspaceId: string,
+): Promise<ListAppMessagesResponse> {
+  return client(accessToken).staff.listAppMessages(workspaceId);
+}
+
+export async function saveAppSubscription(
+  accessToken: string,
+  workspaceId: string,
+  connectionId: string,
+  body: SaveAppSubscriptionRequest,
+): Promise<AppSubscriptionResponse> {
+  return client(accessToken).staff.saveAppSubscription(workspaceId, connectionId, body);
+}
+
+export async function createAppKey(
+  accessToken: string,
+  workspaceId: string,
+  body: CreateAppKeyRequest,
+): Promise<CreateAppKeyResponse> {
+  return client(accessToken).staff.createAppKey(workspaceId, body);
+}
+
+export async function revokeAppKey(
+  accessToken: string,
+  workspaceId: string,
+  keyId: string,
+): Promise<AppKeyResponse> {
+  return client(accessToken).staff.revokeAppKey(workspaceId, keyId);
 }
 
 export async function updateAutomationDetails(

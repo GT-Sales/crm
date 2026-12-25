@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
 
+import { emitAppEvent } from '../apps/emit.js';
 import { verifyResendSignature } from '../machines/registry.js';
 import { keptMailText } from './kept-text.js';
 import {
@@ -89,11 +90,20 @@ export class DatabaseInboundReplyStore implements InboundReplyStore {
           // so, without keeping the address.
           ...(input.from !== undefined && lead.sameSender !== true ? { otherSender: true } : {}),
         };
-        await tx.execute(sql`
+        const [entry] = await tx.execute<{ id: string }>(sql`
           insert into app.lead_activities (workspace_id, lead_id, actor_id, kind, body, data)
           values (${input.workspaceId}, ${input.leadId}, ${CUSTOMER_MAIL_ACTOR_ID}, 'system',
             ${kept.body}, ${JSON.stringify(data)}::jsonb)
+          returning id
         `);
+        if (!entry) throw new Error('activity insert did not return a row');
+        await emitAppEvent(tx, input.workspaceId, {
+          event: 'lead.replied',
+          leadId: input.leadId,
+          eventId: entry.id,
+          at: new Date(),
+          by: { kind: 'customer', name: null },
+        });
         // A reply is news on the lead: it moves up the inbox.
         await tx.execute(sql`
           update app.leads set updated_at = now()

@@ -36,6 +36,7 @@ import {
 } from './connection-store.js';
 import { automationLeadOf, type AutomationLead } from './run.js';
 import { siteIdentity } from './staff-notification.js';
+import type { Scope } from '../tenant-scope.js';
 
 /**
  * The "send to another app" step. The step only queues a job naming the lead
@@ -109,7 +110,7 @@ export interface OutgoingLead {
 }
 
 /** Stamped by the website, not answered by the customer. */
-const NOT_ANSWERS: ReadonlySet<string> = new Set(['consentedAt', 'consent', 'planId']);
+export const NOT_ANSWERS: ReadonlySet<string> = new Set(['consentedAt', 'consent', 'planId']);
 
 /** The details `fields` names, or without it what the customer submitted. */
 export function outgoingLead(input: {
@@ -153,9 +154,9 @@ interface Message {
 }
 
 /** A routine takes one text of 65,536 characters at most. */
-const ROUTINE_TEXT_MAX = 65_536;
+export const ROUTINE_TEXT_MAX = 65_536;
 
-const oneLine = (value: string) => value.replace(/\s+/g, ' ').trim();
+export const oneLine = (value: string) => value.replace(/\s+/g, ' ').trim();
 
 /**
  * The lead as a routine reads it. The customer typed the details, so the text
@@ -232,10 +233,19 @@ export type SendResult =
 /** The API version a routine's trigger asks for. */
 const ANTHROPIC_VERSION = '2026-10-21';
 
-/** Posts one message to a connection and says, by code only, how it went. */
-export async function sendToConnection(
+/** Posts one automation's lead to a connection. */
+export function sendToConnection(
   target: ConnectionTarget,
   message: Message,
+  options: { post?: Post; messageId: string; signal?: AbortSignal },
+): Promise<SendResult> {
+  return postToConnection(target, sendDataBody(target.format, message), options);
+}
+
+/** Posts a body to a connection and says, by code only, how it went. */
+export async function postToConnection(
+  target: ConnectionTarget,
+  body: string,
   options: { post?: Post; messageId: string; signal?: AbortSignal },
 ): Promise<SendResult> {
   const post = options.post ?? postJson;
@@ -249,7 +259,7 @@ export async function sendToConnection(
           : // The same on every try, so an app that reads it can drop a repeat.
             { 'Idempotency-Key': options.messageId }),
       },
-      body: sendDataBody(target.format, message),
+      body,
       ...(options.signal ? { signal: options.signal } : {}),
     });
     const { status, retryAfterSeconds } = response;
@@ -271,7 +281,7 @@ export async function sendToConnection(
 }
 
 /** The lead and its site's catalogue as stored now; undefined when it is archived, restricted or gone. */
-async function readLead(
+export async function readLeadToSend(
   tx: TenantTransaction,
   workspaceId: string,
   leadId: string,
@@ -284,6 +294,7 @@ async function readLead(
       id: leads.id,
       leadType: leads.leadType,
       status: leads.status,
+      stage: leads.stage,
       fullName: leads.fullName,
       email: leads.email,
       phone: leads.phone,
@@ -305,7 +316,7 @@ async function readLead(
   if (!row) return undefined;
   return {
     lead: automationLeadOf(row),
-    stage: row.status,
+    stage: row.stage,
     phone: row.phone,
     catalog: await loadPropertyCatalog(tx),
   };
@@ -313,6 +324,33 @@ async function readLead(
 
 /** The longest an app may ask to wait before the next try. */
 const RETRY_AFTER_MAX_MS = 6 * 3_600_000;
+
+/** Notes on the connection how a send went, and answers the outbox: done, try later, or give up. */
+export async function settleSend(
+  connections: Pick<ConnectionStore, 'recordResult'>,
+  scope: Scope,
+  connectionId: string,
+  result: SendResult,
+): Promise<JobHandlerResult> {
+  await connections.recordResult(
+    scope,
+    connectionId,
+    result.status === 'delivered' ? null : result.errorCode,
+  );
+  if (result.status === 'delivered') {
+    return { status: 'completed', providerId: `connection:${connectionId}` };
+  }
+  if (result.status === 'uncertain') return result;
+  if (result.retry && result.retryAfterSeconds !== undefined) {
+    const wait = Math.min(Math.max(result.retryAfterSeconds * 1000, 5_000), RETRY_AFTER_MAX_MS);
+    return {
+      status: 'retry',
+      errorCode: result.errorCode,
+      availableAt: new Date(Date.now() + wait),
+    };
+  }
+  throw new JobHandlerError(result.errorCode, result.retry);
+}
 
 /** The `automation_send_data` handler. */
 export function createSendDataHandler(options: {
@@ -342,7 +380,7 @@ export function createSendDataHandler(options: {
       throw new JobHandlerError('secret_unreadable', false);
     }
     const found = await database.withTenantTx(scope, (tx) =>
-      readLead(tx, job.workspaceId, payload.leadId),
+      readLeadToSend(tx, job.workspaceId, payload.leadId),
     );
     if (!found) return skip('lead_unavailable');
 
@@ -365,23 +403,6 @@ export function createSendDataHandler(options: {
         ...(signal ? { signal } : {}),
       },
     );
-    await connections.recordResult(
-      scope,
-      target.id,
-      result.status === 'delivered' ? null : result.errorCode,
-    );
-    if (result.status === 'delivered') {
-      return { status: 'completed', providerId: `connection:${target.id}` };
-    }
-    if (result.status === 'uncertain') return result;
-    if (result.retry && result.retryAfterSeconds !== undefined) {
-      const wait = Math.min(Math.max(result.retryAfterSeconds * 1000, 5_000), RETRY_AFTER_MAX_MS);
-      return {
-        status: 'retry',
-        errorCode: result.errorCode,
-        availableAt: new Date(Date.now() + wait),
-      };
-    }
-    throw new JobHandlerError(result.errorCode, result.retry);
+    return settleSend(connections, scope, target.id, result);
   };
 }

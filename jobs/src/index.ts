@@ -303,7 +303,8 @@ export async function sendRenderedCustomerEmail(
   job: ClaimedJob,
   payload: CustomerEmailJobPayload,
 ): Promise<JobHandlerResult> {
-  const { leadId, templateVersion, toAddress, contactHash, sender, rendered } = payload;
+  const { leadId, templateVersion, toAddress, contactHash, sender, rendered, unsubscribeUrl } =
+    payload;
   const template = payloadTemplate(payload.template);
   const actorId = emailActor(job);
   const check = await dependencies.eligibility.checkTransactional({
@@ -324,7 +325,8 @@ export async function sendRenderedCustomerEmail(
     messageId: job.messageId,
     template,
     templateVersion,
-    messageClass: 'transactional',
+    // A follow-up is commercial mail; whoever queued it checked the opt-out then.
+    messageClass: unsubscribeUrl ? 'marketing' : 'transactional',
     contactHash,
     leadId,
   });
@@ -336,6 +338,7 @@ export async function sendRenderedCustomerEmail(
     leadId,
     sender,
     rendered,
+    ...(unsubscribeUrl ? { unsubscribeUrl } : {}),
   });
   await dependencies.delivery?.recordResult({
     workspaceId: job.workspaceId,

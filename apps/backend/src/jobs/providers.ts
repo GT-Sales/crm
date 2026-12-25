@@ -14,6 +14,7 @@ import {
   type JobHandlerRegistry,
 } from '@gt-sales/jobs';
 import {
+  APP_EVENT_JOB_TYPE,
   STAFF_INVITATION_JOB_TYPE,
   SEND_DATA_JOB_TYPE,
   STAFF_NOTIFICATION_JOB_TYPE,
@@ -21,6 +22,7 @@ import {
 } from '@gt-sales/contracts';
 import { z } from 'zod';
 
+import { createAppEventHandler } from '../apps/events.js';
 import { createSendDataHandler } from '../automations/send-data.js';
 import {
   createStaffNotificationHandler,
@@ -233,6 +235,10 @@ export function createOutboxJobHandlers(
   handlers.set(
     SEND_DATA_JOB_TYPE,
     createSendDataHandler({ adminOrigin: staffNotificationEnvironmentFromEnv(env).adminOrigin }),
+  );
+  handlers.set(
+    APP_EVENT_JOB_TYPE,
+    createAppEventHandler({ adminOrigin: staffNotificationEnvironmentFromEnv(env).adminOrigin }),
   );
   handlers.set(
     STAFF_INVITATION_JOB_TYPE,

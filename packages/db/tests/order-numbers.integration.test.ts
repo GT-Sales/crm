@@ -125,7 +125,7 @@ databaseTest('per-site counters (app.site_counters, migrations 0015 and 0016)', 
       where schemaname = 'app' and policyname like '%\\_backup\\_reader\\_read'
         and 'backup_reader' = any (roles)
     `;
-    expect(backupPolicies?.count).toBe(61);
+    expect(backupPolicies?.count).toBe(63);
   });
 
   it('app_runtime may select, insert and update but never delete; backup_reader reads it', async () => {

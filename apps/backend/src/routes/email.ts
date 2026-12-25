@@ -1,4 +1,3 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import { rateLimitHit } from '@gt-sales/db';
 import { z } from 'zod';
@@ -11,6 +10,7 @@ import {
 } from '../auth/session.js';
 import { DatabaseEmailStore, type EmailStore } from '../email/store.js';
 import { hashContact, requireContactHashSecret } from '../email/hash.js';
+import { verifyUnsubscribeToken } from '../email/unsubscribe.js';
 import { createAuthorize } from '../staff/authorization.js';
 import { DatabaseStaffStore, type StaffStore } from '../staff/store.js';
 import { loadMachineRegistryOrDenyAll, type MachineRegistry } from '../machines/registry.js';
@@ -54,62 +54,6 @@ export function createDefaultEmailRouteDependencies(
       return decision.allowed;
     },
   };
-}
-
-/**
- * Builds an unsubscribe token that identifies a workspace + contact + lead
- * without a login/session, and without embedding the raw email address. The
- * signature binds all three fields so a token cannot be replayed against a
- * different workspace or lead.
- */
-export function buildUnsubscribeToken(
-  secret: string,
-  input: { workspaceId: string; contactHash: string; leadId?: string },
-): string {
-  const payload = `${input.workspaceId}.${input.contactHash}.${input.leadId ?? ''}`;
-  const signature = createHmac('sha256', secret).update(payload, 'utf8').digest('hex');
-  return Buffer.from(`${payload}.${signature}`, 'utf8').toString('base64url');
-}
-
-function verifyUnsubscribeToken(
-  secret: string,
-  token: string,
-): { workspaceId: string; contactHash: string; leadId?: string } | undefined {
-  let decoded: string;
-  try {
-    decoded = Buffer.from(token, 'base64url').toString('utf8');
-  } catch {
-    return undefined;
-  }
-  const parts = decoded.split('.');
-  if (parts.length !== 4) return undefined;
-  const workspaceId = parts[0];
-  const contactHash = parts[1];
-  const leadId = parts[2];
-  const signature = parts[3];
-  if (
-    workspaceId === undefined ||
-    contactHash === undefined ||
-    leadId === undefined ||
-    signature === undefined
-  ) {
-    return undefined;
-  }
-  const payload = `${workspaceId}.${contactHash}.${leadId}`;
-  const expected = createHmac('sha256', secret).update(payload, 'utf8').digest('hex');
-  const expectedBuf = Buffer.from(expected, 'utf8');
-  const actualBuf = Buffer.from(signature, 'utf8');
-  if (expectedBuf.length !== actualBuf.length || !timingSafeEqual(expectedBuf, actualBuf)) {
-    return undefined;
-  }
-  const parsed = z
-    .object({
-      workspaceId: z.uuid(),
-      contactHash: z.string().regex(/^[a-f0-9]{64}$/),
-      leadId: z.uuid(),
-    })
-    .safeParse({ workspaceId, contactHash, leadId });
-  return parsed.success ? parsed.data : undefined;
 }
 
 const resendEventSchema = z.object({
@@ -263,7 +207,7 @@ export function createEmailRouter(dependencies: EmailRouteDependencies): Router 
         res,
         200,
         'Unsubscribe',
-        `<p>Stop marketing email to this address?</p>
+        `<p>Stop offers and follow-up emails to this address?</p>
 <form method="post" action="/api/v1/email/unsubscribe?token=${escapeHtml(encodeURIComponent(identity.token))}">
 <button type="submit">Unsubscribe</button>
 </form>`,
@@ -287,7 +231,12 @@ export function createEmailRouter(dependencies: EmailRouteDependencies): Router 
       // A person's browser gets a page; a mail provider's one-click request, which
       // does not ask for HTML, gets the JSON answer.
       if (req.accepts(['json', 'html']) === 'html') {
-        sendHtml(res, 200, 'Unsubscribed', '<p>You are unsubscribed from marketing email.</p>');
+        sendHtml(
+          res,
+          200,
+          'You are unsubscribed',
+          '<p>You will not get offers or follow-up emails from us any more. We may still email you about an order you placed.</p>',
+        );
         return;
       }
       res.status(200).json({ status: 'unsubscribed' });

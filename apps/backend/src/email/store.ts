@@ -11,6 +11,7 @@ import {
 } from '@gt-sales/db';
 import { JobHandlerError, type EmailEligibilityChecker } from '@gt-sales/jobs';
 import type { EmailDeliveryResult } from '@gt-sales/adapters';
+import { emitAppEvent } from '../apps/emit.js';
 import { customerSubjectActive } from '../leads/restriction.js';
 
 export type EmailMessageStatus =
@@ -486,14 +487,28 @@ export class DatabaseEmailStore implements EmailStore {
       { workspaceId: input.workspaceId, actorId: input.workspaceId },
       async (tx) => {
         const active = await customerSubjectActive(tx, input.workspaceId, input);
-        await tx.insert(marketingConsents).values({
-          workspaceId: input.workspaceId,
-          leadId: active ? input.leadId : undefined,
-          contactHash: input.contactHash,
-          marketingOptIn: false,
-          version: active ? input.version : 'retained-opt-out',
-          capturedAt: input.now,
-        });
+        const already = await hasOptedOut(tx, input.workspaceId, input.contactHash);
+        const [consent] = await tx
+          .insert(marketingConsents)
+          .values({
+            workspaceId: input.workspaceId,
+            leadId: active ? input.leadId : undefined,
+            contactHash: input.contactHash,
+            marketingOptIn: false,
+            version: active ? input.version : 'retained-opt-out',
+            capturedAt: input.now,
+          })
+          .returning({ id: marketingConsents.id });
+        // Pressing the link again is not news.
+        if (consent && active && input.leadId && !already) {
+          await emitAppEvent(tx, input.workspaceId, {
+            event: 'lead.unsubscribed',
+            leadId: input.leadId,
+            eventId: consent.id,
+            at: input.now,
+            by: { kind: 'customer', name: null },
+          });
+        }
         // Cancel any still-scheduled marketing follow-ups for this contact's
         // lead/order so a pending job never fires after unsubscribe.
         if (input.leadId) {
@@ -513,7 +528,27 @@ export class DatabaseEmailStore implements EmailStore {
   }
 }
 
-async function isSuppressed(
+/** Whether the address's latest answer about marketing mail is no. An address never asked has not opted out. */
+export async function hasOptedOut(
+  tx: TenantTransaction,
+  workspaceId: string,
+  contactHash: string,
+): Promise<boolean> {
+  const [latest] = await tx
+    .select({ marketingOptIn: marketingConsents.marketingOptIn })
+    .from(marketingConsents)
+    .where(
+      and(
+        eq(marketingConsents.workspaceId, workspaceId),
+        eq(marketingConsents.contactHash, contactHash),
+      ),
+    )
+    .orderBy(desc(marketingConsents.capturedAt))
+    .limit(1);
+  return latest?.marketingOptIn === false;
+}
+
+export async function isSuppressed(
   tx: TenantTransaction,
   workspaceId: string,
   contactHash: string,

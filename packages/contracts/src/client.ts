@@ -196,6 +196,24 @@ import {
   type TestConnectionResponse,
 } from './automation-connections';
 import {
+  appKeyResponseSchema,
+  appSubscriptionResponseSchema,
+  connectedAppOptionsResponseSchema,
+  connectedAppsResponseSchema,
+  listAppMessagesResponseSchema,
+  createAppKeyRequestSchema,
+  createAppKeyResponseSchema,
+  saveAppSubscriptionRequestSchema,
+  type AppKeyResponse,
+  type AppSubscriptionResponse,
+  type ConnectedAppOptionsResponse,
+  type ConnectedAppsResponse,
+  type ListAppMessagesResponse,
+  type CreateAppKeyRequest,
+  type CreateAppKeyResponse,
+  type SaveAppSubscriptionRequest,
+} from './connected-apps';
+import {
   siteBrandingResponseSchema,
   updateSiteBrandingRequestSchema,
   type SiteBrandingResponse,
@@ -922,6 +940,16 @@ export interface BackendClient {
     ): Promise<ListFlowRunsResponse>;
     createAutomation(workspaceId: string, body: CreateFlowRequest): Promise<FlowDetailResponse>;
     getAutomationCatalog(workspaceId: string): Promise<FlowCatalogResponse>;
+    getConnectedApps(workspaceId: string): Promise<ConnectedAppsResponse>;
+    getConnectedAppOptions(workspaceId: string): Promise<ConnectedAppOptionsResponse>;
+    listAppMessages(workspaceId: string): Promise<ListAppMessagesResponse>;
+    saveAppSubscription(
+      workspaceId: string,
+      connectionId: string,
+      body: SaveAppSubscriptionRequest,
+    ): Promise<AppSubscriptionResponse>;
+    createAppKey(workspaceId: string, body: CreateAppKeyRequest): Promise<CreateAppKeyResponse>;
+    revokeAppKey(workspaceId: string, keyId: string): Promise<AppKeyResponse>;
     listAutomationConnections(workspaceId: string): Promise<ListConnectionsResponse>;
     createAutomationConnection(
       workspaceId: string,
@@ -2138,6 +2166,44 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           method: 'GET',
           path: `/api/v1/staff/workspaces/${encode(workspaceId)}/automations/catalog`,
           responseSchema: flowCatalogResponseSchema,
+        }),
+      getConnectedApps: (workspaceId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/connected-apps`,
+          responseSchema: connectedAppsResponseSchema,
+        }),
+      getConnectedAppOptions: (workspaceId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/connected-apps/options`,
+          responseSchema: connectedAppOptionsResponseSchema,
+        }),
+      listAppMessages: (workspaceId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/connected-apps/messages`,
+          responseSchema: listAppMessagesResponseSchema,
+        }),
+      saveAppSubscription: (workspaceId, connectionId, body) =>
+        call({
+          method: 'PUT',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/connected-apps/subscriptions/${encode(connectionId)}`,
+          body: saveAppSubscriptionRequestSchema.parse(body),
+          responseSchema: appSubscriptionResponseSchema,
+        }),
+      createAppKey: (workspaceId, body) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/connected-apps/keys`,
+          body: createAppKeyRequestSchema.parse(body),
+          responseSchema: createAppKeyResponseSchema,
+        }),
+      revokeAppKey: (workspaceId, keyId) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/connected-apps/keys/${encode(keyId)}/revoke`,
+          responseSchema: appKeyResponseSchema,
         }),
       listAutomationConnections: (workspaceId) =>
         call({
