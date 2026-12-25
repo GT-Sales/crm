@@ -1,19 +1,24 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import {
   appKeys,
   appSubscriptions,
   auditEvents,
   automationConnections,
+  outboxJobs,
   withTenantTx,
   type DatabaseClient,
   type TenantTransaction,
 } from '@gt-sales/db';
 import {
+  APP_EVENT_JOB_TYPE,
   APP_KEY_MAX,
+  APP_MESSAGES_MAX,
   APP_PERMISSIONS,
   appEventSchema,
   type AppKey,
+  type AppMessage,
+  type AppOptionsResponse,
   type AppPermission,
   type AppSubscription,
   type CreateAppKeyRequest,
@@ -23,7 +28,8 @@ import { z } from 'zod';
 
 import { connectionsReady } from '../automations/connection-store.js';
 import type { Scope, WriteScope } from '../tenant-scope.js';
-import { appsReady } from './emit.js';
+import { appEventPayloadSchema, appsReady } from './emit.js';
+import { readAppOptions } from './store.js';
 
 /**
  * What a site's owner manages of its connected apps: the events each one is
@@ -58,6 +64,9 @@ export type CreateAppKeyOutcome =
 
 export interface ConnectedAppStore {
   list(ctx: Scope): Promise<{ ready: boolean; subscriptions: AppSubscription[]; keys: AppKey[] }>;
+  options(ctx: Scope): Promise<Pick<AppOptionsResponse, 'website' | 'leadTypes' | 'emails'>>;
+  /** The newest events told to apps, whatever became of them. */
+  messages(ctx: Scope): Promise<AppMessage[]>;
   saveSubscription(
     ctx: WriteScope,
     connectionId: string,
@@ -68,6 +77,11 @@ export interface ConnectedAppStore {
   createKey(ctx: WriteScope, input: CreateAppKeyRequest): Promise<CreateAppKeyOutcome>;
   /** Revoking a revoked key answers it as it is; undefined when the site has no such key. */
   revokeKey(ctx: WriteScope, keyId: string): Promise<AppKey | undefined>;
+}
+
+function messageStatus(status: string, providerId: string | null): AppMessage['status'] {
+  if (status === 'completed') return providerId?.startsWith('skipped:') ? 'skipped' : 'sent';
+  return status === 'pending' || status === 'processing' ? 'waiting' : 'failed';
 }
 
 type KeyRow = typeof appKeys.$inferSelect;
@@ -141,6 +155,64 @@ export class DatabaseConnectedAppStore implements ConnectedAppStore {
         })),
         keys: keys.map(toKey),
       };
+    });
+  }
+
+  options(ctx: Scope) {
+    return this.database.withTenantTx(ctx, (tx) => readAppOptions(tx, ctx.workspaceId));
+  }
+
+  messages(ctx: Scope): Promise<AppMessage[]> {
+    return this.database.withTenantTx(ctx, async (tx) => {
+      const rows = await tx
+        .select({
+          id: outboxJobs.id,
+          payload: outboxJobs.payload,
+          status: outboxJobs.status,
+          providerId: outboxJobs.providerId,
+          attempts: outboxJobs.attempts,
+          errorCode: outboxJobs.lastErrorCode,
+          createdAt: outboxJobs.createdAt,
+          lastAttemptAt: outboxJobs.lastAttemptAt,
+          completedAt: outboxJobs.completedAt,
+        })
+        .from(outboxJobs)
+        .where(
+          and(
+            eq(outboxJobs.workspaceId, ctx.workspaceId),
+            eq(outboxJobs.jobType, APP_EVENT_JOB_TYPE),
+          ),
+        )
+        .orderBy(desc(outboxJobs.createdAt), desc(outboxJobs.id))
+        .limit(APP_MESSAGES_MAX);
+      if (rows.length === 0) return [];
+      const connections = await tx
+        .select({ id: automationConnections.id, name: automationConnections.name })
+        .from(automationConnections)
+        .where(
+          and(
+            eq(automationConnections.workspaceId, ctx.workspaceId),
+            isNull(automationConnections.archivedAt),
+          ),
+        );
+      const names = new Map(connections.map((row) => [row.id, row.name]));
+      return rows.flatMap((row): AppMessage[] => {
+        const payload = appEventPayloadSchema.safeParse(row.payload);
+        if (!payload.success) return [];
+        return [
+          {
+            id: row.id,
+            app: names.get(payload.data.connectionId) ?? null,
+            event: payload.data.event,
+            leadId: payload.data.leadId,
+            status: messageStatus(row.status, row.providerId),
+            attempts: row.attempts,
+            errorCode: row.status === 'completed' ? null : row.errorCode,
+            createdAt: row.createdAt.toISOString(),
+            lastTriedAt: (row.completedAt ?? row.lastAttemptAt)?.toISOString() ?? null,
+          },
+        ];
+      });
     });
   }
 

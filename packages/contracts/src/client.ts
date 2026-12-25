@@ -198,13 +198,17 @@ import {
 import {
   appKeyResponseSchema,
   appSubscriptionResponseSchema,
+  connectedAppOptionsResponseSchema,
   connectedAppsResponseSchema,
+  listAppMessagesResponseSchema,
   createAppKeyRequestSchema,
   createAppKeyResponseSchema,
   saveAppSubscriptionRequestSchema,
   type AppKeyResponse,
   type AppSubscriptionResponse,
+  type ConnectedAppOptionsResponse,
   type ConnectedAppsResponse,
+  type ListAppMessagesResponse,
   type CreateAppKeyRequest,
   type CreateAppKeyResponse,
   type SaveAppSubscriptionRequest,
@@ -937,6 +941,8 @@ export interface BackendClient {
     createAutomation(workspaceId: string, body: CreateFlowRequest): Promise<FlowDetailResponse>;
     getAutomationCatalog(workspaceId: string): Promise<FlowCatalogResponse>;
     getConnectedApps(workspaceId: string): Promise<ConnectedAppsResponse>;
+    getConnectedAppOptions(workspaceId: string): Promise<ConnectedAppOptionsResponse>;
+    listAppMessages(workspaceId: string): Promise<ListAppMessagesResponse>;
     saveAppSubscription(
       workspaceId: string,
       connectionId: string,
@@ -2166,6 +2172,18 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           method: 'GET',
           path: `/api/v1/staff/workspaces/${encode(workspaceId)}/connected-apps`,
           responseSchema: connectedAppsResponseSchema,
+        }),
+      getConnectedAppOptions: (workspaceId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/connected-apps/options`,
+          responseSchema: connectedAppOptionsResponseSchema,
+        }),
+      listAppMessages: (workspaceId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/connected-apps/messages`,
+          responseSchema: listAppMessagesResponseSchema,
         }),
       saveAppSubscription: (workspaceId, connectionId, body) =>
         call({

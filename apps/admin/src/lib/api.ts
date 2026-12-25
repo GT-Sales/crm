@@ -128,7 +128,9 @@ import {
   type UpdateWorkspaceLeadResponse,
   type AppKeyResponse,
   type AppSubscriptionResponse,
+  type ConnectedAppOptionsResponse,
   type ConnectedAppsResponse,
+  type ListAppMessagesResponse,
   type CreateAppKeyRequest,
   type CreateAppKeyResponse,
   type SaveAppSubscriptionRequest,
@@ -926,6 +928,21 @@ export async function getConnectedApps(
   workspaceId: string,
 ): Promise<ConnectedAppsResponse> {
   return client(accessToken).staff.getConnectedApps(workspaceId);
+}
+
+/** The names an app uses for a site's statuses, fields and saved emails. */
+export async function getConnectedAppOptions(
+  accessToken: string,
+  workspaceId: string,
+): Promise<ConnectedAppOptionsResponse> {
+  return client(accessToken).staff.getConnectedAppOptions(workspaceId);
+}
+
+export async function listAppMessages(
+  accessToken: string,
+  workspaceId: string,
+): Promise<ListAppMessagesResponse> {
+  return client(accessToken).staff.listAppMessages(workspaceId);
 }
 
 export async function saveAppSubscription(

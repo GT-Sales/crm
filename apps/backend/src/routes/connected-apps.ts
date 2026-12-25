@@ -62,6 +62,20 @@ export function createConnectedAppRoutes(dependencies: ConnectedAppRouteDependen
     }),
   );
 
+  router.get(
+    `${base}/options`,
+    managed(async (req, res, scope) => {
+      res.json({ ...(await store.options(scope)), requestId: req.id });
+    }),
+  );
+
+  router.get(
+    `${base}/messages`,
+    managed(async (req, res, scope) => {
+      res.json({ messages: await store.messages(scope), requestId: req.id });
+    }),
+  );
+
   router.put(
     `${base}/subscriptions/:connectionId`,
     managed(async (req, res, scope) => {

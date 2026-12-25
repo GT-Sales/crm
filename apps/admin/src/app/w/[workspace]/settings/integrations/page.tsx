@@ -1,4 +1,5 @@
-import { ConnectedApps } from '../../../../../components/connected-apps';
+import Link from 'next/link';
+
 import { PageHeader } from '../../../../../components/page-header';
 import { ServiceCredentialsManager } from '../../../../../components/service-credentials-manager';
 
@@ -12,11 +13,20 @@ export default async function IntegrationsSettingsPage({
     <div className="crm-settings-page">
       <PageHeader
         title="Integrations"
-        description="Connect other apps and this website to your CRM."
+        description="The keys this website uses to send leads to your CRM."
       />
       <div className="crm-settings-stack">
-        <ConnectedApps workspaceSlug={workspace} />
         <ServiceCredentialsManager workspaceSlug={workspace} />
+        <p className="text-sm text-muted-foreground">
+          To connect n8n, Zapier or another app, open{' '}
+          <Link
+            className="underline"
+            href={`/central/developers/apps?site=${encodeURIComponent(workspace)}`}
+          >
+            Connected apps
+          </Link>{' '}
+          in Central admin.
+        </p>
       </div>
     </div>
   );

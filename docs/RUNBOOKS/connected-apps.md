@@ -1,8 +1,11 @@
 # Connected apps
 
 How another app (n8n, Zapier, Make, a company's own program) works with a
-site's leads. Everything is set up by the site's owner on Settings →
-Integrations → Connected apps. Nothing in it is specific to one app: the CRM
+site's leads. Everything is set up by the site's owner in
+Central admin → Developers, which needs central admin access as well:
+**Connected apps**, **Message log** (the newest 100 messages and whether each
+arrived), **API guide** (this page for a developer, with the site's own names
+and an API file for Postman) and **Website keys**. Nothing in it is specific to one app: the CRM
 posts JSON over https, and takes JSON over https.
 
 ## The CRM tells an app
@@ -101,8 +104,8 @@ app_email_limit_reached`), so a workflow in a loop stops.
 
 ## When something is wrong
 
-- **An app is not told**: its row on the settings page says why the last one
-  failed. The job is `app_event` under Settings → Background jobs.
-- **A key leaked**: Remove it on the settings page; it stops at once.
+- **An app is not told**: the Message log says why, and sends a failed one
+  again. Its row under Connected apps says why the last one failed.
+- **A key leaked**: Remove it under Connected apps; it stops at once.
 - **`unsubscribe_link_unavailable`**: the backend does not know its own public
   address. Set `BACKEND_PUBLIC_URL` ([ENV.md](../ENV.md)).

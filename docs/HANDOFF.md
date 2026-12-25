@@ -144,7 +144,7 @@ ENV.md and set on Railway, Coolify or GitHub.
 
 ## 3. Waiting for the owner
 
-- **Connected apps** (Settings → Integrations): migrations 0074 and 0075 not
+- **Connected apps** (Central admin → Developers): migrations 0074 and 0075 not
   applied. Until then the page says it is not switched on and nothing is sent.
   _How:_ [RUNBOOKS/database.md](RUNBOOKS/database.md), then
   [RUNBOOKS/connected-apps.md](RUNBOOKS/connected-apps.md).

@@ -118,6 +118,35 @@ export type CreateAppKeyResponse = z.infer<typeof createAppKeyResponseSchema>;
 export const appKeyResponseSchema = z.object({ key: appKeySchema, requestId: requestIdSchema });
 export type AppKeyResponse = z.infer<typeof appKeyResponseSchema>;
 
+/** The newest messages one page of the log shows. */
+export const APP_MESSAGES_MAX = 100;
+
+/** `skipped`: there was nothing to send any more, such as an archived lead. */
+export const APP_MESSAGE_STATUSES = ['waiting', 'sent', 'skipped', 'failed'] as const;
+
+/** One event told to one app, without what it said. */
+export const appMessageSchema = z.object({
+  id: z.uuid(),
+  /** The app's name now; null when it was removed. */
+  app: z.string().nullable(),
+  event: appEventSchema,
+  leadId: z.uuid(),
+  status: z.enum(APP_MESSAGE_STATUSES),
+  attempts: z.number().int().nonnegative(),
+  errorCode: z.string().nullable(),
+  createdAt: isoDateTimeSchema,
+  /** The last try, or when it was sent; null before the first. */
+  lastTriedAt: isoDateTimeSchema.nullable(),
+});
+export type AppMessage = z.infer<typeof appMessageSchema>;
+
+/** `GET …/connected-apps/messages`, newest first. */
+export const listAppMessagesResponseSchema = z.object({
+  messages: z.array(appMessageSchema).max(APP_MESSAGES_MAX),
+  requestId: requestIdSchema,
+});
+export type ListAppMessagesResponse = z.infer<typeof listAppMessagesResponseSchema>;
+
 // ---------------------------------------------------------------------------
 // Actions in: /api/v1/apps
 
@@ -200,6 +229,12 @@ export const appOptionsResponseSchema = z.object({
   requestId: requestIdSchema,
 });
 export type AppOptionsResponse = z.infer<typeof appOptionsResponseSchema>;
+
+/** `GET …/connected-apps/options`: the same words, for the staff member who sets an app up. */
+export const connectedAppOptionsResponseSchema = appOptionsResponseSchema.omit({
+  permissions: true,
+});
+export type ConnectedAppOptionsResponse = z.infer<typeof connectedAppOptionsResponseSchema>;
 
 /** `PATCH /api/v1/apps/leads/:id`. A detail set to null is cleared. */
 export const updateAppLeadRequestSchema = z

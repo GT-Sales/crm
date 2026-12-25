@@ -39,7 +39,9 @@ import {
   appSubscriptionResponseSchema,
   connectedAppsResponseSchema,
   createAppKeyRequestSchema,
+  connectedAppOptionsResponseSchema,
   createAppKeyResponseSchema,
+  listAppMessagesResponseSchema,
   listAppLeadsQuerySchema,
   listAppLeadsResponseSchema,
   saveAppSubscriptionRequestSchema,
@@ -1359,6 +1361,26 @@ export const endpoints: readonly EndpointDef[] = [
     auth: 'staff',
     successStatus: 200,
     response: connectedAppsResponseSchema,
+  },
+  {
+    operationId: 'getConnectedAppOptions',
+    method: 'GET',
+    path: '/api/v1/staff/workspaces/{workspaceId}/connected-apps/options',
+    summary:
+      'The names an app uses for this site’s statuses, fields and emails (integration management).',
+    auth: 'staff',
+    successStatus: 200,
+    response: connectedAppOptionsResponseSchema,
+  },
+  {
+    operationId: 'listAppMessages',
+    method: 'GET',
+    path: '/api/v1/staff/workspaces/{workspaceId}/connected-apps/messages',
+    summary:
+      'The newest messages to connected apps and whether they arrived (integration management).',
+    auth: 'staff',
+    successStatus: 200,
+    response: listAppMessagesResponseSchema,
   },
   {
     operationId: 'saveAppSubscription',

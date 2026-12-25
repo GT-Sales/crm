@@ -39,24 +39,9 @@ import { toast } from '../lib/toast';
 import { useResource, type Resource } from '../lib/use-resource';
 import { ConnectionDialog } from './automations/connection-dialog';
 import { sendFailureText } from './automations/connection-words';
+import { EVENT_LABELS, PERMISSION_LABELS } from './connected-app-words';
 import { LoadingSkeleton } from './crm/loading-skeleton';
 import { useStaffSession } from './staff-session-provider';
-
-const EVENT_LABELS: Readonly<Record<AppEvent, string>> = {
-  'lead.created': 'A new lead comes in',
-  'lead.status_changed': 'A status changes',
-  'lead.updated': 'A detail changes',
-  'lead.replied': 'A customer replies',
-  'lead.unsubscribed': 'A customer unsubscribes',
-};
-
-const PERMISSION_LABELS: Readonly<Record<AppPermission, string>> = {
-  'leads:read': 'Read leads',
-  'leads:write': 'Change status and details',
-  'notes:write': 'Add notes',
-  'tasks:write': 'Add tasks',
-  'emails:send': 'Send emails',
-};
 
 type Session = { accessToken: string; workspaceId: string };
 type Loaded = ConnectedAppsResponse & Pick<ListConnectionsResponse, 'connections'>;
@@ -93,15 +78,7 @@ export function ConnectedApps({ workspaceSlug }: { workspaceSlug: string }): JSX
   const { data, error, failure, reload } = resource;
 
   return (
-    <section aria-labelledby="connected-apps" className="flex flex-col gap-6">
-      <div>
-        <h2 id="connected-apps" className="text-base font-medium">
-          Connected apps
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Link this website’s leads with n8n, Zapier or any other app.
-        </p>
-      </div>
+    <section aria-label="Connected apps" className="flex flex-col gap-8">
       {!data && error ? (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
           {describeError(failure ?? error, 'load the connected apps')}
@@ -148,7 +125,7 @@ function Signals({
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-medium">The CRM tells an app</h3>
+          <h2 className="text-sm font-semibold">The CRM tells an app</h2>
           <p className="text-sm text-muted-foreground">Tick what each app should hear about.</p>
         </div>
         <Button type="button" size="sm" onClick={() => setOpen(null)}>
@@ -160,7 +137,7 @@ function Signals({
           No app is connected yet.
         </p>
       ) : (
-        <ul className="crm-settings-surface divide-y rounded-lg border">
+        <ul className="crm-insight-surface divide-y">
           {data.connections.map((connection) => (
             <SignalRow
               key={connection.id}
@@ -329,7 +306,7 @@ function Keys({
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-medium">An app works in the CRM</h3>
+          <h2 className="text-sm font-semibold">An app works in the CRM</h2>
           <p className="text-sm text-muted-foreground">
             Give each app its own key, with only what it needs.
           </p>
@@ -343,7 +320,7 @@ function Keys({
           No app has a key yet.
         </p>
       ) : (
-        <ul className="crm-settings-surface divide-y rounded-lg border">
+        <ul className="crm-insight-surface divide-y">
           {working.map((key) => (
             <li key={key.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
               <div className="min-w-0">

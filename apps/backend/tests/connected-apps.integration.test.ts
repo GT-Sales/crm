@@ -410,6 +410,57 @@ databaseTest('connected apps', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
+  it('logs what each app was told and what became of it, for its own site only', async () => {
+    const leadId = await insertLead();
+    await call('PATCH', `/leads/${leadId}`, {
+      status: 'Won',
+      details: { custom_follow_up: 'router reminder' },
+    });
+    const jobs = await eventJobs(leadId);
+    const idOf = (event: string) => jobs.find((job) => job.payload.event === event)?.id ?? '';
+    const logged = async (event: string) =>
+      (await apps.messages(write())).find((message) => message.id === idOf(event));
+    expect(await logged('lead.status_changed')).toMatchObject({
+      app: 'n8n',
+      event: 'lead.status_changed',
+      leadId,
+      status: 'waiting',
+      errorCode: null,
+      lastTriedAt: null,
+    });
+    await admin`
+      update app.outbox_jobs set status = 'completed', completed_at = now(),
+        provider_id = ${`connection:${connectionId}`} where id = ${idOf('lead.status_changed')}
+    `;
+    expect(await logged('lead.status_changed')).toMatchObject({ status: 'sent' });
+    await admin`
+      update app.outbox_jobs set provider_id = 'skipped:lead_unavailable'
+      where id = ${idOf('lead.status_changed')}
+    `;
+    expect(await logged('lead.status_changed')).toMatchObject({ status: 'skipped' });
+    await admin`
+      update app.outbox_jobs set status = 'failed', attempts = 5, last_error_code = 'http_404'
+      where id = ${idOf('lead.updated')}
+    `;
+    expect(await logged('lead.updated')).toMatchObject({
+      status: 'failed',
+      attempts: 5,
+      errorCode: 'http_404',
+    });
+    // Neither a value nor the customer is in the log.
+    expect(JSON.stringify(await apps.messages(write()))).not.toMatch(/Nadia|Router reminder/i);
+    expect(await apps.messages(write(OTHER_SITE))).toEqual([]);
+  });
+
+  it('gives staff the same names an app reads', async () => {
+    const {
+      requestId: _requestId,
+      permissions: _permissions,
+      ...asApp
+    } = appOptionsResponseSchema.parse((await call('GET', '/options')).body);
+    expect(await apps.options(write())).toEqual(asApp);
+  });
+
   it('adds a note and a task once for one Idempotency-Key', async () => {
     const leadId = await insertLead();
     const repeat = { idempotencyKey: 'run-1' };

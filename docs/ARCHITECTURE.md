@@ -645,7 +645,10 @@ id as the actor and the key's name as `appName` on the timeline. An app's email
 (`apps/store.ts`) is checked and queued under the lead's lock, and answers
 `stop` when its series should end; a `follow_up` carries an unsubscribe link
 and the `List-Unsubscribe` headers. Until migrations 0074 and 0075 are applied
-no app is told anything and the settings page says so.
+no app is told anything and the page says so. The screens are the central admin's
+Developers section (`components/developers`), one site at a time; they call the
+site's own routes, which need `integration.manage`. The Message log is the
+`app_event` jobs, so it holds no customer value.
 
 ### 6.9 Reports
 

@@ -199,6 +199,40 @@ async function usableTemplates(
   ];
 }
 
+/** The names a site's leads go by: what apps send, and what their setup page lists. */
+export async function readAppOptions(
+  tx: TenantTransaction,
+  workspaceId: string,
+): Promise<Pick<AppOptionsResponse, 'website' | 'leadTypes' | 'emails'>> {
+  const identity = await siteIdentity(tx);
+  const catalog = await loadPropertyCatalog(tx);
+  return {
+    website: identity.name,
+    leadTypes: leadTypeList.map((type) => ({
+      key: type.key,
+      label: type.label,
+      statuses: type.stages.map(({ key, label }) => ({ key, label })),
+      fields: catalog
+        .forType(type.key)
+        .filter(appReadable)
+        .map((property) => ({
+          key: property.key,
+          label: property.label,
+          kind: property.kind,
+          canChange: canChange(property),
+          ...(property.kind === 'choice' && property.options
+            ? {
+                options: property.options
+                  .filter((option) => !option.hidden)
+                  .map((option) => ({ key: option.value, label: option.label })),
+              }
+            : {}),
+        })),
+    })),
+    emails: await usableTemplates(tx, workspaceId),
+  };
+}
+
 export class DatabaseAppStore implements AppStore {
   constructor(
     private readonly adminOrigin: string,
@@ -208,35 +242,7 @@ export class DatabaseAppStore implements AppStore {
   ) {}
 
   options(ctx: Scope) {
-    return this.database.withTenantTx(ctx, async (tx) => {
-      const identity = await siteIdentity(tx);
-      const catalog = await loadPropertyCatalog(tx);
-      return {
-        website: identity.name,
-        leadTypes: leadTypeList.map((type) => ({
-          key: type.key,
-          label: type.label,
-          statuses: type.stages.map(({ key, label }) => ({ key, label })),
-          fields: catalog
-            .forType(type.key)
-            .filter(appReadable)
-            .map((property) => ({
-              key: property.key,
-              label: property.label,
-              kind: property.kind,
-              canChange: canChange(property),
-              ...(property.kind === 'choice' && property.options
-                ? {
-                    options: property.options
-                      .filter((option) => !option.hidden)
-                      .map((option) => ({ key: option.value, label: option.label })),
-                  }
-                : {}),
-            })),
-        })),
-        emails: await usableTemplates(tx, ctx.workspaceId),
-      };
-    });
+    return this.database.withTenantTx(ctx, (tx) => readAppOptions(tx, ctx.workspaceId));
   }
 
   async listLeads(ctx: Scope, query: ListAppLeadsQuery): Promise<ListAppLeadsOutcome> {
