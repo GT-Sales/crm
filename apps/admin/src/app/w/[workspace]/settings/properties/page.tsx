@@ -1,5 +1,4 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@gt-sales/ui';
-
+import { PageHeader } from '../../../../../components/page-header';
 import { PropertiesSettings } from '../../../../../components/properties/properties-settings';
 
 export default async function PropertiesSettingsPage({
@@ -9,19 +8,12 @@ export default async function PropertiesSettingsPage({
 }) {
   const { workspace } = await params;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle asChild>
-          <h1>Fields and layouts</h1>
-        </CardTitle>
-        <CardDescription>
-          The details this site keeps on its leads, and how each lead type groups them on the record
-          page.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <PropertiesSettings workspaceSlug={workspace} />
-      </CardContent>
-    </Card>
+    <div className="crm-settings-page">
+      <PageHeader
+        title="Fields and layouts"
+        description="Manage lead fields and how they’re grouped on each record type."
+      />
+      <PropertiesSettings workspaceSlug={workspace} />
+    </div>
   );
 }

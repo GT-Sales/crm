@@ -12,7 +12,7 @@ import {
   type FlowListResponse,
   type FlowSummary,
 } from '@gt-sales/contracts';
-import { Button, EmptyState, Input, Switch, cn } from '@gt-sales/ui';
+import { Button, Input, Switch, cn } from '@gt-sales/ui';
 import { ChevronRightIcon, SearchIcon, WorkflowIcon, ZapIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -29,6 +29,7 @@ import { dateTimeLabel, relativeTime } from '../../lib/dates';
 import { describeError } from '../../lib/error-text';
 import { toast } from '../../lib/toast';
 import { useResource } from '../../lib/use-resource';
+import { EmptyState } from '../affect/empty-state-clean';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
 import { PageHeader } from '../page-header';
 import { useStaffSession } from '../staff-session-provider';
@@ -51,6 +52,7 @@ import { STEP_ICONS } from './step-icons';
 import { hasStep } from './step-status';
 import { TurnOnDialog } from './turn-on-dialog';
 import { useAutomations } from './use-automations';
+import './automation-ui.css';
 
 type StateFilter = 'all' | 'on' | 'off';
 
@@ -109,7 +111,7 @@ function AutomationRow({
   }
 
   return (
-    <li className="relative flex items-start gap-3 p-4 transition-colors hover:bg-muted/40">
+    <li className="relative grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 px-3 py-3 transition-colors hover:bg-muted/40 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:px-4">
       <span
         aria-hidden="true"
         className={cn(
@@ -165,7 +167,7 @@ function AutomationRow({
           </p>
         ) : null}
       </div>
-      <div className="relative z-10 flex shrink-0 items-center gap-2 pt-1.5">
+      <div className="relative z-10 col-start-2 flex w-fit shrink-0 items-center gap-2 sm:col-start-auto sm:pt-1.5">
         {unfinished ? (
           canManage ? (
             <Button asChild size="sm" variant="outline">
@@ -250,7 +252,7 @@ function Group({
   );
 }
 
-const ROWS = 'divide-y overflow-hidden rounded-xl border bg-card shadow-xs';
+const ROWS = 'crm-automation-list divide-y overflow-hidden rounded-xl border bg-card';
 
 /** A quiet row that opens what most people never need: other websites' emails, archived ones. */
 function Disclosure({
@@ -295,6 +297,7 @@ type ArchivedState = {
   flows: FlowSummary[];
   nextBefore: AutomationKey | null;
   message?: string;
+  failedBefore?: AutomationKey | undefined;
 };
 
 function Archived({
@@ -328,6 +331,7 @@ function Archived({
         flows: kept,
         nextBefore: null,
         message: describeError(caught, 'load the archived automations'),
+        failedBefore: before,
       });
     }
   }
@@ -353,9 +357,22 @@ function Archived({
       }}
     >
       {failure ? (
-        <p role="alert" className="text-sm text-destructive">
+        <div
+          role="alert"
+          className="crm-automation-list flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card p-3 text-[13px]"
+        >
           {failure}
-        </p>
+          {state?.status === 'failed' ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void load(state.failedBefore, state.flows)}
+            >
+              Try again
+            </Button>
+          ) : null}
+        </div>
       ) : null}
       {state && state.flows.length > 0 ? (
         <ul aria-label="Archived automations" className={cn(ROWS, 'text-sm')}>
@@ -534,12 +551,12 @@ export function AutomationsList({
         </Notice>
       ))}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="mr-auto text-sm text-muted-foreground">
+      <div className="crm-automation-toolbar flex flex-wrap items-center gap-3 rounded-xl border p-2.5">
+        <p className="ml-1 mr-auto text-sm text-muted-foreground">
           <strong className="font-semibold text-foreground">{onCount}</strong> of {main.length}{' '}
           {main.length === 1 ? 'is' : 'are'} on
         </p>
-        <div role="group" aria-label="Show" className="flex rounded-lg border bg-card p-0.5">
+        <div role="group" aria-label="Show" className="flex rounded-lg bg-muted p-0.5">
           {(
             [
               ['all', 'All'],
@@ -551,7 +568,7 @@ export function AutomationsList({
               key={value}
               type="button"
               aria-pressed={filter === value}
-              className="h-7 rounded-md px-3 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:bg-secondary aria-pressed:font-medium aria-pressed:text-secondary-foreground"
+              className="h-7 rounded-md px-3 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:font-medium aria-pressed:text-foreground"
               onClick={() => setFilter(value)}
             >
               {label}
@@ -566,7 +583,7 @@ export function AutomationsList({
           <Input
             type="search"
             aria-label="Search automations"
-            placeholder="Search"
+            placeholder="Search automations"
             className="h-8 bg-card pl-9"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -610,7 +627,7 @@ export function AutomationsList({
                 className="rounded-xl border bg-card py-8"
                 icon={<WorkflowIcon />}
                 title="None yet"
-                description="Start from a ready-made idea, like emailing the team about new leads."
+                text="Start from a ready-made idea, like emailing the team about new leads."
               />
             </Group>
           ) : null}

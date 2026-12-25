@@ -3,6 +3,7 @@
 import { useMemo, type ReactNode } from 'react';
 import type { StaffWorkspace } from '@gt-sales/contracts';
 import { Button } from '@gt-sales/ui';
+import { CentralHeading, CentralNotice } from './central-ui';
 
 import { useCentralResource, type CentralAnswers } from './central-context';
 import { useCentralSites } from './central-sites';
@@ -85,10 +86,7 @@ export function CentralSettingPage({
 }) {
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1>{title}</h1>
-        <p className="max-w-2xl text-sm text-muted-foreground">{description}</p>
-      </div>
+      <CentralHeading title={title} description={description} />
       {!rows ? (
         <LoadingSkeleton label={`Loading ${title.toLowerCase()}`} variant="table" />
       ) : rows.length === 0 ? (
@@ -113,12 +111,17 @@ export function UnreadSites({
   const unread = rows.filter((row) => row.value === undefined);
   if (!unread.length) return null;
   return (
-    <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+    <CentralNotice
+      error
+      action={
+        <Button variant="outline" size="sm" onClick={() => void reload()}>
+          Try again
+        </Button>
+      }
+    >
       Couldn’t load {unread.map((row) => row.site.name).join(', ')}.
-      <Button variant="outline" size="sm" onClick={() => void reload()}>
-        Try again
-      </Button>
-    </div>
+      {unread.length < rows.length ? ' Settings for the other sites are available below.' : null}
+    </CentralNotice>
   );
 }
 
@@ -149,7 +152,10 @@ export function SiteChoices({
     <fieldset disabled={disabled} className="flex flex-col gap-2">
       <legend className="mb-2 text-sm font-medium">Copy to</legend>
       {sites.map((site) => (
-        <label key={site.id} className="flex cursor-pointer items-center gap-2 text-sm">
+        <label
+          key={site.id}
+          className="flex cursor-pointer items-center gap-2 rounded-lg border bg-card px-3 py-2 text-[13px] has-[:checked]:border-primary/50 has-[:checked]:bg-primary/5"
+        >
           <input
             type="checkbox"
             className="size-4 accent-primary"
@@ -165,6 +171,11 @@ export function SiteChoices({
           {site.name}
         </label>
       ))}
+      <p className="text-xs text-muted-foreground">
+        {chosen.length
+          ? `${chosen.length} ${chosen.length === 1 ? 'site' : 'sites'} selected`
+          : 'Choose the destination sites.'}
+      </p>
     </fieldset>
   );
 }
@@ -191,10 +202,27 @@ export async function copyToSites(
 
 export function Problems({ list }: { list: readonly string[] }) {
   return list.length ? (
-    <ul role="alert" className="flex flex-col gap-1 text-sm text-destructive">
-      {list.map((text) => (
-        <li key={text}>{text}</li>
-      ))}
-    </ul>
+    <CentralNotice error>
+      <ul className="flex flex-col gap-1">
+        {list.map((text) => (
+          <li key={text}>{text}</li>
+        ))}
+      </ul>
+    </CentralNotice>
   ) : null;
+}
+
+export function CopyOutcome({
+  completed,
+  problems,
+}: {
+  completed: readonly string[];
+  problems: readonly string[];
+}) {
+  return (
+    <div className="flex flex-col gap-2 empty:hidden">
+      {completed.length ? <CentralNotice>Copied to {completed.join(', ')}.</CentralNotice> : null}
+      <Problems list={problems} />
+    </div>
+  );
 }

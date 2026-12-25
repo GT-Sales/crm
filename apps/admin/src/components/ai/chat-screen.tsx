@@ -24,6 +24,7 @@ import { announcementFor, capabilityFailureText, useConversationScroll } from '.
 import { ChatComposer, type ChatComposerHandle } from './chat-composer';
 import { ChatThread } from './chat-thread';
 import { ConversationList } from './conversation-list';
+import './chat-ui.css';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -43,13 +44,16 @@ export function chatIdFromPath(pathname: string | null): string | undefined | nu
  * against the app sidebar.
  */
 const FRAME =
-  '-m-4 grid h-[calc(100dvh-3.5rem)] min-h-[26rem] w-[calc(100%+2rem)]! overflow-hidden bg-background md:-m-6 md:w-[calc(100%+3rem)]! md:grid-cols-[18rem_minmax(0,1fr)]';
+  'crm-chat-frame -m-4 grid h-[calc(100dvh-3.5rem)] min-h-[26rem] w-[calc(100%+2rem)]! overflow-hidden md:-m-6 md:w-[calc(100%+3rem)]! md:grid-cols-[minmax(12rem,16rem)_minmax(0,1fr)]';
 
 function ChatSkeleton() {
   return (
     <div role="status" className={FRAME}>
       <span className="sr-only">Loading Ask AI…</span>
-      <div aria-hidden="true" className="hidden flex-col gap-2 border-r bg-sidebar/60 p-3 md:flex">
+      <div
+        aria-hidden="true"
+        className="crm-chat-history hidden flex-col gap-2 border-r p-3 md:flex"
+      >
         <Skeleton className="h-9 w-full" />
         <Skeleton className="h-8 w-full" />
         <div className="mt-3 flex flex-col gap-3 px-2">
@@ -313,7 +317,7 @@ export function ChatScreen({ workspaceSlug }: { workspaceSlug: string }) {
       {listHidden ? null : (
         <aside
           aria-label="Your conversations"
-          className="hidden min-h-0 flex-col border-r bg-sidebar/60 md:flex"
+          className="crm-chat-history hidden min-h-0 flex-col border-r md:flex"
         >
           {/* Exactly one list at a time: while the phone's drawer shows it, this one is gone. */}
           {drawerOpen ? null : list()}
@@ -348,7 +352,7 @@ export function ChatScreen({ workspaceSlug }: { workspaceSlug: string }) {
           composerRef.current?.focus();
         }}
       >
-        <header className="flex h-14 shrink-0 items-center gap-1 border-b px-3 sm:px-4">
+        <header className="crm-chat-header flex h-14 shrink-0 items-center gap-1.5 border-b px-3 sm:px-4">
           <Button
             type="button"
             variant="ghost"
@@ -372,11 +376,11 @@ export function ChatScreen({ workspaceSlug }: { workspaceSlug: string }) {
           >
             <PanelLeftOpenIcon aria-hidden="true" className="size-4" />
           </Button>
-          <div className="flex min-w-0 flex-1 items-baseline gap-2 px-1">
-            <h2 className="truncate text-sm font-medium" title={title}>
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5 px-1">
+            <h2 className="truncate text-sm font-semibold leading-tight" title={title}>
               {title}
             </h2>
-            <p className="hidden shrink-0 truncate text-xs text-muted-foreground sm:block">
+            <p className="hidden truncate text-xs leading-tight text-muted-foreground sm:block">
               {siteName}
             </p>
           </div>

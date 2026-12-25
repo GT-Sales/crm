@@ -11,16 +11,9 @@ import {
   type CentralActivityQuery,
   type CentralActivityResponse,
 } from '@gt-sales/contracts';
-import {
-  Button,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@gt-sales/ui';
+import { Button, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@gt-sales/ui';
 
+import { CentralHeading, CentralTable } from './central-ui';
 import { centralActivity } from '../lib/api';
 import { dateTimeLabel, recentOrDate } from '../lib/dates';
 import { describeError } from '../lib/error-text';
@@ -150,12 +143,10 @@ export function CentralActivity() {
   const [siteId, setSiteId] = useState('');
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1>Activity</h1>
-        <p className="max-w-2xl text-sm text-muted-foreground">
-          Who changed what, and when, on the sites you own.
-        </p>
-      </div>
+      <CentralHeading
+        title="Activity"
+        description="Who changed what, and when, on the sites you own."
+      />
       {!sites ? (
         <LoadingSkeleton label="Loading activity" variant="table" />
       ) : sites.length === 0 ? (
@@ -164,7 +155,7 @@ export function CentralActivity() {
         </p>
       ) : (
         <>
-          <div className="flex flex-wrap gap-3">
+          <div className="crm-insight-surface crm-insight-filter flex flex-wrap gap-2 p-2.5">
             <select
               aria-label="Kind of activity"
               className={centralSelectClass}
@@ -280,8 +271,8 @@ export function ActivityEntries({
       </p>
     );
   return (
-    <div className="flex flex-col items-start gap-4">
-      <Table aria-label="Activity" className="bg-card">
+    <div className="flex min-w-0 flex-col gap-4">
+      <CentralTable aria-label="Activity">
         <TableHeader>
           <TableRow>
             <TableHead className="pl-4">What</TableHead>
@@ -314,7 +305,7 @@ export function ActivityEntries({
                       Open lead
                     </Link>
                   ) : null}
-                  <span className="block text-xs text-muted-foreground md:hidden">
+                  <span className="mt-1 block text-xs text-muted-foreground md:hidden">
                     <span className="sm:hidden">{whoOf(entry)} · </span>
                     {site?.name}
                     <span className="sm:hidden">
@@ -332,7 +323,7 @@ export function ActivityEntries({
             );
           })}
         </TableBody>
-      </Table>
+      </CentralTable>
       <Problems list={problem ? [problem] : []} />
       {next ? (
         <Button variant="outline" disabled={busy} onClick={() => void more()}>

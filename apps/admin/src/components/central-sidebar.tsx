@@ -1,7 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { ChevronsUpDownIcon, LogOutIcon, ShieldIcon, UserRoundIcon } from 'lucide-react';
+import {
+  ChevronRightIcon,
+  ChevronsUpDownIcon,
+  LogOutIcon,
+  ShieldIcon,
+  UserRoundIcon,
+  XIcon,
+} from 'lucide-react';
 import {
   Button,
   DropdownMenu,
@@ -39,40 +46,52 @@ export function CentralSidebar({ path }: { path: string }) {
     if (isMobile) setOpenMobile(false);
   };
   return (
-    <Sidebar collapsible="icon" className="crm-sidebar">
-      <SidebarHeader>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              aria-label="Switch site"
-              className="h-10 w-full min-w-0 justify-start gap-2 px-2 group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0"
-            >
-              <span
-                aria-hidden="true"
-                className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground"
+    <Sidebar variant="inset" collapsible="icon" className="crm-sidebar">
+      <SidebarHeader className="crm-side-header">
+        <div className="flex min-w-0 items-center gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                aria-label="Switch site"
+                className="crm-switcher h-11 w-full min-w-0 justify-start gap-2 px-1.5 group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0"
               >
-                <ShieldIcon className="size-4" />
-              </span>
-              <span className="min-w-0 flex-1 text-left group-data-[collapsible=icon]:hidden">
-                <span className="block truncate text-sm font-medium">Central admin</span>
-                <span className="block text-xs font-normal text-muted-foreground">
-                  Switch website
+                <span
+                  aria-hidden="true"
+                  className="crm-central-mark inline-flex size-8 shrink-0 items-center justify-center rounded-md"
+                >
+                  <ShieldIcon className="size-4" />
                 </span>
-              </span>
-              <ChevronsUpDownIcon
-                className="size-4 shrink-0 text-muted-foreground group-data-[collapsible=icon]:hidden"
-                aria-hidden="true"
-              />
+                <span className="min-w-0 flex-1 text-left group-data-[collapsible=icon]:hidden">
+                  <span className="block truncate text-[13px] font-semibold">Central admin</span>
+                  <span className="block text-xs font-normal text-muted-foreground">All sites</span>
+                </span>
+                <ChevronsUpDownIcon
+                  className="size-4 shrink-0 text-muted-foreground group-data-[collapsible=icon]:hidden"
+                  aria-hidden="true"
+                />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="max-w-[85vw] min-w-56">
+              <AssignedSites />
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {isMobile ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-8 shrink-0"
+              aria-label="Close navigation"
+              onClick={close}
+            >
+              <XIcon aria-hidden="true" />
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="max-w-[85vw] min-w-56">
-            <AssignedSites />
-          </DropdownMenuContent>
-        </DropdownMenu>
+          ) : null}
+        </div>
       </SidebarHeader>
-      <SidebarContent>
-        <nav aria-label="Central navigation" className="flex flex-col gap-0">
+      <SidebarContent className="crm-side-content">
+        <nav aria-label="Central navigation" className="crm-side-nav">
           {CENTRAL_NAV.map((group) => {
             const headingId = `central-group-${group.id}`;
             return (
@@ -93,7 +112,7 @@ export function CentralSidebar({ path }: { path: string }) {
                       return (
                         <SidebarMenuItem key={item.href}>
                           <SidebarMenuButton
-                            className="h-8"
+                            className="crm-side-link"
                             asChild
                             isActive={active}
                             tooltip={item.label}
@@ -101,6 +120,7 @@ export function CentralSidebar({ path }: { path: string }) {
                             <Link
                               href={item.href}
                               aria-current={active ? 'page' : undefined}
+                              aria-label={item.label}
                               onClick={close}
                             >
                               <Icon />
@@ -117,7 +137,7 @@ export function CentralSidebar({ path }: { path: string }) {
           })}
         </nav>
       </SidebarContent>
-      <SidebarFooter className="p-3 group-data-[collapsible=icon]:p-2">
+      <SidebarFooter className="crm-side-footer">
         <div className="flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
           <StaffAvatar
             name=""
@@ -149,16 +169,21 @@ export function CentralSidebar({ path }: { path: string }) {
 }
 
 export function CentralTopBar({ path }: { path: string }) {
+  const { open, openMobile, isMobile } = useSidebar();
   const page = CENTRAL_NAV.flatMap((group) => group.items).find((item) =>
     centralItemActive(path, item),
   );
   return (
-    <header className="crm-topbar flex h-14 shrink-0 items-center gap-2 border-b bg-background px-3">
-      <SidebarTrigger />
-      <div className="h-6 w-px bg-border" aria-hidden="true" />
-      <span className="min-w-0 truncate text-base font-medium">
-        {page?.label ?? 'Central admin'}
-      </span>
+    <header className="crm-topbar">
+      <SidebarTrigger
+        aria-expanded={isMobile ? openMobile : open}
+        title={isMobile ? 'Open navigation' : open ? 'Collapse sidebar' : 'Expand sidebar'}
+      />
+      <div className="crm-topbar-path hidden min-w-0 items-center gap-1.5 md:flex">
+        <span>Central admin</span>
+        <ChevronRightIcon className="size-3.5 shrink-0" aria-hidden="true" />
+      </div>
+      <span className="crm-topbar-current min-w-0 truncate">{page?.label ?? 'Central admin'}</span>
       <div className="ml-auto">
         <ThemeToggle />
       </div>

@@ -137,6 +137,22 @@ const answer = () =>
   );
 
 describe('Mailbox', () => {
+  it('puts focus on the thread and returns it to the customer when going back', async () => {
+    answer();
+    const view = render(<Mailbox workspaceSlug="getcanadasim" />);
+    const customer = await screen.findByRole('button', { name: /Nadia Khan/ });
+    fireEvent.click(customer);
+
+    mocks.lead.current = NADIA;
+    view.rerender(<Mailbox workspaceSlug="getcanadasim" />);
+    expect(await screen.findByRole('heading', { name: 'Nadia Khan' })).toBe(document.activeElement);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
+
+    mocks.lead.current = '';
+    view.rerender(<Mailbox workspaceSlug="getcanadasim" />);
+    expect(document.activeElement).toBe(customer);
+  });
+
   it('lists each customer once and opens one from the list', async () => {
     answer();
     render(<Mailbox workspaceSlug="getcanadasim" />);

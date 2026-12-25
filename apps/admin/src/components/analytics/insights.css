@@ -1,0 +1,149 @@
+.crm-insight-surface {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
+  background: var(--card);
+  box-shadow: var(--crm-shadow-card, 0 1px 3px rgb(0 0 0 / 0.05));
+}
+
+.crm-insight-metric {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0.875rem;
+}
+
+.crm-insight-metric-icon {
+  display: grid;
+  flex: none;
+  width: 1.875rem;
+  height: 1.875rem;
+  place-items: center;
+  border: 1px solid color-mix(in oklch, var(--chart-1) 15%, var(--border));
+  border-radius: 0.5rem;
+  background: color-mix(in oklch, var(--chart-1) 9%, var(--card));
+  color: var(--chart-1);
+}
+
+.crm-insight-metric-icon > svg {
+  width: 0.9375rem;
+  height: 0.9375rem;
+}
+
+.crm-insight-panel [data-insight-heading] {
+  border-bottom: 1px solid var(--border);
+  background: var(--crm-section);
+}
+
+.crm-insight-panel [data-insight-empty] {
+  display: grid;
+  min-height: 7.5rem;
+  place-items: center;
+  border: 1px dashed var(--border);
+  border-radius: 0.625rem;
+  background: var(--crm-section);
+  padding: 0.75rem;
+  text-align: center;
+}
+
+.crm-insight-filter {
+  background: var(--crm-section);
+}
+
+/* Keep the active range and lead type distinct from the surrounding tray. */
+.dark .crm-insight-filter [role='group'] > button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  box-shadow: inset 0 0 0 1px var(--crm-chip-border);
+}
+
+.dark .crm-insight-filter [data-slot='popover-trigger'].bg-card:not(:hover) {
+  background-color: var(--card);
+  color: var(--foreground);
+  border-color: var(--input);
+}
+
+.crm-insight-metric [data-slot='kpi-delta'] {
+  max-width: 100%;
+  border-radius: var(--aui-radius);
+  text-align: start;
+  text-wrap: balance;
+}
+
+.crm-insight-metric [data-slot='kpi-delta'] svg {
+  flex-shrink: 0;
+}
+
+.crm-insight-segments {
+  display: inline-flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 0.125rem;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: var(--muted);
+  padding: 0.1875rem;
+}
+
+.crm-insight-segments > button {
+  border-radius: 0.4375rem;
+  padding: 0.375rem 0.625rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.crm-insight-segments > button:hover {
+  color: var(--foreground);
+}
+
+.crm-insight-segments > button[aria-pressed='true'] {
+  background: var(--card);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.09);
+  color: var(--foreground);
+  font-weight: 550;
+}
+
+@media (min-width: 640px) {
+  .crm-insight-metric {
+    padding: 1rem;
+  }
+}
+
+.crm-insight-stat-card.ui-statc {
+  --ui-statc-card: var(--card);
+  --ui-statc-strong: var(--foreground);
+  --ui-statc-text: var(--muted-foreground);
+  --ui-statc-shadow: var(--crm-shadow-card);
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
+}
+.crm-insight-stat-card .ui-statc__label {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 0.625rem;
+  font-weight: 500;
+}
+.crm-insight-stat-card .ui-statc__label > span:last-child {
+  white-space: normal;
+}
+.crm-insight-stat-card .ui-statc__icon {
+  display: grid;
+  width: 1.875rem;
+  height: 1.875rem;
+  place-items: center;
+  border: 1px solid color-mix(in oklch, var(--chart-1) 15%, var(--border));
+  border-radius: 0.5rem;
+  background: color-mix(in oklch, var(--chart-1) 9%, var(--card));
+  color: var(--chart-1);
+}
+.crm-insight-stat-card .ui-statc__value {
+  margin-top: 0.375rem;
+  font-size: clamp(1.5rem, 2.1vw, 1.875rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+.crm-insight-stat-card .ui-statc__footer {
+  margin-top: auto;
+}

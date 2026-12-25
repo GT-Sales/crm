@@ -1,0 +1,52 @@
+.crm-chat-frame {
+  background: var(--card);
+}
+
+.crm-chat-history,
+.crm-chat-header {
+  background: var(--crm-section);
+}
+
+.crm-chat-history a[aria-current='page'] {
+  background: color-mix(in oklch, var(--primary) 9%, var(--card));
+  box-shadow: inset 2px 0 var(--primary);
+  color: var(--foreground);
+  font-weight: 550;
+}
+
+.crm-chat-composer {
+  border-color: var(--border);
+  background: var(--card);
+  box-shadow: var(--crm-shadow-raised);
+}
+
+.crm-chat-composer:focus-within {
+  border-color: var(--ring);
+}
+
+.crm-chat-message-avatar {
+  background: color-mix(in oklch, var(--primary) 9%, var(--card));
+  color: var(--primary);
+}
+
+.crm-chat-user-message {
+  background: color-mix(in oklch, var(--primary) 8%, var(--muted));
+}
+
+.crm-chat-suggestion {
+  background: var(--crm-section);
+  box-shadow: var(--crm-shadow-card);
+}
+
+.crm-chat-suggestion:hover {
+  border-color: color-mix(in oklch, var(--primary) 38%, var(--border));
+  background: color-mix(in oklch, var(--primary) 7%, var(--card));
+}
+
+.crm-chat-stream .ui-tlc {
+  --ui-tlc-bg: var(--muted);
+  --ui-tlc-text: var(--muted-foreground);
+  --ui-tlc-ink: var(--primary);
+  border: 1px solid var(--border);
+  box-shadow: none;
+}

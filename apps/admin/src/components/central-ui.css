@@ -1,0 +1,23 @@
+.crm-central-table {
+  overflow: hidden;
+}
+
+.crm-central-table thead th {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+
+.crm-central-table tbody :is(td, th[scope='row']) {
+  padding-block: 0.6875rem;
+}
+
+.crm-central-error {
+  border-color: color-mix(in oklch, var(--destructive) 25%, var(--border));
+  background: color-mix(in oklch, var(--destructive) 5%, var(--card));
+  color: var(--foreground);
+}
+
+.crm-central-error > svg {
+  color: var(--destructive);
+}

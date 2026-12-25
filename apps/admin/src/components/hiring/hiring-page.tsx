@@ -3,8 +3,9 @@
 import { useState, type JSX } from 'react';
 import { ApplicationRecord } from './application-record';
 import { BriefcaseBusinessIcon } from 'lucide-react';
-import { EmptyState, Tabs, TabsContent } from '@gt-sales/ui';
+import { Tabs, TabsContent } from '@gt-sales/ui';
 
+import { EmptyState } from '../affect/empty-state-clean';
 import { holdsHiringRole } from '../nav-items';
 import { useStaffSession } from '../staff-session-provider';
 import { ApplicationsView } from './applications-view';
@@ -46,7 +47,7 @@ export function HiringPage({
         <EmptyState
           icon={<BriefcaseBusinessIcon />}
           title="Your role can't see hiring"
-          description="Applications hold applicants' CVs and contact details, so only owners, managers and agents can open them."
+          text="Applications hold applicants' CVs and contact details, so only owners, managers and agents can open them."
         />
       ) : (
         <Tabs value={tab} onValueChange={setTab}>
@@ -64,6 +65,7 @@ export function HiringPage({
               workspaceSlug={workspaceSlug}
               filters={filters}
               view={view}
+              onClearFilters={() => setFilters({})}
             />
           </TabsContent>
           <TabsContent value="jobs" className="pt-4">

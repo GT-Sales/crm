@@ -2,13 +2,15 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronsUpDownIcon } from 'lucide-react';
+import { CheckIcon, ChevronsUpDownIcon, ShieldIcon } from 'lucide-react';
 import type { StaffWorkspace } from '@gt-sales/contracts';
 import {
   Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@gt-sales/ui';
 
@@ -51,11 +53,13 @@ export function WorkspaceSwitcher({
           variant="ghost"
           aria-label="Switch site"
           title={currentWorkspace.name}
-          className="h-10 w-full min-w-0 justify-start gap-2 px-2 group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0"
+          className="crm-switcher h-11 w-full min-w-0 justify-start gap-2 px-1.5 group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0"
         >
           <SiteMark name={currentWorkspace.name} branding={currentWorkspace.branding} />
           <span className="min-w-0 flex-1 text-left group-data-[collapsible=icon]:hidden">
-            <span className="block truncate text-sm font-medium">{currentWorkspace.name}</span>
+            <span className="block truncate text-[13px] font-semibold">
+              {currentWorkspace.name}
+            </span>
             <span className="block text-xs font-normal text-muted-foreground">Switch website</span>
           </span>
           <ChevronsUpDownIcon
@@ -64,20 +68,29 @@ export function WorkspaceSwitcher({
           />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-56">
+      <DropdownMenuContent
+        align="start"
+        className="max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-56 overflow-y-auto"
+      >
+        <DropdownMenuLabel className="text-xs text-muted-foreground">Switch site</DropdownMenuLabel>
         {showCentral && (
-          <DropdownMenuItem
-            onSelect={() => {
-              router.push('/central');
-              onSelect?.();
-            }}
-          >
-            Central admin
-          </DropdownMenuItem>
+          <>
+            <DropdownMenuItem
+              onSelect={() => {
+                router.push('/central');
+                onSelect?.();
+              }}
+            >
+              <ShieldIcon aria-hidden="true" className="size-4" />
+              Central admin
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
         )}
         {workspaces.map((workspace) => (
           <DropdownMenuItem
             key={workspace.slug}
+            aria-current={workspace.slug === currentWorkspace.slug ? true : undefined}
             onSelect={() => {
               router.push(`/w/${workspace.slug}/${currentSection}`);
               onSelect?.();
@@ -86,6 +99,9 @@ export function WorkspaceSwitcher({
           >
             <SiteMark name={workspace.name} branding={workspace.branding} size="sm" />
             <span className="truncate">{workspace.name}</span>
+            {workspace.slug === currentWorkspace.slug ? (
+              <CheckIcon className="ml-auto size-4 text-primary" aria-hidden="true" />
+            ) : null}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

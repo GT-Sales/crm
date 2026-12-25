@@ -364,7 +364,7 @@ describe('LeadsInbox', () => {
     expect(navigation.replace).toHaveBeenLastCalledWith('/w/canadawide/leads?archived=1');
   });
 
-  it('keeps search and icon menus in one header row without a second toolbar', async () => {
+  it('groups search and view actions below the lead types', async () => {
     navigation.search = 'type=internet';
     render(<LeadsInbox workspaceSlug="canadawide" />);
     const tabs = await screen.findByRole('tablist', { name: 'Lead types' });
@@ -384,9 +384,14 @@ describe('LeadsInbox', () => {
     fireEvent.click(filters);
     expect(await screen.findByLabelText('Assignee')).toBeTruthy();
     fireEvent.keyDown(screen.getByLabelText('Assignee'), { key: 'Escape' });
+    // Table and Board are in plain sight beside the search.
+    const layout = screen.getByRole('radiogroup', { name: 'Layout' });
+    expect(filters.parentElement?.contains(layout)).toBe(true);
+    expect(within(layout).getByRole('radio', { name: 'Table' }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
     fireEvent.click(view);
-    expect(await screen.findByRole('group', { name: 'Layout' })).toBeTruthy();
-    expect(screen.getByLabelText('Sort by')).toBeTruthy();
+    expect(await screen.findByLabelText('Sort by')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Sort' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Columns' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Active filters' })).toBeNull();
@@ -405,6 +410,46 @@ describe('LeadsInbox', () => {
     expect(screen.queryByLabelText('Sort by')).toBeNull();
   });
 
+  it('keeps board filters and the private search when opening a stage in the table', async () => {
+    navigation.search = 'type=internet&layout=board&assignee=me';
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    mocks.getLeadBoard.mockResolvedValue({
+      leadType: 'internet',
+      columns: [{ stage: 'new', total: 4, leads: [] }],
+      access: { contacts: true, manage: true },
+    });
+    const view = render(<LeadsInbox workspaceSlug="canadawide" />);
+    const link = await screen.findByRole('link', { name: '4 more in the table' });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search leads' }), {
+      target: { value: 'avery' },
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(350);
+    });
+    await waitFor(() =>
+      expect(mocks.getLeadBoard).toHaveBeenLastCalledWith(
+        'staff-token',
+        WORKSPACE,
+        expect.objectContaining({ q: 'avery', assignee: 'me' }),
+      ),
+    );
+
+    expect(link.getAttribute('href')).toBe(
+      '/w/canadawide/leads?type=internet&stage=new&assignee=me',
+    );
+    fireEvent.click(link);
+    expect(navigation.search).toBe('type=internet&stage=new&assignee=me');
+    view.rerender(<LeadsInbox workspaceSlug="canadawide" />);
+    await waitFor(() =>
+      expect(mocks.getStaffLeads).toHaveBeenLastCalledWith(
+        'staff-token',
+        WORKSPACE,
+        expect.objectContaining({ q: 'avery', type: 'internet', stage: 'new', assignee: 'me' }),
+      ),
+    );
+    expect(navigation.search).not.toContain('avery');
+  });
+
   it('opens the archive from ?archived=1, with no board and no trash in its words', async () => {
     navigation.search = 'archived=1';
     render(<LeadsInbox workspaceSlug="canadawide" />);
@@ -418,10 +463,9 @@ describe('LeadsInbox', () => {
       ),
     );
     expect(await screen.findByText('The archive is empty.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'View options' }));
-    expect(screen.getByRole('button', { name: /Board/ }).getAttribute('title')).toBe(
-      'The archive has no board',
-    );
+    const board = screen.getByRole<HTMLButtonElement>('radio', { name: 'Board' });
+    expect(board.disabled).toBe(true);
+    expect(board.getAttribute('title')).toBe('The archive has no board');
     expect(document.body.textContent ?? '').not.toMatch(/trash/i);
     expect(navigation.replace).not.toHaveBeenCalled();
   });
@@ -776,8 +820,7 @@ describe('LeadsInbox', () => {
     navigation.search = 'type=internet';
     render(<LeadsInbox workspaceSlug="canadawide" />);
     await screen.findByRole('tab', { name: /Internet/ });
-    fireEvent.click(screen.getByRole('button', { name: 'View options' }));
-    fireEvent.click(screen.getByRole('button', { name: /Board/ }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Board' }));
     expect(navigation.replace).toHaveBeenLastCalledWith(
       '/w/canadawide/leads?type=internet&layout=board',
     );
@@ -794,8 +837,7 @@ describe('LeadsInbox', () => {
     });
     render(<LeadsInbox workspaceSlug="canadawide" />);
     await screen.findByRole('tab', { name: /SIM order/ });
-    fireEvent.click(screen.getByRole('button', { name: 'View options' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Board' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Board' }));
     expect(navigation.replace).toHaveBeenLastCalledWith(
       '/w/canadawide/leads?type=sim_order&layout=board',
     );
@@ -1457,6 +1499,30 @@ describe('LeadsInbox', () => {
       expect(navigation.replace).not.toHaveBeenCalled();
     });
 
+    it('shows the views as tabs: one opens a view, Default leaves it on the same type', async () => {
+      navigation.search = 'type=internet';
+      const view = render(<LeadsInbox workspaceSlug="canadawide" />);
+      const tabs = await screen.findByRole('tablist', { name: 'Saved views' });
+      const tab = (name: string) => within(tabs).getByRole('tab', { name });
+      expect(tab('Default').getAttribute('aria-selected')).toBe('true');
+      fireEvent.click(tab('Ready to call'));
+      expect(navigation.replace).toHaveBeenLastCalledWith(`/w/canadawide/leads?${READY_URL}`);
+      view.rerender(<LeadsInbox workspaceSlug="canadawide" />);
+      await waitFor(() => expect(tab('Ready to call').getAttribute('aria-selected')).toBe('true'));
+      fireEvent.click(tab('Default'));
+      const left = new URLSearchParams(navigation.search);
+      expect(left.get('type')).toBe('internet');
+      expect(left.get('view')).toBeNull();
+      expect(left.get('assignee')).toBeNull();
+    });
+
+    it('has no row of view tabs until a view is saved', async () => {
+      mocks.listSavedViews.mockResolvedValue({ views: [], requestId: 'req_test' });
+      render(<LeadsInbox workspaceSlug="canadawide" />);
+      await trigger('All leads');
+      expect(screen.queryByRole('tablist', { name: 'Saved views' })).toBeNull();
+    });
+
     it('marks the view changed when a filter is edited and keeps its id in the URL', async () => {
       navigation.search = READY_URL;
       const view = render(<LeadsInbox workspaceSlug="canadawide" />);
@@ -1806,6 +1872,39 @@ describe('LeadsInbox side panel', () => {
     expect(toolbar?.className).toContain('md:hidden');
   });
 
+  it('steps to the previous and next lead of the list, and over the end of a page', async () => {
+    const row = (await mocks.getStaffLeads('', '', {})).leads[0];
+    const second = { ...row, id: '90000000-0000-4000-8000-0000000000b2' };
+    const third = { ...row, id: '90000000-0000-4000-8000-0000000000b3' };
+    mocks.getStaffLeads.mockImplementation(async (_token, _site, request: { page?: number }) => ({
+      leads: request.page === 2 ? [third] : [row, second],
+      page: { page: request.page ?? 1, pageSize: 2, total: 3 },
+      access: { contacts: true, manage: true },
+    }));
+    navigation.search = `type=internet&lead=${LEAD_ID}`;
+    const view = render(<LeadsInbox workspaceSlug="canadawide" />);
+    const show = () => view.rerender(<LeadsInbox workspaceSlug="canadawide" />);
+    const step = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+    const open = () => new URLSearchParams(navigation.search).get('lead');
+    expect(await screen.findByText('1 of 3')).toBeTruthy();
+    expect(step('Previous lead').disabled).toBe(true);
+    fireEvent.click(step('Next lead'));
+    expect(open()).toBe(second.id);
+    show();
+    expect(await screen.findByText('2 of 3')).toBeTruthy();
+    // The third lead is on page 2: the page comes first, then its lead opens.
+    fireEvent.click(step('Next lead'));
+    expect(new URLSearchParams(navigation.search).get('page')).toBe('2');
+    show();
+    await waitFor(() => expect(open()).toBe(third.id));
+    show();
+    expect(await screen.findByText('3 of 3')).toBeTruthy();
+    expect(step('Next lead').disabled).toBe(true);
+    fireEvent.click(step('Previous lead'));
+    show();
+    await waitFor(() => expect(open()).toBe(second.id));
+  });
+
   it('opens the panel from a row or its name, keeping the filters and the page', async () => {
     navigation.search = 'type=internet&page=2';
     render(<LeadsInbox workspaceSlug="canadawide" />);
@@ -2151,7 +2250,7 @@ describe('LeadsInbox export', () => {
       expect.stringContaining('lead='),
       expect.anything(),
     );
-    // The toolbar's export icon grows into the selection's actions; no bar pushes the table down.
+    // The selection's actions sit together above the table.
     const bar = screen.getByRole('group', { name: 'Selected leads' });
     expect(within(bar).getByText('2 selected')).toBeTruthy();
     expect(screen.queryByRole('status', { name: 'Selected leads' })).toBeNull();

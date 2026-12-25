@@ -10,7 +10,6 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -18,6 +17,7 @@ import {
   TableRow,
 } from '@gt-sales/ui';
 
+import { CentralTable } from './central-ui';
 import { updateSiteBranding } from '../lib/api';
 import { describeError } from '../lib/error-text';
 import { BrandingForm } from './branding/branding-settings';
@@ -62,7 +62,7 @@ export function CentralBranding() {
       rows={rows}
       denied="You need the owner role on a site to change its branding."
     >
-      <Table aria-label="Branding by site" className="bg-card">
+      <CentralTable aria-label="Branding by site">
         <TableHeader>
           <TableRow>
             <TableHead className="pl-4">Site</TableHead>
@@ -117,7 +117,7 @@ export function CentralBranding() {
             );
           })}
         </TableBody>
-      </Table>
+      </CentralTable>
       {edited ? (
         <Dialog open onOpenChange={(open) => !open && setEditing(undefined)}>
           <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl">

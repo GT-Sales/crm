@@ -23,7 +23,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@gt-sales/ui';
-import { DownloadIcon, LoaderCircleIcon } from 'lucide-react';
+import { Spinner } from '../affect/spinner-clean';
+import { DownloadIcon } from 'lucide-react';
 
 import { BackendError, exportLeads } from '../../lib/api';
 import { todayDay } from '../../lib/dates';
@@ -423,11 +424,7 @@ function ExportForm({
             Cancel
           </Button>
           <Button type="submit" disabled={busy || problem !== undefined}>
-            {busy ? (
-              <LoaderCircleIcon aria-hidden="true" className="animate-spin" />
-            ) : (
-              <DownloadIcon aria-hidden="true" />
-            )}
+            {busy ? <Spinner size={16} /> : <DownloadIcon aria-hidden="true" />}
             {busy ? 'Preparing file…' : 'Export'}
           </Button>
         </div>

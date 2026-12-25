@@ -152,7 +152,7 @@ function words(value: string): string {
 }
 
 /** The details on the full page: one card holding the same list as the panel. */
-const DETAILS_SIDEBAR = 'flex min-w-0 flex-col gap-6 rounded-xl border bg-card p-5 shadow-sm';
+const DETAILS_SIDEBAR = 'flex min-w-0 flex-col gap-5 rounded-xl border bg-card p-4 sm:p-5';
 
 export interface KeyFact {
   icon?: LucideIcon;
@@ -170,7 +170,7 @@ export interface KeyFact {
 export function KeyFacts({ facts }: { facts: readonly KeyFact[] }) {
   return (
     <div role="group" aria-label="Key facts">
-      <dl className="flex flex-wrap gap-px overflow-hidden rounded-lg border bg-border text-sm">
+      <dl className="flex flex-wrap gap-px overflow-hidden rounded-lg border bg-border text-[13px]">
         {facts.map((fact) => (
           <div
             key={fact.label}
@@ -752,11 +752,11 @@ export function LeadRecordContent({
   const activeTab = !access.contacts && panelTab !== 'files' ? 'home' : panelTab;
   const headerChips = (
     <>
-      <span className="rounded-md bg-muted/60 px-2 py-1 font-medium text-foreground">
+      <span className="rounded-md border bg-muted/50 px-2 py-0.5 font-medium text-foreground">
         {leadTypeLabel(lead.leadType)}
       </span>
       {lead.externalRef ? (
-        <span className="max-w-full break-words rounded-md border px-2 py-1 font-mono text-[11px]">
+        <span className="max-w-full break-words rounded-md border px-2 py-0.5 font-mono text-[11px]">
           {lead.externalRef}
         </span>
       ) : null}
@@ -816,7 +816,7 @@ export function LeadRecordContent({
       role="group"
       aria-label="Properties"
       data-slot="lead-properties"
-      className="flex flex-col gap-1"
+      className="flex flex-col gap-1 rounded-xl border bg-card px-3 pt-1 pb-2"
     >
       <SectionHeading>Overview</SectionHeading>
       <div>
@@ -876,13 +876,16 @@ export function LeadRecordContent({
 
   const header = (
     <div
-      className={cn('flex flex-col', inPanel ? 'gap-4' : 'gap-3 rounded-2xl border bg-card p-5')}
+      className={cn(
+        'flex flex-col',
+        inPanel ? 'gap-3' : 'gap-4 rounded-xl border bg-card p-4 sm:p-5',
+      )}
       data-slot="lead-record-header"
     >
       {inPanel ? null : (
         <Link
           href={`/w/${workspaceSlug}/leads?type=${lead.leadType}`}
-          className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+          className="inline-flex w-fit items-center gap-1.5 rounded-sm text-[13px] text-muted-foreground hover:text-foreground focus-visible:outline-ring"
         >
           <ArrowLeftIcon className="size-4" aria-hidden="true" /> {leadTypeLabel(lead.leadType)}{' '}
           leads
@@ -894,7 +897,7 @@ export function LeadRecordContent({
             <Title className="text-xl leading-7 font-semibold tracking-tight text-balance break-words">
               {leadDisplayName(lead.contact)}
             </Title>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               {headerChips}
             </div>
           </div>
@@ -942,9 +945,9 @@ export function LeadRecordContent({
       </div>
       {inPanel ? null : (
         <>
+          <LeadAttentionStrip items={attention} onJump={jumpTo} />
           {workControls}
           {keyFactsRow}
-          <LeadAttentionStrip items={attention} onJump={jumpTo} />
         </>
       )}
       {lead.deletedAt ? (
@@ -1340,10 +1343,10 @@ export function LeadRecordContent({
       >
         {/* Who the lead is and what can be done with it stay above the sections, as a
             record's header does in Linear, Asana and Attio; the tabs stick under it. */}
-        <div className="px-5 pt-5 pb-4">{header}</div>
+        <div className="bg-card px-4 pt-4 pb-3 sm:px-5">{header}</div>
         <TabsList
           aria-label="Lead sections"
-          className="sticky top-0 z-10 overflow-x-auto bg-background px-3"
+          className="sticky top-0 z-10 min-h-10 w-full justify-start overflow-x-auto rounded-none border-b bg-card px-3"
         >
           <TabsTrigger value="home" className="gap-1.5 px-2 text-xs">
             <HouseIcon className="size-3.5" aria-hidden="true" />
@@ -1388,10 +1391,10 @@ export function LeadRecordContent({
           value="home"
           hidden={activeTab !== 'home'}
           forceMount
-          className="flex flex-col gap-6 p-5"
+          className="flex flex-col gap-4 p-4 sm:px-5"
         >
-          {workControls}
           <LeadAttentionStrip items={attention} onJump={jumpTo} />
+          {workControls}
           {access.contacts && !requestOnFilesOnly
             ? anchored('change-request', changeRequestSection)
             : null}
@@ -1478,9 +1481,9 @@ export function LeadRecordContent({
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       {header}
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] [&_[data-slot=card]]:gap-4 [&_[data-slot=card]]:py-5">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] [&_[data-slot=card]]:gap-4 [&_[data-slot=card]]:py-5">
         {/* The work gets the wide side; the details sit beside it as one divided card. */}
         {access.contacts ? (
           <div className="flex min-w-0 flex-col gap-4">

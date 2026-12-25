@@ -21,7 +21,6 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
-  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -29,13 +28,14 @@ import {
   TableRow,
 } from '@gt-sales/ui';
 
+import { CentralTable } from './central-ui';
 import { BackendError, createPlan, listPlans, updatePlan } from '../lib/api';
 import { describeError } from '../lib/error-text';
 import { toast } from '../lib/toast';
 import type { CentralAnswers } from './central-context';
 import {
   CentralSettingPage,
-  Problems,
+  CopyOutcome,
   SiteChoices,
   SiteName,
   UnreadSites,
@@ -150,7 +150,7 @@ export function CentralPlans({ unpriced = false }: { unpriced?: boolean }) {
           {shown.length} {shown.length === 1 ? 'plan' : 'plans'}
         </h2>
         {shown.length ? (
-          <Table aria-label="Plans" className="bg-card">
+          <CentralTable aria-label="Plans" className="bg-card">
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-4">Plan</TableHead>
@@ -225,7 +225,7 @@ export function CentralPlans({ unpriced = false }: { unpriced?: boolean }) {
                 );
               })}
             </TableBody>
-          </Table>
+          </CentralTable>
         ) : (
           <p role="status" className="text-sm text-muted-foreground">
             {all.length ? 'No plans match.' : 'Your sites have no plans yet.'}
@@ -344,6 +344,7 @@ function CopyPlanDialog({
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<readonly string[]>([]);
+  const [completed, setCompleted] = useState<readonly string[]>([]);
 
   async function submit() {
     setBusy(true);
@@ -369,6 +370,10 @@ function CopyPlanDialog({
       onClose();
       return;
     }
+    setCompleted((previous) => [
+      ...previous,
+      ...sites.filter((site) => !failed.some(({ id }) => id === site.id)).map(({ name }) => name),
+    ]);
     setChosen(failed.map((entry) => entry.id));
     setProblems(failed.map((entry) => entry.text));
     setBusy(false);
@@ -391,8 +396,14 @@ function CopyPlanDialog({
             void submit();
           }}
         >
+          <div className="crm-insight-surface crm-insight-filter p-3 text-[13px]">
+            <p className="font-medium">Copy preview</p>
+            <p className="mt-1 text-muted-foreground">
+              {plan.name} · {leadTypeLabel(plan.leadType)} · Turned off
+            </p>
+          </div>
           <SiteChoices sites={targets} chosen={chosen} disabled={busy} onChange={setChosen} />
-          <Problems list={problems} />
+          <CopyOutcome completed={completed} problems={problems} />
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
               Close

@@ -110,12 +110,14 @@ export function ChatThread({
   } else if (messages.length === 0) {
     content = (
       <Centered>
-        <span className="grid size-12 place-items-center rounded-full border bg-card text-primary shadow-xs">
+        <span className="crm-chat-message-avatar grid size-12 place-items-center rounded-2xl border shadow-xs">
           <SparklesIcon aria-hidden="true" className="size-5" />
         </span>
         <div className="flex flex-col gap-1.5">
-          <h2 className="text-2xl font-semibold tracking-tight">What would you like to know?</h2>
-          <p className="text-sm text-muted-foreground">
+          <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            What would you like to know?
+          </h2>
+          <p className="max-w-lg text-sm text-muted-foreground">
             {askAiIntro(`${siteName}’s`, {
               actions: Boolean(data?.actions?.length),
               automations: data?.automationAuthoring === true,
@@ -132,7 +134,7 @@ export function ChatThread({
                 <li key={question}>
                   <button
                     type="button"
-                    className="flex h-full w-full items-start gap-2.5 rounded-2xl border bg-card px-3.5 py-3 text-left text-sm text-foreground shadow-xs transition-colors outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring"
+                    className="crm-chat-suggestion flex h-full w-full items-start gap-2.5 rounded-xl border px-3.5 py-3 text-left text-[13px] text-foreground transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     onClick={() => onAsk(question)}
                   >
                     <MessageSquareIcon

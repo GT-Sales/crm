@@ -143,8 +143,8 @@ export function FlowStatusBar({
     <section
       aria-label="Status"
       className={cn(
-        'flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border bg-card p-4 shadow-xs',
-        on && 'border-(--crm-success)/30 bg-(--crm-success-surface)',
+        'crm-automation-list flex flex-wrap items-center gap-x-3 gap-y-3 rounded-xl border bg-card p-4',
+        on && 'border-(--crm-success)/25',
       )}
     >
       <span
@@ -154,7 +154,7 @@ export function FlowStatusBar({
           on ? 'bg-(--crm-success)' : unfinished ? 'bg-(--crm-warning)' : 'bg-muted-foreground/40',
         )}
       />
-      <div className="min-w-0 flex-1 basis-60 text-sm">
+      <div className="min-w-0 flex-1 basis-60 text-[13px]">
         <p className="font-semibold">{title}</p>
         <p className="text-muted-foreground">{text}</p>
         {blockedReason && state !== 'archived' && state !== 'version' ? (

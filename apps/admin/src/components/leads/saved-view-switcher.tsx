@@ -221,14 +221,14 @@ export function SavedViewSwitcher({
             title={compact ? `Saved views: ${active?.name ?? 'All leads'}` : undefined}
             className={
               compact
-                ? 'relative h-8 w-8 justify-center gap-1.5 rounded-full border p-0 text-muted-foreground xl:w-auto xl:px-3'
+                ? 'relative h-8 w-8 justify-center gap-1.5 rounded-(--aui-radius) border p-0 text-muted-foreground xl:w-auto xl:px-2.5'
                 : 'text-foreground'
             }
           >
             {compact ? (
               <>
                 <BookmarkIcon aria-hidden="true" />
-                <span aria-hidden="true" className="hidden text-xs font-normal xl:inline">
+                <span aria-hidden="true" className="hidden text-[13px] font-medium xl:inline">
                   Views
                 </span>
               </>

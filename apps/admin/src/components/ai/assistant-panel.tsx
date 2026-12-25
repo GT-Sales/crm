@@ -244,7 +244,7 @@ export function AssistantPanel() {
         <div className="flex flex-col gap-3 pt-2">
           <span
             aria-hidden="true"
-            className="grid size-10 place-items-center rounded-full border bg-card text-primary shadow-xs"
+            className="crm-chat-message-avatar grid size-10 place-items-center rounded-xl border shadow-xs"
           >
             <SparklesIcon className="size-4" />
           </span>
@@ -267,7 +267,7 @@ export function AssistantPanel() {
                   <li key={question}>
                     <button
                       type="button"
-                      className="flex w-full items-start gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-left text-[13px] text-foreground shadow-xs outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring"
+                      className="crm-chat-suggestion flex w-full items-start gap-2 rounded-xl border px-3 py-2.5 text-left text-[13px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       onClick={() => ask(question)}
                     >
                       <MessageSquareIcon
@@ -322,7 +322,7 @@ export function AssistantPanel() {
         full={conversationFull}
         onNewChat={startNewChat}
       />
-      <div className="rounded-[1.25rem] border bg-card shadow-xs transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/30">
+      <div className="crm-chat-composer rounded-2xl border transition-[border-color,box-shadow] focus-within:ring-2 focus-within:ring-ring/30">
         <label htmlFor={composerId} className="sr-only">
           Ask a question
         </label>
@@ -437,7 +437,7 @@ export function AssistantPanel() {
       aria-modal={false}
       aria-label="Ask AI"
       onKeyDown={handlePanelKeyDown}
-      className="fixed top-3 right-3 bottom-3 z-40 flex w-[min(440px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-[1.25rem] border border-border bg-background shadow-xl"
+      className="fixed top-[calc(0.75rem+var(--crm-preview-height,0px))] right-3 bottom-3 z-40 flex w-[min(440px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-[1.25rem] border border-border bg-background shadow-xl"
     >
       {body}
     </aside>

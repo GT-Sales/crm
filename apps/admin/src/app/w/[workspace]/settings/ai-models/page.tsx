@@ -1,5 +1,4 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@gt-sales/ui';
-
+import { PageHeader } from '../../../../../components/page-header';
 import { AiModelsScreen } from '../../../../../components/ai-models/ai-models-screen';
 
 export default async function AiModelsSettingsPage({
@@ -9,19 +8,12 @@ export default async function AiModelsSettingsPage({
 }) {
   const { workspace } = await params;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle asChild>
-          <h1>AI models</h1>
-        </CardTitle>
-        <CardDescription>
-          Choose which AI models people on this site may use in Ask AI, and which one answers when
-          nobody picks.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <AiModelsScreen workspaceSlug={workspace} />
-      </CardContent>
-    </Card>
+    <div className="crm-settings-page">
+      <PageHeader
+        title="AI models"
+        description="Set the models staff can use in Ask AI and choose the default for this site."
+      />
+      <AiModelsScreen workspaceSlug={workspace} />
+    </div>
   );
 }

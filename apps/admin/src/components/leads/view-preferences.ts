@@ -5,10 +5,11 @@ import { useEffect, useRef, useState } from 'react';
 
 export const VIEW_PREF_EVENT = 'gt-sales:view-pref';
 
-export type BoardCardField = 'contact' | 'countdown' | 'assignee' | 'timestamp';
+export type BoardCardField = 'contact' | 'plan' | 'countdown' | 'assignee' | 'timestamp';
 
 export const BOARD_CARD_FIELDS: readonly { key: BoardCardField; label: string }[] = [
   { key: 'contact', label: 'Phone / email' },
+  { key: 'plan', label: 'Plan' },
   { key: 'countdown', label: 'Countdown date' },
   { key: 'assignee', label: 'Assignee' },
   { key: 'timestamp', label: 'Next task / created' },

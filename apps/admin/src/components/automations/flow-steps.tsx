@@ -114,7 +114,7 @@ function StepPicker({
           <button
             type="button"
             aria-label="Add a step here"
-            className="flex size-6 items-center justify-center rounded-full border bg-card text-muted-foreground transition-colors outline-none hover:border-primary hover:text-primary focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-expanded:border-primary aria-expanded:text-primary"
+            className="flex size-7 items-center justify-center rounded-full border bg-card text-muted-foreground transition-colors outline-none hover:border-primary hover:text-primary focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-expanded:border-primary aria-expanded:text-primary"
           >
             <PlusIcon aria-hidden="true" className="size-3.5" />
           </button>
@@ -167,6 +167,7 @@ function StepPicker({
 /** One box of the automation: a sentence, and its settings when it is open. */
 function StepCard({
   id,
+  kind,
   icon: Icon,
   kicker,
   sentence,
@@ -177,6 +178,7 @@ function StepCard({
   footer,
 }: {
   id: string;
+  kind?: (FlowStep | FlowDraftStep)['kind'];
   icon: LucideIcon;
   kicker: string;
   sentence: string;
@@ -212,17 +214,17 @@ function StepCard({
     <>
       <span
         aria-hidden="true"
-        className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-crm-chip text-crm-chip-foreground"
+        className="crm-flow-node-icon grid size-9 shrink-0 place-items-center rounded-lg border bg-muted text-muted-foreground"
       >
         <Icon className="size-4" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-xs text-muted-foreground">{kicker}</span>
-        <span className="block text-sm font-medium break-words">{sentence}</span>
+        <span className="block text-xs font-medium text-muted-foreground">{kicker}</span>
+        <span className="block text-sm font-semibold break-words">{sentence}</span>
         {open
           ? null
           : details.map((detail) => (
-              <span key={detail} className="block text-sm break-words text-muted-foreground">
+              <span key={detail} className="block text-[13px] break-words text-muted-foreground">
                 {detail}
               </span>
             ))}
@@ -242,9 +244,10 @@ function StepCard({
     <div
       ref={cardRef}
       data-step-card={id}
+      data-kind={kind}
       className={cn(
-        '@container scroll-my-24 rounded-xl border bg-card shadow-xs transition-shadow',
-        open && 'border-primary/50 shadow-md',
+        'crm-flow-card @container rounded-xl border transition-shadow',
+        open && 'border-primary/50 ring-1 ring-primary/15',
         !open && problems.length > 0 && 'border-(--crm-warning)/50',
       )}
       onKeyDown={(event) => {
@@ -275,7 +278,7 @@ function StepCard({
         <div className="flex items-start gap-3 p-4">{summary}</div>
       )}
       {open ? (
-        <div className="border-t">
+        <div className="rounded-b-[inherit] border-t bg-muted/20">
           <div data-step-form className="flex flex-col gap-4 p-4">
             {children}
           </div>
@@ -366,9 +369,9 @@ function StepFooter({
 function Connector({ children }: { children?: ReactNode }): JSX.Element {
   return (
     <div className="ml-[2.125rem] flex w-px flex-col items-center">
-      <span aria-hidden="true" className="h-3 w-px bg-border" />
+      <span aria-hidden="true" className="crm-flow-connector h-4 w-px" />
       {children}
-      <span aria-hidden="true" className="h-3 w-px bg-border" />
+      <span aria-hidden="true" className="crm-flow-connector h-4 w-px" />
     </div>
   );
 }
@@ -414,6 +417,7 @@ function Sequence({
             {index === 0 && depth > 0 ? null : <Connector>{picker(index, true)}</Connector>}
             <StepCard
               id={step.id}
+              kind={step.kind}
               icon={STEP_ICONS[step.kind]}
               kicker={stepKindLabel(step.kind)}
               sentence={describeStep(step, names)}
@@ -448,7 +452,7 @@ function Sequence({
                   <section
                     key={label}
                     aria-label={label}
-                    className="min-w-0 rounded-xl border border-dashed bg-muted/30 p-3"
+                    className="crm-flow-branch min-w-0 rounded-xl border border-dashed p-3"
                   >
                     <h3 className="mb-2 text-sm font-semibold">{label}</h3>
                     {branch.length === 0 ? (

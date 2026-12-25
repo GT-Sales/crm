@@ -163,9 +163,9 @@ export function LeadAttentionStrip({
   return (
     <section
       aria-label="Needs attention"
-      className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2"
+      className="flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-500/25 bg-amber-500/5 px-3 py-2"
     >
-      <span className="text-xs font-semibold uppercase tracking-wide text-amber-800 dark:text-amber-200">
+      <span className="mr-1 text-[13px] font-semibold text-amber-800 dark:text-amber-200">
         Needs attention
       </span>
       {items.map((item) => {
@@ -176,7 +176,7 @@ export function LeadAttentionStrip({
             type="button"
             onClick={() => onJump(item.target)}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               item.tone === 'urgent'
                 ? 'border-rose-500/40 bg-rose-500/10 text-rose-800 hover:bg-rose-500/20 dark:text-rose-200'
                 : 'border-amber-500/40 bg-amber-500/10 text-amber-900 hover:bg-amber-500/20 dark:text-amber-100',

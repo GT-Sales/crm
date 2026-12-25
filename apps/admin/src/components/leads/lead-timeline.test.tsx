@@ -141,6 +141,35 @@ describe('LeadTimeline', () => {
     return screen.getByRole('region', { name: 'Timeline' });
   }
 
+  it('gives each sort of entry its own icon and filters by it', () => {
+    const region = timeline([
+      leadActivitySchema.parse(entry('41', { kind: 'note', body: 'Prefers mornings' })),
+      leadActivitySchema.parse(entry('42', { kind: 'edit', fields: ['phone'] })),
+    ]);
+    const groups = () =>
+      [...region.querySelectorAll('[data-slot="timeline-marker"]')].map((marker) => [
+        marker.getAttribute('data-group'),
+        marker.querySelector('svg') !== null,
+      ]);
+    expect(groups()).toEqual([
+      ['note', true],
+      ['change', true],
+      ['change', true],
+    ]);
+    const filter = within(region).getByRole('radiogroup', { name: 'Show in timeline' });
+    // No email on this lead: the filter does not offer one.
+    expect(within(filter).queryByRole('radio', { name: /Emails/ })).toBeNull();
+    fireEvent.click(within(filter).getByRole('radio', { name: /Notes/ }));
+    expect(groups()).toEqual([['note', true]]);
+    expect(region.textContent).toContain('Prefers mornings');
+    fireEvent.click(within(filter).getByRole('radio', { name: /Changes/ }));
+    expect(groups()).toEqual([
+      ['change', true],
+      ['change', true],
+    ]);
+    expect(region.textContent).not.toContain('Prefers mornings');
+  });
+
   it('labels confirmed AI changes with the approving member, including other staff', () => {
     const other = '20000000-0000-4000-8000-000000000002';
     render(

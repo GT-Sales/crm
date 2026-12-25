@@ -216,7 +216,7 @@ nothing saved, every turn is served exactly as before.
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY`                     | The publishable key. Public by design.                                                                     |
 | `NEXT_PUBLIC_GOOGLE_SIGN_IN`                        | Set to `true` at build time only after [Google setup](RUNBOOKS/google-sign-in.md). Defaults to off.        |
 | `NEXT_PUBLIC_API_BASE_URL`                          | The backend's public URL (Railway). The production build refuses to start without it and the Supabase URL. |
-| `NEXT_PUBLIC_DEPLOYMENT_ENV`                        | `production` on the deployment. Turns on the build's production checks and tags error reports.             |
+| `NEXT_PUBLIC_DEPLOYMENT_ENV`                        | `production` on the deployment. Use `preview` only for the [review service](design/new-ui.md).             |
 | `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_RELEASE_SHA` | Optional error tracking and release tagging.                                                               |
 
 Every `NEXT_PUBLIC_*` value is inlined at build time, so in Coolify each one is

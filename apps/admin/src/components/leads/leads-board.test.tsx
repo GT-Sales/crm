@@ -130,6 +130,24 @@ describe('LeadsBoard', () => {
     });
   });
 
+  it('names the plan on a card, and nothing where none is known', async () => {
+    const data = board(true);
+    data.columns[0]!.leads = [
+      { ...card, planName: 'Fibre 500' },
+      {
+        ...card,
+        id: '90000000-0000-4000-8000-000000000002',
+        contact: { fullName: 'Blake Sample' },
+      },
+    ];
+    mocks.getLeadBoard.mockResolvedValue(data);
+    renderBoard();
+    const withPlan = (await screen.findByText('Avery Example')).closest('li');
+    expect(withPlan?.querySelector('[data-slot="board-card-plan"]')?.textContent).toBe('Fibre 500');
+    const without = screen.getByText('Blake Sample').closest('li');
+    expect(without?.querySelector('[data-slot="board-card-plan"]')).toBeNull();
+  });
+
   it('drags the card itself, never its name link', async () => {
     // A link grabbed by the name would be the drag source, and hiding the card's
     // contents on dragstart would make Chromium cancel that drag at once.

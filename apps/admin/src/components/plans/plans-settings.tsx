@@ -197,9 +197,9 @@ export function PlansSettings({ workspaceSlug }: { workspaceSlug: string }): JSX
           <section
             key={leadType}
             aria-labelledby={`plans-heading-${leadType}`}
-            className="overflow-hidden rounded-xl border border-border/80 bg-card/30"
+            className="crm-settings-surface overflow-hidden rounded-xl border border-border/80 bg-card/30"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
+            <div className="crm-settings-section-header flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
               <div className="flex items-center gap-2">
                 <h2
                   id={`plans-heading-${leadType}`}
