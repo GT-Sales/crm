@@ -188,7 +188,6 @@ const BULK_ARCHIVE_MAX = 100;
 const soleTypeBySite = new Map<string, string | undefined>();
 
 /** The saved-view tab for "no saved view"; a view's id is a uuid, so they never meet. */
-const DEFAULT_VIEW = 'default';
 
 export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   const pathname = usePathname();
@@ -499,13 +498,6 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
       // The lead open in the side panel stays open.
       lead: latestQuery.current.lead,
     };
-    openQuery(next, inboxSearch(next));
-  }
-  /** Back to the site's default table, on the lead type that is open. */
-  function leaveView() {
-    const { type, lead } = latestQuery.current;
-    setSearchText('');
-    const next: InboxQuery = { ...allLeadsQuery(siteDefaultState(type)), type, lead };
     openQuery(next, inboxSearch(next));
   }
   const activeView = views.find((entry) => entry.id === query.view);
@@ -1152,32 +1144,6 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     />
   );
 
-  /** The viewer's saved views in plain sight; renaming, deleting and saving stay in the menu. */
-  const viewTabs =
-    views.length > 0 ? (
-      <SegmentedControl<string>
-        aria-label="Saved views"
-        kind="tabs"
-        value={activeView?.id ?? DEFAULT_VIEW}
-        onChange={(id) => (id === DEFAULT_VIEW ? leaveView() : selectView(id))}
-        options={[
-          { value: DEFAULT_VIEW, label: 'Default' },
-          ...views.map((view) => ({
-            value: view.id,
-            title: view.name,
-            label: (
-              <span className="flex items-center gap-1.5">
-                <span className="max-w-40 truncate">{view.name}</span>
-                {dirty && view.id === activeView?.id ? (
-                  <span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />
-                ) : null}
-              </span>
-            ),
-          })),
-        ]}
-      />
-    ) : null;
-
   const viewMenu = (
     <Popover>
       <PopoverTrigger asChild>
@@ -1748,9 +1714,6 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
               onDelete={removeView}
             />
           </div>
-          {viewTabs ? (
-            <div className={cn('flex min-w-0', panelOpen && 'md:hidden')}>{viewTabs}</div>
-          ) : null}
         </div>
 
         {appliedFilters.length > 0 ? (

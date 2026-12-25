@@ -1499,28 +1499,12 @@ describe('LeadsInbox', () => {
       expect(navigation.replace).not.toHaveBeenCalled();
     });
 
-    it('shows the views as tabs: one opens a view, Default leaves it on the same type', async () => {
-      navigation.search = 'type=internet';
-      const view = render(<LeadsInbox workspaceSlug="canadawide" />);
-      const tabs = await screen.findByRole('tablist', { name: 'Saved views' });
-      const tab = (name: string) => within(tabs).getByRole('tab', { name });
-      expect(tab('Default').getAttribute('aria-selected')).toBe('true');
-      fireEvent.click(tab('Ready to call'));
-      expect(navigation.replace).toHaveBeenLastCalledWith(`/w/canadawide/leads?${READY_URL}`);
-      view.rerender(<LeadsInbox workspaceSlug="canadawide" />);
-      await waitFor(() => expect(tab('Ready to call').getAttribute('aria-selected')).toBe('true'));
-      fireEvent.click(tab('Default'));
-      const left = new URLSearchParams(navigation.search);
-      expect(left.get('type')).toBe('internet');
-      expect(left.get('view')).toBeNull();
-      expect(left.get('assignee')).toBeNull();
-    });
-
-    it('has no row of view tabs until a view is saved', async () => {
-      mocks.listSavedViews.mockResolvedValue({ views: [], requestId: 'req_test' });
+    it('keeps saved views in the toolbar menu without rendering a tab row', async () => {
       render(<LeadsInbox workspaceSlug="canadawide" />);
-      await trigger('All leads');
+      fireEvent.click(await trigger('All leads'));
       expect(screen.queryByRole('tablist', { name: 'Saved views' })).toBeNull();
+      fireEvent.click(await screen.findByRole('button', { name: 'Ready to call' }));
+      expect(navigation.replace).toHaveBeenLastCalledWith(`/w/canadawide/leads?${READY_URL}`);
     });
 
     it('marks the view changed when a filter is edited and keeps its id in the URL', async () => {
