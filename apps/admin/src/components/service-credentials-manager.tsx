@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { CopyIcon } from 'lucide-react';
 import { websiteScopeNames, type WebsiteScopeName } from '@gt-sales/types';
 import { leadTypeCatalog, leadTypeLabel, type ServiceCredentialSummary } from '@gt-sales/contracts';
 import {
@@ -12,7 +13,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Label,
 } from '@gt-sales/ui';
 
 import {
@@ -23,6 +23,8 @@ import {
 } from '../lib/api';
 import { describeError } from '../lib/error-text';
 import { errorReason } from '../lib/use-resource';
+import { toast } from '../lib/toast';
+import { Badge as CleanBadge } from './affect/badge-clean';
 import { useStaffSession } from './staff-session-provider';
 
 /** What a scope lets the website do, for the scopes whose name alone does not say. */
@@ -160,6 +162,10 @@ export function ServiceCredentialsManager({ workspaceSlug }: { workspaceSlug: st
   // None chosen to start with: a key is permitted only what the owner ticks (#84).
   const [selectedLeadTypes, setSelectedLeadTypes] = useState<readonly string[]>([]);
   const [issuedSecret, setIssuedSecret] = useState<string>();
+  const copyButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (issuedSecret) copyButton.current?.focus();
+  }, [issuedSecret]);
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [revokeTarget, setRevokeTarget] = useState<ServiceCredentialSummary>();
@@ -255,15 +261,24 @@ export function ServiceCredentialsManager({ workspaceSlug }: { workspaceSlug: st
     }
   }
 
+  async function copySecret(secret: string) {
+    try {
+      await navigator.clipboard.writeText(secret);
+      toast('Credential copied.');
+    } catch {
+      toast('Could not access the clipboard. Select and copy the credential manually.');
+    }
+  }
+
   const activeCount = credentials.filter((c) => !c.revokedAt).length;
 
   return (
     <section className="flex flex-col gap-6">
       <form
         onSubmit={create}
-        className="overflow-hidden rounded-xl border border-border/80 bg-card/30"
+        className="crm-settings-surface overflow-hidden rounded-xl border border-border/80 bg-card/30"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
+        <div className="crm-settings-section-header flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
           <div>
             <h2 className="text-sm font-medium text-foreground">Website service credentials</h2>
             <p className="text-xs text-muted-foreground">
@@ -345,12 +360,10 @@ export function ServiceCredentialsManager({ workspaceSlug }: { workspaceSlug: st
       {issuedSecret ? (
         <div className="flex flex-col gap-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4">
           <div className="flex items-center justify-between gap-2">
-            <Label htmlFor="issued-secret" className="text-xs font-semibold text-foreground">
-              New credential secret (shown once)
-            </Label>
-            <Badge variant="outline" className="text-[11px]">
-              One-time secret
-            </Badge>
+            <p className="text-sm font-semibold text-foreground">New credential secret</p>
+            <CleanBadge tone="warning" dot>
+              Shown once
+            </CleanBadge>
           </div>
           <code
             id="issued-secret"
@@ -359,6 +372,17 @@ export function ServiceCredentialsManager({ workspaceSlug }: { workspaceSlug: st
           >
             {issuedSecret}
           </code>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="self-start"
+            ref={copyButton}
+            onClick={() => void copySecret(issuedSecret)}
+          >
+            <CopyIcon aria-hidden="true" />
+            Copy credential
+          </Button>
         </div>
       ) : null}
 
@@ -368,7 +392,7 @@ export function ServiceCredentialsManager({ workspaceSlug }: { workspaceSlug: st
         </p>
       ) : null}
 
-      <div className="overflow-hidden rounded-xl border border-border/80 bg-card/30">
+      <div className="crm-settings-surface overflow-hidden rounded-xl border border-border/80 bg-card/30">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-5 py-3.5">
           <div className="flex items-center gap-2">
             <h3 className="text-sm font-medium text-foreground">Existing credentials</h3>
@@ -393,12 +417,9 @@ export function ServiceCredentialsManager({ workspaceSlug }: { workspaceSlug: st
                 <span className="flex min-w-0 flex-col gap-1">
                   <span className="flex flex-wrap items-center gap-2">
                     <code className="font-mono text-xs text-foreground">{credential.id}</code>
-                    <Badge
-                      variant={credential.revokedAt ? 'secondary' : 'outline'}
-                      className="text-[11px] font-normal"
-                    >
+                    <CleanBadge tone={credential.revokedAt ? 'neutral' : 'success'} dot>
                       {credential.revokedAt ? 'revoked' : 'active'}
-                    </Badge>
+                    </CleanBadge>
                   </span>
                   <span className="text-xs text-muted-foreground">
                     {credential.scopes.join(', ')}

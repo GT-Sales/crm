@@ -1,0 +1,56 @@
+.crm-flow-canvas {
+  --flow-line: color-mix(in srgb, var(--muted-foreground) 36%, var(--border));
+  background-color: color-mix(in srgb, var(--muted) 45%, var(--background));
+  background-image: radial-gradient(var(--border) 0.8px, transparent 0.8px);
+  background-size: 13px 13px;
+}
+
+.crm-flow-card {
+  scroll-margin-block: 6rem;
+  background: var(--card);
+  box-shadow: var(--crm-shadow-card);
+}
+
+.crm-flow-card[data-step-card='trigger'] .crm-flow-node-icon {
+  border-color: color-mix(in oklch, var(--primary) 30%, var(--border));
+  background: color-mix(in oklch, var(--primary) 13%, var(--card));
+  color: var(--primary);
+}
+
+.crm-flow-card[data-kind='if_else'] .crm-flow-node-icon {
+  background: color-mix(in oklch, var(--chart-4) 10%, var(--card));
+  color: var(--chart-4);
+}
+
+.crm-flow-branch {
+  position: relative;
+  background: var(--crm-section);
+}
+
+.crm-flow-branch::before {
+  position: absolute;
+  inset-block-start: -0.75rem;
+  inset-inline-start: 2.125rem;
+  width: 1px;
+  height: 0.75rem;
+  background: var(--flow-line);
+  content: '';
+}
+
+.crm-flow-connector {
+  background: var(--flow-line, var(--border));
+}
+
+.crm-automation-list {
+  box-shadow: var(--crm-shadow-card);
+}
+
+.crm-automation-toolbar {
+  background: var(--crm-section);
+  box-shadow: var(--crm-shadow-card);
+}
+
+.crm-automation-toolbar button[aria-pressed='true'] {
+  background: var(--card);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.1);
+}

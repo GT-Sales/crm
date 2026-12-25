@@ -125,17 +125,10 @@ export function TeamList({ workspaceSlug }: { workspaceSlug: string }) {
 
   return (
     <section aria-labelledby="team-heading" className="flex flex-col gap-4">
-      <div className="flex items-center justify-between border-b border-border/70">
-        <div className="flex items-center gap-6">
-          <div className="border-b-2 border-foreground pb-2.5">
-            <h2 id="team-heading" className="text-sm font-medium text-foreground">
-              Team Members
-            </h2>
-          </div>
-        </div>
-        <p className="hidden pb-2.5 text-xs text-muted-foreground sm:block">
-          Everyone with access to this site, under the name they set for themselves.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="team-heading" className="text-sm font-semibold text-foreground">
+          Team Members
+        </h2>
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5">
@@ -147,7 +140,7 @@ export function TeamList({ workspaceSlug }: { workspaceSlug: string }) {
           <Input
             type="search"
             aria-label="Filter team members"
-            placeholder="Filter..."
+            placeholder="Search members"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
             className="pl-9"
@@ -179,11 +172,11 @@ export function TeamList({ workspaceSlug }: { workspaceSlug: string }) {
       ) : !team.data ? (
         <LoadingSkeleton label="Loading the team…" variant="list" />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border/80 bg-card/30">
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border/70 bg-muted/20 px-4 py-2.5 text-xs font-medium text-muted-foreground md:grid-cols-[minmax(0,1.4fr)_minmax(120px,1fr)_88px_200px]">
+        <div className="crm-settings-surface overflow-hidden rounded-xl border border-border/80 bg-card/30">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border/70 bg-muted/20 px-4 py-2.5 text-xs font-medium text-muted-foreground @min-[640px]/settings:grid-cols-[minmax(0,1.4fr)_minmax(85px,1fr)_66px_176px]">
             <span>Members ({filteredMembers.length})</span>
-            <span className="hidden md:block">Role</span>
-            <span className="hidden md:block">Status</span>
+            <span className="hidden @min-[640px]/settings:block">Role</span>
+            <span className="hidden @min-[640px]/settings:block">Status</span>
             <span className="text-right">Access</span>
           </div>
 
@@ -193,7 +186,7 @@ export function TeamList({ workspaceSlug }: { workspaceSlug: string }) {
               return (
                 <li
                   key={member.membershipId}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-3 text-sm transition-colors hover:bg-muted/20 md:gap-y-0 md:grid-cols-[minmax(0,1.4fr)_minmax(120px,1fr)_88px_200px]"
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-3 text-sm transition-colors hover:bg-muted/20 @min-[640px]/settings:gap-y-0 @min-[640px]/settings:grid-cols-[minmax(0,1.4fr)_minmax(85px,1fr)_66px_176px]"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <div
@@ -219,23 +212,25 @@ export function TeamList({ workspaceSlug }: { workspaceSlug: string }) {
                     </div>
                   </div>
 
-                  <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground max-md:col-start-1 max-md:pl-12 md:block">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground @max-[640px]/settings:col-start-1 @max-[640px]/settings:pl-12 @min-[640px]/settings:block">
                     {member.roles.map((role, index) => (
                       <span key={role}>
-                        {index > 0 ? <span className="max-md:hidden">, </span> : null}
-                        <span className="max-md:inline-block max-md:rounded-md max-md:border max-md:border-border/70 max-md:bg-muted/40 max-md:px-2 max-md:py-0.5 max-md:text-foreground">
+                        {index > 0 ? (
+                          <span className="@max-[640px]/settings:hidden">, </span>
+                        ) : null}
+                        <span className="@max-[640px]/settings:inline-block @max-[640px]/settings:rounded-md @max-[640px]/settings:border @max-[640px]/settings:border-border/70 @max-[640px]/settings:bg-muted/40 @max-[640px]/settings:px-2 @max-[640px]/settings:py-0.5 @max-[640px]/settings:text-foreground">
                           {ROLE_LABELS[role]}
                         </span>
                       </span>
                     ))}
                   </div>
 
-                  <div className="hidden items-center gap-1.5 text-xs text-muted-foreground md:flex">
+                  <div className="hidden items-center gap-1.5 text-xs text-muted-foreground @min-[640px]/settings:flex">
                     <ShieldCheck className="size-4 text-muted-foreground" aria-hidden="true" />
                     <span>Active</span>
                   </div>
 
-                  <div className="flex items-center justify-end gap-2 max-md:col-start-2 max-md:row-span-2 max-md:row-start-1">
+                  <div className="flex items-center justify-end gap-2 @max-[640px]/settings:col-start-2 @max-[640px]/settings:row-span-2 @max-[640px]/settings:row-start-1">
                     {!member.isSelf && mayManagePerson(workspace?.roles, member.roles) ? (
                       <>
                         {isOwner ? (

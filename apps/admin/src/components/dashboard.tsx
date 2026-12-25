@@ -14,10 +14,10 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  EmptyState,
 } from '@gt-sales/ui';
 import {
   ArrowDownIcon,
+  ArrowUpRightIcon,
   ArrowUpIcon,
   BellRingIcon,
   ChartLineIcon,
@@ -58,6 +58,7 @@ import {
   numberFormat,
   percentFormat,
 } from './analytics/charts';
+import { EmptyState } from './affect/empty-state-clean';
 import { FilterBar } from './analytics/filter-bar';
 import {
   ArrivalsHeatmap,
@@ -73,6 +74,7 @@ import { DashboardFiltersSkeleton, LoadingSkeleton } from './crm/loading-skeleto
 import { leadDisplayName } from './leads/lead-display';
 import { SourceReport } from './reports/source-report';
 import { useStaffSession } from './staff-session-provider';
+import './analytics/insights.css';
 
 /** As many follow-ups as the card lists before "Open the follow-ups in Leads". */
 const SHOWN = 6;
@@ -205,8 +207,8 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
 
   return (
     <div className="crm-dashboard flex flex-col gap-6">
-      <header className="flex flex-col gap-3">
-        <h2 className="text-xl font-semibold tracking-tight">
+      <header className="flex flex-col gap-1">
+        <h2 className="text-2xl font-semibold tracking-tight">
           {firstName ? `Welcome back, ${firstName}!` : 'Welcome back!'}
         </h2>
         <p className="text-sm text-muted-foreground">
@@ -223,37 +225,50 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
             'Track leads, orders, and follow-ups.'
           )}
         </p>
-        <FilterBar
-          state={state}
-          leadType={leadType}
-          onChange={update}
-          catalog={properties.catalog}
-          summaryTypes={summary.data?.types}
-          options={{
-            types,
-            sources: (offered?.sources ?? [])
-              .map((entry) => entry.key)
-              .filter((key) => key !== '(none)'),
-            partners: (offered ?? data)?.partners ?? [],
-            members: members.map((member) => ({
-              actorId: member.actorId,
-              name: member.isSelf ? 'You' : memberName(member),
-            })),
-            plans: plans
-              .filter((plan) => leadType === undefined || plan.leadType === leadType)
-              .map((plan) => ({ id: plan.id, name: plan.name })),
-            // Nothing assigned, or no payment recorded: the filter could only empty the page.
-            assignees: (offered?.team ?? []).some((entry) => entry.actorId !== null),
-            payments: hasRecorded(offered?.statuses.payment ?? []),
-          }}
-        />
       </header>
+      <FilterBar
+        state={state}
+        leadType={leadType}
+        onChange={update}
+        catalog={properties.catalog}
+        summaryTypes={summary.data?.types}
+        options={{
+          types,
+          sources: (offered?.sources ?? [])
+            .map((entry) => entry.key)
+            .filter((key) => key !== '(none)'),
+          partners: (offered ?? data)?.partners ?? [],
+          members: members.map((member) => ({
+            actorId: member.actorId,
+            name: member.isSelf ? 'You' : memberName(member),
+          })),
+          plans: plans
+            .filter((plan) => leadType === undefined || plan.leadType === leadType)
+            .map((plan) => ({ id: plan.id, name: plan.name })),
+          // Nothing assigned, or no payment recorded: the filter could only empty the page.
+          assignees: (offered?.team ?? []).some((entry) => entry.actorId !== null),
+          payments: hasRecorded(offered?.statuses.payment ?? []),
+        }}
+      />
 
       {summary.error || analytics.error ? (
-        <p role="alert" className="text-sm text-muted-foreground">
+        <div
+          role="alert"
+          className="crm-insight-surface flex flex-wrap items-center justify-between gap-3 p-4 text-sm"
+        >
           {describeError(summary.error ? summary.failure : analytics.failure, 'load the dashboard')}
-        </p>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void (summary.error ? summary.reload() : analytics.reload())}
+          >
+            Try again
+          </Button>
+        </div>
       ) : null}
+
+      {/* What to do today leads the page; the period's figures follow. */}
+      <FollowUpsDue workspaceSlug={workspaceSlug} due={followUps} />
 
       {data ? (
         <div
@@ -269,9 +284,7 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
             workspaceSlug={workspaceSlug}
             compare={compareWords(state.compare)}
           />
-          <Charts data={data} leadType={leadType} workspaceSlug={workspaceSlug} members={members}>
-            <FollowUpsDue workspaceSlug={workspaceSlug} due={followUps} />
-          </Charts>
+          <Charts data={data} leadType={leadType} workspaceSlug={workspaceSlug} members={members} />
           <OperationalKpis data={data} compare={compareWords(state.compare)} />
         </div>
       ) : null}
@@ -354,19 +367,22 @@ function Kpi({
 }) {
   const body = (
     <>
-      <h2
-        className="flex items-center gap-2 text-sm font-normal text-muted-foreground"
-        title={hint}
-      >
-        <Icon className="size-4 shrink-0" aria-hidden="true" />
+      <div className="flex items-center justify-between gap-2">
+        <span className="crm-insight-metric-icon">
+          <Icon aria-hidden="true" />
+        </span>
+        {href ? (
+          <ArrowUpRightIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
+        ) : null}
+      </div>
+      <h2 className="text-[13px] font-medium text-muted-foreground" title={hint}>
         {label}
       </h2>
-      {/* What the number counts: on hover, and read out, without a line under every tile. */}
       {hint ? <p className="sr-only">{hint}</p> : null}
       <p
         className={cn(
-          'font-semibold tracking-tight tabular-nums sm:text-3xl',
-          compact ? 'text-xl' : 'text-2xl',
+          'leading-none font-semibold tracking-tight tabular-nums sm:text-3xl',
+          compact ? 'text-2xl' : 'text-3xl',
         )}
       >
         {value}
@@ -374,21 +390,19 @@ function Kpi({
       {children}
     </>
   );
-  return (
-    <div
-      className={cn('crm-stat flex min-w-0 flex-col gap-2 py-3', compact ? 'px-3 sm:px-5' : 'px-5')}
-    >
-      {href ? (
-        <Link
-          href={href}
-          className="-m-2 flex flex-col gap-2 rounded-lg p-2 transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {body}
-        </Link>
-      ) : (
-        body
+  const className = 'crm-stat crm-insight-surface crm-insight-metric';
+  return href ? (
+    <Link
+      href={href}
+      className={cn(
+        className,
+        'transition-colors hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring',
       )}
-    </div>
+    >
+      {body}
+    </Link>
+  ) : (
+    <div className={className}>{body}</div>
   );
 }
 
@@ -419,7 +433,7 @@ function Kpis({
 
   return (
     <section aria-label="Key figures" className="flex flex-col gap-4">
-      <div className="crm-kpi-strip crm-kpi-strip-compact grid grid-cols-2 rounded-xl border bg-card lg:grid-cols-4">
+      <div data-slot="key-figures-grid" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi
           compact
           label={leadType === 'sim_order' ? 'New orders' : 'New leads'}
@@ -481,7 +495,7 @@ function OperationalKpis({ data, compare }: { data: AnalyticsResponse; compare: 
 
   return (
     <section aria-label="Additional figures" className="flex flex-col gap-4">
-      <div className="crm-kpi-strip crm-kpi-strip-secondary grid rounded-xl border bg-card sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-3">
         <Kpi
           icon={WalletIcon}
           label="Paid"
@@ -500,13 +514,11 @@ function Charts({
   leadType,
   workspaceSlug,
   members,
-  children,
 }: {
   data: AnalyticsResponse;
   leadType: string | undefined;
   workspaceSlug: string;
   members: readonly Parameters<typeof memberName>[0][];
-  children: ReactNode;
 }) {
   const comparing = data.comparison !== null;
   const nameOf = (actorId: string | null) => {
@@ -555,7 +567,7 @@ function Charts({
 
   return (
     <div className="grid gap-6">
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
         <ChartCard
           id="chart-trend"
           title="New leads over time"
@@ -565,7 +577,8 @@ function Charts({
               <EmptyState
                 icon={<ChartLineIcon />}
                 title="No new leads in this period"
-                description="Try a longer period to see the trend."
+                text="Try a longer period to see the trend."
+                bare
               />
             ) : undefined
           }
@@ -584,7 +597,7 @@ function Charts({
             </p>
             <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
               <span className="flex items-center gap-2">
-                <span className="size-2 rounded-full bg-foreground" />
+                <span className="size-2 rounded-full bg-[var(--chart-1)]" />
                 This period
               </span>
               {comparing ? (
@@ -622,8 +635,19 @@ function Charts({
           />
         </ChartCard>
       </div>
+      <ChartCard
+        id="chart-flow"
+        drawingIsAccessible
+        title="Where leads end up"
+        description="Leads that arrived in the period and where they stand now. Click a stage to open its leads."
+        empty={outcomes.length === 0 ? 'No leads in this period.' : undefined}
+      >
+        <LeadFlow
+          outcomes={outcomes}
+          hrefOf={(entry) => leadsHref(workspaceSlug, { type: entry.leadType, stage: entry.stage })}
+        />
+      </ChartCard>
       <div className="grid gap-6 xl:grid-cols-2 xl:[&>:last-child:nth-child(odd)]:col-span-2">
-        {children}
         {open > 0 ? (
           <ChartCard
             id="chart-open-age"
@@ -638,20 +662,6 @@ function Charts({
             <OpenAgeColumns buckets={data.openAge} />
           </ChartCard>
         ) : null}
-      </div>
-      <ChartCard
-        id="chart-flow"
-        drawingIsAccessible
-        title="Where leads end up"
-        description="Leads that arrived in the period and where they stand now. Click a stage to open its leads."
-        empty={outcomes.length === 0 ? 'No leads in this period.' : undefined}
-      >
-        <LeadFlow
-          outcomes={outcomes}
-          hrefOf={(entry) => leadsHref(workspaceSlug, { type: entry.leadType, stage: entry.stage })}
-        />
-      </ChartCard>
-      <div className="grid gap-6 xl:grid-cols-2 xl:[&>:last-child:nth-child(odd)]:col-span-2">
         {arrivals.busiest ? (
           <ChartCard
             id="chart-arrivals"
@@ -878,8 +888,8 @@ function FollowUpsDue({
   const total = due.data?.page.total ?? 0;
 
   return (
-    <Card className="min-w-0">
-      <div className="crm-card-heading">
+    <Card className="crm-insight-surface crm-insight-panel min-w-0">
+      <div className="crm-card-heading rounded-t-[inherit]" data-insight-heading>
         <BellRingIcon aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <h2 className="text-base font-medium">Follow-ups due</h2>
@@ -910,7 +920,7 @@ function FollowUpsDue({
             Nothing due. A task shows up here on the day it is due.
           </p>
         ) : (
-          <ul className="-mx-2 divide-y">
+          <ul className="-mx-2 grid gap-x-6 lg:grid-cols-2">
             {tasks.map((task) => {
               const lead = task.lead;
               const body = (
@@ -947,7 +957,7 @@ function FollowUpsDue({
                 </>
               );
               return (
-                <li key={task.id}>
+                <li key={task.id} className="min-w-0 border-b">
                   {lead ? (
                     <Link
                       href={`/w/${workspaceSlug}/leads/${lead.id}`}

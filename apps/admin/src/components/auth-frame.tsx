@@ -1,58 +1,74 @@
 import type { ReactNode } from 'react';
-import { Layers3Icon, WorkflowIcon, ListChecksIcon } from 'lucide-react';
+import { ArrowUpRightIcon, CheckIcon, Layers3Icon, LockKeyholeIcon } from 'lucide-react';
 import { ThemeToggle } from './theme-toggle';
+
+function AuthBrand({ className }: { className?: string }) {
+  return (
+    <div className={className}>
+      <span className="auth-monogram" aria-hidden="true">
+        GT
+      </span>
+      <span className="auth-wordmark">GT Sales CRM</span>
+    </div>
+  );
+}
+
+/** A decorative stack of lead records built from the same shapes as the workspace. */
+function LeadIllustration() {
+  return (
+    <div className="auth-illustration" aria-hidden="true">
+      <span className="auth-paper auth-paper-back" />
+      <span className="auth-paper auth-paper-middle" />
+      <div className="auth-paper auth-paper-front">
+        <div className="auth-paper-toolbar">
+          <span className="auth-paper-icon">
+            <Layers3Icon />
+          </span>
+          <div className="auth-paper-lines">
+            <span />
+            <span />
+          </div>
+          <ArrowUpRightIcon />
+        </div>
+        {[1, 2, 3].map((row) => (
+          <div className="auth-paper-row" key={row}>
+            <span />
+            <div className="auth-paper-lines">
+              <span />
+              <span />
+            </div>
+            <i />
+          </div>
+        ))}
+      </div>
+      <span className="auth-illustration-check">
+        <CheckIcon />
+      </span>
+    </div>
+  );
+}
 
 /** Shared staff entry layout; the forms retain their existing auth behavior. */
 export function AuthFrame({ children }: { children: ReactNode }) {
   return (
-    <main id="main-content" tabIndex={-1} className="grid min-h-svh outline-none lg:grid-cols-2">
-      <aside className="hidden flex-col justify-between border-r bg-sidebar p-12 lg:flex">
-        <div className="flex items-center gap-3 text-sm font-semibold">
-          <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-xs text-primary-foreground">
-            GT
-          </span>
-          GT Sales CRM
-        </div>
-        <div className="flex max-w-md flex-col gap-6 py-12">
-          <div>
-            <p className="mb-3 text-sm text-muted-foreground">Your sales workspace</p>
-            <p className="text-4xl font-semibold leading-tight tracking-tight">
-              Every enquiry.
-              <br />
-              One place to follow through.
-            </p>
-          </div>
-          <p className="text-muted-foreground">
-            Work your sites’ leads, keep orders moving, and give every customer a clear next step.
+    <main id="main-content" tabIndex={-1} className="auth-frame">
+      <aside className="auth-brand-panel">
+        <AuthBrand className="auth-brand" />
+        <div className="auth-brand-content">
+          <p className="auth-brand-title">From first enquiry to follow-through.</p>
+          <p className="auth-brand-description">
+            Work your leads, orders and follow-ups across all your sites.
           </p>
-          <ul className="mt-3 flex flex-col gap-4 text-sm">
-            {[
-              { icon: Layers3Icon, label: 'One workspace for each website' },
-              { icon: ListChecksIcon, label: 'Tasks and documents alongside each lead' },
-              { icon: WorkflowIcon, label: 'Flows that keep follow-ups moving' },
-            ].map(({ icon: Icon, label }) => (
-              <li key={label} className="flex items-center gap-3">
-                <span className="rounded-lg border bg-background p-2">
-                  <Icon className="size-4 text-muted-foreground" />
-                </span>
-                {label}
-              </li>
-            ))}
-          </ul>
+          <LeadIllustration />
         </div>
-        <p className="text-xs text-muted-foreground">GT Sales · Staff workspace</p>
+        <p className="auth-staff-label">
+          <LockKeyholeIcon aria-hidden="true" />
+          Staff workspace
+        </p>
       </aside>
-      <section className="relative flex min-w-0 items-center justify-center px-6 py-20">
-        <div className="absolute top-5 left-6 flex items-center gap-2 text-sm font-semibold lg:hidden">
-          <span
-            aria-hidden="true"
-            className="flex size-8 items-center justify-center rounded-lg bg-primary text-xs text-primary-foreground"
-          >
-            GT
-          </span>
-          GT Sales CRM
-        </div>
-        <div className="absolute top-5 right-5">
+      <section className="auth-form-area">
+        <div className="auth-form-top">
+          <AuthBrand className="auth-brand auth-mobile-brand" />
           <ThemeToggle />
         </div>
         {children}

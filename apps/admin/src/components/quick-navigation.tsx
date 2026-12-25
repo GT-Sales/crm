@@ -3,14 +3,16 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRightIcon, UserRoundIcon } from 'lucide-react';
+import { ArrowUpRightIcon, SearchIcon, UserRoundIcon } from 'lucide-react';
 import { leadStageLabel, leadTypeLabel, type LeadListItem } from '@gt-sales/contracts';
 import {
+  Button,
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
   DialogDescription,
+  DialogTrigger,
   Input,
 } from '@gt-sales/ui';
 
@@ -21,6 +23,7 @@ import { leadDisplayName } from './leads/lead-display';
 import { useAskAiPageAvailable } from './ai/chat-nav';
 import { mainNavEntries, navAccess, worksSales } from './nav-items';
 import { useStaffSession } from './staff-session-provider';
+import { Kbd } from './affect/kbd-clean';
 
 /** Leads are searched once this many characters are typed, a moment after typing stops. */
 const LEAD_SEARCH_MIN = 2;
@@ -62,7 +65,7 @@ export function QuickNavigation({
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      if (!event.repeat && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         setOpen((value) => !value);
       }
@@ -122,7 +125,23 @@ export function QuickNavigation({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          className="crm-search-trigger"
+          aria-label="Search workspace"
+          aria-keyshortcuts="Control+K Meta+K"
+          title="Search workspace"
+        >
+          <SearchIcon className="size-4" aria-hidden="true" />
+          <span className="hidden sm:inline">Search</span>
+          <span className="hidden md:inline">
+            <Kbd keys={['mod', 'K']} aria-hidden="true" />
+          </span>
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="crm-search-dialog sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Search</DialogTitle>
           <DialogDescription>

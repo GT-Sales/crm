@@ -1,5 +1,5 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@gt-sales/ui';
 import { emailTemplateKeySchema } from '@gt-sales/contracts';
+import { PageHeader } from '../../../../../components/page-header';
 
 import { EmailSettingsScreen } from '../../../../../components/email/email-settings';
 
@@ -14,22 +14,16 @@ export default async function EmailSettingsPage({
   // `?template=<key>` (the Automations page links with it) opens that email's editor.
   const template = emailTemplateKeySchema.safeParse((await searchParams).template);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle asChild>
-          <h1>Email</h1>
-        </CardTitle>
-        <CardDescription>
-          Who this site’s customer emails come from, how they look and what each one says.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <EmailSettingsScreen
-          key={template.success ? template.data : ''}
-          workspaceSlug={workspace}
-          {...(template.success ? { initialTemplate: template.data } : {})}
-        />
-      </CardContent>
-    </Card>
+    <div className="crm-settings-page">
+      <PageHeader
+        title="Email"
+        description="Manage customer email senders, appearance and message templates."
+      />
+      <EmailSettingsScreen
+        key={template.success ? template.data : ''}
+        workspaceSlug={workspace}
+        {...(template.success ? { initialTemplate: template.data } : {})}
+      />
+    </div>
   );
 }

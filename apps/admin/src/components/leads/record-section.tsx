@@ -52,7 +52,7 @@ export function CopyValueButton({ label, value }: { label: string; value: string
 }
 
 const ROW =
-  'group/row grid min-h-10 grid-cols-[1rem_7.5rem_minmax(0,1fr)_auto] items-center gap-x-3 py-1 text-sm';
+  'group/row grid min-h-9 grid-cols-[1rem_5.5rem_minmax(0,1fr)_auto] items-center gap-x-2 py-1 text-[13px] sm:grid-cols-[1rem_7.5rem_minmax(0,1fr)_auto] sm:gap-x-3';
 
 /** A row's icon and name, which light up while the row is pointed at or in use. */
 const ROW_NAME =
@@ -128,7 +128,7 @@ export function SectionHeading({
 }) {
   return (
     <div className="flex min-h-8 items-center gap-3">
-      <h2 id={id} className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+      <h2 id={id} className="text-[13px] font-semibold text-foreground">
         {children}
       </h2>
       <span className="h-px flex-1 bg-border" aria-hidden="true" />

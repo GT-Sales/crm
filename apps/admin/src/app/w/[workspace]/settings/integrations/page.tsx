@@ -1,5 +1,4 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@gt-sales/ui';
-
+import { PageHeader } from '../../../../../components/page-header';
 import { ServiceCredentialsManager } from '../../../../../components/service-credentials-manager';
 
 export default async function IntegrationsSettingsPage({
@@ -9,16 +8,14 @@ export default async function IntegrationsSettingsPage({
 }) {
   const { workspace } = await params;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle asChild>
-          <h1>Integrations</h1>
-        </CardTitle>
-        <CardDescription>Manage this website’s connection to your CRM.</CardDescription>
-      </CardHeader>
-      <CardContent className="crm-settings-sections flex flex-col gap-10">
+    <div className="crm-settings-page">
+      <PageHeader
+        title="Integrations"
+        description="Issue and manage credentials for the websites that send leads to this site."
+      />
+      <div className="crm-settings-stack">
         <ServiceCredentialsManager workspaceSlug={workspace} />
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

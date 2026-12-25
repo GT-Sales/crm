@@ -10,7 +10,22 @@ import {
   type CentralSalesResponse,
   type StaffWorkspace,
 } from '@gt-sales/contracts';
+import {
+  DownloadIcon,
+  InboxIcon,
+  ShoppingCartIcon,
+  BadgeCheckIcon,
+  ChartNoAxesColumnIcon,
+} from 'lucide-react';
 import { Button, Input } from '@gt-sales/ui';
+import {
+  CentralHeading,
+  CentralMetrics,
+  CentralNotice,
+  CentralTable,
+} from '../../../components/central-ui';
+import { SiteName } from '../../../components/central-settings';
+import { LoadingSkeleton } from '../../../components/crm/loading-skeleton';
 import { useCentralSites } from '../../../components/central-sites';
 import { useStaffSession } from '../../../components/staff-session-provider';
 import { useCentralResource, type CentralAnswers } from '../../../components/central-context';
@@ -19,28 +34,40 @@ import { centralSales } from '../../../lib/api';
 const salesAnswers: CentralAnswers<CentralSalesResponse> = new WeakMap();
 
 const metrics = [
-  ['leads', 'New leads'],
-  ['orders', 'New orders'],
-  ['won', 'Won leads'],
-  ['sales', 'Sales'],
+  ['leads', 'New leads', InboxIcon],
+  ['orders', 'New orders', ShoppingCartIcon],
+  ['won', 'Won leads', BadgeCheckIcon],
+  ['sales', 'Sales', ChartNoAxesColumnIcon],
 ] as const;
 const day = (daysAgo: number) =>
   new Date(Date.now() - daysAgo * 86400000).toISOString().slice(0, 10);
 
 export default function SalesPage() {
-  const { data, error } = useCentralSites();
+  const { data, error, reload } = useCentralSites();
   const { accessToken } = useStaffSession();
   const defaults = useReportSettings(accessToken);
-  if (error) return <p role="alert">Unable to load sites.</p>;
-  if (!data || !accessToken) return <p role="status">Loading sites…</p>;
-  if (!data.workspaces.length) return <p>No sites assigned.</p>;
+  if (error)
+    return (
+      <CentralNotice
+        error
+        action={
+          <Button variant="outline" size="sm" onClick={reload}>
+            Retry
+          </Button>
+        }
+      >
+        Unable to load sites.
+      </CentralNotice>
+    );
+  if (!data || !accessToken) return <LoadingSkeleton label="Loading sites…" variant="table" />;
+  if (!data.workspaces.length) return <CentralNotice>No sites assigned.</CentralNotice>;
   if (defaults.error)
     return (
       <p role="alert">
         Couldn’t load report defaults. <Button onClick={() => void defaults.reload()}>Retry</Button>
       </p>
     );
-  if (!defaults.data) return <p role="status">Loading report…</p>;
+  if (!defaults.data) return <LoadingSkeleton label="Loading report…" variant="report" />;
   return <Sales sites={data.workspaces} token={accessToken} defaults={defaults.data} />;
 }
 
@@ -61,76 +88,90 @@ function Sales({
   }));
   const valid = centralSalesRequestSchema.safeParse(filter).success;
   return (
-    <>
-      <h1 className="text-2xl font-semibold">Sales overview</h1>
-      <p className="mb-6 mt-1 text-sm text-muted-foreground">
-        UTC calendar days, including both dates. Choose up to 32 sites and 366 days.
-      </p>
-      <div className="grid gap-3 text-sm sm:grid-cols-3">
-        <label>
-          From
-          <Input
-            type="date"
-            className="mt-1 bg-card"
-            value={filter.from}
-            onChange={(e) => setFilter({ ...filter, from: e.target.value })}
-          />
-        </label>
-        <label>
-          Through
-          <Input
-            type="date"
-            className="mt-1 bg-card"
-            value={filter.to}
-            onChange={(e) => setFilter({ ...filter, to: e.target.value })}
-          />
-        </label>
-        <label>
-          Form status
-          <select
-            className="mt-1 block h-9 w-full rounded-md border bg-card px-3"
-            value={filter.status}
-            onChange={(e) => {
-              const status = e.target.value;
-              if (status === 'all' || status === 'incomplete' || status === 'submitted')
-                setFilter({ ...filter, status });
-            }}
-          >
-            <option value="all">All forms</option>
-            <option value="incomplete">Incomplete</option>
-            <option value="submitted">Submitted</option>
-          </select>
-        </label>
-      </div>
-      <fieldset className="my-5 flex flex-wrap gap-3 text-sm">
-        <legend className="mb-2 font-medium">Sites</legend>
-        {sites.map((site) => (
-          <label
-            key={site.id}
-            className="flex items-center gap-2 rounded-lg border bg-card px-3 py-2"
-          >
-            <input
-              type="checkbox"
-              checked={filter.workspaceIds.includes(site.id)}
-              onChange={(e) =>
-                setFilter({
-                  ...filter,
-                  workspaceIds: e.target.checked
-                    ? [...filter.workspaceIds, site.id]
-                    : filter.workspaceIds.filter((id) => id !== site.id),
-                })
-              }
+    <div className="flex flex-col gap-5">
+      <CentralHeading
+        title="Sales overview"
+        description="Compare lead and sales totals across your sites."
+      />
+      <section
+        aria-labelledby="sales-filters"
+        className="crm-insight-surface crm-insight-filter flex flex-col gap-4 p-4"
+      >
+        <div>
+          <h2 id="sales-filters" className="text-sm font-semibold">
+            Report filters
+          </h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            UTC calendar days, including both dates. Choose up to 32 sites and 366 days.
+          </p>
+        </div>
+        <div className="grid gap-3 text-[13px] sm:grid-cols-3">
+          <label>
+            From
+            <Input
+              type="date"
+              className="mt-1 bg-card"
+              value={filter.from}
+              onChange={(e) => setFilter({ ...filter, from: e.target.value })}
             />
-            {site.name}
           </label>
-        ))}
-      </fieldset>
+          <label>
+            Through
+            <Input
+              type="date"
+              className="mt-1 bg-card"
+              value={filter.to}
+              onChange={(e) => setFilter({ ...filter, to: e.target.value })}
+            />
+          </label>
+          <label>
+            Form status
+            <select
+              className="mt-1 block h-9 w-full rounded-md border bg-card px-3"
+              value={filter.status}
+              onChange={(e) => {
+                const status = e.target.value;
+                if (status === 'all' || status === 'incomplete' || status === 'submitted')
+                  setFilter({ ...filter, status });
+              }}
+            >
+              <option value="all">All forms</option>
+              <option value="incomplete">Incomplete</option>
+              <option value="submitted">Submitted</option>
+            </select>
+          </label>
+        </div>
+        <fieldset className="flex flex-wrap gap-2 text-[13px]">
+          <legend className="mb-2 font-medium">Sites</legend>
+          {sites.map((site) => (
+            <label
+              key={site.id}
+              className="flex items-center gap-2 rounded-lg border bg-card px-3 py-2"
+            >
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                checked={filter.workspaceIds.includes(site.id)}
+                onChange={(e) =>
+                  setFilter({
+                    ...filter,
+                    workspaceIds: e.target.checked
+                      ? [...filter.workspaceIds, site.id]
+                      : filter.workspaceIds.filter((id) => id !== site.id),
+                  })
+                }
+              />
+              {site.name}
+            </label>
+          ))}
+        </fieldset>
+      </section>
       {valid ? (
         <Results key={JSON.stringify(filter)} filter={filter} sites={sites} token={token} />
       ) : (
-        <p role="alert">Select 1–32 sites and a valid range of up to 366 days.</p>
+        <CentralNotice error>Select 1–32 sites and a valid range of up to 366 days.</CentralNotice>
       )}
-    </>
+    </div>
   );
 }
 
@@ -168,6 +209,7 @@ function ExportReport({ token, filter }: { token: string; filter: CentralSalesRe
   };
   return (
     <Button disabled={busy} variant="outline" onClick={() => void download()}>
+      <DownloadIcon aria-hidden="true" />
       {busy ? 'Preparing CSV…' : 'Export CSV'}
     </Button>
   );
@@ -186,61 +228,66 @@ function Results({
   const { data, error, reload } = useCentralResource(salesAnswers, JSON.stringify(filter), load);
   if (error)
     return (
-      <p role="alert">
-        Couldn’t verify or load every site.{' '}
-        <Button variant="outline" onClick={() => void reload()}>
-          Retry
-        </Button>
-      </p>
+      <CentralNotice
+        error
+        action={
+          <Button variant="outline" size="sm" onClick={() => void reload()}>
+            Retry
+          </Button>
+        }
+      >
+        Couldn’t verify or load every site.
+      </CentralNotice>
     );
-  if (!data) return <p role="status">Calculating totals…</p>;
+  if (!data) return <LoadingSkeleton label="Calculating totals…" variant="report" />;
   return (
     <>
-      <dl className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-        {metrics.map(([key, label]) => (
-          <div key={key} className="rounded-xl border bg-card p-4">
-            <dt className="text-sm text-muted-foreground">{label}</dt>
-            <dd className="mt-2 text-3xl font-semibold tabular-nums">
-              {data.totals[key].toLocaleString()}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">Site report</h2>
-        <ExportReport token={token} filter={filter} />
-      </div>
-      <div className="overflow-x-auto rounded-xl border bg-card">
-        <table
+      <CentralMetrics
+        label="Sales totals"
+        metrics={metrics.map(([key, label, icon]) => ({ label, icon, value: data.totals[key] }))}
+      />
+      <section aria-labelledby="site-sales-report" className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="site-sales-report" className="text-sm font-semibold">
+            Site report
+          </h2>
+          <ExportReport token={token} filter={filter} />
+        </div>
+        <CentralTable
           aria-label="Sales by site"
-          className="w-full whitespace-nowrap text-right text-sm tabular-nums"
+          className="w-full whitespace-nowrap text-right tabular-nums"
         >
-          <thead className="bg-muted">
+          <thead>
             <tr>
-              <th className="p-4 text-left">Site</th>
+              <th scope="col" className="px-4 py-3 text-left">
+                Site
+              </th>
               {metrics.map(([key, label]) => (
-                <th key={key} className="p-4">
+                <th key={key} scope="col" className="px-4 py-3">
                   {label}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {data.sites.map((row) => (
-              <tr className="border-t" key={row.workspaceId}>
-                <th scope="row" className="p-4 text-left font-medium">
-                  {sites.find((s) => s.id === row.workspaceId)?.name}
-                </th>
-                {metrics.map(([key]) => (
-                  <td key={key} className="p-4">
-                    {row[key].toLocaleString()}
-                  </td>
-                ))}
-              </tr>
-            ))}
+            {data.sites.map((row) => {
+              const site = sites.find((entry) => entry.id === row.workspaceId);
+              return (
+                <tr className="border-t" key={row.workspaceId}>
+                  <th scope="row" className="p-4 text-left font-medium">
+                    {site ? <SiteName site={site} /> : null}
+                  </th>
+                  {metrics.map(([key]) => (
+                    <td key={key} className="p-4">
+                      {row[key].toLocaleString()}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
           </tbody>
-        </table>
-      </div>
+        </CentralTable>
+      </section>
       <p className="mt-4 max-w-3xl text-sm text-muted-foreground">
         New leads follow each site’s creation and stage rules. Won leads use the first winning stage
         change, falling back to creation for imported records. New orders and sales are the SIM,

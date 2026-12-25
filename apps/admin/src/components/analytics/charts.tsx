@@ -6,6 +6,7 @@ import { type ReactNode } from 'react';
 import type { AnalyticsGroup } from '@gt-sales/contracts';
 import { ChartNoAxesColumnIcon } from 'lucide-react';
 import { Card, CardContent, cn } from '@gt-sales/ui';
+import './insights.css';
 
 /** The theme's chart colours (`--chart-1..5`), light and dark. */
 export const CHART_COLORS = [
@@ -68,16 +69,19 @@ export function ChartCard({
   children: ReactNode;
 }) {
   return (
-    <Card className={cn('min-w-0 gap-0 py-0', className)}>
-      <figure aria-labelledby={`${id}-title`} className="m-0 flex flex-col">
-        <div className="crm-card-heading flex-wrap justify-between">
+    <Card className={cn('crm-insight-surface crm-insight-panel min-w-0 gap-0 py-0', className)}>
+      <figure aria-labelledby={`${id}-title`} className="m-0 flex flex-col rounded-[inherit]">
+        <div
+          className="crm-card-heading flex-wrap justify-between rounded-t-[inherit]"
+          data-insight-heading
+        >
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <ChartNoAxesColumnIcon
-              className="size-8 shrink-0 rounded-lg border p-2 text-muted-foreground"
+              className="size-8 shrink-0 rounded-lg border bg-card p-[7px] text-primary"
               aria-hidden="true"
             />
             <div className="min-w-0">
-              <h2 id={`${id}-title`} className="text-base font-medium">
+              <h2 id={`${id}-title`} className="text-[15px] font-semibold tracking-tight">
                 {title}
               </h2>
               <p className="text-xs text-muted-foreground">{description}</p>
@@ -87,9 +91,11 @@ export function ChartCard({
         </div>
         <CardContent className="min-w-0 px-5 py-5">
           {emptyState ? (
-            emptyState
+            <div data-insight-empty>{emptyState}</div>
           ) : empty ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">{empty}</p>
+            <p data-insight-empty className="text-sm text-muted-foreground">
+              {empty}
+            </p>
           ) : (
             <div aria-hidden={drawingIsAccessible ? undefined : true}>{children}</div>
           )}
@@ -138,11 +144,11 @@ export function BarList({
 }) {
   const max = Math.max(1, ...items.map((item) => item.total));
   return (
-    <ul aria-label={label} className="flex flex-col gap-2.5">
+    <ul aria-label={label} className="flex flex-col gap-3">
       {items.map((item) => {
         const body = (
           <>
-            <span className="mb-1 flex items-baseline justify-between gap-3 text-sm">
+            <span className="mb-1 flex items-baseline justify-between gap-3 text-[13px]">
               <span className="min-w-0 truncate">
                 {item.label}
                 {item.detail ? (
@@ -153,7 +159,7 @@ export function BarList({
               </span>
               <span className="font-medium tabular-nums">{numberFormat.format(item.total)}</span>
             </span>
-            <span className="block h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+            <span className="block h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
               <span
                 className="block h-full rounded-full bg-[var(--chart-1)]"
                 style={{ width: `${(item.total / max) * 100}%` }}

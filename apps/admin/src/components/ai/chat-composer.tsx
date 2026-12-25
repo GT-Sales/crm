@@ -152,7 +152,7 @@ export const ChatComposer = forwardRef<
         )}
         <div
           className={cn(
-            'relative z-10 rounded-[1.25rem] border bg-card shadow-xs transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/30',
+            'crm-chat-composer relative z-10 rounded-2xl border transition-[border-color,box-shadow] focus-within:ring-2 focus-within:ring-ring/30',
             !ready && 'opacity-80',
           )}
         >
@@ -194,7 +194,7 @@ export const ChatComposer = forwardRef<
             {...keys}
             className="max-h-[200px] min-h-[3.25rem] resize-none rounded-[1.25rem] border-0 bg-transparent! px-4 pt-3.5 pb-1 text-[15px] shadow-none! outline-none! focus-visible:ring-0 md:text-[15px]"
           />
-          <div className="flex items-center gap-2 px-2.5 pb-2.5">
+          <div className="flex flex-wrap items-center gap-1.5 px-2.5 pb-2.5 sm:gap-2">
             {settings === undefined ? null : (
               <>
                 <Button
@@ -232,7 +232,7 @@ export const ChatComposer = forwardRef<
             )}
             <span aria-hidden="true" className="flex-1" />
             {count > maxMessageChars * 0.8 ? (
-              <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+              <span className="basis-full text-right text-[11px] text-muted-foreground tabular-nums sm:basis-auto">
                 {count.toLocaleString()} / {maxMessageChars.toLocaleString()}
               </span>
             ) : null}
@@ -273,7 +273,7 @@ export const ChatComposer = forwardRef<
         {hint === undefined ? null : (
           <p
             id={hintId}
-            className="-mt-3 mx-4 truncate rounded-b-xl bg-muted/50 px-3 pt-4 pb-1.5 text-xs text-muted-foreground"
+            className="-mt-3 mx-3 rounded-b-xl bg-muted/50 px-3 pt-4 pb-1.5 text-xs text-muted-foreground"
           >
             {hint}
           </p>

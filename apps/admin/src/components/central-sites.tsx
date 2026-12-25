@@ -2,12 +2,15 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ChevronRightIcon } from 'lucide-react';
+import { ArrowLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { Button, Input } from '@gt-sales/ui';
 import { SiteMark } from './site-mark';
 import { useStaffSession } from './staff-session-provider';
 import { firstWorkspacePath } from '../lib/auth-navigation';
 import { useCentral } from './central-context';
+import { CentralHeading } from './central-ui';
+import { LoadingSkeleton } from './crm/loading-skeleton';
+import { ROLE_LABELS } from '../lib/people';
 
 /** The assigned sites, already loaded by the central layout's access check. */
 export function useCentralSites() {
@@ -35,7 +38,7 @@ export function CentralSites({ slug }: { slug?: string }) {
         </Button>
       </div>
     );
-  if (!data) return <p role="status">Loading sites…</p>;
+  if (!data) return <LoadingSkeleton label="Loading sites…" variant="table" />;
   const sites = data.workspaces.map((site) => ({
     ...site,
     branding: workspaces.find((entry) => entry.id === site.id)?.branding ?? null,
@@ -44,11 +47,14 @@ export function CentralSites({ slug }: { slug?: string }) {
     const site = sites.find((entry) => entry.slug === slug);
     return (
       <>
-        <Link className="text-sm underline" href="/central/sites">
-          All sites
-        </Link>
+        <Button asChild variant="ghost" size="sm">
+          <Link href="/central/sites">
+            <ArrowLeftIcon aria-hidden="true" />
+            All sites
+          </Link>
+        </Button>
         {site ? (
-          <article className="mt-5 rounded-xl border bg-card p-6">
+          <article className="crm-insight-surface mt-4 max-w-3xl p-5">
             <div className="flex items-center gap-4">
               <SiteMark size="lg" name={site.name} branding={site.branding} />
               <div className="min-w-0">
@@ -60,7 +66,7 @@ export function CentralSites({ slug }: { slug?: string }) {
             <div className="flex flex-wrap gap-2">
               {site.roles.map((role) => (
                 <span key={role} className="rounded-md bg-muted px-2 py-1 text-sm capitalize">
-                  {role}
+                  {ROLE_LABELS[role] ?? role}
                 </span>
               ))}
             </div>
@@ -91,44 +97,53 @@ export function CentralSites({ slug }: { slug?: string }) {
     [site.name, site.slug].some((value) => value.toLowerCase().includes(term)),
   );
   return (
-    <>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Sites</h1>
-        <Input
-          type="search"
-          aria-label="Search sites"
-          placeholder="Search by name or slug"
-          className="max-w-sm bg-card"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-      </div>
-      {!results.length && (
-        <p role="status">
-          {sites.length ? 'No sites match your search.' : 'No sites are assigned to your account.'}
-        </p>
-      )}
-      <ul className="divide-y rounded-xl border bg-card empty:hidden">
-        {results.map((site) => (
-          <li key={site.id}>
-            <Link
-              prefetch={false}
-              href={`/central/sites/${site.slug}`}
-              className="flex items-center gap-3 rounded-lg p-4 hover:bg-muted focus-visible:outline-2"
-            >
-              <SiteMark name={site.name} branding={site.branding} />
-              <div className="min-w-0 grow">
-                <div className="truncate font-medium">{site.name}</div>
-                <div className="truncate text-sm text-muted-foreground">{site.slug}</div>
-              </div>
-              <span className="hidden text-sm capitalize text-muted-foreground sm:block">
-                {site.roles.join(', ')}
-              </span>
-              <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden />
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </>
+    <div className="flex flex-col gap-5">
+      <CentralHeading title="Sites" description="Open a site workspace or review your access." />
+      <section aria-label="Assigned sites" className="crm-insight-surface min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b p-3">
+          <h2 className="px-1 text-sm font-semibold">Assigned sites ({sites.length})</h2>
+          <Input
+            type="search"
+            aria-label="Search sites"
+            placeholder="Search by name or slug"
+            className="max-w-sm bg-card"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </div>
+        {!results.length && (
+          <p role="status" className="p-4 text-[13px] text-muted-foreground">
+            {sites.length
+              ? 'No sites match your search.'
+              : 'No sites are assigned to your account.'}
+          </p>
+        )}
+        <ul className="divide-y empty:hidden">
+          {results.map((site) => (
+            <li key={site.id}>
+              <Link
+                prefetch={false}
+                href={`/central/sites/${site.slug}`}
+                className="flex items-center gap-3 px-4 py-3 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              >
+                <SiteMark name={site.name} branding={site.branding} />
+                <div className="min-w-0 grow">
+                  <div className="truncate font-medium">{site.name}</div>
+                  <div className="truncate text-sm text-muted-foreground">{site.slug}</div>
+                </div>
+                <span className="hidden flex-wrap justify-end gap-1.5 sm:flex">
+                  {site.roles.map((role) => (
+                    <span key={role} className="rounded-md bg-muted px-2 py-1 text-xs">
+                      {ROLE_LABELS[role] ?? role}
+                    </span>
+                  ))}
+                </span>
+                <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
   );
 }

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useCentralResource, type CentralAnswers } from '../../components/central-context';
 import { useSiteSettings, type SiteAnswer } from '../../components/central-settings';
 import { CentralSites, useCentralSites } from '../../components/central-sites';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import CentralLayout from './layout';
 import CentralHome from './page';
@@ -277,7 +277,9 @@ it('lists what needs attention with a link to where it is fixed', async () => {
   expect(screen.getByRole('link', { name: 'Open people, North' }).getAttribute('href')).toBe(
     '/central/staff',
   );
-  expect(screen.getByText('New leads, last 30 days').parentElement?.textContent).toContain('12');
+  const totals = screen.getByRole('region', { name: 'Overview totals' });
+  expect(within(totals).getByText('New leads, last 30 days')).toBeTruthy();
+  expect(within(totals).getByText('12')).toBeTruthy();
   expect(screen.queryByText('Former site')).toBeNull();
 });
 

@@ -11,6 +11,7 @@ import { mayManagePerson, ROLE_LABELS, rolesToGive } from '../lib/people';
 import { toastPromise } from '../lib/toast';
 import { useResource } from '../lib/use-resource';
 import { useStaffSession } from './staff-session-provider';
+import { Badge as CleanBadge } from './affect/badge-clean';
 
 /** Fired by the invite form after sending, so the list shows the new invitations. */
 export const INVITATIONS_CHANGED_EVENT = 'gt-sales:staff-invitations-changed';
@@ -88,20 +89,26 @@ export function PendingInvitations({ workspaceSlug }: { workspaceSlug: string })
   }
 
   return (
-    <section aria-labelledby="pending-invitations-heading" className="flex flex-col gap-3">
-      <h2 id="pending-invitations-heading" className="text-base font-semibold">
-        Pending invitations
-      </h2>
+    <section
+      aria-labelledby="pending-invitations-heading"
+      className="crm-settings-surface overflow-hidden rounded-xl border"
+    >
+      <div className="crm-settings-section-header flex items-center justify-between gap-3 border-b px-4 py-3">
+        <h2 id="pending-invitations-heading" className="text-sm font-semibold">
+          Pending invitations
+        </h2>
+        {pending.data ? <CleanBadge count={invitations.length} /> : null}
+      </div>
       {pending.error ? (
-        <p role="status" className="text-sm text-destructive">
+        <p role="status" className="px-4 py-3 text-sm text-destructive">
           {describeError(pending.failure, 'load the pending invitations')}
         </p>
       ) : invitations.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="px-4 py-3 text-sm text-muted-foreground">
           {pending.loading ? 'Loading…' : 'No invitations waiting.'}
         </p>
       ) : (
-        <ul className="flex flex-col divide-y rounded-md border">
+        <ul className="flex flex-col divide-y">
           {invitations.map((invitation) => (
             <li
               key={invitation.membershipId}

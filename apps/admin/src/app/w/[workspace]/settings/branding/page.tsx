@@ -1,5 +1,4 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@gt-sales/ui';
-
+import { PageHeader } from '../../../../../components/page-header';
 import { BrandingSettingsScreen } from '../../../../../components/branding/branding-settings';
 
 export default async function BrandingSettingsPage({
@@ -9,19 +8,12 @@ export default async function BrandingSettingsPage({
 }) {
   const { workspace } = await params;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle asChild>
-          <h1>Branding</h1>
-        </CardTitle>
-        <CardDescription>
-          This site’s colour and logo in the CRM, so staff can tell at a glance which site they are
-          working in. Customer emails keep their own look, set under Email.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <BrandingSettingsScreen workspaceSlug={workspace} />
-      </CardContent>
-    </Card>
+    <div className="crm-settings-page">
+      <PageHeader
+        title="Branding"
+        description="Set this site’s logo and accent colour in the CRM."
+      />
+      <BrandingSettingsScreen workspaceSlug={workspace} />
+    </div>
   );
 }

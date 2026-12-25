@@ -146,7 +146,7 @@ describe('HiringPage', () => {
     expect(within(row).getByText('No')).toBeTruthy();
     expect(within(row).getByLabelText('Has a voice note')).toBeTruthy();
 
-    fireEvent.click(within(row).getByText(job.title));
+    fireEvent.click(within(row).getAllByText(job.title)[0]!);
     expect(screen.getByRole('link', { name: 'Open full page' }).getAttribute('href')).toBe(
       `/w/getcanadasim/hiring/applications/${APP}`,
     );
@@ -299,6 +299,25 @@ describe('HiringPage', () => {
     await waitFor(() =>
       expect(mocks.listJobApplications).toHaveBeenLastCalledWith('staff-token', WORKSPACE, {}),
     );
+  });
+
+  it('resets the application filters from an empty result', async () => {
+    mocks.listJobApplications.mockImplementation(async (_token, _site, query) => ({
+      applications: query.job ? [] : [summary],
+      nextCursor: null,
+      requestId: 'r',
+    }));
+    render(<HiringPage workspaceSlug="getcanadasim" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Filters' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Job' }), {
+      target: { value: 'general' },
+    });
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Filters' }), { key: 'Escape' });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset filters' }));
+
+    expect(await screen.findByRole('button', { name: summary.fullName })).toBeTruthy();
+    expect(mocks.listJobApplications).toHaveBeenLastCalledWith('staff-token', WORKSPACE, {});
   });
 
   it('drops a row that leaves the stage filter, and loads older pages', async () => {

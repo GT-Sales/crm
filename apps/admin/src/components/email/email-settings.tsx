@@ -307,13 +307,13 @@ export function EmailSettings({
     <form
       noValidate
       aria-labelledby={`${id}-heading`}
-      className="overflow-hidden rounded-xl border border-border/80 bg-card/30"
+      className="crm-settings-surface overflow-hidden rounded-xl border border-border/80 bg-card/30"
       onSubmit={(event) => {
         event.preventDefault();
         void save();
       }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
+      <div className="crm-settings-section-header flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
         <div>
           <div className="flex items-center gap-2">
             <h2 id={`${id}-heading`} className="text-sm font-medium text-foreground">
@@ -667,13 +667,13 @@ export function EmailSettingsScreen({
       <EmailSettings initial={settings} onSave={saveSettings} readOnly={readOnly} />
       <section
         aria-labelledby="email-templates-heading"
-        className="overflow-hidden rounded-xl border border-border/80 bg-card/30"
+        className="crm-settings-surface overflow-hidden rounded-xl border border-border/80 bg-card/30"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
+        <div className="crm-settings-section-header flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
           <div>
             <div className="flex items-center gap-2">
               <h2 id="email-templates-heading" className="text-sm font-medium text-foreground">
-                Emails
+                Email templates
               </h2>
               <Badge variant="secondary" className="text-xs font-normal">
                 {templates.length}
@@ -699,7 +699,13 @@ export function EmailSettingsScreen({
         />
         <div className="flex flex-col gap-2 border-t border-border/70 bg-muted/10 px-5 py-3">
           <div>
-            <Button type="button" size="sm" variant="ghost" onClick={() => void toggleArchived()}>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-expanded={showArchived}
+              onClick={() => void toggleArchived()}
+            >
               {showArchived ? 'Hide archived templates' : 'Archived templates'}
             </Button>
           </div>
