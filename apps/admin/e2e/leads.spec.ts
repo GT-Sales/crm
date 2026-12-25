@@ -873,7 +873,9 @@ test('a plan is added, an order is marked paid, filtered on, archived and restor
   await expect(page.getByRole('link', { name: 'Nadia Khan' })).toHaveCount(0);
 
   await page.getByRole('tab', { name: /Archive\s*1/ }).click();
-  await expect(page).toHaveURL(/archived=1/);
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get('archived') === '1' && !url.searchParams.has('lead'),
+  );
   await page.getByRole('link', { name: 'Nadia Khan' }).click();
   await expect(panel.getByText(/This lead is archived \(since /)).toBeVisible();
   await panel.getByRole('button', { name: 'Restore' }).click();

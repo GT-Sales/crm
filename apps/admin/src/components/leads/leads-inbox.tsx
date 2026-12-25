@@ -187,8 +187,6 @@ const BULK_ARCHIVE_MAX = 100;
 /** Each site's one lead type (or none), as last seen this session: see `soleType`. */
 const soleTypeBySite = new Map<string, string | undefined>();
 
-/** The saved-view tab for "no saved view"; a view's id is a uuid, so they never meet. */
-
 export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   const pathname = usePathname();
   const workspace = useLeadWorkspace(workspaceSlug);
@@ -1644,6 +1642,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
                 onClick={() =>
                   update({
                     archived: true,
+                    lead: undefined,
                     type: undefined,
                     stage: undefined,
                     where: undefined,
