@@ -71,7 +71,14 @@ export const MAIL_STATUS_BADGE: Record<
 /** What both mail lists read off a mail: the lead's own tab and the site's Mail page. */
 export type MailSummary = Pick<
   SystemActivity,
-  'actorId' | 'viaAi' | 'automation' | 'automationName' | 'template' | 'templateName' | 'subject'
+  | 'actorId'
+  | 'viaAi'
+  | 'automation'
+  | 'automationName'
+  | 'appName'
+  | 'template'
+  | 'templateName'
+  | 'subject'
 >;
 
 export function mailTitle(mail: MailSummary): string {
@@ -83,6 +90,7 @@ export function mailTitle(mail: MailSummary): string {
 
 export function mailSender(mail: MailSummary, members: readonly AssignableMember[]): string {
   if (mail.automation) return `Automation${mail.automationName ? `: ${mail.automationName}` : ''}`;
+  if (mail.appName) return `App: ${mail.appName}`;
   const who = actorName(mail.actorId, members);
   return mail.viaAi ? `${who}, with Ask AI` : who;
 }

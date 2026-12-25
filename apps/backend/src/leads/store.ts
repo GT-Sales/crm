@@ -31,6 +31,7 @@ import {
   type RawAttribution,
 } from '@gt-sales/contracts';
 
+import { emitAppEvent } from '../apps/emit.js';
 import { fireFlows, readLiveFlows, runQueuedStarts } from '../automations/engine.js';
 import type { BackgroundWork } from '../background-work.js';
 import { writeTimers } from '../automations/timers.js';
@@ -502,6 +503,14 @@ export class DatabaseLeadStore implements LeadStore {
     const occurrence = moved?.id ?? 'submitted:stage';
     // The time triggers' clocks the submission starts: after it, and the stay in its stage.
     const timers = { workspaceId: input.workspaceId, leadId: lead.id, leadType: lead.leadType };
+    await emitAppEvent(tx, input.workspaceId, {
+      event: 'lead.created',
+      leadId: lead.id,
+      // The lead itself: a lead is submitted once.
+      eventId: lead.id,
+      at,
+      by: { kind: 'customer', name: null },
+    });
     // Read once for the timers and the events: each read is a round trip the customer waits for.
     const flows = await readLiveFlows(tx, input.workspaceId);
     if (flows.length === 0) return;

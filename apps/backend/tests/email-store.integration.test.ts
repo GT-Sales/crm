@@ -2,7 +2,7 @@ import postgres from 'postgres';
 import { createHmac } from 'node:crypto';
 import { createApp } from '../src/app.js';
 import { MachineRegistry } from '../src/machines/registry.js';
-import { buildUnsubscribeToken } from '../src/routes/email.js';
+import { buildUnsubscribeToken } from '../src/email/unsubscribe.js';
 import { createOutboxJobHandlers } from '../src/jobs/providers.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createDatabaseClient, emailSuppressions, type DatabaseClient } from '@gt-sales/db';

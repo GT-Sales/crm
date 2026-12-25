@@ -103,6 +103,7 @@ export class DatabaseMailbox implements MailboxStore {
           viaAi: entry.viaAi,
           automation: entry.automation,
           automationName: entry.automationName,
+          appName: entry.appName,
           template: entry.template,
           templateName: entry.templateName,
           subject: entry.subject,

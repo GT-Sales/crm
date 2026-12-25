@@ -321,6 +321,16 @@ databaseTest('sending a lead to another app', () => {
     expect(sent().body).not.toContain('M5V');
   });
 
+  it('sends the lead’s status as it is when the lead is sent', async () => {
+    const connection = await connect({ ...json, name: 'A status app' });
+    await useStep({ connectionId: connection.id });
+    const leadId = await insertLead();
+    await fire(leadId);
+    await admin`update app.leads set stage = 'won' where id = ${leadId}`;
+    await send(leadId);
+    expect(JSON.parse(sent().body)).toMatchObject({ lead: { status: 'Won' } });
+  });
+
   it('starts a Claude routine with one text, and never twice', async () => {
     const connection = await connect(claude);
     await useStep({ connectionId: connection.id, note: 'Check the address.' });

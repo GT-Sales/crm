@@ -60,6 +60,8 @@ The numbers are cited from code comments ("AGENTS.md rule 7"); keep them.
    key also names the lead types it may send
    (`service_credentials.lead_types`): a create or a draft save of any other
    type is `403 lead_type_not_permitted` and writes nothing.
+   Other apps (n8n and the like) use their own key (`gtak_…`, `/api/v1/apps`),
+   hashed and revocable the same way, with a permission for each action.
 6. **Side effects go through the outbox** (`app.outbox_jobs`), never straight
    from a request handler: emails, analytics, alerts. Dedupe on
    `(workspace, job_type, dedupe_key)`. A mail the provider refuses outright

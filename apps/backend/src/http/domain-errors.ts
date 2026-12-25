@@ -87,6 +87,14 @@ const messages: Partial<Record<ApiErrorCode, string>> = {
   connection_not_found: 'That app is not connected to this site.',
   connection_limit_reached: 'This site already has 20 connected apps. Remove one first.',
   connection_secret_required: 'Enter the key again.',
+  app_key_invalid:
+    'The key is missing, wrong or revoked. Send it as `Authorization: Bearer gtak_…`.',
+  app_permission_denied: 'This key may not do that; `details.permission` names what it lacks.',
+  app_key_not_found: 'No key with this id on this site.',
+  app_key_limit_reached: 'This site already has 20 keys. Revoke one first.',
+  app_email_limit_reached: 'Apps have already sent this lead the most emails they may in 24 hours.',
+  unsubscribe_link_unavailable:
+    'Follow-up emails need an unsubscribe link, and this deployment cannot make one yet.',
   automation_limit_reached: 'This site already has 50 flows. Archive one first.',
   revision_conflict: 'Someone else changed this flow. Reload to see their changes.',
   flow_invalid: 'The flow is not ready to be activated.',
