@@ -304,6 +304,7 @@ describe('staff plan routes', () => {
     }
     expect(plans.create).toHaveBeenLastCalledWith(ownerContext, {
       ...createBody,
+      currency: 'CAD',
       active: true,
       customValues: {},
       commission: { type: 'none' },
@@ -333,7 +334,7 @@ describe('staff plan routes', () => {
       { ...createBody, leadType: 'partner_application' },
       { ...createBody, name: '' },
       { ...createBody, priceMinor: -1 },
-      { ...createBody, currency: 'USD' },
+      { ...createBody, currency: 'EUR' },
     ]) {
       const response = await call(plansUrl(), { method: 'POST', body });
       expect(response.status).toBe(400);

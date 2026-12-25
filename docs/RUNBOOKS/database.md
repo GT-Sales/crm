@@ -109,6 +109,7 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0073         | members and invitations with the retired `hiring` role get `leads` (Agent); after that backend is live                                                          | 2026-12-24              |
 | 0074, 0075   | `app_subscriptions` and `app_keys` (connected apps), their runtime privileges, FORCE RLS and `resolve_app_key`; before or after the backend that uses them      | not applied yet         |
 | 0076         | Backlog and In review task statuses; apply before the UI and backend release                                                                                    | 2026-12-25              |
+| 0077         | `plans.currency` may be CAD or USD; apply before the backend that uses it                                                                                       | not applied yet         |
 
 "By 2026-11-19" means the migration was found applied when the whole
 database was checked that day. What each migration contains is its SQL file
@@ -456,6 +457,10 @@ insert into app.roles (workspace_id, name)
 insert into app.permissions (workspace_id, name)
   select id, p from app.workspaces, unnest(enum_range(null::app.permission_name)) as p where slug = '<slug>';
 ```
+
+Then run [website-plan-fields.sql](../../packages/db/sql/website-plan-fields.sql)
+with the same slug: it gives the site's plans the "Website" fields every website
+reads ([website-plans.md](website-plans.md)).
 
 Then invite the first owner from the admin (or insert a pending membership
 with the `owner` role) and create the site's key under Settings →

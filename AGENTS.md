@@ -233,6 +233,8 @@ Also:
 - **The leads search** is kept in page state (`lib/lead-search-handoff.ts`
   carries it from Ctrl/Cmd K) and sent in the body of `POST …/leads/search`.
 - **The admin's CSP**: a per-request nonce in `src/proxy.ts` and `lib/csp.ts`.
+- **Plans on the websites**: every website reads its plans from here with the same
+  file, `packages/contracts/src/site-plans.ts` (docs/RUNBOOKS/website-plans.md).
 - **Legacy imports**: `packages/db/sql/` (docs/RUNBOOKS/legacy-import.md).
 - **Tests**: `apps/backend/tests/` (unit, `*.integration.test.ts`,
   `isolation.spec.ts` the tenant-isolation gate, `e2e/harness.ts`),

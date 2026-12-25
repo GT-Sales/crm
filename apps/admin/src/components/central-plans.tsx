@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import {
   PLAN_LIMIT,
+  formatPlanMoney,
   leadTypeLabel,
   type CreatePlanRequest,
   type ListPlansResponse,
@@ -51,7 +52,6 @@ import { usePropertyModel } from './properties/use-property-model';
 
 const planAnswers: CentralAnswers<SiteAnswer<ListPlansResponse>[]> = new WeakMap();
 const PLAN_MANAGERS = ['owner', 'manager'];
-const price = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' });
 const readPlans = (token: string, id: string) => listPlans(token, id, { includeInactive: 'true' });
 
 interface SitePlan {
@@ -193,7 +193,9 @@ export function CentralPlans({ unpriced = false }: { unpriced?: boolean }) {
                           No price
                         </Badge>
                       ) : (
-                        <span className="tabular-nums">{price.format(plan.priceMinor / 100)}</span>
+                        <span className="tabular-nums">
+                          {formatPlanMoney(plan.priceMinor, plan.currency)}
+                        </span>
                       )}
                       <span className="block text-xs text-muted-foreground">
                         {BILLING_PERIOD_LABELS[plan.billingPeriod]}
@@ -357,6 +359,7 @@ function CopyPlanDialog({
           leadType: plan.leadType,
           name: plan.name,
           priceMinor: plan.priceMinor,
+          currency: plan.currency,
           billingPeriod: plan.billingPeriod,
           paymentRequired: plan.paymentRequired,
           requiredDocuments: plan.requiredDocuments,

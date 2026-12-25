@@ -6,6 +6,7 @@ import {
   leadTypeCatalog,
   leadTypeLabel,
   planCommissionSchema,
+  planCurrencySchema,
   type AiSource,
   type Plan,
   type PropertyCatalog,
@@ -233,7 +234,7 @@ const dataSchemas = {
               leadType: z.string(),
               leadTypeLabel: z.string(),
               priceMinor: z.int().nonnegative(),
-              currency: z.literal('CAD'),
+              currency: planCurrencySchema,
               billingPeriod: z.string(),
               paymentRequired: z.boolean(),
               requiredDocuments: z.array(z.string().max(64)).max(16),
@@ -535,7 +536,7 @@ export function createWideReadTools(
   const specs: Record<WideReadToolName, ToolSpec> = {
     listPlans: {
       description:
-        'The site’s plans, as Settings → Plans lists them: name, lead type, price (CAD cents), billing period, whether payment is required, the documents it needs, and whether it is active (inactive ones only with includeInactive). The commission only for members who see revenue. 10 per page.',
+        'The site’s plans, as Settings → Plans lists them: name, lead type, price (cents) and currency, billing period, whether payment is required, the documents it needs, and whether it is active (inactive ones only with includeInactive). The commission only for members who see revenue. 10 per page.',
       allowed: read,
       ready: stores.plans !== undefined,
     },

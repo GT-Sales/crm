@@ -30,7 +30,7 @@ import type { PropertyContext } from '../properties/store.js';
 
 /**
  * The plans a site sells (spec §5.3): one order lead type each, a price in
- * integer cents CAD, and values for the site's custom plan properties
+ * integer cents of its currency, and values for the site's custom plan properties
  * (`object = 'plan'`). Plans are never deleted; one no longer sold is made
  * inactive, and every order that named it keeps its own frozen copy, so no
  * write here ever touches a lead. Every write runs in one tenant transaction
@@ -311,6 +311,7 @@ export class DatabasePlanStore implements PlanStore {
             leadType: input.leadType,
             name: input.name,
             priceMinor: input.priceMinor,
+            currency: input.currency ?? 'CAD',
             billingPeriod: input.billingPeriod,
             paymentRequired: input.paymentRequired,
             active: input.active,
@@ -363,6 +364,7 @@ export class DatabasePlanStore implements PlanStore {
         }
         if (input.name !== undefined) set.name = input.name;
         if (input.priceMinor !== undefined) set.priceMinor = input.priceMinor;
+        if (input.currency !== undefined) set.currency = input.currency;
         if (input.billingPeriod !== undefined) set.billingPeriod = input.billingPeriod;
         if (input.paymentRequired !== undefined) set.paymentRequired = input.paymentRequired;
         if (input.active !== undefined) set.active = input.active;

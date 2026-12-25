@@ -454,7 +454,13 @@ describe('formatPlanPrice', () => {
     [999, '90_days', '$9.99/90 days'],
     [0, 'year', '$0.00/year'],
   ] as const)('formats %i %s as %s', (priceMinor, billingPeriod, expected) => {
-    expect(formatPlanPrice({ priceMinor, billingPeriod })).toBe(expected);
+    expect(formatPlanPrice({ priceMinor, currency: 'CAD', billingPeriod })).toBe(expected);
+  });
+
+  it('names US dollars, so they are never read as Canadian', () => {
+    expect(formatPlanPrice({ priceMinor: 3500, currency: 'USD', billingPeriod: 'month' })).toBe(
+      'US$35.00/month',
+    );
   });
 });
 

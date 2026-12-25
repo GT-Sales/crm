@@ -98,7 +98,7 @@ describe('PlanEditor when adding', () => {
   it('sends the price in cents with the lead type and the defaults', async () => {
     const onSave = setup();
     type('Name', '  Fibre 500  ');
-    type('Price (CAD)', '49.9');
+    type('Price', '49.9');
     type('Billing period', 'year');
     save();
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
@@ -106,12 +106,25 @@ describe('PlanEditor when adding', () => {
       leadType: 'internet',
       name: 'Fibre 500',
       priceMinor: 4990,
+      currency: 'CAD',
       billingPeriod: 'year',
       paymentRequired: false,
       active: true,
       requiredDocuments: [],
       customValues: {},
     });
+  });
+
+  it('sends US dollars when they are chosen', async () => {
+    const onSave = setup();
+    type('Name', 'Fiber 300');
+    type('Price', '35');
+    type('Currency', 'USD');
+    save();
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ priceMinor: 3500, currency: 'USD' }),
+    );
   });
 
   it('offers the billing periods in words', () => {
@@ -125,7 +138,7 @@ describe('PlanEditor when adding', () => {
   it('sends the payment, active and required document choices', async () => {
     const onSave = setup();
     type('Name', 'Student SIM');
-    type('Price (CAD)', '30');
+    type('Price', '30');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Payment required' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Active' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Study permit' }));
@@ -160,7 +173,7 @@ describe('PlanEditor when adding', () => {
     const onSave = setup();
     expect(screen.queryByLabelText('Retired field')).toBeNull();
     type('Name', 'Fibre');
-    type('Price (CAD)', '10');
+    type('Price', '10');
     type('Data allowance', '100 GB');
     type('Carrier cost', '4.5');
     save();
@@ -177,12 +190,12 @@ describe('PlanEditor when adding', () => {
     type('Name', 'Fibre');
     save();
     expect((await screen.findByRole('alert')).textContent).toBe('Enter a price.');
-    type('Price (CAD)', '12.345');
+    type('Price', '12.345');
     save();
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Enter the price in dollars, such as 19.99.',
     );
-    type('Price (CAD)', '-1');
+    type('Price', '-1');
     save();
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Enter the price in dollars, such as 19.99.',
@@ -194,7 +207,7 @@ describe('PlanEditor when adding', () => {
     const onSave = setup();
     expect(screen.getByLabelText('Name').getAttribute('maxlength')).toBe('80');
     type('Name', 'n'.repeat(81));
-    type('Price (CAD)', '10');
+    type('Price', '10');
     save();
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Keep the name to 80 characters or fewer.',
@@ -212,7 +225,7 @@ describe('PlanEditor when adding', () => {
       vi.fn<Save>().mockResolvedValue('A plan with that name already exists for this type.'),
     );
     type('Name', 'Fibre');
-    type('Price (CAD)', '10');
+    type('Price', '10');
     save();
     expect((await screen.findByRole('alert')).textContent).toBe(
       'A plan with that name already exists for this type.',
@@ -225,7 +238,7 @@ describe('PlanEditor when editing', () => {
   it('shows the saved plan, the price in dollars and the lead type locked in', () => {
     setup(bronze);
     expect(screen.getByLabelText<HTMLInputElement>('Name').value).toBe('Bronze');
-    expect(screen.getByLabelText<HTMLInputElement>('Price (CAD)').value).toBe('25.00');
+    expect(screen.getByLabelText<HTMLInputElement>('Price').value).toBe('25.00');
     expect(screen.getByLabelText<HTMLSelectElement>('Billing period').value).toBe('month');
     expect(
       screen.getByRole('checkbox', { name: 'Payment required' }).getAttribute('data-state'),
@@ -238,7 +251,7 @@ describe('PlanEditor when editing', () => {
 
   it('sends the expected version and only what changed', async () => {
     const onSave = setup(bronze);
-    type('Price (CAD)', '25.99');
+    type('Price', '25.99');
     save();
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(onSave).toHaveBeenCalledWith({ expectedVersion: 4, priceMinor: 2599 });
@@ -300,7 +313,7 @@ describe('PlanEditor commission', () => {
     const onSave = setup();
     expect(screen.queryByRole('radiogroup', { name: 'Commission' })).toBeNull();
     type('Name', 'Fibre');
-    type('Price (CAD)', '50');
+    type('Price', '50');
     save();
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(onSave).not.toHaveBeenCalledWith(
@@ -311,7 +324,7 @@ describe('PlanEditor commission', () => {
   it('lets the owner set a percent of the price, in basis points', async () => {
     const onSave = setupOwner();
     type('Name', 'Fibre');
-    type('Price (CAD)', '50');
+    type('Price', '50');
     fireEvent.click(screen.getByRole('radio', { name: 'Percent of price' }));
     type('Commission (%)', '12.5');
     save();
@@ -324,7 +337,7 @@ describe('PlanEditor commission', () => {
   it('refuses a percent over 100 and a negative amount', async () => {
     const onSave = setupOwner();
     type('Name', 'Fibre');
-    type('Price (CAD)', '50');
+    type('Price', '50');
     fireEvent.click(screen.getByRole('radio', { name: 'Percent of price' }));
     type('Commission (%)', '101');
     save();

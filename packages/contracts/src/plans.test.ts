@@ -68,7 +68,8 @@ const SNAPSHOT = {
 describe('plans', () => {
   it('accepts a plan and bounds its fields', () => {
     expect(planSchema.parse(PLAN)).toEqual(PLAN);
-    expect(planSchema.safeParse({ ...PLAN, currency: 'USD' }).success).toBe(false);
+    expect(planSchema.safeParse({ ...PLAN, currency: 'USD' }).success).toBe(true);
+    expect(planSchema.safeParse({ ...PLAN, currency: 'EUR' }).success).toBe(false);
     expect(planSchema.safeParse({ ...PLAN, billingPeriod: 'week' }).success).toBe(false);
     expect(planSchema.safeParse({ ...PLAN, leadType: 'partner_application' }).success).toBe(false);
     expect(planSchema.safeParse({ ...PLAN, priceMinor: -1 }).success).toBe(false);
@@ -84,7 +85,7 @@ describe('plans', () => {
     expect(PLAN_LIMIT).toBe(200);
   });
 
-  it('creates a plan active with no custom values by default, and never takes a currency or id', () => {
+  it('creates a plan active with no custom values by default, in CAD unless it says USD, and never takes an id', () => {
     const created = createPlanRequestSchema.parse({
       leadType: 'internet',
       name: '1Gbps',
@@ -97,6 +98,7 @@ describe('plans', () => {
       leadType: 'internet',
       name: '1Gbps',
       priceMinor: 6500,
+      currency: 'CAD',
       billingPeriod: 'month',
       paymentRequired: false,
       requiredDocuments: [],
@@ -105,7 +107,8 @@ describe('plans', () => {
       commission: { type: 'none' },
     });
     const base = { ...created };
-    expect(createPlanRequestSchema.safeParse({ ...base, currency: 'CAD' }).success).toBe(false);
+    expect(createPlanRequestSchema.safeParse({ ...base, currency: 'USD' }).success).toBe(true);
+    expect(createPlanRequestSchema.safeParse({ ...base, currency: 'EUR' }).success).toBe(false);
     expect(createPlanRequestSchema.safeParse({ ...base, id: UUID_A }).success).toBe(false);
     expect(createPlanRequestSchema.safeParse({ ...base, billingPeriod: 'weekly' }).success).toBe(
       false,
@@ -226,8 +229,8 @@ describe('plan snapshots and order details', () => {
     expect(leadOrderSchema.parse(order)).toEqual(order);
   });
 
-  it('rejects a non-CAD snapshot, an unknown billing period and an unknown key', () => {
-    expect(planSnapshotSchema.safeParse({ ...SNAPSHOT, currency: 'USD' }).success).toBe(false);
+  it('rejects a snapshot in another currency, an unknown billing period and an unknown key', () => {
+    expect(planSnapshotSchema.safeParse({ ...SNAPSHOT, currency: 'EUR' }).success).toBe(false);
     expect(planSnapshotSchema.safeParse({ ...SNAPSHOT, billingPeriod: 'fortnight' }).success).toBe(
       false,
     );

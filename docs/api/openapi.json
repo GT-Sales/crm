@@ -11791,7 +11791,7 @@
                                       "minimum": 0,
                                       "maximum": 1000000000000
                                     },
-                                    "currency": { "type": "string", "const": "CAD" },
+                                    "currency": { "type": "string", "enum": ["CAD", "USD"] },
                                     "billingPeriod": {
                                       "type": "string",
                                       "enum": ["one_time", "month", "30_days", "90_days", "year"]
@@ -13306,7 +13306,7 @@
                                       "minimum": 0,
                                       "maximum": 1000000000000
                                     },
-                                    "currency": { "type": "string", "const": "CAD" },
+                                    "currency": { "type": "string", "enum": ["CAD", "USD"] },
                                     "billingPeriod": {
                                       "type": "string",
                                       "enum": ["one_time", "month", "30_days", "90_days", "year"]
@@ -14636,7 +14636,7 @@
                                       "minimum": 0,
                                       "maximum": 1000000000000
                                     },
-                                    "currency": { "type": "string", "const": "CAD" },
+                                    "currency": { "type": "string", "enum": ["CAD", "USD"] },
                                     "billingPeriod": {
                                       "type": "string",
                                       "enum": ["one_time", "month", "30_days", "90_days", "year"]
@@ -15797,7 +15797,7 @@
                                       "minimum": 0,
                                       "maximum": 1000000000000
                                     },
-                                    "currency": { "type": "string", "const": "CAD" },
+                                    "currency": { "type": "string", "enum": ["CAD", "USD"] },
                                     "billingPeriod": {
                                       "type": "string",
                                       "enum": ["one_time", "month", "30_days", "90_days", "year"]
@@ -16952,7 +16952,7 @@
                                       "minimum": 0,
                                       "maximum": 1000000000000
                                     },
-                                    "currency": { "type": "string", "const": "CAD" },
+                                    "currency": { "type": "string", "enum": ["CAD", "USD"] },
                                     "billingPeriod": {
                                       "type": "string",
                                       "enum": ["one_time", "month", "30_days", "90_days", "year"]
@@ -18048,7 +18048,7 @@
                                       "minimum": 0,
                                       "maximum": 1000000000000
                                     },
-                                    "currency": { "type": "string", "const": "CAD" },
+                                    "currency": { "type": "string", "enum": ["CAD", "USD"] },
                                     "billingPeriod": {
                                       "type": "string",
                                       "enum": ["one_time", "month", "30_days", "90_days", "year"]
@@ -20065,7 +20065,7 @@
                                       "minimum": 0,
                                       "maximum": 1000000000000
                                     },
-                                    "currency": { "type": "string", "const": "CAD" },
+                                    "currency": { "type": "string", "enum": ["CAD", "USD"] },
                                     "billingPeriod": {
                                       "type": "string",
                                       "enum": ["one_time", "month", "30_days", "90_days", "year"]
@@ -28246,7 +28246,7 @@
                             "minimum": 0,
                             "maximum": 1000000000000
                           },
-                          "currency": { "type": "string", "const": "CAD" },
+                          "currency": { "type": "string", "enum": ["CAD", "USD"] },
                           "billingPeriod": {
                             "type": "string",
                             "enum": ["one_time", "month", "30_days", "90_days", "year"]
@@ -28578,7 +28578,7 @@
                         },
                         "name": { "type": "string", "minLength": 1, "maxLength": 80 },
                         "priceMinor": { "type": "integer", "minimum": 0, "maximum": 1000000000000 },
-                        "currency": { "type": "string", "const": "CAD" },
+                        "currency": { "type": "string", "enum": ["CAD", "USD"] },
                         "billingPeriod": {
                           "type": "string",
                           "enum": ["one_time", "month", "30_days", "90_days", "year"]
@@ -28903,6 +28903,7 @@
                       "pattern": "^[a-z0-9_]+$"
                     }
                   },
+                  "currency": { "default": "CAD", "type": "string", "enum": ["CAD", "USD"] },
                   "active": { "default": true, "type": "boolean" },
                   "customValues": {
                     "default": {},
@@ -28991,7 +28992,7 @@
                         },
                         "name": { "type": "string", "minLength": 1, "maxLength": 80 },
                         "priceMinor": { "type": "integer", "minimum": 0, "maximum": 1000000000000 },
-                        "currency": { "type": "string", "const": "CAD" },
+                        "currency": { "type": "string", "enum": ["CAD", "USD"] },
                         "billingPeriod": {
                           "type": "string",
                           "enum": ["one_time", "month", "30_days", "90_days", "year"]
@@ -29305,6 +29306,7 @@
                   },
                   "name": { "type": "string", "minLength": 1, "maxLength": 80 },
                   "priceMinor": { "type": "integer", "minimum": 0, "maximum": 1000000000000 },
+                  "currency": { "type": "string", "enum": ["CAD", "USD"] },
                   "billingPeriod": {
                     "type": "string",
                     "enum": ["one_time", "month", "30_days", "90_days", "year"]
@@ -149904,7 +149906,7 @@
                             "minimum": 0,
                             "maximum": 1000000000000
                           },
-                          "currency": { "type": "string", "const": "CAD" },
+                          "currency": { "type": "string", "enum": ["CAD", "USD"] },
                           "billingPeriod": {
                             "type": "string",
                             "enum": ["one_time", "month", "30_days", "90_days", "year"]

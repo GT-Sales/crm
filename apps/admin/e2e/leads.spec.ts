@@ -815,7 +815,7 @@ test('a plan is added, an order is marked paid, filtered on, archived and restor
   await page.getByRole('button', { name: 'Add SIM order plan' }).click();
   const addPlan = page.getByRole('dialog', { name: 'Add plan' });
   await addPlan.getByLabel('Name').fill('Chatr 25GB');
-  await addPlan.getByLabel('Price (CAD)').fill('35');
+  await addPlan.getByLabel('Price').fill('35');
   await expect(addPlan.getByLabel('Billing period')).toHaveValue('month');
   await addPlan.getByRole('checkbox', { name: 'Payment required' }).click();
   await expect(addPlan.getByRole('checkbox', { name: 'Payment required' })).toBeChecked();

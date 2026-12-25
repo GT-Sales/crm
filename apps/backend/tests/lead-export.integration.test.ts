@@ -462,9 +462,9 @@ databaseTest('leads export (POST /leads/export against the database)', () => {
       'Courier',
       'Tracking number',
       'Dispatched on',
-      'Plan price (CAD)',
+      'Plan price',
       'Billing period',
-      'Commission (CAD)',
+      'Commission',
       'Updated (UTC)',
       'Stage changed (UTC)',
       'Last activity (UTC)',
@@ -538,9 +538,9 @@ databaseTest('leads export (POST /leads/export against the database)', () => {
     expect(ada['Open tasks']).toMatchObject({ type: 'n', raw: '2' });
     expect(ada['Notes']).toMatchObject({ type: 'n', raw: '2' });
     expect(ada['Budget']).toMatchObject({ type: 'n', raw: '125.5', format: '#,##0.00' });
-    expect(ada['Plan price (CAD)']).toMatchObject({ type: 'n', raw: '40', format: '#,##0.00' });
+    expect(ada['Plan price']).toMatchObject({ type: 'n', raw: '40', format: '#,##0.00' });
     // $15.00 a unit, twice.
-    expect(ada['Commission (CAD)']).toMatchObject({ type: 'n', raw: '30', format: '#,##0.00' });
+    expect(ada['Commission']).toMatchObject({ type: 'n', raw: '30', format: '#,##0.00' });
 
     // A lead with nothing filled in leaves its cells empty, and an incomplete one says so.
     const plain = rowByHeader(sheet, 2);
@@ -719,8 +719,8 @@ databaseTest('leads export (POST /leads/export against the database)', () => {
       if (!first) throw new Error('expected a sheet');
       const headers = headersOf(first);
       expect(headers, role).toContain('Name');
-      expect(headers, role).toContain('Plan price (CAD)');
-      expect(headers, role).not.toContain('Commission (CAD)');
+      expect(headers, role).toContain('Plan price');
+      expect(headers, role).not.toContain('Commission');
     }
 
     // The individual permission lets a read-only role export what the list shows it: no contact,

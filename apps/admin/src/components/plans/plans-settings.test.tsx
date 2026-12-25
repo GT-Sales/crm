@@ -207,7 +207,7 @@ describe('PlansSettings writes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add Internet plan' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Fibre 1G' } });
-    fireEvent.change(within(dialog).getByLabelText('Price (CAD)'), { target: { value: '89.5' } });
+    fireEvent.change(within(dialog).getByLabelText('Price'), { target: { value: '89.5' } });
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Payment required' }));
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Provincial ID' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save plan' }));
@@ -217,6 +217,7 @@ describe('PlansSettings writes', () => {
         leadType: 'internet',
         name: 'Fibre 1G',
         priceMinor: 8950,
+        currency: 'CAD',
         billingPeriod: 'month',
         paymentRequired: true,
         active: true,
@@ -293,7 +294,7 @@ describe('PlansSettings writes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add SIM order plan' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Bronze' } });
-    fireEvent.change(within(dialog).getByLabelText('Price (CAD)'), { target: { value: '10' } });
+    fireEvent.change(within(dialog).getByLabelText('Price'), { target: { value: '10' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save plan' }));
 
     expect((await within(dialog).findByRole('alert')).textContent).toBe(message);

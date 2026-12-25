@@ -2182,7 +2182,7 @@ describe('LeadsInbox export', () => {
     expect(ticked('Updated (UTC)')).toBe(true);
     expect(ticked('Source')).toBe(false);
     // Money is the owner's.
-    expect(within(dialog).queryByRole('checkbox', { name: 'Commission (CAD)' })).toBeNull();
+    expect(within(dialog).queryByRole('checkbox', { name: 'Commission' })).toBeNull();
 
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Export' }));
