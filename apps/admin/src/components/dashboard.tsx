@@ -206,50 +206,59 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
   }
 
   return (
-    <div className="crm-dashboard flex flex-col gap-6">
-      <header className="flex flex-col gap-1">
-        <h2 className="text-2xl font-semibold tracking-tight">
-          {firstName ? `Welcome back, ${firstName}!` : 'Welcome back!'}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {followUps.data ? (
-            <>
-              You have{' '}
-              <strong className="font-medium text-foreground">
-                {numberFormat.format(followUps.data.page.total)}{' '}
-                {followUps.data.page.total === 1 ? 'follow-up' : 'follow-ups'} due
-              </strong>{' '}
-              across the team.
-            </>
-          ) : (
-            'Track leads, orders, and follow-ups.'
-          )}
-        </p>
+    <div className="crm-dashboard @container/dashboard flex flex-col gap-6">
+      <header
+        className={cn(
+          'grid min-w-0 items-center gap-4',
+          types.length > 2
+            ? '@[100rem]/dashboard:grid-cols-[minmax(0,1fr)_78rem]'
+            : '@[72rem]/dashboard:grid-cols-[minmax(0,1fr)_54rem]',
+        )}
+      >
+        <div className="flex min-w-0 flex-col gap-1">
+          <h2 className="text-2xl font-semibold tracking-tight">
+            {firstName ? `Welcome back, ${firstName}!` : 'Welcome back!'}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {followUps.data ? (
+              <>
+                You have{' '}
+                <strong className="font-medium text-foreground">
+                  {numberFormat.format(followUps.data.page.total)}{' '}
+                  {followUps.data.page.total === 1 ? 'follow-up' : 'follow-ups'} due
+                </strong>{' '}
+                across the team.
+              </>
+            ) : (
+              'Track leads, orders, and follow-ups.'
+            )}
+          </p>
+        </div>
+        <FilterBar
+          state={state}
+          leadType={leadType}
+          onChange={update}
+          catalog={properties.catalog}
+          summaryTypes={summary.data?.types}
+          options={{
+            types,
+            sources: (offered?.sources ?? [])
+              .map((entry) => entry.key)
+              .filter((key) => key !== '(none)'),
+            partners: (offered ?? data)?.partners ?? [],
+            members: members.map((member) => ({
+              actorId: member.actorId,
+              name: member.isSelf ? 'You' : memberName(member),
+            })),
+            plans: plans
+              .filter((plan) => leadType === undefined || plan.leadType === leadType)
+              .map((plan) => ({ id: plan.id, name: plan.name })),
+            // Nothing assigned, or no payment recorded: the filter could only empty the page.
+            assignees: (offered?.team ?? []).some((entry) => entry.actorId !== null),
+            payments: hasRecorded(offered?.statuses.payment ?? []),
+          }}
+        />
       </header>
-      <FilterBar
-        state={state}
-        leadType={leadType}
-        onChange={update}
-        catalog={properties.catalog}
-        summaryTypes={summary.data?.types}
-        options={{
-          types,
-          sources: (offered?.sources ?? [])
-            .map((entry) => entry.key)
-            .filter((key) => key !== '(none)'),
-          partners: (offered ?? data)?.partners ?? [],
-          members: members.map((member) => ({
-            actorId: member.actorId,
-            name: member.isSelf ? 'You' : memberName(member),
-          })),
-          plans: plans
-            .filter((plan) => leadType === undefined || plan.leadType === leadType)
-            .map((plan) => ({ id: plan.id, name: plan.name })),
-          // Nothing assigned, or no payment recorded: the filter could only empty the page.
-          assignees: (offered?.team ?? []).some((entry) => entry.actorId !== null),
-          payments: hasRecorded(offered?.statuses.payment ?? []),
-        }}
-      />
 
       {summary.error || analytics.error ? (
         <div

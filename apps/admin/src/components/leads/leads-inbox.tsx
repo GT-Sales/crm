@@ -305,32 +305,26 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
       prefetchStaffLead(accessToken, workspaceId, lead);
     }
   }
-  // Closing the panel hands focus back to the lead's row in the list, and
-  // asks for the list and the counts again when something was saved in the
-  // panel: an archive or a stage change moves the tab counts too.
   const closedLead = useRef<string | undefined>(undefined);
-  const panelChanged = useRef(false);
   const [listVersion, setListVersion] = useState(0);
   const { reload: reloadSummary } = summary;
+  const refreshInbox = useCallback(() => {
+    setListVersion((version) => version + 1);
+    void reloadSummary();
+  }, [reloadSummary]);
+
   useEffect(() => {
     const saved = (event: Event) => {
-      if (!(event instanceof CustomEvent) || event.detail?.workspaceId !== workspaceId) return;
-      if (latestQuery.current.lead) panelChanged.current = true;
-      else {
-        setListVersion((version) => version + 1);
-        void reloadSummary();
+      if (event instanceof CustomEvent && event.detail?.workspaceId === workspaceId) {
+        refreshInbox();
       }
     };
     window.addEventListener(LEAD_WORK_SAVED, saved);
     return () => window.removeEventListener(LEAD_WORK_SAVED, saved);
-  }, [workspaceId, reloadSummary]);
+  }, [workspaceId, refreshInbox]);
+
   function closePanel() {
     closedLead.current = latestQuery.current.lead;
-    if (panelChanged.current) {
-      panelChanged.current = false;
-      setListVersion((current) => current + 1);
-      void summary.reload();
-    }
     setPanelLead(undefined);
   }
   const restorePanelFocus = useCallback(() => {
@@ -1485,8 +1479,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     } finally {
       setArchiving(false);
       setSelection(NO_LEAD_SELECTION);
-      setListVersion((version) => version + 1);
-      void summary.reload();
+      refreshInbox();
     }
   }
   const selectedActions =
@@ -1602,9 +1595,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     query.lead,
   );
   return (
-    // The panel sits beside the whole inbox, tabs included, so it can run the
-    // window's full height; the column on the left narrows to make room.
-    <div className="flex min-w-0 items-start">
+    <div className={cn('flex min-w-0 items-start', !onBoard && 'crm-leads-table-layout')}>
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="flex min-w-0 flex-col gap-2.5">
           <div
@@ -1667,14 +1658,12 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
               </TabButton>
             ) : null}
           </div>
-          {/* While a lead is open beside the list, search and the list's menus step aside
-            (on a phone the panel covers the page anyway). They stay mounted, so a
-            search typed before opening a lead is still there after closing it. */}
+          {/* Keep the toolbar mounted so opening a record preserves the search. */}
           <div
             data-slot="inbox-toolbar"
             className={cn(
               'flex w-full min-w-0 flex-wrap items-center gap-1.5 sm:gap-2',
-              panelOpen && 'md:hidden',
+              onBoard && panelOpen && 'md:hidden',
             )}
           >
             <label className="relative min-w-0 flex-[1_1_12rem] sm:max-w-72">
@@ -1770,8 +1759,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
             </div>
           ) : onBoard && query.type ? (
             <LeadsBoard
-              // The board loads once per mount; a new key asks again.
-              key={listVersion}
+              reloadToken={listVersion}
               workspaceSlug={workspaceSlug}
               workspaceId={workspaceId}
               accessToken={accessToken}
@@ -1854,9 +1842,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
             workspaceSlug={workspaceSlug}
             leadId={query.lead}
             variant="panel"
-            onChange={() => {
-              panelChanged.current = true;
-            }}
+            onChange={refreshInbox}
           />
         ) : null}
       </SidePanel>

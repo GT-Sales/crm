@@ -927,15 +927,16 @@ describe('lead-type catalogue', () => {
 });
 
 describe('task statuses', () => {
-  it('has in progress between open and done, and both open and in progress are active', () => {
-    expect(leadTaskStatusSchema.options).toEqual(['open', 'in_progress', 'done', 'cancelled']);
-    expect(ACTIVE_TASK_STATUSES).toEqual(['open', 'in_progress']);
-    expect(['open', 'in_progress', 'done', 'cancelled'].map(isActiveTaskStatus)).toEqual([
-      true,
-      true,
-      false,
-      false,
-    ]);
+  it('accepts all four unfinished stages and keeps closed stages out of active tasks', () => {
+    expect(ACTIVE_TASK_STATUSES).toEqual(['backlog', 'open', 'in_progress', 'in_review']);
+    expect(leadTaskStatusSchema.options).toEqual([...ACTIVE_TASK_STATUSES, 'done', 'cancelled']);
+    for (const status of ACTIVE_TASK_STATUSES) {
+      expect(isActiveTaskStatus(status)).toBe(true);
+      expect(updateLeadTaskRequestSchema.parse({ status })).toEqual({ status });
+      expect(listWorkspaceTasksQuerySchema.parse({ status }).status).toBe(status);
+    }
+    expect(isActiveTaskStatus('done')).toBe(false);
+    expect(isActiveTaskStatus('cancelled')).toBe(false);
     expect(isActiveTaskStatus('started')).toBe(false);
   });
 

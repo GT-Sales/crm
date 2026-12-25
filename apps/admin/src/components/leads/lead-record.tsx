@@ -251,7 +251,6 @@ export function LeadRecordContent({
         event.detail?.leadId === leadId
       ) {
         void reload();
-        onChangeRef.current?.();
       }
     };
     window.addEventListener(LEAD_WORK_SAVED, saved);

@@ -26,17 +26,15 @@ function dockedTop(): number {
 }
 
 /**
- * The record side panel: on a computer it opens beside the list and
- * pushes it over, so the list stays visible; on a phone it becomes a
- * full-screen sheet. Escape and the × button close it; Escape typed in a
+ * The record side panel opens at the right on a computer and becomes a
+ * full-screen sheet on a phone. Escape and the × button close it; Escape typed in a
  * field (input, textarea, select, contenteditable) does not, so a half-written
  * note or edit is never lost. Focus moves into the
  * panel when it opens; the caller returns focus to the list when it closes.
  *
  * `docked` (the leads inbox) runs the panel the full height of the window
- * beside the top bar, flush with the right edge and on the page's own
- * background, as Linear and Asana do; the slot it leaves in the page moves
- * the list over.
+ * below the top bar, flush with the right edge. The panel overlays the leads
+ * table, and the board reserves space beside it.
  */
 export function SidePanel({
   open,

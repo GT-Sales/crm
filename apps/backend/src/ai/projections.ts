@@ -83,7 +83,7 @@ export interface TaskProjection {
   readonly leadReference: string | null;
   readonly leadName: string | null;
   readonly title: string;
-  /** Its stage: `open` (To do), `in_progress`, `done` or `cancelled`. */
+  /** Its saved task status. */
   readonly status: string;
   readonly assignee: string | null;
   readonly dueAt: string | null;

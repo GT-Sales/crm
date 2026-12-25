@@ -20,8 +20,10 @@ import { DUE_TONE_CLASS } from './leads-table';
 
 /** How a task's status reads on a badge: `To do`, `In progress`, `Done`, `Cancelled`. */
 export const TASK_STATUS_LABELS: Record<LeadTaskStatus, string> = {
+  backlog: 'Backlog',
   open: 'To do',
   in_progress: 'In progress',
+  in_review: 'In review',
   done: 'Done',
   cancelled: 'Cancelled',
 };
@@ -40,9 +42,11 @@ export function TaskStatusBadge({
         'inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] leading-none font-medium',
         status === 'in_progress'
           ? 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300'
-          : status === 'done'
-            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-            : 'border-border bg-muted/50 text-muted-foreground',
+          : status === 'in_review'
+            ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+            : status === 'done'
+              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+              : 'border-border bg-muted/50 text-muted-foreground',
         className,
       )}
     >
@@ -53,7 +57,7 @@ export function TaskStatusBadge({
 
 /**
  * A task row: complete it with the checkbox, cancel it with the cross. An
- * in-progress task carries a badge; unticking a done task makes it To do.
+ * task in a stage other than To do carries a badge; unticking a done task makes it To do.
  */
 export function TaskRow({
   task,
@@ -99,7 +103,7 @@ export function TaskRow({
     <span>Unassigned</span>
   );
   const badge =
-    status === 'in_progress' ? (
+    status !== 'open' && isActiveTaskStatus(status) ? (
       <TaskStatusBadge status={status} />
     ) : status === 'cancelled' ? (
       <span>Cancelled</span>
