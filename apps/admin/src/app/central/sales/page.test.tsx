@@ -17,7 +17,7 @@ vi.mock('../../../components/central-sites', () => ({
   useCentralSites: () => ({ data: { workspaces: fixtures.sites } }),
 }));
 vi.mock('../../../components/staff-session-provider', () => ({
-  useStaffSession: () => ({ accessToken: 'staff' }),
+  useStaffSession: () => ({ accessToken: 'staff', workspaces: fixtures.sites }),
 }));
 afterEach(() => {
   cleanup();

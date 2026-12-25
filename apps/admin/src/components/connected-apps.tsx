@@ -23,7 +23,6 @@ import {
   FormField,
   Input,
   Label,
-  toast,
 } from '@gt-sales/ui';
 
 import {
@@ -36,6 +35,7 @@ import {
 } from '../lib/api';
 import { describeError } from '../lib/error-text';
 import { relativeTime } from '../lib/dates';
+import { toast } from '../lib/toast';
 import { useResource, type Resource } from '../lib/use-resource';
 import { ConnectionDialog } from './automations/connection-dialog';
 import { sendFailureText } from './automations/connection-words';
@@ -160,7 +160,7 @@ function Signals({
           No app is connected yet.
         </p>
       ) : (
-        <ul className="divide-y rounded-lg border">
+        <ul className="crm-settings-surface divide-y rounded-lg border">
           {data.connections.map((connection) => (
             <SignalRow
               key={connection.id}
@@ -343,7 +343,7 @@ function Keys({
           No app has a key yet.
         </p>
       ) : (
-        <ul className="divide-y rounded-lg border">
+        <ul className="crm-settings-surface divide-y rounded-lg border">
           {working.map((key) => (
             <li key={key.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
               <div className="min-w-0">

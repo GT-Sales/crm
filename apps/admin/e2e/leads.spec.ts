@@ -220,7 +220,10 @@ test('the dashboard lists the follow-ups due, and Leads filters to them', async 
   await expect(followUp).toContainText(/Overdue by \d+ days/);
 
   await page.getByRole('link', { name: 'Open the follow-ups in Leads' }).click();
-  await expect(page).toHaveURL(/\/leads\?due=1$/);
+  // The saved column layout can hydrate after the dashboard link opens.
+  await expect(page).toHaveURL(
+    (url) => url.pathname === '/w/canadawide/leads' && url.searchParams.get('due') === '1',
+  );
   await openInboxMenu(page, 'Filters');
   const toggle = page.getByRole('button', { name: /Follow-ups due\s*1/ });
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
@@ -1283,6 +1286,35 @@ test('an automation with a check is built from scratch, turned on and its histor
   expect(errors).toEqual([]);
 });
 
+async function changeAppearance(page: Page, choice: 'Light' | 'Dark' | 'System') {
+  await page.getByRole('button', { name: 'Appearance' }).click();
+  await page.getByRole('menuitemradio', { name: choice }).click();
+}
+
+test('dashboard keeps dark filters and chart titles neutral on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/w/canadawide/dashboard');
+  const filters = page.getByRole('search', { name: 'Dashboard filters' });
+  const heading = page.locator('[data-insight-heading]').first();
+  await expect(filters).toHaveCSS('background-color', 'rgb(21, 21, 21)');
+  await expect(heading).toHaveCSS('background-color', 'rgb(21, 21, 21)');
+
+  const week = filters.getByRole('button', { name: '7 days', exact: true });
+  const month = filters.getByRole('button', { name: '30 days', exact: true });
+  await week.click();
+  await expect(week).toHaveAttribute('aria-pressed', 'true');
+  await expect(month).toHaveAttribute('aria-pressed', 'false');
+  const inactive = await month.evaluate((button) => getComputedStyle(button).backgroundColor);
+  await expect(week).not.toHaveCSS('background-color', inactive);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+
+  await changeAppearance(page, 'Light');
+  await expect(filters).toHaveCSS('background-color', 'rgb(250, 251, 252)');
+  await expect(heading).toHaveCSS('background-color', 'rgb(250, 251, 252)');
+  await expect(week).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('the redesigned workspace supports page finding, persistent themes and narrow screens', async ({
   page,
 }, testInfo) => {
@@ -1300,11 +1332,17 @@ test('the redesigned workspace supports page finding, persistent themes and narr
   await finder.getByRole('textbox', { name: 'Search leads and pages' }).fill('settings');
   await finder.getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page.getByRole('navigation', { name: 'Settings sections' })).toBeVisible();
-  await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+  await changeAppearance(page, 'Dark');
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Switch to light mode' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Appearance' })).toBeVisible();
   await expect(page.locator('html')).toHaveClass(/dark/);
-  await page.getByRole('button', { name: 'Switch to light mode' }).click();
+  await changeAppearance(page, 'Light');
+
+  await changeAppearance(page, 'System');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
 
   const pages: { route: string; title: string }[] = [
     { route: 'dashboard', title: 'Dashboard' },
@@ -1439,12 +1477,12 @@ test('lead panel tabs preserve drafts and work on desktop and mobile', async ({
       height: button.getBoundingClientRect().height,
       radius: Number.parseFloat(getComputedStyle(button).borderRadius),
     }));
-    // On a wide screen each is a pill that names itself beside its icon.
+    // Wide controls show a label and use the Clean button radius.
     expect(dimensions.width).toBeGreaterThan(dimensions.height);
-    expect(dimensions.radius).toBeGreaterThanOrEqual(dimensions.height / 2);
+    expect(dimensions.radius).toBe(8);
   }
   await expect(page.getByRole('combobox', { name: /^Assignee/ })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+  await changeAppearance(page, 'Dark');
   await expect(page.locator('html')).toHaveClass(/dark/);
   await checkDropdownContrast();
   await page.screenshot({
@@ -1463,17 +1501,21 @@ test('lead panel tabs preserve drafts and work on desktop and mobile', async ({
     path: testInfo.outputPath('design-inbox-table-options.png'),
     animations: 'disabled',
   });
-  await displayMenu.getByRole('button', { name: 'Board', exact: true }).click();
+  await page.keyboard.press('Escape');
+  // Table and Board sit in the toolbar itself, not in the menu.
+  const layout = page.getByRole('radiogroup', { name: 'Layout', exact: true });
+  await layout.getByRole('radio', { name: 'Board', exact: true }).click();
   await expect(page).toHaveURL(/layout=board/);
+  await openInboxMenu(page, 'View options');
   await expect(displayMenu.getByText('Board columns', { exact: true })).toBeVisible();
   await displayMenu.screenshot({
     path: testInfo.outputPath('design-inbox-board-options.png'),
     animations: 'disabled',
   });
-  await displayMenu.getByRole('button', { name: 'Table', exact: true }).click();
-  await expect(page).not.toHaveURL(/layout=board/);
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Switch to light mode' }).click();
+  await layout.getByRole('radio', { name: 'Table', exact: true }).click();
+  await expect(page).not.toHaveURL(/layout=board/);
+  await changeAppearance(page, 'Light');
   await expect(page.locator('html')).not.toHaveClass(/dark/);
   await page.getByRole('link', { name: 'Avery Example', exact: true }).click();
   const panel = page.getByRole('complementary', { name: 'Lead', exact: true });
@@ -1523,7 +1565,7 @@ test('lead panel tabs preserve drafts and work on desktop and mobile', async ({
   await expect(panel.getByRole('region', { name: 'Timeline' })).toContainText(
     'Call about the installation date',
   );
-  await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+  await changeAppearance(page, 'Dark');
   await checkDropdownContrast();
   await panel.screenshot({
     path: testInfo.outputPath('design-lead-panel-timeline.png'),
@@ -1728,6 +1770,8 @@ test('board horizontal navigation stays at the bottom of the viewport', async ({
   const left = page.getByRole('button', { name: 'Scroll board left' });
   const right = page.getByRole('button', { name: 'Scroll board right' });
   await expect(controls).toBeVisible();
+  // The columns scroll within the board, never the entire page.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1100);
   await expect(left).toBeDisabled();
   await right.click();
   await expect.poll(() => board.evaluate((element) => element.scrollLeft)).toBeGreaterThan(200);
@@ -1812,7 +1856,7 @@ test('loading screens show layout skeletons until their data arrives', async ({
     await page.goto('/w/canadawide/dashboard');
     const status = await checkSkeleton('Loading the dashboard…');
     await expect(status.locator('[data-slot="skeleton"]').first()).toBeVisible();
-    await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+    await changeAppearance(page, 'Dark');
     await page.screenshot({
       path: testInfo.outputPath('design-loading-dashboard.png'),
       animations: 'disabled',

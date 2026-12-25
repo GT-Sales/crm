@@ -34,6 +34,7 @@ import {
 import { FieldFilterForm } from './field-filters';
 import { sourceLabel } from './insight-layout';
 import { propertyFilterParts } from '../leads/lead-fields';
+import './insights.css';
 
 export interface FilterOptions {
   types: readonly string[];
@@ -113,7 +114,7 @@ function Segments<T extends string>({
           aria-pressed={option.key === value}
           onClick={() => onChange(option.key)}
           className={cn(
-            'h-8 grow rounded-md px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+            'h-8 grow rounded-md px-3 text-[13px] whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
             option.key === value && 'bg-card font-medium text-foreground shadow-sm',
           )}
         >
@@ -445,7 +446,7 @@ export function FilterBar({
     <div
       role="search"
       aria-label="Dashboard filters"
-      className="@container flex min-w-0 flex-col gap-2.5 rounded-xl border bg-card p-2.5"
+      className="crm-insight-surface crm-insight-filter @container flex min-w-0 flex-col gap-2 p-2.5"
     >
       <div className={layout.row}>
         {options.types.length > 1 ? (

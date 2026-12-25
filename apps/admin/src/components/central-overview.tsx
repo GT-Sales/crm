@@ -5,6 +5,8 @@ import Link from 'next/link';
 import {
   CircleCheckIcon,
   EllipsisIcon,
+  Globe2Icon,
+  InboxIcon,
   MailIcon,
   TagIcon,
   TriangleAlertIcon,
@@ -20,7 +22,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   Input,
-  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -32,6 +33,7 @@ import { centralOverview } from '../lib/api';
 import { firstWorkspacePath } from '../lib/auth-navigation';
 import { useCentralResource, type CentralAnswers } from './central-context';
 import { useCentralSites } from './central-sites';
+import { CentralHeading, CentralMetrics, CentralNotice, CentralTable } from './central-ui';
 import { LoadingSkeleton } from './crm/loading-skeleton';
 import { SiteMark } from './site-mark';
 import { useStaffSession } from './staff-session-provider';
@@ -81,7 +83,8 @@ function attentionOf(figures: CentralOverviewSite): Attention[] {
 
 export function CentralOverview() {
   const { accessToken, workspaces } = useStaffSession();
-  const sites = useCentralSites().data?.workspaces;
+  const siteList = useCentralSites();
+  const sites = siteList.data?.workspaces;
   const load = useMemo(
     () => (accessToken ? () => centralOverview(accessToken) : undefined),
     [accessToken],
@@ -89,14 +92,22 @@ export function CentralOverview() {
   const { data, error, reload } = useCentralResource(overviewAnswers, 'overview', load);
   const [search, setSearch] = useState('');
 
-  if (error && !data)
+  if (siteList.error || (error && !data))
     return (
-      <div role="alert" className="flex flex-wrap items-center gap-3">
+      <CentralNotice
+        error
+        action={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void (siteList.error ? siteList.reload() : reload())}
+          >
+            Try again
+          </Button>
+        }
+      >
         Couldn’t load the overview.
-        <Button variant="outline" onClick={() => void reload()}>
-          Try again
-        </Button>
-      </div>
+      </CentralNotice>
     );
   if (!data || !sites) return <LoadingSkeleton label="Loading overview" variant="dashboard" />;
 
@@ -110,10 +121,18 @@ export function CentralOverview() {
   const total = (read: (figures: CentralOverviewSite) => number | null) =>
     rows.reduce((sum, row) => sum + (read(row.figures) ?? 0), 0);
   const tiles = [
-    { label: 'Sites', value: rows.length },
-    { label: `New leads, last ${data.days} days`, value: total((figures) => figures.leads) },
-    { label: 'Pending invites', value: total((figures) => figures.pendingInvites) },
-    { label: 'Failed jobs', value: total((figures) => figures.jobProblems) },
+    { label: 'Sites', value: rows.length, icon: Globe2Icon },
+    {
+      label: `New leads, last ${data.days} days`,
+      value: total((figures) => figures.leads),
+      icon: InboxIcon,
+    },
+    { label: 'Pending invites', value: total((figures) => figures.pendingInvites), icon: MailIcon },
+    {
+      label: 'Failed jobs',
+      value: total((figures) => figures.jobProblems),
+      icon: TriangleAlertIcon,
+    },
   ];
   const alerts = rows.flatMap(({ site, branding, attention }) =>
     attention.map((item) => ({ ...item, site, branding })),
@@ -125,27 +144,37 @@ export function CentralOverview() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1>Overview</h1>
-        <Button asChild>
-          <Link href="/central/staff">
-            <UserPlusIcon aria-hidden="true" />
-            Invite person
-          </Link>
-        </Button>
-      </div>
+      <CentralHeading
+        title="Overview"
+        description="Lead volume, staff invitations and operational issues across your sites."
+        actions={
+          <Button asChild>
+            <Link href="/central/staff">
+              <UserPlusIcon aria-hidden="true" />
+              Invite person
+            </Link>
+          </Button>
+        }
+      />
+      {error ? (
+        <CentralNotice
+          error
+          action={
+            <Button variant="outline" size="sm" onClick={() => void reload()}>
+              Try again
+            </Button>
+          }
+        >
+          Couldn’t refresh the overview. Showing the last available figures.
+        </CentralNotice>
+      ) : null}
+      <CentralMetrics label="Overview totals" metrics={tiles} />
 
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {tiles.map(({ label, value }) => (
-          <div key={label} className="rounded-xl border bg-card p-4">
-            <dt className="text-sm text-muted-foreground">{label}</dt>
-            <dd className="mt-1 text-2xl font-semibold tabular-nums">{value.toLocaleString()}</dd>
-          </div>
-        ))}
-      </dl>
-
-      <section aria-labelledby="central-attention" className="rounded-xl border bg-card">
-        <h2 id="central-attention" className="px-4 py-3 text-sm font-semibold">
+      <section aria-labelledby="central-attention" className="crm-insight-surface">
+        <h2
+          id="central-attention"
+          className="rounded-t-[inherit] bg-muted/35 px-4 py-3 text-sm font-semibold"
+        >
           Needs attention
         </h2>
         {alerts.length ? (
@@ -191,7 +220,7 @@ export function CentralOverview() {
           />
         </div>
         {shown.length ? (
-          <Table aria-label="Sites" className="bg-card">
+          <CentralTable aria-label="Sites">
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-4">Site</TableHead>
@@ -269,7 +298,7 @@ export function CentralOverview() {
                 </TableRow>
               ))}
             </TableBody>
-          </Table>
+          </CentralTable>
         ) : (
           <p role="status" className="text-sm text-muted-foreground">
             {rows.length ? 'No sites match your search.' : 'No sites are assigned to your account.'}

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import './settings.css';
 import { SettingsNavigation } from '../../../../components/settings-navigation';
 
 export default async function SettingsLayout({
@@ -12,7 +13,7 @@ export default async function SettingsLayout({
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-8">
       <SettingsNavigation workspaceSlug={workspace} />
-      <div className="crm-settings-content min-w-0 flex-1">{children}</div>
+      <div className="crm-settings-content @container/settings min-w-0 flex-1">{children}</div>
     </div>
   );
 }

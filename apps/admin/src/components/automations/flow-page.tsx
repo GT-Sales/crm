@@ -93,6 +93,7 @@ import { Notice } from './notice';
 import { RenameDialog } from './rename-dialog';
 import { hasStep, problemIds, schemaIssue, siteIssue, type CardIssue } from './step-status';
 import { TurnOnDialog } from './turn-on-dialog';
+import './automation-ui.css';
 
 const AUTOSAVE_DELAY_MS = 600;
 export const NEEDS_LEADS_FOR_ACTIVATION =
@@ -638,7 +639,7 @@ function FlowPageEditor({
 
   const back = (
     <Link
-      className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+      className="inline-flex min-h-7 w-fit items-center gap-1.5 rounded-md text-[13px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       href={`/w/${workspaceSlug}/automations`}
     >
       <ArrowLeftIcon className="size-4" aria-hidden="true" />
@@ -962,24 +963,33 @@ function FlowPageEditor({
                 : 'This automation can no longer be read, so it cannot run.'}
             </Notice>
           ) : (
-            <div className={hasStep(shown.steps, ['if_else']) ? 'max-w-5xl' : 'max-w-2xl'}>
-              <FlowSteps
-                definition={shown}
-                names={names}
-                issues={issues}
-                editor={
-                  canEdit && !actionBusy
-                    ? {
-                        draft: workingDraft,
-                        site: { workspaceSlug, catalog: data.catalog, names, onChoicesChanged },
-                        openId,
-                        onOpen: setOpenId,
-                        onChange: (next) => scheduleAutosave(next),
-                      }
-                    : undefined
+            <section
+              aria-label="Automation canvas"
+              className="crm-flow-canvas rounded-xl border p-3 sm:p-5"
+            >
+              <div
+                className={
+                  hasStep(shown.steps, ['if_else']) ? 'mx-auto max-w-5xl' : 'mx-auto max-w-2xl'
                 }
-              />
-            </div>
+              >
+                <FlowSteps
+                  definition={shown}
+                  names={names}
+                  issues={issues}
+                  editor={
+                    canEdit && !actionBusy
+                      ? {
+                          draft: workingDraft,
+                          site: { workspaceSlug, catalog: data.catalog, names, onChoicesChanged },
+                          openId,
+                          onOpen: setOpenId,
+                          onChange: (next) => scheduleAutosave(next),
+                        }
+                      : undefined
+                  }
+                />
+              </div>
+            </section>
           )}
         </TabsContent>
         <TabsContent value="history" className="pt-3">

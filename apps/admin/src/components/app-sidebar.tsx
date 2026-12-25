@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { LogOutIcon, UserRoundIcon } from 'lucide-react';
+import { LogOutIcon, UserRoundIcon, XIcon } from 'lucide-react';
 import {
   Button,
   Sidebar,
@@ -83,22 +83,36 @@ export function AppSidebar({ workspace }: { workspace: string }) {
       : undefined;
 
   return (
-    <Sidebar collapsible="icon" className="crm-sidebar">
-      <SidebarHeader>
-        {currentWorkspace ? (
-          <WorkspaceSwitcher
-            accessToken={accessToken}
-            currentWorkspace={currentWorkspace}
-            currentSection={pathname.split('/')[3] ?? 'leads'}
-            workspaces={workspaces}
-            onSelect={() => {
-              if (isMobile) setOpenMobile(false);
-            }}
-          />
-        ) : null}
+    <Sidebar variant="inset" collapsible="icon" className="crm-sidebar">
+      <SidebarHeader className="crm-side-header">
+        <div className="flex min-w-0 items-center gap-2">
+          {currentWorkspace ? (
+            <WorkspaceSwitcher
+              accessToken={accessToken}
+              currentWorkspace={currentWorkspace}
+              currentSection={pathname.split('/')[3] ?? 'leads'}
+              workspaces={workspaces}
+              onSelect={() => {
+                if (isMobile) setOpenMobile(false);
+              }}
+            />
+          ) : null}
+          {isMobile ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-8 shrink-0"
+              aria-label="Close navigation"
+              onClick={() => setOpenMobile(false)}
+            >
+              <XIcon aria-hidden="true" />
+            </Button>
+          ) : null}
+        </div>
       </SidebarHeader>
-      <SidebarContent>
-        <nav aria-label="Site navigation" className="flex flex-col gap-0">
+      <SidebarContent className="crm-side-content">
+        <nav aria-label="Site navigation" className="crm-side-nav">
           {groups.map((group) => {
             const headingId = `sidebar-group-${group.id}`;
             return (
@@ -121,7 +135,7 @@ export function AppSidebar({ workspace }: { workspace: string }) {
                       return (
                         <SidebarMenuItem key={section}>
                           <SidebarMenuButton
-                            className="h-8"
+                            className="crm-side-link"
                             asChild
                             isActive={isActive}
                             tooltip={label}
@@ -157,7 +171,7 @@ export function AppSidebar({ workspace }: { workspace: string }) {
           })}
         </nav>
       </SidebarContent>
-      <SidebarFooter className="p-3 group-data-[collapsible=icon]:p-2">
+      <SidebarFooter className="crm-side-footer">
         <div className="flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
           <StaffAvatar
             name={name}
@@ -166,7 +180,7 @@ export function AppSidebar({ workspace }: { workspace: string }) {
             {...(displayName ? {} : { fallback: <UserRoundIcon className="size-4" /> })}
           />
           <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
-            <p title={name} className="truncate text-sm font-medium">
+            <p title={name} className="truncate text-[13px] font-medium">
               {name}
             </p>
             {email ? (

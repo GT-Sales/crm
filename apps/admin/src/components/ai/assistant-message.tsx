@@ -18,6 +18,8 @@ import { AssistantMarkdown } from './assistant-markdown';
 import { AssistantAction } from './assistant-action';
 import { AssistantAutomation } from './assistant-automation';
 import { MessageAttachments } from './attachment-chip';
+import { ThinkingLoader } from '../affect/thinking-loader-clean';
+import './chat-ui.css';
 
 /**
  * A rate limit's wait (`retry-after`, in seconds) in plain words: seconds
@@ -164,44 +166,12 @@ function StreamingState({ message }: { message: AiAssistantMessage }) {
   return <ThinkingLine label={message.progress} />;
 }
 
-/** Steps from the centre of the 5 by 5 grid, per dot: the ring lights each step in turn. */
-const ECHO_STEPS = Array.from({ length: 25 }, (_, index) => {
-  const row = Math.floor(index / 5),
-    column = index % 5;
-  return Math.abs(row - 2) + Math.abs(column - 2);
-});
-
-/** The thinking mark: a ring of light that travels out from the centre of a dot grid. */
-function EchoDots() {
-  return (
-    <span className="ai-echo shrink-0">
-      {ECHO_STEPS.map((step, index) => (
-        <span key={index} style={{ animationDelay: `${step * 150}ms` }} />
-      ))}
-    </span>
-  );
-}
-
-/** While nothing is said yet, the line turns over gently so a long wait never looks stuck. */
-const THINKING_WORDS = ['Thinking…', 'Looking through your CRM…', 'Putting it together…'];
-
+/** The screen's status line announces stream progress to assistive technology. */
 function ThinkingLine({ label }: { label?: string }) {
-  const [step, setStep] = useState(0);
-  useEffect(() => {
-    if (label) return;
-    const timer = window.setInterval(
-      () => setStep((current) => (current + 1) % THINKING_WORDS.length),
-      2800,
-    );
-    return () => window.clearInterval(timer);
-  }, [label]);
-  const text = label ? `${label}…`.replace(/……$/, '…') : THINKING_WORDS[step];
+  const text = label ? `${label}…`.replace(/……$/, '…') : 'Thinking…';
   return (
-    <div className="flex items-center gap-2 py-0.5" aria-hidden="true">
-      <EchoDots />
-      <span key={text} className="ai-shimmer animate-in text-sm fade-in-0 duration-300">
-        {text}
-      </span>
+    <div className="crm-chat-stream min-w-0 py-0.5" aria-hidden="true">
+      <ThinkingLoader label={text} />
     </div>
   );
 }
@@ -244,7 +214,7 @@ function AssistantAnswer({
       <div aria-hidden="true" className="flex items-center gap-2.5">
         <span
           className={cn(
-            'grid shrink-0 place-items-center rounded-full border bg-card text-primary shadow-xs',
+            'crm-chat-message-avatar grid shrink-0 place-items-center rounded-lg border',
             compact ? 'size-6' : 'size-7',
           )}
         >
@@ -393,7 +363,7 @@ function AssistantAnswer({
 /** The member's own message: a soft rounded block on the right, as wide as the text needs. */
 const userBubble = (compact: boolean) =>
   cn(
-    'max-w-[85%] whitespace-pre-wrap break-words rounded-3xl bg-muted px-4 text-foreground [overflow-wrap:anywhere]',
+    'crm-chat-user-message max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-tr-md border px-4 text-foreground [overflow-wrap:anywhere]',
     compact ? 'py-2 text-sm' : 'py-2.5 text-[15px] leading-6',
   );
 

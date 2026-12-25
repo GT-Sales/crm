@@ -49,7 +49,7 @@ function firstShade(hex: string, toward: string, from: number, passes: (c: strin
 }
 
 /** The dark theme's card, which accent text sits on. */
-const DARK_SURFACE = '#1b1d22';
+const DARK_SURFACE = '#101010';
 const AA = 4.5;
 
 /**
@@ -63,14 +63,14 @@ export function inkOnLight(hex: string): string {
 }
 
 /**
- * The same in the dark theme: the accent lifted toward white (about half,
- * as before) until it reads on the dark card and dark text reads on it.
+ * The same in the dark theme: the accent lifted toward white (about a
+ * third, so it keeps its colour) until it reads on the dark card and dark text reads on it.
  */
 export function inkOnDark(hex: string): string {
   return firstShade(
     hex,
     '#ffffff',
-    0.52,
+    0.36,
     (c) => contrastRatio(c, DARK_SURFACE) >= AA && contrastRatio(c, DARK_TEXT) >= AA,
   );
 }

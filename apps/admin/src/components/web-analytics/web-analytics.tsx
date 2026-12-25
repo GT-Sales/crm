@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from 'react';
 import type { WebAnalyticsDays, WebAnalyticsReport, WebAnalyticsTotals } from '@gt-sales/contracts';
-import { Card, CardContent, cn, EmptyState } from '@gt-sales/ui';
+import { Button, Card, CardContent, cn } from '@gt-sales/ui';
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -19,6 +19,8 @@ import {
 import { getWebAnalytics } from '../../lib/api';
 import { describeError } from '../../lib/error-text';
 import { useResource } from '../../lib/use-resource';
+import { EmptyState } from '../affect/empty-state-clean';
+import { StatCard } from '../affect/stat-card-clean';
 import { BarList, ChartCard, TrendChart, numberFormat } from '../analytics/charts';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
 import { useStaffSession } from '../staff-session-provider';
@@ -119,18 +121,18 @@ function Tile({
   children?: ReactNode;
 }) {
   return (
-    <div
-      data-tone="info"
-      className="crm-stat flex min-h-[7.5rem] flex-col justify-center gap-2 px-5 py-4"
-    >
-      <h2 className="flex items-center gap-2 text-sm font-normal text-muted-foreground">
-        <Icon className="crm-stat-icon size-4 shrink-0" aria-hidden="true" />
-        {label}
-      </h2>
-      <p className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">{value}</p>
-      {children}
-      <p className="text-xs text-muted-foreground">{hint}</p>
-    </div>
+    <StatCard
+      label={label}
+      value={value}
+      icon={<Icon />}
+      className="crm-insight-stat-card"
+      footer={
+        <div className="flex flex-col gap-1 text-xs">
+          {children}
+          <p className="text-muted-foreground">{hint}</p>
+        </div>
+      }
+    />
   );
 }
 
@@ -173,7 +175,7 @@ function Report({ report }: { report: WebAnalyticsReport }) {
   return (
     <div className="flex flex-col gap-6">
       <section aria-label="Key figures">
-        <div className="crm-stat-grid grid grid-cols-1 overflow-hidden rounded-2xl border bg-card min-[480px]:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3">
           <Tile
             label="Visitors"
             value={numberFormat.format(totals.visitors)}
@@ -315,7 +317,7 @@ export function WebAnalytics({ workspaceSlug }: { workspaceSlug: string }) {
           <EmptyState
             icon={<ChartLineIcon />}
             title="Website analytics is not connected"
-            description="Once it is, this page shows how many people visit the website, where they come from and what they look at. The owner connects Umami by adding its address and an API key to the CRM’s server settings."
+            text="Once it is, this page shows how many people visit the website, where they come from and what they look at. The owner connects Umami by adding its address and an API key to the CRM’s server settings."
           />
         </CardContent>
       </Card>
@@ -324,22 +326,14 @@ export function WebAnalytics({ workspaceSlug }: { workspaceSlug: string }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <div
-          role="group"
-          aria-label="Period"
-          className="inline-flex overflow-hidden rounded-lg border bg-card text-sm"
-        >
+      <div className="crm-insight-surface crm-insight-filter flex flex-wrap items-center gap-3 p-2.5">
+        <div role="group" aria-label="Period" className="crm-insight-segments">
           {PERIODS.map((period) => (
             <button
               key={period.days}
               type="button"
               aria-pressed={days === period.days}
               onClick={() => setDays(period.days)}
-              className={cn(
-                'border-l px-3 py-1.5 first:border-l-0 hover:bg-muted/50',
-                days === period.days && 'bg-primary/10 font-medium text-foreground',
-              )}
             >
               Last {period.label}
             </button>
@@ -353,9 +347,15 @@ export function WebAnalytics({ workspaceSlug }: { workspaceSlug: string }) {
       </div>
 
       {analytics.error && !data ? (
-        <p role="alert" className="text-sm text-destructive">
+        <div
+          role="alert"
+          className="crm-insight-surface flex flex-wrap items-center justify-between gap-3 p-4 text-sm"
+        >
           {describeError(analytics.failure, 'load the analytics')}
-        </p>
+          <Button variant="outline" size="sm" onClick={() => void analytics.reload()}>
+            Try again
+          </Button>
+        </div>
       ) : !data ? (
         <LoadingSkeleton label="Loading analytics…" variant="analytics" />
       ) : data.report ? (

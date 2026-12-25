@@ -1,20 +1,17 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@gt-sales/ui';
-
+import { PageHeader } from '../../../../components/page-header';
 import { DisplayNameForm } from '../../../../components/display-name-form';
 
 export default async function SettingsPage({ params }: { params: Promise<{ workspace: string }> }) {
   const { workspace } = await params;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle asChild>
-          <h1>General settings</h1>
-        </CardTitle>
-        <CardDescription>Manage your profile for this site.</CardDescription>
-      </CardHeader>
-      <CardContent className="crm-settings-sections flex flex-col gap-10">
+    <div className="crm-settings-page">
+      <PageHeader
+        title="General settings"
+        description="Manage your profile and security settings."
+      />
+      <div className="crm-settings-stack">
         <DisplayNameForm workspaceSlug={workspace} />
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

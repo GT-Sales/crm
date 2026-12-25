@@ -8,7 +8,7 @@ import {
   type ListWorkspaceTasksResponse,
   type WorkspaceTask,
 } from '@gt-sales/contracts';
-import { Button, cn, EmptyState } from '@gt-sales/ui';
+import { Button, cn } from '@gt-sales/ui';
 import {
   CalendarClockIcon,
   CalendarDaysIcon,
@@ -47,6 +47,9 @@ import { useLeadWorkspace } from './use-lead-workspace';
 import { useStoredChoice } from './view-preferences';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
 import { PageHeader } from '../page-header';
+import { EmptyState } from '../affect/empty-state-clean';
+import { Kbd } from '../affect/kbd-clean';
+import { Count } from './inbox-controls';
 
 type Scope = 'me' | 'none' | 'all';
 type View = 'list' | 'board';
@@ -67,12 +70,12 @@ const EMPTY_LINES: Record<Scope, string> = {
 const DATE_GROUP_STYLES = {
   overdue: {
     icon: CalendarClockIcon,
-    className: 'bg-rose-500/10 text-rose-800 dark:text-rose-300',
+    className: 'bg-rose-500/5 text-rose-800 dark:text-rose-300',
   },
-  today: { icon: CalendarDaysIcon, className: 'bg-sky-500/10 text-sky-800 dark:text-sky-300' },
+  today: { icon: CalendarDaysIcon, className: 'bg-sky-500/5 text-sky-800 dark:text-sky-300' },
   upcoming: {
     icon: CalendarPlusIcon,
-    className: 'bg-amber-500/10 text-amber-800 dark:text-amber-300',
+    className: 'bg-amber-500/5 text-amber-800 dark:text-amber-300',
   },
   undated: { icon: CalendarOffIcon, className: 'bg-muted/50 text-foreground' },
 } as const;
@@ -89,7 +92,11 @@ function Segmented<T extends string>({
   onChange(next: T): void;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex rounded-md border p-0.5 text-sm">
+    <div
+      role="group"
+      aria-label={label}
+      className="inline-flex flex-wrap rounded-lg border bg-card p-0.5 text-[13px]"
+    >
       {options.map(([option, text]) => (
         <button
           key={option}
@@ -98,7 +105,9 @@ function Segmented<T extends string>({
           onClick={() => onChange(option)}
           className={cn(
             'rounded px-2.5 py-1',
-            value === option ? 'bg-muted text-foreground' : 'text-muted-foreground',
+            value === option
+              ? 'bg-primary/10 text-primary'
+              : 'text-muted-foreground hover:bg-muted',
           )}
         >
           {text}
@@ -488,12 +497,9 @@ export function MyTasks({ workspaceSlug }: { workspaceSlug: string }) {
               >
                 <PlusIcon className="size-4" aria-hidden="true" />
                 Add task
-                <kbd
-                  aria-hidden="true"
-                  className="hidden rounded border border-primary-foreground/40 px-1 font-sans text-[10px] sm:inline"
-                >
-                  C
-                </kbd>
+                <span className="hidden sm:inline-flex">
+                  <Kbd keys="C" aria-hidden="true" />
+                </span>
               </Button>
             ) : null}
             <Segmented<Scope>
@@ -568,9 +574,10 @@ export function MyTasks({ workspaceSlug }: { workspaceSlug: string }) {
           {boardTasks.length === 0 ? (
             // Each column keeps its own Add task, so the board's empty state needs none.
             <EmptyState
+              data-slot="empty-state"
               icon={<CircleCheckIcon />}
               title="You’re all caught up"
-              description={EMPTY_LINES[scope]}
+              text={EMPTY_LINES[scope]}
               className="py-4"
             />
           ) : null}
@@ -592,9 +599,10 @@ export function MyTasks({ workspaceSlug }: { workspaceSlug: string }) {
         </>
       ) : list.length === 0 ? (
         <EmptyState
+          data-slot="empty-state"
           icon={<CircleCheckIcon />}
           title="You’re all caught up"
-          description={EMPTY_LINES[scope]}
+          text={EMPTY_LINES[scope]}
           action={
             canWrite ? (
               <Button type="button" size="sm" variant="outline" onClick={() => openComposer('top')}>
@@ -631,8 +639,8 @@ export function MyTasks({ workspaceSlug }: { workspaceSlug: string }) {
                     className="size-3.5 shrink-0 -rotate-90 group-open/task-group:rotate-0"
                   />
                   <GroupIcon aria-hidden="true" className="size-4 shrink-0" />
-                  <h2 className="text-sm font-semibold">{group.label}</h2>
-                  <span className="text-xs font-medium tabular-nums">{entries.length}</span>
+                  <h2 className="text-[13px] font-semibold">{group.label}</h2>
+                  <Count value={entries.length} />
                 </summary>
                 <ul className="divide-y border-t">
                   {entries.map((task) => (

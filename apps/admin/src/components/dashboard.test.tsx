@@ -289,12 +289,14 @@ describe('Dashboard analytics', () => {
     expect(screen.queryByRole('heading', { name: 'Carrier commission' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'What customers choose' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Payment and commission status' })).toBeNull();
-    // The analytics overview leads, with actionable follow-ups directly below it.
+    // The follow-ups lead the page; the figures and the charts come after them.
     const followUps = screen.getByRole('heading', { name: 'Follow-ups due' });
     const trend = screen.getByRole('heading', { name: 'New leads over time' });
-    expect(
-      trend.compareDocumentPosition(followUps) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    for (const later of [kpi('New orders')!, trend]) {
+      expect(
+        followUps.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
   });
 
   it('draws each lower chart in its own form, its numbers readable as text', async () => {
@@ -578,7 +580,7 @@ describe('Dashboard KPI comparison chips', () => {
   it('lays the four tiles out two by two on phones', async () => {
     const view = render(<Dashboard workspaceSlug="getcanadasim" />);
     await screen.findByRole('heading', { name: 'New orders' });
-    const strip = view.container.querySelector('.crm-kpi-strip-compact');
+    const strip = view.container.querySelector('[data-slot="key-figures-grid"]');
     expect(strip?.className).toContain('grid-cols-2');
     expect(strip?.className).toContain('lg:grid-cols-4');
     expect(strip?.querySelectorAll('.crm-stat')).toHaveLength(4);

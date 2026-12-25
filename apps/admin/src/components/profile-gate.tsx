@@ -63,6 +63,7 @@ function CompleteProfile({ known, hasPhoto }: { known: string; hasPhoto: boolean
     <AuthFrame>
       <Card className="w-full max-w-sm">
         <CardHeader>
+          <p className="auth-progress">Staff profile</p>
           <CardTitle asChild>
             <h1>Add your name and photo</h1>
           </CardTitle>

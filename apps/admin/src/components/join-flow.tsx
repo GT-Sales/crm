@@ -152,6 +152,7 @@ export function JoinFlow() {
     }, 'We could not finish setting up your account. Try again.');
   }
 
+  const progress: Record<Step, number> = { email: 1, code: 2, profile: 3 };
   const descriptions: Record<Step, string> = {
     email: 'Enter the email address your admin invited.',
     code: `We sent a 6-digit code to ${email}. It expires in 1 hour.`,
@@ -161,6 +162,7 @@ export function JoinFlow() {
   return (
     <Card className="w-full max-w-sm">
       <CardHeader>
+        <p className="auth-progress">Step {progress[step]} of 3</p>
         <CardTitle asChild>
           <h1>Create your staff account</h1>
         </CardTitle>
@@ -169,15 +171,12 @@ export function JoinFlow() {
       <CardContent className="flex flex-col gap-4">
         {step === 'email' ? (
           <>
-            {google.button && (
-              <>
-                <p className="text-sm">
-                  Choose the Google account that matches your invitation, or use an email code
-                  below.
-                </p>
-                {google.button}
-              </>
+            {google.button && !google.previewOnly && (
+              <p className="text-sm">
+                Choose the Google account that matches your invitation, or use an email code below.
+              </p>
             )}
+            {google.button}
             <form className="flex flex-col gap-4" onSubmit={submitEmail} aria-label="Your email">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="join-email">Email</Label>

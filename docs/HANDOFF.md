@@ -12,6 +12,8 @@ live) → this file → [ARCHITECTURE.md](ARCHITECTURE.md) (how it works) →
 
 ## 1. Where everything is
 
+- [Staff UI review](design/new-ui.md) runs separately on `new-ui`. Its preview uses live records.
+
 - **GitHub**: `GT-Sales/crm`. `main` deploys both apps; work goes through pull
   requests. CI (`.github/workflows/ci.yml`, job `verify`) runs on PRs and on
   `main`: lint, format, typecheck, migrations on a disposable Postgres, the

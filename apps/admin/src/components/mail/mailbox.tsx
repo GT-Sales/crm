@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { leadTypeLabel, type MailboxItem } from '@gt-sales/contracts';
-import { Badge, Button, cn, EmptyState, Input, Label, Textarea } from '@gt-sales/ui';
+import { Badge, Button, cn, Input, Label, Textarea } from '@gt-sales/ui';
 import {
   ArrowLeftIcon,
   ArrowUpRightIcon,
@@ -24,6 +24,8 @@ import { describeError } from '../../lib/error-text';
 import { LEAD_WORK_SAVED } from '../../lib/lead-work-events';
 import { initials } from '../../lib/people';
 import { errorReason, useResource } from '../../lib/use-resource';
+import { Badge as CleanBadge } from '../affect/badge-clean';
+import { EmptyState } from '../affect/empty-state-clean';
 import { useOptionalAssistant } from '../ai/assistant-provider';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
 import { leadDisplayName } from '../leads/lead-display';
@@ -349,6 +351,10 @@ function Conversation({
   );
   const thread = useResource(load);
   const endRef = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, []);
   const mails = useMemo(() => [...(thread.data?.items ?? [])].reverse(), [thread.data]);
   const newest = mails[mails.length - 1]?.id;
   useEffect(() => {
@@ -375,7 +381,7 @@ function Conversation({
 
   return (
     <section aria-label={`Emails to ${name}`} className="flex min-h-0 min-w-0 flex-col">
-      <header className="flex items-center gap-3 border-b px-4 py-3">
+      <header className="flex items-center gap-2 border-b px-3 py-2.5 sm:px-4">
         <Button
           type="button"
           size="sm"
@@ -388,7 +394,9 @@ function Conversation({
         </Button>
         <Avatar name={name} />
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base font-semibold">{name}</h2>
+          <h2 ref={heading} tabIndex={-1} className="truncate text-base font-semibold">
+            {name}
+          </h2>
           {leadType ? (
             <p className="text-xs text-muted-foreground">{leadTypeLabel(leadType)}</p>
           ) : null}
@@ -499,6 +507,17 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
   const [version, setVersion] = useState(0);
   const [filter, setFilter] = useState('');
   const filterId = useId();
+  const listRef = useRef<HTMLElement>(null);
+  const newEmailRef = useRef<HTMLButtonElement>(null);
+  const returnTo = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (leadId || !returnTo.current) return;
+    const previous = listRef.current?.querySelector<HTMLButtonElement>(
+      `[data-conversation="${returnTo.current}"]`,
+    );
+    (previous ?? newEmailRef.current)?.focus();
+    returnTo.current = undefined;
+  }, [leadId]);
   const load = useMemo(
     () =>
       accessToken && workspaceId
@@ -561,19 +580,18 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
           : { leadId, name: 'Customer' };
 
   return (
-    <div className="grid h-[calc(100dvh-13rem)] min-h-[28rem] overflow-hidden rounded-2xl border bg-card lg:grid-cols-[20rem_minmax(0,1fr)]">
+    <div className="grid h-[calc(100dvh-9rem-var(--crm-preview-height,0px))] min-h-[22rem] overflow-hidden rounded-xl border bg-card lg:grid-cols-[minmax(16rem,21rem)_minmax(0,1fr)]">
       <aside
+        ref={listRef}
         aria-label="Customers"
         className={cn('flex min-h-0 flex-col lg:border-r', person && 'hidden lg:flex')}
       >
         <div className="flex items-center gap-2 border-b px-3 py-2.5">
-          <span className="mr-auto text-sm font-medium">
+          <span className="mr-auto flex items-center gap-2 text-[13px] font-semibold">
             Sent
-            <span className="ml-1.5 font-normal text-muted-foreground">
-              {people.data.page.total}
-            </span>
+            <CleanBadge count={people.data.page.total} max={Number.MAX_SAFE_INTEGER} />
           </span>
-          <Button type="button" size="sm" onClick={() => setFinding(true)}>
+          <Button ref={newEmailRef} type="button" size="sm" onClick={() => setFinding(true)}>
             <PenLineIcon aria-hidden="true" className="size-3.5" />
             New email
           </Button>
@@ -609,7 +627,7 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
               value={filter}
               autoComplete="off"
               placeholder="Search customers"
-              className="pr-9 pl-8"
+              className="h-8 pr-9 pl-8 text-base sm:text-[13px]"
               onChange={(event) => setFilter(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === 'Escape' && filter) {
@@ -634,17 +652,19 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
         ) : null}
         {items.length === 0 ? (
           <EmptyState
-            className="m-auto"
+            bare
+            className="m-auto px-3"
             icon={<MailIcon />}
             title="No emails have been sent to customers yet."
-            description="Press New email to write the first one."
+            text="Press New email to write the first one."
           />
         ) : shown.length === 0 ? (
           <EmptyState
-            className="m-auto"
+            bare
+            className="m-auto px-3"
             icon={<SearchIcon />}
             title="No customers match"
-            description={
+            text={
               pages > 1
                 ? 'Only this page of customers is searched. Try the other pages, or press New email to find anyone on the site.'
                 : 'Check the spelling, or try part of the name.'
@@ -665,16 +685,19 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
                   <button
                     type="button"
                     aria-current={active ? 'true' : undefined}
+                    data-conversation={item.lead.id}
                     onClick={() => choose(item.lead.id)}
                     className={cn(
-                      'flex w-full items-start gap-3 px-3 py-3 text-left hover:bg-muted/40',
-                      active && 'bg-primary/5',
+                      'flex w-full items-start gap-2.5 border-l-2 border-transparent px-3 py-2.5 text-left hover:bg-muted/50 focus-visible:outline-offset-[-2px]',
+                      active && 'border-l-primary bg-primary/5',
                     )}
                   >
                     <Avatar name={name} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-2">
-                        <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">
+                          {name}
+                        </span>
                         <time
                           dateTime={item.createdAt}
                           title={dateTimeLabel(item.createdAt)}
@@ -692,7 +715,7 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
                         ) : null}
                         <span
                           className={cn(
-                            'min-w-0 flex-1 truncate text-sm',
+                            'min-w-0 flex-1 truncate text-[13px]',
                             // The customer had the last word: it is waiting to be read.
                             item.direction === 'in' && 'font-semibold',
                           )}
@@ -754,7 +777,10 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
           workspaceSlug={workspaceSlug}
           person={person}
           version={version}
-          onBack={() => choose(undefined)}
+          onBack={() => {
+            returnTo.current = person.leadId;
+            choose(undefined);
+          }}
           onSent={() => {
             setVersion((current) => current + 1);
             setPage(1);
@@ -763,10 +789,11 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
         />
       ) : (
         <EmptyState
-          className="hidden lg:flex"
+          bare
+          className="m-auto hidden px-4 lg:flex"
           icon={<MailIcon />}
           title="Choose a customer to read their emails"
-          description={
+          text={
             people.data.repliesEnabled
               ? 'When a customer replies to one of these emails, the reply appears in their conversation.'
               : 'Customer replies go to this site’s reply-to mailbox, not here.'

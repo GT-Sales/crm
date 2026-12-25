@@ -17,6 +17,7 @@ import {
 import {
   Button,
   Textarea,
+  cn,
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -29,6 +30,7 @@ import {
   CheckIcon,
   EyeIcon,
   FilePenLineIcon,
+  GlobeIcon,
   InboxIcon,
   MailIcon,
   PencilIcon,
@@ -43,6 +45,7 @@ import { addLeadNote } from '../../lib/api';
 import { dateTimeLabel, relativeTime, todayDay } from '../../lib/dates';
 import { actorName, memberName } from '../../lib/people';
 import { describeError } from '../../lib/error-text';
+import { SegmentedControl, type SegmentOption } from '../affect/segmented-control-clean';
 import { documentTypeLabel } from '../plans/document-types';
 import { documentLabel } from './lead-documents';
 import { fieldLabel } from './lead-fields';
@@ -459,18 +462,55 @@ function EntryTime({ iso }: { iso: string }) {
   );
 }
 
-function TimelineMarker() {
+/** What the timeline's filter sorts entries into. */
+type EntryGroup = 'note' | 'email' | 'change';
+
+const ENTRY_GROUPS: readonly { value: EntryGroup; label: string }[] = [
+  { value: 'note', label: 'Notes' },
+  { value: 'email', label: 'Emails' },
+  { value: 'change', label: 'Changes' },
+];
+
+/** Notes and emails carry a tint, so a conversation stands out from the record's own changes. */
+const GROUP_TONE: Record<EntryGroup, string> = {
+  note: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+  email: 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300',
+  change: 'bg-muted text-muted-foreground',
+};
+
+function entryGroup(activity: LeadActivity): EntryGroup {
+  if (activity.kind === 'note') return 'note';
+  if (
+    activity.kind === 'system' &&
+    (activity.event === 'customer_emailed' || activity.event === 'customer_replied')
+  )
+    return 'email';
+  return 'change';
+}
+
+/** The entry's icon on the line that joins a day's entries. */
+function TimelineMarker({ group, children }: { group: EntryGroup; children: ReactNode }) {
   return (
-    <span aria-hidden="true" className="relative flex w-3 shrink-0 justify-center">
-      <span className="absolute top-2 -bottom-9 left-1/2 w-px -translate-x-1/2 bg-border group-last/timeline:hidden" />
-      <span className="relative mt-0.5 size-3 rounded-full border-2 border-muted-foreground/50 bg-card" />
+    <span aria-hidden="true" className="relative flex w-7 shrink-0 justify-center">
+      <span className="absolute top-8 -bottom-6 left-1/2 w-px -translate-x-1/2 bg-border group-last/timeline:hidden" />
+      <span
+        data-slot="timeline-marker"
+        data-group={group}
+        className={cn(
+          'relative flex size-7 items-center justify-center rounded-full border [&_svg]:size-3.5',
+          GROUP_TONE[group],
+        )}
+      >
+        {children}
+      </span>
     </span>
   );
 }
 
 /**
- * The lead's history, newest first, with connected markers and dates above
- * each event. Staff who manage leads write notes at the top; the panel's
+ * The lead's history, newest first, with each event's icon on a connecting
+ * line and its time above it. Where it holds more than one sort of entry, a
+ * filter shows only the notes, the emails or the changes. Staff who manage leads write notes at the top; the panel's
  * Notes tab keeps its separate note list and composer.
  */
 export function LeadTimeline({
@@ -501,6 +541,7 @@ export function LeadTimeline({
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string>();
+  const [picked, setPicked] = useState<EntryGroup | 'all'>('all');
 
   async function submit(event?: FormEvent) {
     event?.preventDefault();
@@ -511,6 +552,8 @@ export function LeadTimeline({
     try {
       const result = await addLeadNote(accessToken, lead.workspaceId, lead.id, body);
       onNoteAdded(result.activity);
+      // The new note must not be hidden by a filter on emails or changes.
+      setPicked((current) => (current === 'note' ? current : 'all'));
       setDraft('');
     } catch (error) {
       setMessage(describeError(error, 'save the note'));
@@ -531,6 +574,18 @@ export function LeadTimeline({
         ),
     );
 
+  // The website sending the lead is the timeline's last entry, a change like the rest.
+  const totals: Record<EntryGroup, number> = { note: 0, email: 0, change: 1 };
+  for (const activity of shown) totals[entryGroup(activity)] += 1;
+  const groups = ENTRY_GROUPS.filter((group) => totals[group.value] > 0);
+  const filter = picked === 'all' || totals[picked] > 0 ? picked : 'all';
+  const filterOptions: SegmentOption<EntryGroup | 'all'>[] = [
+    { value: 'all', label: 'All' },
+    ...groups.map((group) => ({ ...group, count: totals[group.value] })),
+  ];
+  const listed =
+    filter === 'all' ? shown : shown.filter((activity) => entryGroup(activity) === filter);
+
   function entry(activity: LeadActivity) {
     const approvingMember =
       activity.viaAi && !activity.automation
@@ -550,12 +605,12 @@ export function LeadTimeline({
         key={activity.id}
         className={
           mode === 'timeline'
-            ? 'group/timeline relative flex gap-4 pb-7 last:pb-0'
+            ? 'group/timeline relative flex gap-3 pb-7 last:pb-0'
             : 'relative flex gap-3 pb-5 last:pb-0'
         }
       >
         {mode === 'timeline' ? (
-          <TimelineMarker />
+          <TimelineMarker group={entryGroup(activity)}>{icon}</TimelineMarker>
         ) : (
           <span
             aria-hidden="true"
@@ -616,9 +671,21 @@ export function LeadTimeline({
 
   return (
     <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-4">
-      <h2 id={`${id}-heading`} className="text-base font-semibold">
-        {mode === 'notes' ? 'Notes' : 'Timeline'}
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 id={`${id}-heading`} className="text-base font-semibold">
+          {mode === 'notes' ? 'Notes' : 'Timeline'}
+        </h2>
+        {mode === 'timeline' && groups.length > 1 ? (
+          <SegmentedControl<EntryGroup | 'all'>
+            aria-label="Show in timeline"
+            variant="tray"
+            size="sm"
+            value={filter}
+            onChange={setPicked}
+            options={filterOptions}
+          />
+        ) : null}
+      </div>
       {canWrite ? (
         <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-2">
           <label htmlFor={`${id}-note`} className="sr-only">
@@ -653,29 +720,35 @@ export function LeadTimeline({
         <TooltipProvider delayDuration={300}>
           <div className="flex flex-col gap-5">
             {groupByDay([
-              ...shown.map((activity) => ({
+              ...listed.map((activity) => ({
                 createdAt: activity.createdAt,
                 id: activity.id,
                 node: entry(activity),
               })),
-              {
-                createdAt: lead.createdAt,
-                id: 'website',
-                node: (
-                  <li key="website" className="group/timeline relative flex gap-4">
-                    <TimelineMarker />
-                    <div className="min-w-0 flex-1 text-sm">
-                      <EntryTime iso={lead.createdAt} />
-                      <p>
-                        <span className="font-medium">Website</span>{' '}
-                        <span className="text-muted-foreground">
-                          sent this {lead.status === 'submitted' ? 'lead' : 'draft'}
-                        </span>{' '}
-                      </p>
-                    </div>
-                  </li>
-                ),
-              },
+              ...(filter === 'all' || filter === 'change'
+                ? [
+                    {
+                      createdAt: lead.createdAt,
+                      id: 'website',
+                      node: (
+                        <li key="website" className="group/timeline relative flex gap-3">
+                          <TimelineMarker group="change">
+                            <GlobeIcon />
+                          </TimelineMarker>
+                          <div className="min-w-0 flex-1 text-sm">
+                            <EntryTime iso={lead.createdAt} />
+                            <p>
+                              <span className="font-medium">Website</span>{' '}
+                              <span className="text-muted-foreground">
+                                sent this {lead.status === 'submitted' ? 'lead' : 'draft'}
+                              </span>{' '}
+                            </p>
+                          </div>
+                        </li>
+                      ),
+                    },
+                  ]
+                : []),
             ]).map((group, index) => (
               <div key={`${group.day}-${index}`} className="flex flex-col gap-3">
                 <h3 id={`${id}-day-${index}`} className="text-xs font-medium text-muted-foreground">

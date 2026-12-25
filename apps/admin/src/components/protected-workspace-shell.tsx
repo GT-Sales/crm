@@ -157,7 +157,7 @@ export function ProtectedWorkspaceShell({
 
   return (
     <ProfileGate>
-      <SidebarProvider>
+      <SidebarProvider className="crm-shell">
         <AssistantProvider
           key={`${workspace.id}:${workspace.membershipId}`}
           actorIdentity={workspace.membershipId}
@@ -166,7 +166,7 @@ export function ProtectedWorkspaceShell({
           activeLeadId={activeLeadId(pathname, searchParams)}
         >
           <AppSidebar workspace={workspace.slug} />
-          <div className="crm-workspace flex min-w-0 flex-1 flex-col bg-background">
+          <div className="crm-workspace">
             <TopBar workspace={workspace} />
             <SidebarInset
               id="main-content"

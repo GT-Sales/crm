@@ -2,12 +2,21 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { ListWorkspaceJobsResponse } from '@gt-sales/contracts';
-import { Badge, Button } from '@gt-sales/ui';
+import { Button } from '@gt-sales/ui';
+import { CircleCheckIcon, ClockIcon, RefreshCwIcon } from 'lucide-react';
 
 import { listWorkspaceJobs, resolveUncertainWorkspaceJob, retryWorkspaceJob } from '../lib/api';
 import { describeError } from '../lib/error-text';
 import { useStaffSession } from './staff-session-provider';
 import { LoadingSkeleton } from './crm/loading-skeleton';
+import { Badge, type BadgeTone } from './affect/badge-clean';
+import { EmptyState } from './affect/empty-state-clean';
+
+const JOB_TONES: Partial<Record<ListWorkspaceJobsResponse['jobs'][number]['status'], BadgeTone>> = {
+  processing: 'info',
+  failed: 'danger',
+  uncertain: 'warning',
+};
 
 function time(value: string | null): string {
   return value ? new Date(value).toLocaleString() : '—';
@@ -88,37 +97,29 @@ export function JobsStatus({ workspaceSlug }: { workspaceSlug: string }) {
         </p>
       ) : null}
 
-      <div className="overflow-hidden rounded-xl border border-border/80 bg-card/30">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
+      <div className="crm-settings-surface overflow-hidden rounded-xl border border-border/80 bg-card/30">
+        <div className="crm-settings-section-header flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-medium text-foreground">Pending</h2>
-            <Badge variant="secondary" className="text-xs font-normal">
-              {pending.length}
-            </Badge>
+            <Badge count={pending.length} />
           </div>
           <Button type="button" size="sm" variant="outline" onClick={() => void refresh()}>
+            <RefreshCwIcon aria-hidden="true" />
             Refresh
           </Button>
         </div>
         {pending.length === 0 ? (
-          <p className="px-5 py-8 text-center text-sm text-muted-foreground">
-            No jobs are waiting or processing.
-          </p>
+          <EmptyState bare icon={<ClockIcon />} title="No jobs are waiting or processing." />
         ) : (
           <JobTable jobs={pending} />
         )}
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-border/80 bg-card/30">
+      <div className="crm-settings-surface overflow-hidden rounded-xl border border-border/80 bg-card/30">
         <div className="flex flex-col gap-1 border-b border-border/70 px-5 py-3.5">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-medium text-foreground">Failed</h2>
-            <Badge
-              variant={failed.length > 0 ? 'destructive' : 'secondary'}
-              className="text-xs font-normal"
-            >
-              {failed.length}
-            </Badge>
+            <Badge tone={failed.length > 0 ? 'danger' : 'neutral'} count={failed.length} />
           </div>
           {hasUncertain ? (
             <p className="text-xs text-muted-foreground">
@@ -128,7 +129,7 @@ export function JobsStatus({ workspaceSlug }: { workspaceSlug: string }) {
           ) : null}
         </div>
         {failed.length === 0 ? (
-          <p className="px-5 py-8 text-center text-sm text-muted-foreground">No failed jobs.</p>
+          <EmptyState bare icon={<CircleCheckIcon />} title="No failed jobs." />
         ) : (
           <JobTable
             jobs={failed}
@@ -203,7 +204,7 @@ function JobTable({
                 <code className="font-mono text-xs text-foreground">{job.jobType}</code>
               </td>
               <td className="px-4 py-3">
-                <Badge variant="secondary" className="text-xs font-normal">
+                <Badge tone={JOB_TONES[job.status] ?? 'neutral'} dot>
                   {job.status}
                 </Badge>
               </td>

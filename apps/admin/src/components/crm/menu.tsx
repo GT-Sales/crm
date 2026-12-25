@@ -11,7 +11,11 @@ import { cn, PopoverContent } from '@gt-sales/ui';
 
 export function MenuPanel({ className, ...props }: ComponentProps<typeof PopoverContent>) {
   return (
-    <PopoverContent align="start" className={cn('w-60 p-1 text-[13px]', className)} {...props} />
+    <PopoverContent
+      align="start"
+      className={cn('w-60 max-w-[calc(100vw-1.5rem)] p-1 text-[13px]', className)}
+      {...props}
+    />
   );
 }
 
@@ -25,7 +29,7 @@ export function MenuItem({
       type="button"
       aria-pressed={selected}
       className={cn(
-        'flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left text-[13px] text-foreground outline-none hover:bg-accent focus-visible:bg-accent aria-pressed:font-medium [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground',
+        'flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-foreground outline-none hover:bg-accent focus-visible:bg-accent aria-pressed:bg-accent aria-pressed:font-medium aria-pressed:text-accent-foreground pointer-coarse:min-h-10 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground',
         className,
       )}
       {...props}

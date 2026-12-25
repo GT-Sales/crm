@@ -1,10 +1,4 @@
-/**
- * CRM surfaces keep neutral backgrounds, with a restrained blue accent for
- * actions and navigation and small semantic indicators for outcomes.
- * The admin uses the light palette by default and keeps a browser-local dark
- * preference. Shadcnblocks-inspired surfaces are scoped to this app.
- */
-
+/* AffectUI Clean · staff workspace. Keep the public storefront independent. */
 @theme inline {
   --color-crm-header: var(--crm-header);
   --color-crm-chip: var(--crm-chip);
@@ -17,22 +11,26 @@
   color-scheme: light;
   --radius: 0.625rem;
   /* The page sits a step below the white cards; the sidebar between them. */
-  --background: oklch(0.963 0.007 255);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
+  --background: #f7f8fa;
+  --foreground: #202124;
+  --card: #fff;
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
-  --muted: oklch(0.955 0.007 255);
-  --muted-foreground: oklch(0.51 0 0);
-  --border: oklch(0.905 0.008 255);
-  --input: var(--border);
-  --sidebar: oklch(0.984 0.004 255);
+  --muted: #f1f2f4;
+  --muted-foreground: #626771;
+  --border: #e2e4e9;
+  --input: #d5d8de;
+  --sidebar: #fafbfc;
   --sidebar-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --crm-header: var(--card);
+  /* Shared fills for filter bars, section titles and table headings. Keep
+     neutral surfaces independent of hue interpolation and site branding. */
+  --crm-section: #fafbfc;
+  --crm-table-head: #f5f6f8;
   /* Cards and tables: a hairline shadow under a soft wider one. */
-  --crm-shadow-card: 0 1px 2px rgb(15 23 42 / 0.05), 0 2px 8px -2px rgb(15 23 42 / 0.06);
+  --crm-shadow-card: 0 1px 2px rgb(18 22 33 / 4%), 0 4px 10px -5px rgb(18 22 33 / 5%);
   --crm-shadow-raised: 0 1px 2px rgb(15 23 42 / 0.06), 0 8px 24px -8px rgb(15 23 42 / 0.12);
   --chart-2: #0f766e;
   --chart-3: #b45309;
@@ -48,29 +46,32 @@
 
 .crm-ui.dark {
   color-scheme: dark;
-  /* Layered as in the light theme: page, sidebar, then cards a step lighter. */
-  --background: oklch(0.138 0.004 255);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0.006 255);
+  /* Use equal RGB channels for dark surfaces. Reserve colour for accents and status.
+     Each layer is a step lighter: frame, page, card, section title, menu, hover. */
+  --background: #080808;
+  --foreground: #ededed;
+  --card: #101010;
+  --crm-section: #151515;
+  --crm-table-head: var(--crm-section);
   --card-foreground: var(--foreground);
-  --popover: oklch(0.215 0.006 255);
-  --muted: oklch(0.255 0.007 255);
-  --muted-foreground: oklch(0.72 0.005 255);
-  --border: oklch(1 0 0 / 9%);
-  --input: oklch(1 0 0 / 12%);
-  --sidebar: oklch(0.172 0.006 255);
+  --popover: #171717;
+  --muted: #1e1e1e;
+  --muted-foreground: #a8a8a8;
+  --border: #262626;
+  --input: #424242;
+  --sidebar: #000000;
   --crm-shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.03);
   --crm-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -12px rgb(0 0 0 / 0.6);
-  --chart-2: #5eead4;
+  --chart-2: #2dd4bf;
   --chart-3: #fbbf24;
-  --chart-4: #c4b5fd;
+  --chart-4: #a78bfa;
   --chart-5: #94a3b8;
   --crm-success: #6ee7b7;
-  --crm-success-surface: #062e25;
+  --crm-success-surface: #06211a;
   --crm-warning: #fcd34d;
-  --crm-warning-surface: #38270b;
+  --crm-warning-surface: #271b09;
   --crm-danger: #fda4af;
-  --crm-danger-surface: #3b1423;
+  --crm-danger-surface: #2b0f19;
 }
 
 /*
@@ -105,22 +106,111 @@
 /* In the dark the accent is lifted toward white (`inkOnDark`), so text on it is always dark. */
 .crm-ui.dark,
 .dark .crm-brand-scope {
-  --primary: var(--brand-ink-dark, color-mix(in oklch, var(--crm-brand) 48%, white));
+  --primary: var(--brand-ink-dark, color-mix(in oklch, var(--crm-brand) 64%, white));
   --primary-foreground: var(
     --brand-foreground-dark,
     color-mix(in oklch, var(--crm-brand) 40%, black)
   );
-  --accent: color-mix(in oklch, var(--crm-brand) 28%, oklch(0.205 0.006 255));
+  --accent: color-mix(in srgb, var(--crm-brand) 22%, var(--card));
   --accent-foreground: color-mix(in oklch, var(--crm-brand) 30%, white);
   --ring: var(--primary);
   --sidebar-accent: var(--accent);
   --sidebar-accent-foreground: var(--accent-foreground);
   --chart-1: color-mix(in oklch, var(--crm-brand) 70%, white);
   --crm-chip: var(--accent);
-  --crm-chip-border: color-mix(in oklch, var(--crm-brand) 55%, oklch(0.205 0.006 255));
+  --crm-chip-border: color-mix(in srgb, var(--crm-brand) 55%, var(--card));
   --crm-chip-foreground: var(--accent-foreground);
 }
 
+/* AffectUI's component variables use the same semantic colours as the CRM.
+   Re-derive them under Branding's draft preview as well as the active site. */
+.crm-ui,
+.crm-brand-scope {
+  --aui-font: var(--font-sans-inter), Inter, system-ui, sans-serif;
+  --aui-surface: var(--card);
+  --aui-subtle: var(--muted);
+  --aui-ink: var(--foreground);
+  --aui-muted: var(--muted-foreground);
+  --aui-border: var(--border);
+  --aui-shadow-card: var(--crm-shadow-card);
+  --aui-radius-sm: 5px;
+  --aui-radius: 8px;
+  --aui-radius-lg: 14px;
+  --aui-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --aui-focus: var(--ring);
+  --aui-blue: var(--primary);
+  --aui-info: var(--accent-foreground);
+  --aui-info-soft: var(--accent);
+  --aui-success: var(--crm-success);
+  --aui-green: var(--crm-success);
+  --aui-success-soft: var(--crm-success-surface);
+  --aui-warning: var(--crm-warning);
+  --aui-warning-soft: var(--crm-warning-surface);
+  --aui-danger: var(--crm-danger);
+  --aui-red: var(--crm-danger);
+  --aui-danger-soft: var(--crm-danger-surface);
+  --aui-purple: var(--chart-4);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+}
+.crm-ui body {
+  font-family: var(--aui-font);
+  letter-spacing: -0.012em;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+}
+.crm-ui :where(h1, h2, h3, [data-slot='card-title'], [data-slot='dialog-title']) {
+  letter-spacing: -0.028em;
+  text-wrap: balance;
+}
+.crm-ui
+  :where(
+    [data-slot='button'],
+    [data-slot='input'],
+    [data-slot='textarea'],
+    [data-slot='select-trigger']
+  ) {
+  transition:
+    background-color 140ms var(--aui-ease),
+    box-shadow 140ms var(--aui-ease),
+    border-color 140ms var(--aui-ease);
+  border-radius: var(--aui-radius);
+}
+.crm-ui [data-slot='button'].bg-primary {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 14%),
+    inset 0 0 0 1px rgb(0 0 0 / 8%),
+    0 1px 2px rgb(0 0 0 / 10%);
+}
+.crm-ui [data-slot='button'].border.bg-background:not(:hover) {
+  background: var(--card);
+  border-color: var(--input);
+}
+.crm-ui :where(button:enabled, [role='button']:not([aria-disabled='true']), select:enabled) {
+  cursor: pointer;
+}
+.crm-ui :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.crm-ui :where([data-slot='dialog-content'], [data-slot='alert-dialog-content']) {
+  border-radius: var(--aui-radius-lg);
+  box-shadow: var(--crm-shadow-raised);
+}
+.crm-ui
+  :where(
+    [data-slot='dropdown-menu-content'],
+    [data-slot='select-content'],
+    [data-slot='popover-content']
+  ) {
+  border-radius: 10px;
+}
+.crm-ui :where([data-slot='dropdown-menu-item'], [data-slot='select-item']) {
+  border-radius: 6px;
+}
+.crm-ui :where([data-slot='skeleton']) {
+  background-color: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
 .crm-content {
   min-width: 0;
 }
@@ -134,8 +224,7 @@
   font-weight: 600;
 }
 .crm-content :where([data-slot='card']) {
-  border-radius: 1rem;
-  box-shadow: none;
+  border-radius: var(--aui-radius-lg);
 }
 .crm-content > [data-slot='card'],
 .crm-settings-content > [data-slot='card'] {
@@ -154,7 +243,7 @@
   border-radius: 0.75rem;
 }
 .crm-content :where(thead) {
-  background: color-mix(in oklch, var(--muted) 70%, var(--card));
+  background: var(--crm-table-head);
 }
 .crm-content :where(th) {
   font-size: 0.75rem;
@@ -171,7 +260,7 @@
   gap: 0.25rem;
 }
 .crm-content :where([role='tab']) {
-  padding-block: 0.65rem;
+  padding-block: 0.5rem;
 }
 .crm-content :where(input, textarea, select) {
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.025);
@@ -189,7 +278,7 @@
   color: var(--muted-foreground);
 }
 .crm-ui [data-slot='button'] {
-  border-radius: 0.5rem;
+  border-radius: var(--aui-radius);
 }
 .crm-ui [data-slot='button'].rounded-full {
   border-radius: 9999px;
@@ -237,53 +326,11 @@
   background: var(--accent);
   color: var(--accent-foreground);
   border: 1px solid var(--crm-chip-border);
-  border-radius: 0.5rem;
-}
-.crm-stat-icon {
-  box-sizing: content-box;
-  padding: 0.375rem;
-  border-radius: 0.5rem;
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-.crm-stat[data-tone='success'] .crm-stat-icon {
-  background: var(--crm-success-surface);
-  color: var(--crm-success);
-}
-.crm-stat[data-tone='warning'] .crm-stat-icon {
-  background: var(--crm-warning-surface);
-  color: var(--crm-warning);
-}
-.crm-stat[data-tone='danger'] .crm-stat-icon {
-  background: var(--crm-danger-surface);
-  color: var(--crm-danger);
-}
-.crm-stat-grid {
-  padding: 1.5rem 0;
+  border-radius: var(--aui-radius);
 }
 .crm-settings-sections > :not(:first-child) {
   border-top: 1px solid var(--border);
   padding-top: 1.5rem;
-}
-.crm-stat-grid .crm-stat + .crm-stat {
-  border-top: 1px solid var(--border);
-}
-.crm-chart-grid {
-  background-image: linear-gradient(to top, var(--border) 1px, transparent 1px);
-  background-size: 100% 25%;
-}
-@media (min-width: 640px) {
-  .crm-stat-grid .crm-stat + .crm-stat {
-    border-top: 0;
-  }
-  .crm-stat-grid .crm-stat:nth-child(even) {
-    border-left: 1px solid var(--border);
-  }
-}
-@media (min-width: 1024px) {
-  .crm-stat-grid .crm-stat + .crm-stat {
-    border-left: 1px solid var(--border);
-  }
 }
 @media (max-width: 639px) {
   .crm-topbar {
@@ -391,17 +438,8 @@
 .crm-kpi-strip > .crm-stat + .crm-stat {
   border-top: 1px solid var(--border);
 }
-/* The dashboard's four tiles sit two by two on phones. */
-@media (max-width: 639px) {
-  .crm-kpi-strip-compact > .crm-stat:nth-child(2) {
-    border-top: 0;
-  }
-  .crm-kpi-strip-compact > .crm-stat:nth-child(even) {
-    border-left: 1px solid var(--border);
-  }
-}
 @media (min-width: 640px) {
-  .crm-kpi-strip:not(.crm-kpi-strip-secondary) > .crm-stat:nth-child(2) {
+  .crm-kpi-strip > .crm-stat:nth-child(2) {
     border-top: 0;
   }
   .crm-kpi-strip > .crm-stat:nth-child(even),
