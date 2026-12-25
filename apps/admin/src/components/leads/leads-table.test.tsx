@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildPropertyCatalog, type PropertyRow } from '@gt-sales/contracts';
+import { buildPropertyCatalog, type AssignableMember, type PropertyRow } from '@gt-sales/contracts';
 
 import { recentOrDate } from '../../lib/dates';
 import { readableSource } from '../../lib/source-label';
@@ -518,7 +518,7 @@ describe('LeadsTable', () => {
       );
       const pager = await screen.findByRole('navigation', { name: 'Lead pages' });
       expect(pager.textContent).toContain('Page 2 of 27');
-      expect(footer().firstElementChild?.textContent).toBe('1,320 leads');
+      expect(footer().querySelector('p')?.textContent).toBe('1,320 leads');
       fireEvent.click(within(pager).getByRole('button', { name: 'First page' }));
       expect(onPage).toHaveBeenLastCalledWith(1);
       fireEvent.click(within(pager).getByRole('button', { name: 'Previous' }));
@@ -586,7 +586,13 @@ describe('LeadsTable', () => {
     let latest: LeadSelection = NO_LEAD_SELECTION;
 
     /** The table with its selection held by a parent, as the inbox holds it. */
-    function Selectable({ total = 2 }: { total?: number }) {
+    function Selectable({
+      total = 2,
+      members = [],
+    }: {
+      total?: number;
+      members?: readonly AssignableMember[];
+    }) {
       const [selection, setSelection] = useState<LeadSelection>(NO_LEAD_SELECTION);
       latest = selection;
       return (
@@ -594,7 +600,7 @@ describe('LeadsTable', () => {
           workspaceSlug="canadawide"
           workspaceId={WORKSPACE}
           accessToken="staff-token"
-          members={[]}
+          members={members}
           query={{ ...query, columns: undefined }}
           catalog={catalog}
           canUseProperties
@@ -623,7 +629,20 @@ describe('LeadsTable', () => {
     it('changes a stage and an assignee from the row, without opening the lead', async () => {
       mocks.updateStaffLead.mockReset();
       mocks.updateStaffLead.mockResolvedValue({ requestId: 'req_test' });
-      render(<Selectable />);
+      const actorId = '90000000-0000-4000-8000-000000000064';
+      render(
+        <Selectable
+          members={[
+            {
+              membershipId: actorId,
+              actorId,
+              displayName: 'Sam Rivers',
+              roles: ['leads'],
+              isSelf: true,
+            },
+          ]}
+        />,
+      );
       const stage = await screen.findByRole('button', {
         name: 'Change stage of Avery Example, now New',
       });
@@ -642,7 +661,17 @@ describe('LeadsTable', () => {
         screen.getByRole('button', { name: 'Change assignee of Blake Example, now unassigned' }),
         { button: 0, ctrlKey: false },
       );
-      expect(await screen.findByRole('menu')).toBeTruthy();
+      const menu = await screen.findByRole('menu');
+      expect(
+        within(menu).getByRole('menuitem', { name: 'Unassigned' }).getAttribute('aria-current'),
+      ).toBe('true');
+      fireEvent.click(within(menu).getByRole('menuitem', { name: 'Sam Rivers (you)' }));
+      await waitFor(() =>
+        expect(mocks.updateStaffLead).toHaveBeenCalledWith('staff-token', WORKSPACE, LEAD_2, {
+          assignedActorId: actorId,
+        }),
+      );
+      expect(onOpen).not.toHaveBeenCalled();
     });
 
     it('says why a move was refused', async () => {
@@ -701,9 +730,9 @@ describe('LeadsTable', () => {
       const bar = screen.getByRole('status', { name: 'Selected leads' });
       expect(within(bar).getByText('1 selected')).toBeTruthy();
       // The footer says how many of the list are ticked.
-      expect(
-        document.querySelector('[data-slot="lead-list-footer"]')?.firstElementChild?.textContent,
-      ).toBe('1 of 2 selected');
+      expect(document.querySelector('[data-slot="lead-list-footer"] p')?.textContent).toBe(
+        '1 of 2 selected',
+      );
       // What can be done with the ticked leads sits in the bar.
       expect(within(bar).getByRole('button', { name: 'Export' })).toBeTruthy();
       // A click in the checkbox's cell, beside the box, opens nothing either.

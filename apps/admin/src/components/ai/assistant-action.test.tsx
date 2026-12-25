@@ -124,7 +124,9 @@ describe('a task move card', () => {
     const select = screen.getByLabelText('New stage');
     if (!(select instanceof HTMLSelectElement)) throw new Error('expected a select');
     expect(Array.from(select.options).map((option) => option.textContent)).toEqual([
+      'Backlog',
       'To do',
+      'In review',
       'Done',
       'Cancelled',
     ]);

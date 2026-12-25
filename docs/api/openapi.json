@@ -12493,7 +12493,14 @@
                           },
                           "status": {
                             "type": "string",
-                            "enum": ["open", "in_progress", "done", "cancelled"]
+                            "enum": [
+                              "backlog",
+                              "open",
+                              "in_progress",
+                              "in_review",
+                              "done",
+                              "cancelled"
+                            ]
                           },
                           "completedAt": {
                             "anyOf": [
@@ -22339,7 +22346,14 @@
                         },
                         "status": {
                           "type": "string",
-                          "enum": ["open", "in_progress", "done", "cancelled"]
+                          "enum": [
+                            "backlog",
+                            "open",
+                            "in_progress",
+                            "in_review",
+                            "done",
+                            "cancelled"
+                          ]
                         },
                         "completedAt": {
                           "anyOf": [
@@ -22680,7 +22694,14 @@
                         },
                         "status": {
                           "type": "string",
-                          "enum": ["open", "in_progress", "done", "cancelled"]
+                          "enum": [
+                            "backlog",
+                            "open",
+                            "in_progress",
+                            "in_review",
+                            "done",
+                            "cancelled"
+                          ]
                         },
                         "completedAt": {
                           "anyOf": [
@@ -22990,7 +23011,10 @@
             "required": false,
             "schema": {
               "anyOf": [
-                { "type": "string", "enum": ["open", "in_progress", "done", "cancelled"] },
+                {
+                  "type": "string",
+                  "enum": ["backlog", "open", "in_progress", "in_review", "done", "cancelled"]
+                },
                 { "type": "string", "const": "active" }
               ]
             }
@@ -23085,7 +23109,14 @@
                           },
                           "status": {
                             "type": "string",
-                            "enum": ["open", "in_progress", "done", "cancelled"]
+                            "enum": [
+                              "backlog",
+                              "open",
+                              "in_progress",
+                              "in_review",
+                              "done",
+                              "cancelled"
+                            ]
                           },
                           "completedAt": {
                             "anyOf": [
@@ -23480,7 +23511,14 @@
                         },
                         "status": {
                           "type": "string",
-                          "enum": ["open", "in_progress", "done", "cancelled"]
+                          "enum": [
+                            "backlog",
+                            "open",
+                            "in_progress",
+                            "in_review",
+                            "done",
+                            "cancelled"
+                          ]
                         },
                         "completedAt": {
                           "anyOf": [
@@ -23756,7 +23794,7 @@
                   },
                   "status": {
                     "type": "string",
-                    "enum": ["open", "in_progress", "done", "cancelled"]
+                    "enum": ["backlog", "open", "in_progress", "in_review", "done", "cancelled"]
                   }
                 },
                 "additionalProperties": false
@@ -131263,7 +131301,14 @@
                                       },
                                       "before": {
                                         "type": "string",
-                                        "enum": ["open", "in_progress", "done", "cancelled"]
+                                        "enum": [
+                                          "backlog",
+                                          "open",
+                                          "in_progress",
+                                          "in_review",
+                                          "done",
+                                          "cancelled"
+                                        ]
                                       },
                                       "leadId": {
                                         "anyOf": [
@@ -131427,7 +131472,14 @@
                                           },
                                           "status": {
                                             "type": "string",
-                                            "enum": ["open", "in_progress", "done", "cancelled"]
+                                            "enum": [
+                                              "backlog",
+                                              "open",
+                                              "in_progress",
+                                              "in_review",
+                                              "done",
+                                              "cancelled"
+                                            ]
                                           }
                                         },
                                         "required": ["kind", "taskId", "status"],
@@ -131535,7 +131587,14 @@
                                       },
                                       "before": {
                                         "type": "string",
-                                        "enum": ["open", "in_progress", "done", "cancelled"]
+                                        "enum": [
+                                          "backlog",
+                                          "open",
+                                          "in_progress",
+                                          "in_review",
+                                          "done",
+                                          "cancelled"
+                                        ]
                                       },
                                       "leadId": {
                                         "anyOf": [
@@ -131708,7 +131767,14 @@
                                           },
                                           "status": {
                                             "type": "string",
-                                            "enum": ["open", "in_progress", "done", "cancelled"]
+                                            "enum": [
+                                              "backlog",
+                                              "open",
+                                              "in_progress",
+                                              "in_review",
+                                              "done",
+                                              "cancelled"
+                                            ]
                                           },
                                           "title": {
                                             "type": "string",
@@ -145853,7 +145919,14 @@
                         "title": { "type": "string", "minLength": 1, "maxLength": 200 },
                         "before": {
                           "type": "string",
-                          "enum": ["open", "in_progress", "done", "cancelled"]
+                          "enum": [
+                            "backlog",
+                            "open",
+                            "in_progress",
+                            "in_review",
+                            "done",
+                            "cancelled"
+                          ]
                         },
                         "leadId": {
                           "anyOf": [
@@ -145993,7 +146066,14 @@
                             },
                             "status": {
                               "type": "string",
-                              "enum": ["open", "in_progress", "done", "cancelled"]
+                              "enum": [
+                                "backlog",
+                                "open",
+                                "in_progress",
+                                "in_review",
+                                "done",
+                                "cancelled"
+                              ]
                             },
                             "title": { "type": "string", "minLength": 1, "maxLength": 200 },
                             "dueDate": {
@@ -146624,7 +146704,14 @@
                           },
                           "status": {
                             "type": "string",
-                            "enum": ["open", "in_progress", "done", "cancelled"]
+                            "enum": [
+                              "backlog",
+                              "open",
+                              "in_progress",
+                              "in_review",
+                              "done",
+                              "cancelled"
+                            ]
                           },
                           "title": { "type": "string", "minLength": 1, "maxLength": 200 },
                           "dueDate": {

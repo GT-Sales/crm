@@ -16,6 +16,7 @@ import {
   isLeadStage,
   isOrderLeadType,
   leadFormSchema,
+  leadTaskStatusSchema,
   requiredDocumentsFor,
   type LeadActivity,
   type LeadDetail,
@@ -885,7 +886,7 @@ export async function applyLeadUpdate(
 export const TASK_VERSION = sql.raw(`(extract(epoch from k.updated_at) * 1000000)::bigint::text`);
 
 export const isLeadTaskStatus = (value: string): value is LeadTaskStatus =>
-  value === 'open' || value === 'in_progress' || value === 'done' || value === 'cancelled';
+  leadTaskStatusSchema.safeParse(value).success;
 
 interface LockedTask {
   [key: string]: unknown;
@@ -994,9 +995,9 @@ export async function applyTaskUpdate(
       ...(input.aiActionId === undefined ? {} : { aiActionId: input.aiActionId }),
     },
   });
-  // An active (open or in-progress) task with a new due day, or one
+  // An active task with a new due day, or one
   // reopened from done or cancelled with a due day, starts its overdue
-  // clock. Moving between open and in progress keeps the clock it has.
+  // clock. Moving between active stages keeps the existing clock.
   const status = input.status ?? current.status;
   const dueAt = input.dueAt !== undefined ? input.dueAt : current.dueAt;
   const dueMoved =

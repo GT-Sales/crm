@@ -189,6 +189,7 @@ export function LeadsBoard({
   members,
   query,
   waiting,
+  reloadToken,
   panel,
   onReady,
   onLoaded,
@@ -201,6 +202,8 @@ export function LeadsBoard({
   query: InboxQuery & { type: string };
   /** Hold the load while the site's catalogue is still needed to read the filters. */
   waiting?: boolean;
+  /** Refresh the current columns in place after a save elsewhere in the inbox. */
+  reloadToken?: number;
   /** A freshly loaded board can restore focus to the card that opened a panel. */
   onReady?(): void;
   /** Told which leads the board shows, column by column, whenever that changes. */
@@ -233,6 +236,13 @@ export function LeadsBoard({
     [waiting, accessToken, workspaceId, query.type, query.assignee, query.q, query.where],
   );
   const board = useResource(load);
+  const seenToken = useRef(reloadToken);
+  const { reload } = board;
+  useEffect(() => {
+    if (seenToken.current === reloadToken) return;
+    seenToken.current = reloadToken;
+    void reload();
+  }, [reloadToken, reload]);
   useEffect(() => {
     if (board.data) onReady?.();
   }, [board.data, onReady]);
@@ -545,13 +555,15 @@ export function LeadsBoard({
                       event.dataTransfer.effectAllowed = 'move';
                     }}
                     onDragEnd={() => setColumnDropTarget(undefined)}
-                    className="flex cursor-grab items-center gap-2 border-b px-1 pb-2 text-[13px] font-medium active:cursor-grabbing"
+                    className="flex cursor-grab items-center gap-2 px-1 pb-2 text-[13px] font-medium active:cursor-grabbing"
                   >
                     <span
                       aria-hidden="true"
-                      className={cn('size-2 rounded-full', stageDotClass(column.stage))}
+                      className={cn('size-2 shrink-0 rounded-full', stageDotClass(column.stage))}
                     />
-                    <h2 className="truncate">{leadStageLabel(query.type, column.stage)}</h2>
+                    <h2 className="min-w-0" title={label}>
+                      <span className="block truncate">{label}</span>
+                    </h2>
                     <Count value={column.total} />
                     <div className="ml-auto flex shrink-0 items-center gap-0.5">
                       <Button

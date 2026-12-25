@@ -22,9 +22,11 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@gt-sales/ui';
 import {
+  CheckIcon,
   ChevronDownIcon,
   ChevronsLeftIcon,
   ChevronsRightIcon,
@@ -34,6 +36,7 @@ import {
   InboxIcon,
   PanelRightOpenIcon,
   UserPlusIcon,
+  UserRoundIcon,
 } from 'lucide-react';
 
 import { getStaffLeads, updateStaffLead } from '../../lib/api';
@@ -512,7 +515,7 @@ export function LeadsTable({
   }
 
   return (
-    <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
+    <div className="@container/lead-table flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
       {initialLoading ? (
         <span role="status" aria-label="Loading leads…" className="sr-only">
           Loading leads…
@@ -845,47 +848,14 @@ export function LeadsTable({
                         {...(canQuickEdit ? { 'data-row-select': true } : {})}
                       >
                         {canQuickEdit ? (
-                          <DropdownMenu>
-                            <DropdownMenuTrigger
-                              disabled={quickBusy === lead.id}
-                              aria-label={`Change assignee of ${leadDisplayName(lead.contact)}, now ${assignee ?? 'unassigned'}`}
-                              className={QUICK_TRIGGER}
-                            >
-                              {assignee ? (
-                                <PersonChip
-                                  name={assignee}
-                                  actorId={lead.assignedActorId}
-                                  size="xs"
-                                />
-                              ) : (
-                                <span className="text-muted-foreground">Unassigned</span>
-                              )}
-                              <ChevronDownIcon aria-hidden="true" className={QUICK_CHEVRON} />
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="start" onClick={stopRowClick}>
-                              <DropdownMenuLabel>Assign to</DropdownMenuLabel>
-                              {lead.assignedActorId !== null ? (
-                                <DropdownMenuItem
-                                  onSelect={() => void quickUpdate(lead, { assignedActorId: null })}
-                                >
-                                  Unassigned
-                                </DropdownMenuItem>
-                              ) : null}
-                              {members
-                                .filter((member) => member.actorId !== lead.assignedActorId)
-                                .map((member) => (
-                                  <DropdownMenuItem
-                                    key={member.actorId}
-                                    onSelect={() =>
-                                      void quickUpdate(lead, { assignedActorId: member.actorId })
-                                    }
-                                  >
-                                    {memberName(member)}
-                                    {member.isSelf ? ' (you)' : ''}
-                                  </DropdownMenuItem>
-                                ))}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                          <LeadAssigneeMenu
+                            lead={lead}
+                            members={members}
+                            disabled={quickBusy === lead.id}
+                            onAssign={(assignedActorId) =>
+                              void quickUpdate(lead, { assignedActorId })
+                            }
+                          />
                         ) : assignee ? (
                           <PersonChip name={assignee} actorId={lead.assignedActorId} size="xs" />
                         ) : (
@@ -991,18 +961,11 @@ export function LeadsTable({
         </table>
       </div>
 
-      {/* The count, or how many are ticked, on the left; the pager only when there is more than one page. */}
       <div
         data-slot="lead-list-footer"
-        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t bg-muted/25 px-3 py-2 text-[13px] text-muted-foreground"
+        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-t bg-muted/25 px-3 py-2 text-[13px] text-muted-foreground @[50rem]/lead-table:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
       >
-        <p className={cn('tabular-nums', initialLoading && 'invisible')}>
-          {tickedCount > 0
-            ? `${countFormat.format(tickedCount)} of ${countFormat.format(page.total)} selected`
-            : `${countFormat.format(page.total)} lead${page.total === 1 ? '' : 's'}`}
-        </p>
-        <label className="flex items-center gap-2">
-          Leads per page
+        <label className="flex items-center gap-2 justify-self-start">
           <select
             value={pageSizeChoice}
             onChange={(event) => {
@@ -1018,9 +981,18 @@ export function LeadsTable({
               </option>
             ))}
           </select>
+          <span>Leads per page</span>
         </label>
+        <p className={cn('text-center tabular-nums', initialLoading && 'invisible')}>
+          {tickedCount > 0
+            ? `${countFormat.format(tickedCount)} of ${countFormat.format(page.total)} selected`
+            : `${countFormat.format(page.total)} lead${page.total === 1 ? '' : 's'}`}
+        </p>
         {pages > 1 || page.page > 1 ? (
-          <nav aria-label="Lead pages" className="flex items-center gap-1.5">
+          <nav
+            aria-label="Lead pages"
+            className="col-span-full flex flex-wrap items-center justify-center gap-1.5 @[50rem]/lead-table:col-span-1 @[50rem]/lead-table:justify-self-end"
+          >
             <Button
               type="button"
               variant="outline"
@@ -1070,6 +1042,94 @@ export function LeadsTable({
         ) : null}
       </div>
     </div>
+  );
+}
+
+function LeadAssigneeMenu({
+  lead,
+  members,
+  disabled,
+  onAssign,
+}: {
+  lead: LeadListItem;
+  members: readonly AssignableMember[];
+  disabled: boolean;
+  onAssign(actorId: string | null): void;
+}) {
+  const currentId = lead.assignedActorId;
+  const current = assigneeName(currentId, members);
+  const options = members.map((member) => ({
+    id: member.actorId,
+    name: memberName(member),
+    isSelf: member.isSelf,
+  }));
+  if (currentId && current && !options.some((option) => option.id === currentId)) {
+    options.unshift({ id: currentId, name: current, isSelf: false });
+  }
+
+  function option(id: string | null, name: string, isSelf = false) {
+    const selected = id === currentId;
+    return (
+      <DropdownMenuItem
+        key={id ?? 'unassigned'}
+        textValue={name}
+        title={name}
+        aria-label={isSelf ? `${name} (you)` : name}
+        aria-current={selected || undefined}
+        className={cn('min-h-9 gap-2.5 px-2 py-1.5', selected && 'bg-accent/55')}
+        onSelect={() => {
+          if (!selected) onAssign(id);
+        }}
+      >
+        {id ? (
+          <PersonChip name={name} actorId={id} className="min-w-0 flex-1" />
+        ) : (
+          <>
+            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
+              <UserRoundIcon aria-hidden="true" className="size-3.5" />
+            </span>
+            <span className="flex-1">Unassigned</span>
+          </>
+        )}
+        {isSelf ? (
+          <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+            You
+          </span>
+        ) : null}
+        <span className="grid size-4 shrink-0 place-items-center text-primary" aria-hidden="true">
+          {selected ? <CheckIcon className="size-4" /> : null}
+        </span>
+      </DropdownMenuItem>
+    );
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        disabled={disabled}
+        aria-label={`Change assignee of ${leadDisplayName(lead.contact)}, now ${current ?? 'unassigned'}`}
+        className={QUICK_TRIGGER}
+      >
+        {current ? (
+          <PersonChip name={current} actorId={currentId} size="xs" />
+        ) : (
+          <span className="text-muted-foreground">Unassigned</span>
+        )}
+        <ChevronDownIcon aria-hidden="true" className={QUICK_CHEVRON} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        onClick={stopRowClick}
+        className="w-64 max-w-[calc(100vw-1rem)] rounded-xl p-1.5 shadow-lg"
+      >
+        <DropdownMenuLabel className="px-2.5 py-1.5 text-xs font-medium text-muted-foreground">
+          Assign to
+        </DropdownMenuLabel>
+        {option(null, 'Unassigned')}
+        {options.length ? <DropdownMenuSeparator className="mx-1" /> : null}
+        {options.map(({ id, name, isSelf }) => option(id, name, isSelf))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

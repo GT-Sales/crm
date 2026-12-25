@@ -1499,28 +1499,12 @@ describe('LeadsInbox', () => {
       expect(navigation.replace).not.toHaveBeenCalled();
     });
 
-    it('shows the views as tabs: one opens a view, Default leaves it on the same type', async () => {
-      navigation.search = 'type=internet';
-      const view = render(<LeadsInbox workspaceSlug="canadawide" />);
-      const tabs = await screen.findByRole('tablist', { name: 'Saved views' });
-      const tab = (name: string) => within(tabs).getByRole('tab', { name });
-      expect(tab('Default').getAttribute('aria-selected')).toBe('true');
-      fireEvent.click(tab('Ready to call'));
-      expect(navigation.replace).toHaveBeenLastCalledWith(`/w/canadawide/leads?${READY_URL}`);
-      view.rerender(<LeadsInbox workspaceSlug="canadawide" />);
-      await waitFor(() => expect(tab('Ready to call').getAttribute('aria-selected')).toBe('true'));
-      fireEvent.click(tab('Default'));
-      const left = new URLSearchParams(navigation.search);
-      expect(left.get('type')).toBe('internet');
-      expect(left.get('view')).toBeNull();
-      expect(left.get('assignee')).toBeNull();
-    });
-
-    it('has no row of view tabs until a view is saved', async () => {
-      mocks.listSavedViews.mockResolvedValue({ views: [], requestId: 'req_test' });
+    it('keeps saved views in the toolbar menu without rendering a tab row', async () => {
       render(<LeadsInbox workspaceSlug="canadawide" />);
-      await trigger('All leads');
+      fireEvent.click(await trigger('All leads'));
       expect(screen.queryByRole('tablist', { name: 'Saved views' })).toBeNull();
+      fireEvent.click(await screen.findByRole('button', { name: 'Ready to call' }));
+      expect(navigation.replace).toHaveBeenLastCalledWith(`/w/canadawide/leads?${READY_URL}`);
     });
 
     it('marks the view changed when a filter is edited and keeps its id in the URL', async () => {
@@ -1855,21 +1839,21 @@ describe('LeadsInbox side panel', () => {
     expect(screen.getByRole('table')).toBeTruthy();
   });
 
-  it('docks the panel beside the whole inbox and puts search and the menus aside while it is open', async () => {
+  it('keeps the table and toolbar mounted while opening the lead panel', async () => {
     navigation.search = `type=internet&lead=${LEAD_ID}`;
     render(<LeadsInbox workspaceSlug="canadawide" />);
     const panel = await screen.findByRole('complementary', { name: 'Lead' });
     expect(panel.getAttribute('data-docked')).toBe('true');
-    // The tabs share a column with the list, and the panel sits beside that column.
+    // The panel is separate from the table and its controls.
     const tabs = screen.getByRole('tablist', { name: 'Lead types' });
     const column = tabs.parentElement?.parentElement;
     expect(column?.contains(screen.getByRole('table'))).toBe(true);
     expect(column?.contains(panel)).toBe(false);
-    // On a computer the toolbar is hidden, not removed: a typed search survives the panel.
+    // The toolbar stays visible so the table does not move vertically.
     const toolbar = screen
       .getByRole('searchbox', { name: 'Search leads' })
       .closest('[data-slot="inbox-toolbar"]');
-    expect(toolbar?.className).toContain('md:hidden');
+    expect(toolbar?.className).not.toContain('md:hidden');
   });
 
   it('steps to the previous and next lead of the list, and over the end of a page', async () => {
@@ -1946,7 +1930,7 @@ describe('LeadsInbox side panel', () => {
     finishPanelMotion();
     expect(navigation.replace).toHaveBeenLastCalledWith('/w/canadawide/leads?type=internet');
   });
-  it('asks for the list again once, on close, after a change saved in the panel', async () => {
+  it('refreshes the list once when the panel saves and keeps its query', async () => {
     mocks.updateStaffLead.mockResolvedValue({
       lead: { ...row, stage: 'contacted', form: null, customValues: {} },
       activities: [],
@@ -1966,13 +1950,14 @@ describe('LeadsInbox side panel', () => {
     await waitFor(() =>
       expect(within(panel).getByLabelText<HTMLSelectElement>('Stage').value).toBe('contacted'),
     );
-    expect(mocks.getStaffLeads).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mocks.getStaffLeads).toHaveBeenCalledTimes(2));
+    expect(mocks.getStaffLeads.mock.calls[1]).toEqual(listCall);
+    expect(screen.getByRole('complementary', { name: 'Lead' })).toBeTruthy();
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Close panel' }));
     finishPanelMotion();
     view.rerender(<LeadsInbox workspaceSlug="canadawide" />);
-    await waitFor(() => expect(mocks.getStaffLeads).toHaveBeenCalledTimes(2));
-    expect(mocks.getStaffLeads.mock.calls[1]).toEqual(listCall);
+    await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Lead' })).toBeNull());
 
     // Closing a panel where nothing changed asks for nothing.
     navigation.search = `type=internet&page=2&lead=${LEAD_ID}`;
@@ -2027,7 +2012,7 @@ describe('LeadsInbox side panel', () => {
     expect(mocks.getLeadBoard).toHaveBeenCalledTimes(1);
   });
 
-  it('asks for the counts again on close after a change in the panel, not after a close without one', async () => {
+  it('refreshes counts on save and skips refresh when closing without edits', async () => {
     mocks.updateStaffLead.mockResolvedValue({
       lead: { ...row, stage: 'contacted', form: null, customValues: {} },
       activities: [],
@@ -2046,7 +2031,7 @@ describe('LeadsInbox side panel', () => {
     await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Lead' })).toBeNull());
     expect(mocks.getLeadsSummary).toHaveBeenCalledTimes(1);
 
-    // A change saved in the panel: closing asks for the counts once more.
+    // A saved change refreshes counts before the panel closes.
     mocks.getLeadsSummary.mockResolvedValue({
       types: [{ leadType: 'internet', total: 0 }],
       archived: 1,
@@ -2060,12 +2045,13 @@ describe('LeadsInbox side panel', () => {
       target: { value: 'contacted' },
     });
     await waitFor(() => expect(mocks.updateStaffLead).toHaveBeenCalledTimes(1));
-    expect(mocks.getLeadsSummary).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mocks.getLeadsSummary).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('tab', { name: /Archive\s*1/ })).toBeTruthy();
     fireEvent.click(within(reopened).getByRole('button', { name: 'Close panel' }));
     finishPanelMotion();
     view.rerender(<LeadsInbox workspaceSlug="canadawide" />);
-    await waitFor(() => expect(mocks.getLeadsSummary).toHaveBeenCalledTimes(2));
-    expect(await screen.findByRole('tab', { name: /Archive\s*1/ })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Lead' })).toBeNull());
+    expect(mocks.getLeadsSummary).toHaveBeenCalledTimes(2);
   });
 });
 

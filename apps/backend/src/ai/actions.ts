@@ -1027,7 +1027,7 @@ export function createActionProposalTools(input: {
     }),
     prepareTaskUpdate: tool({
       description:
-        'Prepare a change to one task, a lead’s or a plain one: its stage (open = To do, in_progress, done, cancelled), title, dueDate (YYYY-MM-DD or null) and assignee (me, none or a member id from getAssigneeOptions), any of them. Find the task id with listOpenTasks (filter by status; due any) or getLeadSummary first, and prepare one card per task. The person sees the task, what changes and confirms; no write occurs here.',
+        'Prepare a change to one task, a lead’s or a plain one: its stage (backlog, open = To do, in_progress, in_review, done, cancelled), title, dueDate (YYYY-MM-DD or null) and assignee (me, none or a member id from getAssigneeOptions), any of them. Find the task id with listOpenTasks (filter by status; due any) or getLeadSummary first, and prepare one card per task. The person sees the task, what changes and confirms; no write occurs here.',
       inputSchema: taskUpdateToolInputSchema,
       execute: (raw) => prepare({ ...raw, kind: 'task_update' }),
     }),

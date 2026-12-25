@@ -159,14 +159,14 @@ export const LEAD_TIMESTAMPS = sql.join(
   sql`, `,
 );
 
-/** Active (open or in-progress) tasks per lead, joined laterally so only the rows actually returned pay for it. */
+/** Unfinished tasks per lead, joined laterally so only the rows actually returned pay for it. */
 export const OPEN_TASK_SUMMARY = sql.raw(`
   left join lateral (
     select count(*)::int as open_count, min(task.due_at) as next_due
     from app.lead_tasks task
     where task.workspace_id = l.workspace_id
       and task.lead_id = l.id
-      and task.status in ('open', 'in_progress')
+      and task.status in ('backlog', 'open', 'in_progress', 'in_review')
   ) t on true
 `);
 
@@ -512,7 +512,7 @@ export async function selectLeadSummary(
             select 1 from app.lead_tasks due
             where due.workspace_id = l.workspace_id
               and due.lead_id = l.id
-              and due.status in ('open', 'in_progress')
+              and due.status in ('backlog', 'open', 'in_progress', 'in_review')
               and due.due_at < ${dueCutoff(dueBy)}
           )
       )::int`
