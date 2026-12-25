@@ -73,8 +73,8 @@ their normal effects. Use local disposable test data for write tests.
 
 The preview uses the same public Supabase configuration and staff API as the
 live app. Sign in with email and password and the usual verification step.
-Google sign-in stays off on this origin. Production redirect settings are
-unchanged, so use the live site for emailed account links.
+The Google button is visible but disabled on the preview for design review.
+Use the live site for emailed account links. Production redirects are unchanged.
 
 Only the preview uses a same-origin Next route for staff requests, join
 checks and health. The destination comes from the configured HTTPS API

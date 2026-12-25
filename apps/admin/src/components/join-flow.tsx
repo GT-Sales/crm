@@ -171,15 +171,12 @@ export function JoinFlow() {
       <CardContent className="flex flex-col gap-4">
         {step === 'email' ? (
           <>
-            {google.button && (
-              <>
-                <p className="text-sm">
-                  Choose the Google account that matches your invitation, or use an email code
-                  below.
-                </p>
-                {google.button}
-              </>
+            {google.button && !google.previewOnly && (
+              <p className="text-sm">
+                Choose the Google account that matches your invitation, or use an email code below.
+              </p>
             )}
+            {google.button}
             <form className="flex flex-col gap-4" onSubmit={submitEmail} aria-label="Your email">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="join-email">Email</Label>

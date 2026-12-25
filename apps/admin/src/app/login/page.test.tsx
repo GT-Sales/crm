@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GoogleSignInCallback } from './google/callback/google-sign-in-callback';
 import LoginPage from './page';
@@ -94,7 +94,26 @@ describe('Returning staff', () => {
 });
 
 describe('Google sign-in', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('shows the disabled Google option on preview without starting OAuth', () => {
+    vi.stubEnv('NEXT_PUBLIC_DEPLOYMENT_ENV', 'preview');
+    mocks.enabled.mockReturnValue(false);
+    render(<LoginPage />);
+    const google = screen.getByRole('button', {
+      name: 'Continue with Google',
+      description: 'Google sign-in is disabled in this preview.',
+    });
+    expect(google).toHaveProperty('disabled', true);
+    fireEvent.click(google);
+    expect(mocks.signInWithOAuth).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toHaveProperty('disabled', false);
+  });
+
   it('keeps password recovery available when Google is disabled', () => {
+    vi.stubEnv('NEXT_PUBLIC_DEPLOYMENT_ENV', 'production');
     mocks.enabled.mockReturnValue(false);
     render(<LoginPage />);
     expect(screen.queryByRole('button', { name: 'Continue with Google' })).toBeNull();
