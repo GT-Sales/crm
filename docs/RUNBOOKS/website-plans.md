@@ -42,8 +42,10 @@ here": the website keeps its own.
 5. Add one server-only file that calls `createSitePlanReader` with the CRM's
    address and the site key, and turns the answer into the site's own plans with
    `sellable`. USA Wide's `lib/live-plans.ts` is the shortest example.
-6. Use `forPage()` for pages, refreshed every 60 seconds, and `forForm()` for
-   forms and orders. Pass plans to browser components as props.
+6. Use `forPage()` for pages and `forForm()` for forms and orders. Each page with a
+   plan exports `revalidate = 60` (or a cached function with that lifetime). Do
+   not leave it out: a build without the site key would make the page static for
+   good. Pass plans to browser components as props.
 7. Test against a stand-in CRM: a changed price, a plan switched off, a new order,
    and the CRM down (the last plans must stay).
 
