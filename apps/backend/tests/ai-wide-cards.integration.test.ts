@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   AI_CARD_KINDS,
   AI_CARD_LIMITS,
+  DEFAULT_CAMPAIGN_RULES,
   aiActionCardSchema,
   aiActionProposalSchema,
   aiCapabilitiesResponseSchema,
@@ -14,6 +15,7 @@ import {
   type AiActionCard,
   type AiStreamPart,
   type CreatePlanRequest,
+  type FlowDraft,
   type Plan,
 } from '@gt-sales/contracts';
 import {
@@ -496,7 +498,9 @@ databaseTest('Ask AI: wider cards (WRITES)', () => {
       expect(owner.taskActions).toEqual(['plain_task', 'task_update']);
       // An agent: no integration.manage or lead.archive, so neither of those cards.
       expect((await capabilities(LEADS)).cardActions).toEqual(
-        AI_CARD_KINDS.filter((kind) => kind !== 'automation_off' && kind !== 'lead_archive'),
+        AI_CARD_KINDS.filter(
+          (kind) => !['automation_off', 'automation_on', 'lead_archive'].includes(kind),
+        ),
       );
       // An individual deny takes the automation switch away from an owner.
       expect((await capabilities(DENIED)).cardActions).not.toContain('automation_off');
@@ -1299,6 +1303,124 @@ databaseTest('Ask AI: wider cards (WRITES)', () => {
     });
   });
 
+  describe('automation switch-on', () => {
+    const campaign: FlowDraft = {
+      schemaVersion: 1,
+      trigger: { kind: 'campaign_picked', leadTypes: ['sim_order'], when: null },
+      campaign: DEFAULT_CAMPAIGN_RULES,
+      steps: [
+        { id: 's_one', kind: 'write_email', subject: 'Hello', body: 'Hi {full name}' },
+        { id: 's_wait', kind: 'wait', for: { amount: 2, unit: 'days' } },
+        { id: 's_two', kind: 'write_email', subject: 'Again', body: 'Still there?' },
+      ],
+    };
+    const flows = () => new DatabaseFlowStore(database);
+    const scopeOf = () => ({ workspaceId: SITE, actorId: OWNER, requestId: randomUUID() });
+    /** A flow with a saved draft, off, as Ask AI's Save leaves it. */
+    async function drafted(name: string, definition: FlowDraft = campaign) {
+      const created = await flows().create(scopeOf(), { name });
+      if (created.status !== 'ok') throw new Error(created.status);
+      const saved = await flows().saveDraft(scopeOf(), created.value.key, {
+        expectedRevision: created.value.revision,
+        definition,
+      });
+      if (saved.status !== 'ok') throw new Error(saved.status);
+      return saved.value.flow;
+    }
+
+    it('makes the draft live and switches it on, once, for an owner only', async () => {
+      const flow = await drafted('On by card');
+      const { card } = await oneCard([
+        { tool: 'prepareAutomationOn', input: { automationKey: flow.key } },
+      ]);
+      expect(card.automationOnContext).toEqual({
+        name: 'On by card',
+        revision: flow.revision,
+        publishes: true,
+        alreadyOn: false,
+      });
+      expect(card.sideEffects?.join(' ')).toMatch(/up to 2 emails/);
+      expect(card.sideEffects?.join(' ')).toMatch(/when the customer replies/);
+      // Preparing changed nothing.
+      expect((await flows().get(scopeOf(), flow.key))?.enabled).toBe(false);
+      for (const actor of [LEADS, DENIED]) {
+        const forged = sign(
+          { kind: 'automation_on', automationKey: flow.key },
+          { automationRevision: flow.revision },
+          actor,
+        );
+        expect((await confirm({ token: forged }, {}, actor)).status).toBe(403);
+      }
+      expect((await flows().get(scopeOf(), flow.key))?.enabled).toBe(false);
+      expect((await confirm(card)).status).toBe(200);
+      expect((await confirm(card)).status).toBe(200);
+      const on = await flows().get(scopeOf(), flow.key);
+      expect(on).toMatchObject({ enabled: true, draft: null });
+      expect(on?.activeVersion?.definition).toEqual(campaign);
+      const toggled = await admin<{ after: Record<string, unknown> }[]>`
+        select after from app.audit_events
+        where workspace_id = ${SITE} and entity_id = ${flow.id} and action = 'automation.toggled'
+      `;
+      expect(toggled).toEqual([
+        { after: expect.objectContaining({ enabled: true, aiActionId: card.id }) },
+      ]);
+      // On, with nothing new to make live: nothing to prepare.
+      expect(
+        cardsOf(await ask([{ tool: 'prepareAutomationOn', input: { automationKey: flow.key } }])),
+      ).toEqual([]);
+    });
+
+    it('makes changes to a flow that is on live, and a retry answers with the receipt', async () => {
+      const flow = await drafted('Changed while on');
+      const { card } = await oneCard([
+        { tool: 'prepareAutomationOn', input: { automationKey: flow.key } },
+      ]);
+      expect((await confirm(card)).status).toBe(200);
+      const live = await flows().get(scopeOf(), flow.key);
+      if (!live) throw new Error('flow');
+      const changed = { ...campaign, steps: campaign.steps.slice(0, 1) };
+      await flows().saveDraft(scopeOf(), flow.key, {
+        expectedRevision: live.revision,
+        definition: changed,
+      });
+      const { card: second } = await oneCard([
+        { tool: 'prepareAutomationOn', input: { automationKey: flow.key } },
+      ]);
+      expect(second.automationOnContext).toMatchObject({ publishes: true, alreadyOn: true });
+      expect((await confirm(second)).status).toBe(200);
+      expect((await confirm(second)).status).toBe(200);
+      const after = await flows().get(scopeOf(), flow.key);
+      expect(after).toMatchObject({ enabled: true, draft: null });
+      expect(after?.activeVersion?.definition).toEqual(changed);
+    });
+
+    it('refuses a draft with open fields, and a card whose flow changed since', async () => {
+      const open = await drafted('Not finished', {
+        ...campaign,
+        steps: [{ id: 's_one', kind: 'write_email', subject: null, body: null }],
+      });
+      expect(
+        cardsOf(await ask([{ tool: 'prepareAutomationOn', input: { automationKey: open.key } }])),
+      ).toEqual([]);
+      const flow = await drafted('Changed since');
+      const { card } = await oneCard([
+        { tool: 'prepareAutomationOn', input: { automationKey: flow.key } },
+      ]);
+      await flows().saveDraft(scopeOf(), flow.key, {
+        expectedRevision: flow.revision,
+        definition: { ...campaign, steps: campaign.steps.slice(0, 1) },
+      });
+      expect(await errorOf(await confirm(card))).toMatchObject({
+        status: 409,
+        details: { reason: 'changed' },
+      });
+      expect(await flows().get(scopeOf(), flow.key)).toMatchObject({
+        enabled: false,
+        activeVersion: null,
+      });
+    });
+  });
+
   describe('automation switch-off (A10 off)', () => {
     it('switches a flow off for an owner, once, and only off', async () => {
       await seedBuiltInFlow(admin, {
@@ -1337,11 +1459,6 @@ databaseTest('Ask AI: wider cards (WRITES)', () => {
       expect(toggled).toEqual([
         { after: expect.objectContaining({ enabled: false, aiActionId: card.id }) },
       ]);
-      // There is no switch-on card: the draft schema has no such kind.
-      expect(
-        aiCardDraftSchema.safeParse({ kind: 'automation_on', automationKey: 'order_received' })
-          .success,
-      ).toBe(false);
       // Off already: nothing to prepare.
       const off = await ask([
         { tool: 'prepareAutomationOff', input: { automationKey: 'order_received' } },

@@ -951,6 +951,7 @@ export {
   aiLeadEditContextSchema,
   aiTemplateEmailContextSchema,
   aiAutomationOffContextSchema,
+  aiAutomationOnContextSchema,
   aiAssigneeChoiceSchema,
   aiTaskEditContextSchema,
   aiActionCardSchema,

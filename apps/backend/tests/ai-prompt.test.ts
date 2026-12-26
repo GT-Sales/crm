@@ -102,6 +102,7 @@ describe('the wider cards in the prompt', () => {
       'template_email',
       'lead_archive',
       'automation_off',
+      'automation_on',
     ]);
     expect(owner).toContain('prepareLeadEdit');
     expect(owner).toContain('Never propose an activation number or account');
@@ -109,7 +110,8 @@ describe('the wider cards in the prompt', () => {
     expect(owner).toContain('prepareTemplateEmail');
     expect(owner).toContain('prepareArchive');
     expect(owner).toContain('prepareAutomationOff');
-    expect(owner).toContain('You can never switch a flow on or activate one');
+    expect(owner).toContain('prepareAutomationOn');
+    expect(owner).toContain('it is on only after the person confirms the card');
     expect(owner).toContain('getAssigneeOptions');
     expect(owner).not.toContain('Task assignment is limited to the asking person');
     expect(owner).toContain('You cannot change a customer’s email address');
@@ -119,6 +121,7 @@ describe('the wider cards in the prompt', () => {
   it('leaves out the cards the member may not use', () => {
     const leads = prompt(['note', 'task', 'email', 'lead_update', 'task_update']);
     expect(leads).not.toContain('prepareAutomationOff');
+    expect(leads).toContain('You cannot switch an automation on for this person');
     expect(leads).not.toContain('prepareLeadEdit');
     expect(leads).not.toContain('prepareArchive');
     expect(leads).toContain('You cannot archive leads.');

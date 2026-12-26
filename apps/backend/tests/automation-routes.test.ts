@@ -201,6 +201,7 @@ function memoryFlowStore() {
       status: 'ok',
       value: storedFlow(key, { enabled }),
     })),
+    turnOn: vi.fn<FlowStore['turnOn']>(ok),
     archive: vi.fn<FlowStore['archive']>(ok),
     restore: vi.fn<FlowStore['restore']>(ok),
     listRuns: vi.fn<FlowStore['listRuns']>(async (_ctx, _key, options) => ({

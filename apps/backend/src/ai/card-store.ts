@@ -18,18 +18,22 @@ import {
   leadFormSchema,
   requiredDocumentsFor,
   leadStageLabel,
+  leadTypeLabel,
+  triggerLeadTypes,
   stageGates,
   updateWorkspaceLeadRequestSchema,
   type AiLeadEditChanges,
   type AiLeadEditContext,
   type AiOrderDetailField,
   type AiStageMoveNeed,
+  type FlowDefinition,
   type FlowStep,
   type PropertyCatalog,
   type SiteProperty,
 } from '@gt-sales/contracts';
 
 import { readLiveFlows, runQueuedStarts, storedTrigger } from '../automations/engine.js';
+import { emailsInLongestPath } from '../automations/campaign-store.js';
 import { readEmailTemplate } from '../email/settings-store.js';
 import {
   customerEmailEnvironmentFromEnv,
@@ -426,8 +430,50 @@ export function archiveEffects(archived: boolean): string[] {
 export function automationOffEffects(name: string): string[] {
   return [
     `Switches “${name.slice(0, 80)}” off: its waiting runs are cancelled and its timers voided.`,
-    'No new runs start until someone switches it on again on the Automations page.',
+    'No new runs start until someone switches it on again.',
   ];
+}
+
+/**
+ * What switching a flow on sets off, in words (C3), read from the definition
+ * that will be live: whether a draft is published, who starts, what the
+ * customer gets and what ends it. Nobody is emailed because of the switch
+ * itself: only what happens to a lead from then on starts a run.
+ */
+export function automationOnEffects(input: {
+  name: string;
+  definition: FlowDefinition;
+  publishes: boolean;
+  alreadyOn: boolean;
+}): string[] {
+  const { definition, publishes, alreadyOn } = input;
+  const name = input.name.slice(0, 80);
+  const { trigger, campaign } = definition;
+  const emails = emailsInLongestPath(definition.steps);
+  const types = triggerLeadTypes(trigger).map(leadTypeLabel).join(', ');
+  const effects = [
+    alreadyOn
+      ? `The saved changes to “${name}” become live.`
+      : publishes
+        ? `“${name}” is made live with its saved draft and switched on.`
+        : `“${name}” is switched on.`,
+    `Starts for: ${types}. Nothing is sent to leads because of the switch itself: a lead starts when something happens to it from now on${
+      campaign ? ', or when staff add it to the campaign' : ''
+    }.`.slice(0, 300),
+    emails === 0
+      ? 'It sends the customer no email.'
+      : `Each lead’s customer gets up to ${emails} ${emails === 1 ? 'email' : 'emails'}.`,
+  ];
+  if (campaign) {
+    const ends = [
+      ...(campaign.stopOnReply ? ['when the customer replies'] : []),
+      'when they unsubscribe',
+      ...(campaign.stopOnStatusChange ? ['when the lead’s status changes'] : []),
+    ];
+    effects.push(`It stops for a lead ${ends.join(', or ')}.`);
+  }
+  if (publishes) effects.push('Leads already inside an earlier version finish on that version.');
+  return effects;
 }
 
 export type AiLeadEditPreview =

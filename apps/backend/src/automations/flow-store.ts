@@ -206,6 +206,18 @@ export interface FlowStore {
     key: AutomationKey,
     input: ActivateFlowRequest & { mayChangeLeads: boolean },
   ): Promise<FlowStoreOutcome<StoredFlow>>;
+  /**
+   * Ask AI's switch-on card, in one transaction: the draft (if any) is made
+   * live and the flow switched on, against the revision the card showed.
+   * Unlike `setEnabled`, a flow already on with nothing to publish is refused
+   * (`revision_conflict`): someone else did it.
+   */
+  turnOn(
+    ctx: WriteScope,
+    key: AutomationKey,
+    input: { expectedRevision: number; mayChangeLeads: boolean },
+    ai: { aiActionId: string; aiCardId?: string },
+  ): Promise<FlowStoreOutcome<StoredFlow>>;
   /** Built-ins only: the draft becomes the default definition and the name the label. */
   reset(ctx: WriteScope, key: AutomationKey): Promise<FlowStoreOutcome<StoredFlow>>;
   getVersion(
@@ -1580,6 +1592,43 @@ export class DatabaseFlowStore implements FlowStore {
         after: { key, version: draft.version },
       });
       return this.okFlow(tx, ctx.workspaceId, key);
+    });
+  }
+
+  turnOn(
+    ctx: WriteScope,
+    key: AutomationKey,
+    input: { expectedRevision: number; mayChangeLeads: boolean },
+    ai: { aiActionId: string; aiCardId?: string },
+  ): Promise<FlowStoreOutcome<StoredFlow>> {
+    return this.database.withTenantTx(ctx, async (tx): Promise<FlowStoreOutcome<StoredFlow>> => {
+      const inside = new DatabaseFlowStore({ withTenantTx: async (_scope, work) => work(tx) });
+      await ensureBuiltInFlows(tx, ctx);
+      // The lock order of the switch (P7), then the row, then what each part checks.
+      await takeFlowSwitchByKey(tx, ctx.workspaceId, key);
+      const locked = await lockFlow(tx, ctx.workspaceId, key);
+      if (!locked) return { status: 'not_found' };
+      if (locked.revision !== input.expectedRevision) return { status: 'revision_conflict' };
+      const draft = await readDraftRow(tx, ctx.workspaceId, locked.id);
+      if (locked.enabled && !draft) return { status: 'revision_conflict' };
+      let revision = locked.revision;
+      if (draft) {
+        // A refusal here has written nothing; from here on every check has passed.
+        const published = await inside.activate(ctx, key, input);
+        if (published.status !== 'ok') return published;
+        revision = published.value.revision;
+      }
+      const switched = await inside.setEnabled(ctx, key, true, revision, ai);
+      if (switched.status === 'ok' && locked.enabled) {
+        // Only published: the switch wrote no audit, so the card's receipt is written here.
+        await audit(tx, ctx, {
+          action: 'automation.toggled',
+          entityId: locked.id,
+          before: { key, enabled: true },
+          after: { key, enabled: true, published: true, ...ai },
+        });
+      }
+      return switched;
     });
   }
 

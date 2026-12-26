@@ -10,6 +10,7 @@ import {
   aiTaskAssigneeSchema,
   aiTemplateEmailKeySchema,
   automationKeySchema,
+  flowNeedsLeadManage,
   leadOrderEditSchema,
   leadStageLabel,
   leadTaskStatusSchema,
@@ -19,17 +20,24 @@ import {
   type AiLeadEditChanges,
   type AiStageMoveNeed,
   type AiTaskUpdateContext,
+  type FlowDefinition,
+  type FlowIssue,
   type PropertyCatalog,
 } from '@gt-sales/contracts';
 import type { Scope } from '../tenant-scope.js';
 import type { AiReadService, LeadHint } from './read-service.js';
-import type { StaffAccessSnapshot } from '../staff/authorization.js';
+import { decideAccess, type StaffAccessSnapshot } from '../staff/authorization.js';
 import { TurnBudget } from './limits.js';
 import { DISPLAY_NAME_MAX } from './projections.js';
 import { RECORD_DATA_NOTICE, inertRecordText, neutralizeSerialized } from './record-text.js';
 import { aiLeadValueDigest } from '../leads/work-store.js';
 import { type AiTaskUpdatePreview, type AiTemplateEmailPreview } from '../leads/work-types.js';
-import { archiveEffects, automationOffEffects, type AiLeadEditPreview } from './card-store.js';
+import {
+  archiveEffects,
+  automationOffEffects,
+  automationOnEffects,
+  type AiLeadEditPreview,
+} from './card-store.js';
 import {
   cardAllowed,
   cardLeadLabel,
@@ -85,7 +93,7 @@ const signedActionSchema = z
       .object({ version: z.int().min(0), rendered: hexDigest })
       .strict()
       .optional(),
-    /** C4: an automation switch-off card's flow revision. */
+    /** C4: an automation switch card's flow revision. */
     automationRevision: z.int().min(0).optional(),
     /** B1: the confirmation needs the person's tick that they checked the named leads. */
     acknowledgementRequired: z.literal(true).optional(),
@@ -195,7 +203,7 @@ const templateEmailToolInputSchema = z
   .object({ leadId: z.uuid(), template: aiTemplateEmailKeySchema })
   .strict();
 const archiveToolInputSchema = z.object({ leadId: z.uuid(), archived: z.boolean() }).strict();
-const automationOffToolInputSchema = z.object({ automationKey: automationKeySchema }).strict();
+const automationSwitchToolInputSchema = z.object({ automationKey: automationKeySchema }).strict();
 const assigneeOptionsInputSchema = z
   .object({
     search: z.string().max(80).optional().describe('Part of a member name, to narrow a long list.'),
@@ -228,6 +236,7 @@ export const ACTION_TOOL_NAMES = [
   'prepareTemplateEmail',
   'prepareArchive',
   'prepareAutomationOff',
+  'prepareAutomationOn',
 ] as const;
 export type ActionToolName = (typeof ACTION_TOOL_NAMES)[number];
 
@@ -245,6 +254,7 @@ const TOOL_KIND: Readonly<Record<ActionToolName, AiCardKind>> = {
   prepareTemplateEmail: 'template_email',
   prepareArchive: 'lead_archive',
   prepareAutomationOff: 'automation_off',
+  prepareAutomationOn: 'automation_on',
 };
 
 /** The card kinds an older admin shows (its `actions` part), whatever this backend offers. */
@@ -322,6 +332,11 @@ export interface AutomationPreview {
   readonly revision: number;
   readonly enabled: boolean;
   readonly archived: boolean;
+  readonly hasDraft: boolean;
+  /** What would run once on: the draft, or the active version without one; undefined while it cannot go live. */
+  readonly live?: FlowDefinition | undefined;
+  /** What keeps `live` away, as the builder's checks name it. */
+  readonly issues: readonly FlowIssue[];
 }
 
 /** These tools only prepare cards. The model has no reference to a write store. */
@@ -508,7 +523,7 @@ export function createActionProposalTools(input: {
                   'Former member'),
         };
       }
-    } else if (draft.kind === 'automation_off') {
+    } else if (draft.kind === 'automation_off' || draft.kind === 'automation_on') {
       const flow = input.automationPreview
         ? await input.automationPreview(draft.automationKey).catch(() => null)
         : undefined;
@@ -522,14 +537,51 @@ export function createActionProposalTools(input: {
           status: 'not_available',
           message: 'No automation with that key is available in this site.',
         });
-      if (!flow.enabled)
-        return JSON.stringify({
-          status: 'not_available',
-          reason: 'already_off',
-          message: 'No card was prepared. That automation is already off.',
+      const name = flow.name.slice(0, 80);
+      if (draft.kind === 'automation_off') {
+        if (!flow.enabled)
+          return JSON.stringify({
+            status: 'not_available',
+            reason: 'already_off',
+            message: 'No card was prepared. That automation is already off.',
+          });
+        extras.automationOffContext = { name, revision: flow.revision };
+        extras.sideEffects = automationOffEffects(flow.name);
+      } else {
+        if (flow.enabled && !flow.hasDraft)
+          return JSON.stringify({
+            status: 'not_available',
+            reason: 'already_on',
+            message: 'No card was prepared. That automation is already on.',
+          });
+        if (!flow.live)
+          return JSON.stringify({
+            status: 'not_available',
+            reason: 'not_ready',
+            message:
+              'No card was prepared. That automation is empty or something in it is not filled in. Read it with getAutomation, say what is missing, and propose the edit.',
+            issues: flow.issues.slice(0, 10),
+          });
+        if (flowNeedsLeadManage(flow.live.steps) && !decideAccess(access, 'lead.manage').allowed)
+          return JSON.stringify({
+            status: 'not_available',
+            reason: 'needs_lead_manage',
+            message:
+              'No card was prepared. That automation changes leads, and this person’s role may not work leads.',
+          });
+        extras.automationOnContext = {
+          name,
+          revision: flow.revision,
+          publishes: flow.hasDraft,
+          alreadyOn: flow.enabled,
+        };
+        extras.sideEffects = automationOnEffects({
+          name: flow.name,
+          definition: flow.live,
+          publishes: flow.hasDraft,
+          alreadyOn: flow.enabled,
         });
-      extras.automationOffContext = { name: flow.name.slice(0, 80), revision: flow.revision };
-      extras.sideEffects = automationOffEffects(flow.name);
+      }
       signed.automationRevision = flow.revision;
     } else if (draft.kind === 'lead_archive') {
       const found = input.archiveLead
@@ -804,7 +856,7 @@ export function createActionProposalTools(input: {
       // an automation's card links to the automation.
       ...(lead
         ? { leadLabel: cardLeadLabel(lead), leadHref: leadHref(lead.leadId) }
-        : draft.kind === 'automation_off'
+        : draft.kind === 'automation_off' || draft.kind === 'automation_on'
           ? { leadHref: automationHref(draft.automationKey) }
           : {}),
     });
@@ -1063,9 +1115,15 @@ export function createActionProposalTools(input: {
     }),
     prepareAutomationOff: tool({
       description:
-        'Prepare switching one automation flow OFF, only when the person asks (find its key with listAutomations). Switching off cancels the flow’s waiting runs. There is no way to switch a flow on or activate it here: that is done on the Automations page. No write occurs here.',
-      inputSchema: automationOffToolInputSchema,
+        'Prepare switching one automation flow OFF, only when the person asks (find its key with listAutomations). Switching off cancels the flow’s waiting runs. No write occurs here.',
+      inputSchema: automationSwitchToolInputSchema,
       execute: (raw) => prepare({ ...raw, kind: 'automation_off' }),
+    }),
+    prepareAutomationOn: tool({
+      description:
+        'Prepare switching one automation flow or campaign ON, only when the person asks (find its key with listAutomations). A saved draft is made live with it. A draft card from proposeAutomationCreate or proposeAutomationEdit must be saved by the person first. The card says who starts, how many emails a customer gets and what stops it. No write occurs here.',
+      inputSchema: automationSwitchToolInputSchema,
+      execute: (raw) => prepare({ ...raw, kind: 'automation_on' }),
     }),
   };
 
@@ -1076,7 +1134,8 @@ export function createActionProposalTools(input: {
     if (kind === 'lead_edit' && !input.leadEditPreview) continue;
     if (kind === 'template_email' && !input.templateEmailPreview) continue;
     if (kind === 'lead_archive' && !input.archiveLead) continue;
-    if (kind === 'automation_off' && !input.automationPreview) continue;
+    if ((kind === 'automation_off' || kind === 'automation_on') && !input.automationPreview)
+      continue;
     if (name === 'getAssigneeOptions' && !input.members) continue;
     definitions[name] = all[name];
   }
@@ -1142,7 +1201,12 @@ export function createActionProposalTools(input: {
         case 'prepareArchive':
           return prepare({ kind: 'lead_archive', ...archiveToolInputSchema.parse(raw) });
         case 'prepareAutomationOff':
-          return prepare({ kind: 'automation_off', ...automationOffToolInputSchema.parse(raw) });
+          return prepare({
+            kind: 'automation_off',
+            ...automationSwitchToolInputSchema.parse(raw),
+          });
+        case 'prepareAutomationOn':
+          return prepare({ kind: 'automation_on', ...automationSwitchToolInputSchema.parse(raw) });
         default:
           throw new Error('unknown action proposal');
       }

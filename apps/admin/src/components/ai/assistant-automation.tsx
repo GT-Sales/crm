@@ -177,7 +177,7 @@ export function AssistantAutomation({
       <p>
         {proposal.target
           ? 'Saving keeps these changes on the automation’s page. Nothing changes for leads until you make them live there.'
-          : 'Saving creates it turned off. You turn it on from its own page.'}
+          : 'Saving creates it turned off. Then ask here to turn it on, or do it on its own page.'}
       </p>
       <label className="block">
         Name
@@ -245,6 +245,7 @@ export function AssistantAutomation({
           <Link href={href} className="underline">
             Open it
           </Link>
+          , or ask here to turn it on.
         </p>
       ) : cancelled ? (
         <p>Discarded.</p>

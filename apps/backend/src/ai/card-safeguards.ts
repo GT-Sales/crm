@@ -33,6 +33,7 @@ export const AI_CARD_ACTIONS: Readonly<Record<AiCardKind, readonly StaffAction[]
   template_email: ['workspace.read', 'lead.manage'],
   lead_archive: ['workspace.read', 'lead.archive'],
   automation_off: ['workspace.read', 'integration.manage'],
+  automation_on: ['workspace.read', 'integration.manage'],
 };
 
 /** Where a kind is offered at all, beside the member's actions: an automation card only on an automation site. */
@@ -47,7 +48,7 @@ export function cardAllowed(
   kind: AiCardKind,
   site: CardSite,
 ): boolean {
-  if (kind === 'automation_off' && !site.automations) return false;
+  if ((kind === 'automation_off' || kind === 'automation_on') && !site.automations) return false;
   return AI_CARD_ACTIONS[kind].every((action) => decideAccess(access, action).allowed);
 }
 

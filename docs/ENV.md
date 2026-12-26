@@ -384,7 +384,7 @@ needs assistant access plus `integration.manage`. Proposal cards expire after
 10 minutes; saved receipts can be retried for 24 hours; proposal storage is
 pruned after one day. No extra provider key or model is involved.
 
-AI authoring generations allow up to 4,800 output tokens when automation tools
+AI authoring generations allow up to 6,000 output tokens when automation tools
 are enabled (ordinary chat stays at 1,200). Only `/ai/automations/revise`
 accepts up to 96 KiB JSON so a maximum 65 KiB flow definition and its envelope
 fit; other JSON endpoints retain 64 KiB.

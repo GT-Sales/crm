@@ -157,6 +157,7 @@ const flowStore: FlowStore = {
   create: unused,
   updateDetails: unused,
   setEnabled: unused,
+  turnOn: unused,
   archive: unused,
   restore: unused,
   getStats: unused,

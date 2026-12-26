@@ -89612,6 +89612,12 @@
                               "pattern": "^[a-z0-9_]+$"
                             }
                           },
+                          "stages": {
+                            "anyOf": [
+                              { "type": "array", "items": { "type": "string" } },
+                              { "type": "null" }
+                            ]
+                          },
                           "triggerKind": {
                             "anyOf": [
                               {
@@ -89714,6 +89720,7 @@
                           "activeVersion",
                           "hasDraft",
                           "leadTypes",
+                          "stages",
                           "triggerKind",
                           "rules",
                           "emails",
@@ -191978,6 +191985,30 @@
                                         },
                                         "required": ["kind", "automationKey"],
                                         "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": { "type": "string", "const": "automation_on" },
+                                          "automationKey": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "order_received",
+                                                  "sim_order_information_needed",
+                                                  "sim_order_dispatched",
+                                                  "sim_order_activated",
+                                                  "sim_order_cancelled",
+                                                  "mobility_activated"
+                                                ]
+                                              },
+                                              { "type": "string", "pattern": "^flow_[a-z0-9]{16}$" }
+                                            ]
+                                          }
+                                        },
+                                        "required": ["kind", "automationKey"],
+                                        "additionalProperties": false
                                       }
                                     ]
                                   },
@@ -192119,6 +192150,21 @@
                                       }
                                     },
                                     "required": ["name", "revision"],
+                                    "additionalProperties": false
+                                  },
+                                  "automationOnContext": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+                                      "revision": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "publishes": { "type": "boolean" },
+                                      "alreadyOn": { "type": "boolean" }
+                                    },
+                                    "required": ["name", "revision", "publishes", "alreadyOn"],
                                     "additionalProperties": false
                                   },
                                   "assigneeChoices": {
@@ -211268,6 +211314,30 @@
                           },
                           "required": ["kind", "automationKey"],
                           "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": { "type": "string", "const": "automation_on" },
+                            "automationKey": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "order_received",
+                                    "sim_order_information_needed",
+                                    "sim_order_dispatched",
+                                    "sim_order_activated",
+                                    "sim_order_cancelled",
+                                    "mobility_activated"
+                                  ]
+                                },
+                                { "type": "string", "pattern": "^flow_[a-z0-9]{16}$" }
+                              ]
+                            }
+                          },
+                          "required": ["kind", "automationKey"],
+                          "additionalProperties": false
                         }
                       ]
                     },
@@ -211367,6 +211437,21 @@
                         "revision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
                       },
                       "required": ["name", "revision"],
+                      "additionalProperties": false
+                    },
+                    "automationOnContext": {
+                      "type": "object",
+                      "properties": {
+                        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+                        "revision": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "publishes": { "type": "boolean" },
+                        "alreadyOn": { "type": "boolean" }
+                      },
+                      "required": ["name", "revision", "publishes", "alreadyOn"],
                       "additionalProperties": false
                     },
                     "assigneeChoices": {
@@ -211907,6 +211992,30 @@
                         },
                         "required": ["kind", "automationKey"],
                         "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": { "type": "string", "const": "automation_on" },
+                          "automationKey": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "order_received",
+                                  "sim_order_information_needed",
+                                  "sim_order_dispatched",
+                                  "sim_order_activated",
+                                  "sim_order_cancelled",
+                                  "mobility_activated"
+                                ]
+                              },
+                              { "type": "string", "pattern": "^flow_[a-z0-9]{16}$" }
+                            ]
+                          }
+                        },
+                        "required": ["kind", "automationKey"],
+                        "additionalProperties": false
                       }
                     ]
                   },
@@ -211954,7 +212063,8 @@
                         "lead_edit",
                         "template_email",
                         "lead_archive",
-                        "automation_off"
+                        "automation_off",
+                        "automation_on"
                       ]
                     },
                     "recordId": {
