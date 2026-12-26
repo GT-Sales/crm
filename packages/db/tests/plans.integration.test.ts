@@ -258,7 +258,7 @@ databaseTest('plans, leads.order_details, properties.website_visible and migrati
       admin`insert into app.plans (workspace_id, lead_type, name, price_minor)
             values (${WORKSPACE_2}, 'sim_order', 'Negative', -1)`,
       admin`insert into app.plans (workspace_id, lead_type, name, currency)
-            values (${WORKSPACE_2}, 'sim_order', 'Dollars', 'USD')`,
+            values (${WORKSPACE_2}, 'sim_order', 'Euros', 'EUR')`,
       admin`insert into app.plans (workspace_id, lead_type, name, billing_period)
             values (${WORKSPACE_2}, 'sim_order', 'Weekly', 'week')`,
       admin`insert into app.plans (workspace_id, lead_type, name)

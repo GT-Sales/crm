@@ -148,6 +148,9 @@ ENV.md and set on Railway, Coolify or GitHub.
   applied. Until then the page says it is not switched on and nothing is sent.
   _How:_ [RUNBOOKS/database.md](RUNBOOKS/database.md), then
   [RUNBOOKS/connected-apps.md](RUNBOOKS/connected-apps.md).
+- **US dollar plans**: migration 0077 (`plans.currency` may be CAD or USD) not
+  applied. Apply it before releasing the backend that offers the currency.
+  _How:_ [RUNBOOKS/database.md](RUNBOOKS/database.md).
 - **Migration 0048**. Not applied: the tool asked for the owner's confirmation
   and got no answer. Nothing breaks without it; a rescued Get Canada Sim order
   whose name or email is completed later is still not copied to the old admin.

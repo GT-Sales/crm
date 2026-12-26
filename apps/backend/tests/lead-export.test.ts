@@ -206,7 +206,7 @@ describe('buildLeadWorkbook', () => {
           { label: 'Created (UTC)' },
           { label: 'Arrival in Canada' },
           { label: 'Quantity' },
-          { label: 'Plan price (CAD)' },
+          { label: 'Plan price' },
         ],
         rows: [
           [
@@ -238,7 +238,7 @@ describe('buildLeadWorkbook', () => {
       'Created (UTC)',
       'Arrival in Canada',
       'Quantity',
-      'Plan price (CAD)',
+      'Plan price',
     ]);
     expect(sim.rows[0]?.every((header) => header?.bold === true)).toBe(true);
     expect(sim.frozenRows).toBe(1);

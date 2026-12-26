@@ -432,7 +432,7 @@ lead type. A **saved view** is one member's private copy of the inbox state
 (never the free-text search or the page), at most 30 per person per site.
 
 A **plan** is something a site sells, for one order lead type (`sim_order`,
-`internet` or `mobility`): name, price in cents (CAD), billing period
+`internet` or `mobility`): name, price in cents (CAD or USD), billing period
 (`one_time`, `month`, `30_days`, `90_days`, `year`), whether payment is
 required, required documents, a staff-only commission, custom values
 (**plan properties**, each with a _Show on website_ switch) and a position.

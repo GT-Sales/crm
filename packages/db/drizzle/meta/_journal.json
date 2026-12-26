@@ -540,6 +540,13 @@
       "when": 1798188276602,
       "tag": "0076_task_board_stages",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1798223157225,
+      "tag": "0077_plan_currency",
+      "breakpoints": true
     }
   ]
 }

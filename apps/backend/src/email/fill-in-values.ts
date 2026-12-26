@@ -1,5 +1,6 @@
 import {
   EMAIL_FILL_IN_KEYS,
+  formatPlanMoney,
   formatPropertyValue,
   type EmailFillInKey,
   type LeadOrder,
@@ -76,11 +77,11 @@ const PERIOD_SUFFIX: Readonly<Record<PlanSnapshot['billingPeriod'], string>> = {
   year: '/year',
 };
 
-const cad = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' });
-
-/** `$40.00/month`: the plan's price in Canadian dollars and its billing period. */
-export function formatPlanPrice(plan: Pick<PlanSnapshot, 'priceMinor' | 'billingPeriod'>): string {
-  return `${cad.format(plan.priceMinor / 100)}${PERIOD_SUFFIX[plan.billingPeriod]}`;
+/** `$40.00/month`: the plan's price in its currency and its billing period. */
+export function formatPlanPrice(
+  plan: Pick<PlanSnapshot, 'priceMinor' | 'currency' | 'billingPeriod'>,
+): string {
+  return `${formatPlanMoney(plan.priceMinor, plan.currency)}${PERIOD_SUFFIX[plan.billingPeriod]}`;
 }
 
 function text(value: unknown): string | undefined {
@@ -220,7 +221,7 @@ export function sampleFillInValues(
     address: '123 Sample Street, Toronto, ON M5V 2T6',
     'site name': site.siteName,
     plan: 'Rogers 60GB',
-    price: formatPlanPrice({ priceMinor: 4000, billingPeriod: 'month' }),
+    price: formatPlanPrice({ priceMinor: 4000, currency: 'CAD', billingPeriod: 'month' }),
     'SIM number': '+1 647 555 0123',
     courier: 'Canada Post',
     'tracking number': 'LX123456789CA',

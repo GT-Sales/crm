@@ -1767,7 +1767,7 @@ const billingPeriodList = sql.raw(
 
 /**
  * A site's plans, one order lead type each (`sim_order`, `internet`,
- * `mobility`): the built-in name, price (integer cents, CAD), billing period,
+ * `mobility`): the built-in name, price (integer cents, CAD or USD), billing period,
  * payment rule, active switch and required documents, plus the site's custom
  * plan properties in `custom_values` (`app.properties` with `object =
  * 'plan'`). An order keeps its own frozen copy of the plan in
@@ -1818,7 +1818,7 @@ export const plans = appSchema
       check('plans_lead_type_check', sql`${table.leadType} ~ '^[a-z0-9_]{1,64}$'`),
       check('plans_name_check', sql`length(btrim(${table.name})) between 1 and 120`),
       check('plans_price_minor_check', sql`${table.priceMinor} >= 0`),
-      check('plans_currency_check', sql`${table.currency} = 'CAD'`),
+      check('plans_currency_check', sql`${table.currency} in ('CAD', 'USD')`),
       check('plans_billing_period_check', sql`${table.billingPeriod} in (${billingPeriodList})`),
       check('plans_custom_values_check', sql`jsonb_typeof(${table.customValues}) = 'object'`),
       check(

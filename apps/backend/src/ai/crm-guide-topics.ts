@@ -285,7 +285,7 @@ export const CRM_GUIDE_TOPICS: readonly CrmGuideTopic[] = [
     body: text(
       'Settings → Plans lists the plans per kind of order. Adding and editing needs the Manager role (or owner).',
       '1. Press "Add plan" under the order kind, or "Edit" on a plan.',
-      '2. Set the name, "Price (CAD)", "Billing period", "Payment required", "Active" and the "Required documents".',
+      '2. Set the name, "Price", "Currency", "Billing period", "Payment required", "Active" and the "Required documents".',
       '3. Press "Save plan".',
       'Only active plans are offered on the website; turning a plan off asks first. Commission is set and seen by the owner only.',
       '"Plan properties" (top right) manages extra details kept on each plan and which ones the website shows.',

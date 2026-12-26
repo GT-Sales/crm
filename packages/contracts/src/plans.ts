@@ -17,7 +17,7 @@ import { leadPropertyValueSchema } from './workspace-leads';
  * Plans a site sells and the order details of a lead that orders one (spec
  * §5.3). A plan belongs to one site and one order lead type
  * (`orderLeadTypes`: `sim_order`, `internet`, `mobility`); its price is integer
- * cents in CAD. When a website submits a lead with a plan, and whenever staff
+ * cents in Canadian or US dollars (`planCurrencies`). When a website submits a lead with a plan, and whenever staff
  * change the plan, the backend freezes a copy of it on the lead
  * (`planSnapshotSchema`), so later price or name changes never rewrite an
  * order already taken.
@@ -86,12 +86,27 @@ export function commissionMinorOf(
   return Math.round((priceMinor * commission.rateBps * quantity) / PLAN_COMMISSION_RATE_MAX_BPS);
 }
 
+/** The currencies a plan may be priced in; a site normally uses one for all its plans. */
+export const planCurrencies = ['CAD', 'USD'] as const;
+export const planCurrencySchema = z.enum(planCurrencies);
+export type PlanCurrency = z.infer<typeof planCurrencySchema>;
+
+const planMoneyFormats: Record<PlanCurrency, Intl.NumberFormat> = {
+  CAD: new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }),
+  USD: new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'USD' }),
+};
+
+/** Whole cents of a plan's currency as staff read them: `$40.00`, or `US$35.00`. */
+export function formatPlanMoney(minor: number, currency: PlanCurrency): string {
+  return planMoneyFormats[currency].format(minor / 100);
+}
+
 export const planSchema = z.object({
   id: z.uuid(),
   leadType: orderLeadTypeSchema,
   name: planNameSchema,
   priceMinor: planPriceMinorSchema,
-  currency: z.literal('CAD'),
+  currency: planCurrencySchema,
   billingPeriod: billingPeriodSchema,
   paymentRequired: z.boolean(),
   active: z.boolean(),
@@ -121,14 +136,19 @@ export const createPlanRequestSchema = planSchema
     requiredDocuments: true,
   })
   .extend({
+    currency: planCurrencySchema.default('CAD'),
     active: z.boolean().default(true),
     customValues: z.record(propertyKeySchema, leadPropertyValueSchema).default({}),
     commission: planCommissionSchema.default(NO_PLAN_COMMISSION),
   })
   .strict();
 /** A parsed create; the commission may be left out by in-process callers (none). */
-export type CreatePlanRequest = Omit<z.infer<typeof createPlanRequestSchema>, 'commission'> & {
+export type CreatePlanRequest = Omit<
+  z.infer<typeof createPlanRequestSchema>,
+  'commission' | 'currency'
+> & {
   commission?: PlanCommission;
+  currency?: PlanCurrency;
 };
 export type CreatePlanRequestInput = z.input<typeof createPlanRequestSchema>;
 
@@ -142,6 +162,7 @@ export const updatePlanRequestSchema = z
     expectedVersion: z.number().int().positive(),
     name: planNameSchema.optional(),
     priceMinor: planPriceMinorSchema.optional(),
+    currency: planCurrencySchema.optional(),
     billingPeriod: billingPeriodSchema.optional(),
     paymentRequired: z.boolean().optional(),
     active: z.boolean().optional(),
@@ -185,7 +206,7 @@ export const planSnapshotSchema = z
     planId: z.uuid(),
     name: snapshotNameSchema,
     priceMinor: planPriceMinorSchema,
-    currency: z.literal('CAD'),
+    currency: planCurrencySchema,
     billingPeriod: billingPeriodSchema,
     paymentRequired: z.boolean(),
     requiredDocuments: planRequiredDocumentsSchema,
