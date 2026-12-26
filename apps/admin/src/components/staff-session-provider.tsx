@@ -13,6 +13,7 @@ import {
 import type { SiteBranding, StaffProfile, StaffWorkspace } from '@gt-sales/contracts';
 
 import { BackendError, getStaffWorkspaces } from '../lib/api';
+import { clearKeptAnswers } from '../lib/kept-answers';
 import { clearReferenceReads } from '../lib/reference-reads';
 import { e2eStaffBearer } from '../lib/e2e-session';
 import { getStaffAuth, isStaffAuthConfigured } from '../lib/supabase-auth';
@@ -103,6 +104,7 @@ export function StaffSessionProvider({ children }: { children: ReactNode }) {
       const requestGeneration = ++generation.current;
       pending.current = { token, userId, generation: requestGeneration };
       signedInUser.current = undefined;
+      clearKeptAnswers();
       setAccessToken(undefined);
       setEmail(undefined);
       setWorkspaces([]);
@@ -186,6 +188,7 @@ export function StaffSessionProvider({ children }: { children: ReactNode }) {
         void load(nextSession.access_token, nextSession.user?.id, nextSession.user?.email);
       } else {
         signedInUser.current = undefined;
+        clearKeptAnswers();
         setAccessToken(undefined);
         setEmail(undefined);
         setWorkspaces([]);
@@ -217,6 +220,7 @@ export function StaffSessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     ++generation.current;
     signedInUser.current = undefined;
+    clearKeptAnswers();
     setAccessToken(undefined);
     setEmail(undefined);
     setWorkspaces([]);

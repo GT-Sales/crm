@@ -645,6 +645,31 @@ describe('LeadsTable', () => {
       expect(await screen.findByRole('menu')).toBeTruthy();
     });
 
+    it('shows a picked stage before the save answers, and puts it back when refused', async () => {
+      mocks.updateStaffLead.mockReset();
+      let refuse: (error: unknown) => void = () => undefined;
+      mocks.updateStaffLead.mockReturnValue(
+        new Promise((_resolve, reject) => {
+          refuse = reject;
+        }),
+      );
+      render(<Selectable />);
+      fireEvent.pointerDown(
+        await screen.findByRole('button', { name: 'Change stage of Avery Example, now New' }),
+        { button: 0, ctrlKey: false },
+      );
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Contacted' }));
+      expect(
+        await screen.findByRole('button', {
+          name: 'Change stage of Avery Example, now Contacted',
+        }),
+      ).toBeTruthy();
+      refuse(new backend.BackendError('illegal_stage_move'));
+      expect(
+        await screen.findByRole('button', { name: 'Change stage of Avery Example, now New' }),
+      ).toBeTruthy();
+    });
+
     it('says why a move was refused', async () => {
       mocks.updateStaffLead.mockReset();
       mocks.updateStaffLead.mockRejectedValue(new backend.BackendError('illegal_stage_move'));

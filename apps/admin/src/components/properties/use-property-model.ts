@@ -13,6 +13,7 @@ import {
 } from '@gt-sales/contracts';
 
 import { getPropertyModel } from '../../lib/api';
+import { keptKey, keptPropertyModels } from '../../lib/kept-screens';
 import { errorReason } from '../../lib/use-resource';
 import { useStaffSession } from '../staff-session-provider';
 
@@ -100,7 +101,12 @@ export function usePropertyModel(
     token.current = accessToken;
   }, [accessToken]);
 
-  const [state, setState] = useState<ModelState>();
+  // What the last screen read stands in until this one's answer is here.
+  const [state, setState] = useState<ModelState | undefined>(() => {
+    const key = keptKey(workspaceId, object);
+    const model = key === undefined ? undefined : keptPropertyModels.peek(key);
+    return workspaceId !== undefined && model ? { workspaceId, model } : undefined;
+  });
   const latest = useRef(0);
 
   const load = useCallback(
@@ -113,7 +119,10 @@ export function usePropertyModel(
           object === 'plan'
             ? await getPropertyModel(credential, id, object)
             : await getPropertyModel(credential, id);
-        if (latest.current === request) setState({ workspaceId: id, model });
+        if (latest.current !== request) return;
+        const key = keptKey(id, object);
+        if (key !== undefined) keptPropertyModels.keep(key, model);
+        setState({ workspaceId: id, model });
       } catch (caught) {
         if (latest.current !== request) return;
         setState((previous) => ({

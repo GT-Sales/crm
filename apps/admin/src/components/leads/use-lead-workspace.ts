@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import type { AssignableMember } from '@gt-sales/contracts';
 
 import { listWorkspaceMembers } from '../../lib/api';
+import { keptKey, keptMembers } from '../../lib/kept-screens';
 import { useResource } from '../../lib/use-resource';
 import { useStaffSession } from '../staff-session-provider';
 
@@ -21,7 +22,10 @@ export function useLeadWorkspace(workspaceSlug: string) {
       accessToken && workspaceId ? () => listWorkspaceMembers(accessToken, workspaceId) : undefined,
     [accessToken, workspaceId],
   );
-  const members = useResource(loadMembers);
+  const members = useResource(loadMembers, undefined, {
+    store: keptMembers,
+    key: keptKey(workspaceId),
+  });
 
   return {
     workspaceId,

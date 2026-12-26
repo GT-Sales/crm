@@ -77,6 +77,7 @@ import { dateTimeLabel, dayLabel, followUpLabel, relativeTime } from '../../lib/
 import { downloadNavigation } from '../../lib/file-links';
 import { memberName } from '../../lib/people';
 import { describeError } from '../../lib/error-text';
+import { keptKey, keptLeads } from '../../lib/kept-screens';
 import { errorDetailList, errorReason, useResource } from '../../lib/use-resource';
 import { PropertySections } from '../properties/property-sections';
 import { usePropertyModel } from '../properties/use-property-model';
@@ -233,7 +234,10 @@ export function LeadRecordContent({
       accessToken && workspaceId ? () => getStaffLead(accessToken, workspaceId, leadId) : undefined,
     [accessToken, workspaceId, leadId],
   );
-  const record = useResource(load);
+  const record = useResource(load, undefined, {
+    store: keptLeads,
+    key: keptKey(workspaceId, leadId),
+  });
   const [saving, setSaving] = useState(false);
   const opening = useRef<string>(undefined);
   // The caller hears of each saved change; its callback may change every render.
@@ -412,12 +416,23 @@ export function LeadRecordContent({
     if (!accessToken || !workspaceId) return undefined;
     setSaving(true);
     setMessage(undefined);
+    // Stage and assignee answer the click; the saved lead replaces them, and a
+    // refused change springs back.
+    const show = (change: Partial<Pick<typeof lead, 'stage' | 'assignedActorId'>>) =>
+      record.mutate((current) => ({ ...current, lead: { ...current.lead, ...change } }));
+    const quick = {
+      ...(body.stage !== undefined ? { stage: body.stage } : {}),
+      ...(body.assignedActorId !== undefined ? { assignedActorId: body.assignedActorId } : {}),
+    };
+    const isQuick = Object.keys(quick).length > 0;
+    if (isQuick) show(quick);
     try {
       const result = await updateStaffLead(accessToken, workspaceId, leadId, body);
       applyUpdate(result);
       setEditingContact(false);
       return result;
     } catch (error) {
+      if (isQuick) show({ stage: lead.stage, assignedActorId: lead.assignedActorId });
       const code = errorReason(error);
       if (code === 'version_conflict' && body.contact) {
         // #89: the editor stays open with the typing; the reload shows what is saved now.

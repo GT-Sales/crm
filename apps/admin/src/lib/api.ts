@@ -780,6 +780,15 @@ export async function getJobApplication(
   return client(accessToken).staff.getJobApplication(workspaceId, applicationId);
 }
 
+/** The same read ahead of a click: it leaves the loading bar alone. */
+export async function readJobApplicationAhead(
+  accessToken: string,
+  workspaceId: string,
+  applicationId: string,
+): Promise<JobApplicationResponse> {
+  return client(accessToken, { quiet: true }).staff.getJobApplication(workspaceId, applicationId);
+}
+
 export async function updateJobApplicationStage(
   accessToken: string,
   workspaceId: string,

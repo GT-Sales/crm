@@ -28,6 +28,7 @@ import {
 } from '../../lib/api';
 import { addDays, todayDay } from '../../lib/dates';
 import { describeError } from '../../lib/error-text';
+import { keptKey, keptTasks } from '../../lib/kept-screens';
 import { useResource, type Resource } from '../../lib/use-resource';
 import { TaskComposer, type NewTask, type TaskLeadRef } from '../tasks/task-composer';
 import { TaskRow } from './lead-tasks';
@@ -194,7 +195,10 @@ export function MyTasks({ workspaceSlug }: { workspaceSlug: string }) {
       return result;
     };
   }, [loadPage]);
-  const tasks = useResource(load);
+  const tasks = useResource(load, undefined, {
+    store: keptTasks,
+    key: keptKey(workspaceId, 'active', scope),
+  });
   const loadPageRef = useRef(loadPage);
   loadPageRef.current = loadPage;
   const doneSince = addDays(today, -DONE_WINDOW_DAYS);
@@ -212,7 +216,10 @@ export function MyTasks({ workspaceSlug }: { workspaceSlug: string }) {
         : undefined,
     [accessToken, workspaceId, scope, view, doneSince],
   );
-  const done = useResource(loadDone);
+  const done = useResource(loadDone, undefined, {
+    store: keptTasks,
+    key: view === 'board' ? keptKey(workspaceId, 'done', scope, doneSince) : undefined,
+  });
   const { reload } = tasks;
   const { reload: reloadDone } = done;
   useEffect(() => {

@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => {
     updateJobPosting: vi.fn(),
     listJobApplications: vi.fn(),
     getJobApplication: vi.fn(),
+    readJobApplicationAhead: vi.fn(),
     updateJobApplicationStage: vi.fn(),
     addJobApplicationNote: vi.fn(),
     createJobApplicationFileLink: vi.fn(),
@@ -41,6 +42,7 @@ vi.mock('../../lib/api', () => ({
   updateJobPosting: mocks.updateJobPosting,
   listJobApplications: mocks.listJobApplications,
   getJobApplication: mocks.getJobApplication,
+  readJobApplicationAhead: mocks.readJobApplicationAhead,
   updateJobApplicationStage: mocks.updateJobApplicationStage,
   addJobApplicationNote: mocks.addJobApplicationNote,
   createJobApplicationFileLink: mocks.createJobApplicationFileLink,
@@ -154,9 +156,49 @@ describe('HiringPage', () => {
     expect(screen.getByRole('link', { name: summary.email }).getAttribute('href')).toBe(
       `mailto:${summary.email}`,
     );
-    expect(screen.getByText(detail.screeningQuestion!)).toBeTruthy();
+    expect(await screen.findByText(detail.screeningQuestion!)).toBeTruthy();
     expect(screen.getByText('Two years of telesales.')).toBeTruthy();
     expect(mocks.getJobApplication).toHaveBeenCalledWith('staff-token', WORKSPACE, APP);
+  });
+
+  it('opens with the name and stage from its row while the rest is still on its way', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    mocks.getJobApplication.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    render(<HiringPage workspaceSlug="getcanadasim" />);
+    fireEvent.click(await screen.findByRole('button', { name: summary.fullName }));
+    expect(screen.getByRole('heading', { name: summary.fullName })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'New' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByText('Two years of telesales.')).toBeNull();
+    answer({ application: detail, requestId: 'r' });
+    expect(await screen.findByText('Two years of telesales.')).toBeTruthy();
+  });
+
+  it('shows a picked stage and a new note at once, and puts them back when refused', async () => {
+    let refuse: (error: unknown) => void = () => undefined;
+    const held = () => new Promise((_resolve, reject) => (refuse = reject));
+    render(<HiringPage workspaceSlug="getcanadasim" />);
+    fireEvent.click(await screen.findByRole('button', { name: summary.fullName }));
+    await screen.findByText('Two years of telesales.');
+    const pressed = (name: string) =>
+      screen.getByRole('button', { name }).getAttribute('aria-pressed');
+
+    mocks.updateJobApplicationStage.mockImplementation(held);
+    fireEvent.click(screen.getByRole('button', { name: 'Shortlisted' }));
+    expect(pressed('Shortlisted')).toBe('true');
+    expect(pressed('New')).toBe('false');
+    refuse(new mocks.FakeBackendError('internal_error'));
+    await waitFor(() => expect(pressed('New')).toBe('true'));
+    expect(screen.getByRole('alert')).toBeTruthy();
+
+    mocks.addJobApplicationNote.mockImplementation(held);
+    const box = screen.getByRole('textbox', { name: 'New note' });
+    fireEvent.change(box, { target: { value: 'Call on Sunday' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    expect(screen.getByText('Call on Sunday').closest('li')).toBeTruthy();
+    expect(screen.getByText('Saving…')).toBeTruthy();
+    refuse(new mocks.FakeBackendError('internal_error'));
+    await waitFor(() => expect(screen.getByDisplayValue('Call on Sunday')).toBeTruthy());
+    expect(screen.queryByText('Saving…')).toBeNull();
   });
 
   it.each(['application/pdf', 'image/jpeg'] as const)(
@@ -284,6 +326,10 @@ describe('HiringPage', () => {
     fireEvent.change(await screen.findByRole('combobox', { name: 'Stage for Rahim Uddin' }), {
       target: { value: 'shortlisted' },
     });
+    // The card is in its new column before the save has answered.
+    expect(
+      within(screen.getByRole('region', { name: 'Shortlisted' })).getByText('Rahim Uddin'),
+    ).toBeTruthy();
     await waitFor(() =>
       expect(mocks.updateJobApplicationStage).toHaveBeenCalledWith('staff-token', WORKSPACE, APP, {
         stage: 'shortlisted',

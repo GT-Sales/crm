@@ -3,6 +3,7 @@ import { act, cleanup } from '@testing-library/react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, vi } from 'vitest';
 
+import { clearKeptAnswers } from './src/lib/kept-answers';
 import { clearToasts, Toaster } from './src/lib/toast';
 
 // jsdom has no ResizeObserver; Radix controls (checkbox, dialog) measure with it.
@@ -37,6 +38,8 @@ mountToaster();
 
 afterEach(() => {
   cleanup();
+  // What one test's screen showed must not open the next one's.
+  clearKeptAnswers();
   act(() => {
     clearToasts();
     toasterRoot.unmount();

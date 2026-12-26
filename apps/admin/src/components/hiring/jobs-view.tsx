@@ -22,6 +22,7 @@ import {
 
 import { BackendError, createJobPosting, listJobPostings, updateJobPosting } from '../../lib/api';
 import { describeError } from '../../lib/error-text';
+import { keptJobs, keptKey } from '../../lib/kept-screens';
 import { useResource } from '../../lib/use-resource';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
 import { EmptyState } from '../affect/empty-state-clean';
@@ -70,7 +71,7 @@ export function JobsView({
     () => (accessToken ? () => listJobPostings(accessToken, workspaceId) : undefined),
     [accessToken, workspaceId],
   );
-  const jobs = useResource(load);
+  const jobs = useResource(load, undefined, { store: keptJobs, key: keptKey(workspaceId) });
   const [editing, setEditing] = useState<{ job?: JobPosting }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();

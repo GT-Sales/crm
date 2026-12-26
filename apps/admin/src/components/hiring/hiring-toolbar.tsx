@@ -9,6 +9,7 @@ import {
 } from '@gt-sales/contracts';
 import { Button, NativeSelect, Popover, PopoverTrigger, TabsList, TabsTrigger } from '@gt-sales/ui';
 import { listJobPostings } from '../../lib/api';
+import { keptJobs, keptKey } from '../../lib/kept-screens';
 import { useResource } from '../../lib/use-resource';
 import { MenuPanel } from '../crm/menu';
 import {
@@ -46,7 +47,10 @@ export function HiringToolbar({
         : undefined,
     [accessToken, showApplicationControls, workspaceId],
   );
-  const { data } = useResource(loadJobs);
+  const { data } = useResource(loadJobs, undefined, {
+    store: keptJobs,
+    key: keptKey(workspaceId),
+  });
   const jobs = data?.jobs ?? [];
   const { job, flagged } = filters;
   const stage = view === 'table' ? filters.stage : undefined;

@@ -44,10 +44,12 @@ import {
 } from '../../lib/api';
 import { describeError } from '../../lib/error-text';
 import { downloadNavigation } from '../../lib/file-links';
+import { keptApplications, keptKey } from '../../lib/kept-screens';
 import { useResource } from '../../lib/use-resource';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
 import { useStaffSession } from '../staff-session-provider';
 import { stageVariant } from './applications-view';
+import { saveStage } from './stage-moves';
 
 const dateFormat = new Intl.DateTimeFormat('en-CA', { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -61,10 +63,14 @@ function sizeLabel(bytes: number): string {
  * One application: contact, answers, the CV and voice note, the stage, notes
  * and the same person's other applications. File links are short-lived and
  * fetched when asked for, never kept in the list.
+ *
+ * Opened from the list, its row (`summary`) fills in who it is and the stage
+ * at once; the answers, files and notes follow when they arrive.
  */
 export function ApplicationDetail({
   workspaceId,
   applicationId,
+  summary,
   onChange,
   onOpen,
   onErased,
@@ -73,6 +79,7 @@ export function ApplicationDetail({
   fullPage?: boolean;
   workspaceId: string;
   applicationId: string;
+  summary?: JobApplicationSummary | undefined;
   onChange?(summary: JobApplicationSummary): void;
   onOpen(id: string): void;
   /** After an erasure request is carried out: the list drops it and the panel closes. */
@@ -84,56 +91,81 @@ export function ApplicationDetail({
       accessToken ? () => getJobApplication(accessToken, workspaceId, applicationId) : undefined,
     [accessToken, workspaceId, applicationId],
   );
-  const resource = useResource(load);
+  const resource = useResource(load, undefined, {
+    store: keptApplications,
+    key: keptKey(workspaceId, applicationId),
+  });
   const [actionError, setActionError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState('');
   const [confirmErase, setConfirmErase] = useState(false);
 
+  const [note, setNote] = useState('');
+  // A note on its way, in the list at once.
+  const [savingNote, setSavingNote] = useState<string>();
+  // The stage just picked, shown until the application comes back with it.
+  const [picked, setPicked] = useState<JobApplicationStage>();
+
   const application = resource.data?.application;
+  // A move made on the board since the application was read is on its row first.
+  const head: JobApplicationSummary | undefined =
+    application && summary && summary.version >= application.version
+      ? { ...application, stage: summary.stage, version: summary.version }
+      : (application ?? summary);
+  const headVersion = head?.version;
+  useEffect(() => setPicked(undefined), [headVersion]);
+  const shownStage = picked ?? head?.stage;
 
   const replace = useCallback(
     (next: JobApplicationDetail) => {
-      resource.mutate((current) => ({ ...current, application: next }));
+      resource.mutate((current) => {
+        // A note's answer can be older than a stage saved meanwhile.
+        const { stage, version } = current.application;
+        return {
+          ...current,
+          application: version > next.version ? { ...next, stage, version } : next,
+        };
+      });
       onChange?.(next);
     },
     [resource, onChange],
   );
 
   const setStage = async (stage: JobApplicationStage) => {
-    if (!accessToken || !application || application.stage === stage) return;
-    setBusy(true);
+    if (!accessToken || !head || shownStage === stage) return;
+    setPicked(stage);
     setActionError(undefined);
     try {
-      const answer = await updateJobApplicationStage(accessToken, workspaceId, application.id, {
-        stage,
-        version: application.version,
-      });
-      replace(answer.application);
+      const saved = await saveStage(head, stage, (body) =>
+        updateJobApplicationStage(accessToken, workspaceId, applicationId, body),
+      );
+      if (!saved) return;
+      replace(saved);
+      setPicked(undefined);
     } catch (error) {
+      setPicked(undefined);
       setActionError(
         error instanceof BackendError && error.code === 'version_conflict'
           ? 'Someone else changed this application. The latest version is loaded; try again.'
           : describeError(error, 'change the stage'),
       );
       await resource.reload();
-    } finally {
-      setBusy(false);
     }
   };
 
   const saveNote = async () => {
-    if (!accessToken || !application || note.trim() === '') return;
-    setBusy(true);
+    if (!accessToken || !application || savingNote !== undefined || note.trim() === '') return;
+    setSavingNote(note);
+    setNote('');
     setActionError(undefined);
     try {
       const answer = await addJobApplicationNote(accessToken, workspaceId, application.id, note);
       replace(answer.application);
-      setNote('');
     } catch (error) {
+      // The words go back in the box, ahead of anything typed since.
+      setNote((typed) => (typed === '' ? note : `${note}\n${typed}`));
       setActionError(describeError(error, 'save the note'));
     } finally {
-      setBusy(false);
+      setSavingNote(undefined);
     }
   };
 
@@ -157,11 +189,10 @@ export function ApplicationDetail({
       </p>
     );
   }
-  if (!application) return <LoadingSkeleton label="Loading the application…" variant="record" />;
+  if (!head) return <LoadingSkeleton label="Loading the application…" variant="record" />;
 
-  const cv = application.files.find((file) => file.documentType === 'cv');
-  const voice = application.files.find((file) => file.documentType === 'voice_note');
-  const answers = application.answers;
+  const cv = application?.files.find((file) => file.documentType === 'cv');
+  const voice = application?.files.find((file) => file.documentType === 'voice_note');
 
   const Heading = fullPage ? 'h1' : 'h3';
   const SectionHeading = fullPage ? 'h2' : 'h4';
@@ -176,36 +207,34 @@ export function ApplicationDetail({
       <section className="flex flex-col gap-3">
         <div className="space-y-1">
           <Heading className="text-2xl leading-tight font-semibold tracking-tight wrap-anywhere">
-            {application.fullName}
+            {head.fullName}
           </Heading>
-          <p className="font-medium wrap-anywhere">{application.jobTitle}</p>
+          <p className="font-medium wrap-anywhere">{head.jobTitle}</p>
           <p className="text-xs text-muted-foreground">
             Applied{' '}
-            <time dateTime={application.submittedAt}>
-              {dateFormat.format(new Date(application.submittedAt))}
-            </time>
+            <time dateTime={head.submittedAt}>{dateFormat.format(new Date(head.submittedAt))}</time>
           </p>
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-2 rounded-lg border bg-muted/30 px-3 py-2.5 text-[13px]">
           <a
             className="inline-flex min-w-0 items-start gap-2 underline-offset-4 hover:underline"
-            href={`mailto:${application.email}`}
+            href={`mailto:${head.email}`}
           >
             <MailIcon
               aria-hidden="true"
               className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
             />
-            <span className="wrap-anywhere">{application.email}</span>
+            <span className="wrap-anywhere">{head.email}</span>
           </a>
           <a
             className="inline-flex min-w-0 items-start gap-2 underline-offset-4 hover:underline"
-            href={`tel:${application.phone.replace(/[^+0-9]/g, '')}`}
+            href={`tel:${head.phone.replace(/[^+0-9]/g, '')}`}
           >
             <PhoneIcon
               aria-hidden="true"
               className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
             />
-            <span className="wrap-anywhere">{application.phone}</span>
+            <span className="wrap-anywhere">{head.phone}</span>
           </a>
         </div>
       </section>
@@ -217,9 +246,8 @@ export function ApplicationDetail({
             <Button
               key={stage}
               size="sm"
-              variant={application.stage === stage ? 'default' : 'outline'}
-              aria-pressed={application.stage === stage}
-              disabled={busy}
+              variant={shownStage === stage ? 'default' : 'outline'}
+              aria-pressed={shownStage === stage}
               onClick={() => void setStage(stage)}
             >
               {JOB_APPLICATION_STAGE_LABELS[stage]}
@@ -234,178 +262,210 @@ export function ApplicationDetail({
         </p>
       ) : null}
 
-      <section className="flex flex-col gap-3">
-        <SectionHeading className="font-semibold">Answers</SectionHeading>
-        <div className="grid gap-3 rounded-lg border bg-muted/20 p-3">
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {application.screeningQuestion ? (
-              <div>
-                <dt className="text-xs text-muted-foreground">Screening</dt>
-                <dd className="mt-1">
-                  <Badge variant={answers.screeningAnswer === 'no' ? 'destructive' : 'secondary'}>
-                    {answers.screeningAnswer === 'no' ? (
-                      <>
-                        <FlagIcon aria-hidden="true" className="size-3" />
-                        No
-                      </>
-                    ) : answers.screeningAnswer === 'yes' ? (
-                      'Yes'
-                    ) : (
-                      'Not given'
-                    )}
-                  </Badge>
-                </dd>
-              </div>
-            ) : null}
-            <div>
-              <dt className="text-xs text-muted-foreground">Availability</dt>
-              <dd className="mt-0.5 font-medium">
-                {answers.availability
-                  ? APPLICATION_AVAILABILITY_LABELS[answers.availability]
-                  : 'Not given'}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">Can join</dt>
-              <dd className="mt-0.5 font-medium">
-                {APPLICATION_JOIN_WHEN_LABELS[answers.joinWhen]}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">Heard about us</dt>
-              <dd className="mt-0.5 font-medium">
-                {APPLICATION_HEARD_FROM_LABELS[answers.heardFrom]}
-              </dd>
-            </div>
-          </dl>
-          {application.screeningQuestion ? (
-            // The question they answered, as they saw it: folded away until asked for.
-            <details className="text-xs text-muted-foreground">
-              <summary className="w-fit cursor-pointer hover:text-foreground">
-                Show the screening question
-              </summary>
-              <p className="mt-1 wrap-anywhere text-foreground">{application.screeningQuestion}</p>
-            </details>
-          ) : null}
-          <dl className="border-t pt-3">
-            <dt className="text-xs text-muted-foreground">Skills and experience</dt>
-            <dd
-              className={
-                answers.skills
-                  ? 'mt-0.5 wrap-anywhere whitespace-pre-wrap'
-                  : 'mt-0.5 text-muted-foreground'
-              }
-            >
-              {answers.skills || 'Not given'}
-            </dd>
-          </dl>
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-2">
-        <SectionHeading className="font-semibold">Files</SectionHeading>
-        {cv ? (
-          <FileRow workspaceId={workspaceId} applicationId={application.id} file={cv} label="CV" />
-        ) : (
-          <p className="text-muted-foreground">No CV.</p>
-        )}
-        {voice ? (
-          <VoiceNote workspaceId={workspaceId} applicationId={application.id} file={voice} />
-        ) : (
-          <p className="text-muted-foreground">No voice note.</p>
-        )}
-      </section>
-
-      {application.alsoApplied.length > 0 ? (
-        <section className="flex flex-col gap-2">
-          <SectionHeading className="font-semibold">Also applied for</SectionHeading>
-          <ul className="flex flex-col gap-1">
-            {application.alsoApplied.map((other) => (
-              <li key={other.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <button
-                  type="button"
-                  className="text-left wrap-anywhere underline-offset-4 hover:underline"
-                  onClick={() => onOpen(other.id)}
+      {application ? (
+        <>
+          <section className="flex flex-col gap-3">
+            <SectionHeading className="font-semibold">Answers</SectionHeading>
+            <div className="grid gap-3 rounded-lg border bg-muted/20 p-3">
+              <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {application.screeningQuestion ? (
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Screening</dt>
+                    <dd className="mt-1">
+                      <Badge
+                        variant={
+                          application.answers.screeningAnswer === 'no' ? 'destructive' : 'secondary'
+                        }
+                      >
+                        {application.answers.screeningAnswer === 'no' ? (
+                          <>
+                            <FlagIcon aria-hidden="true" className="size-3" />
+                            No
+                          </>
+                        ) : application.answers.screeningAnswer === 'yes' ? (
+                          'Yes'
+                        ) : (
+                          'Not given'
+                        )}
+                      </Badge>
+                    </dd>
+                  </div>
+                ) : null}
+                <div>
+                  <dt className="text-xs text-muted-foreground">Availability</dt>
+                  <dd className="mt-0.5 font-medium">
+                    {application.answers.availability
+                      ? APPLICATION_AVAILABILITY_LABELS[application.answers.availability]
+                      : 'Not given'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Can join</dt>
+                  <dd className="mt-0.5 font-medium">
+                    {APPLICATION_JOIN_WHEN_LABELS[application.answers.joinWhen]}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Heard about us</dt>
+                  <dd className="mt-0.5 font-medium">
+                    {APPLICATION_HEARD_FROM_LABELS[application.answers.heardFrom]}
+                  </dd>
+                </div>
+              </dl>
+              {application.screeningQuestion ? (
+                // The question they answered, as they saw it: folded away until asked for.
+                <details className="text-xs text-muted-foreground">
+                  <summary className="w-fit cursor-pointer hover:text-foreground">
+                    Show the screening question
+                  </summary>
+                  <p className="mt-1 wrap-anywhere text-foreground">
+                    {application.screeningQuestion}
+                  </p>
+                </details>
+              ) : null}
+              <dl className="border-t pt-3">
+                <dt className="text-xs text-muted-foreground">Skills and experience</dt>
+                <dd
+                  className={
+                    application.answers.skills
+                      ? 'mt-0.5 wrap-anywhere whitespace-pre-wrap'
+                      : 'mt-0.5 text-muted-foreground'
+                  }
                 >
-                  {other.jobTitle}
-                </button>
-                <span className="text-muted-foreground">
-                  {dateFormat.format(new Date(other.submittedAt))}
-                </span>
-                <Badge variant={stageVariant(other.stage)}>
-                  {JOB_APPLICATION_STAGE_LABELS[other.stage]}
-                </Badge>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+                  {application.answers.skills || 'Not given'}
+                </dd>
+              </dl>
+            </div>
+          </section>
 
-      <section className="flex flex-col gap-2">
-        <SectionHeading className="font-semibold">Notes</SectionHeading>
-        {application.notes.length === 0 ? (
-          <p className="text-muted-foreground">No notes yet.</p>
-        ) : (
-          <ul className="flex flex-col gap-3">
-            {application.notes.map((item) => (
-              <li key={item.id} className="rounded-md border p-2">
-                <p className="wrap-anywhere whitespace-pre-wrap">{item.body}</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {item.authorName ?? 'A former member'} ·{' '}
-                  {dateFormat.format(new Date(item.createdAt))}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-        <label className="sr-only" htmlFor="application-note">
-          New note
-        </label>
-        <Textarea
-          id="application-note"
-          placeholder="Add a note for the team"
-          maxLength={4000}
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-        />
-        <div>
-          <Button size="sm" disabled={busy || note.trim() === ''} onClick={() => void saveNote()}>
-            Add note
-          </Button>
-        </div>
-      </section>
+          <section className="flex flex-col gap-2">
+            <SectionHeading className="font-semibold">Files</SectionHeading>
+            {cv ? (
+              <FileRow
+                workspaceId={workspaceId}
+                applicationId={application.id}
+                file={cv}
+                label="CV"
+              />
+            ) : (
+              <p className="text-muted-foreground">No CV.</p>
+            )}
+            {voice ? (
+              <VoiceNote workspaceId={workspaceId} applicationId={application.id} file={voice} />
+            ) : (
+              <p className="text-muted-foreground">No voice note.</p>
+            )}
+          </section>
 
-      <section className="flex flex-col gap-2 border-t pt-4">
-        <SectionHeading className="font-semibold">Erase on request</SectionHeading>
-        <p className="text-xs text-muted-foreground">Consent: {application.consentVersion}</p>
-        {confirmErase ? (
-          <>
-            <p>
-              This permanently deletes {application.fullName}’s application: answers, notes, CV,
-              voice note and any unsent email. It cannot be undone.
-            </p>
-            <div className="flex gap-2">
-              <Button size="sm" variant="destructive" disabled={busy} onClick={() => void erase()}>
-                Erase permanently
-              </Button>
+          {application.alsoApplied.length > 0 ? (
+            <section className="flex flex-col gap-2">
+              <SectionHeading className="font-semibold">Also applied for</SectionHeading>
+              <ul className="flex flex-col gap-1">
+                {application.alsoApplied.map((other) => (
+                  <li key={other.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <button
+                      type="button"
+                      className="text-left wrap-anywhere underline-offset-4 hover:underline"
+                      onClick={() => onOpen(other.id)}
+                    >
+                      {other.jobTitle}
+                    </button>
+                    <span className="text-muted-foreground">
+                      {dateFormat.format(new Date(other.submittedAt))}
+                    </span>
+                    <Badge variant={stageVariant(other.stage)}>
+                      {JOB_APPLICATION_STAGE_LABELS[other.stage]}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          <section className="flex flex-col gap-2">
+            <SectionHeading className="font-semibold">Notes</SectionHeading>
+            {application.notes.length === 0 && savingNote === undefined ? (
+              <p className="text-muted-foreground">No notes yet.</p>
+            ) : (
+              <ul className="flex flex-col gap-3">
+                {savingNote === undefined ? null : (
+                  <li className="rounded-md border p-2 text-muted-foreground" aria-busy="true">
+                    <p className="wrap-anywhere whitespace-pre-wrap">{savingNote}</p>
+                    <p className="mt-1 text-xs">Saving…</p>
+                  </li>
+                )}
+                {application.notes.map((item) => (
+                  <li key={item.id} className="rounded-md border p-2">
+                    <p className="wrap-anywhere whitespace-pre-wrap">{item.body}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {item.authorName ?? 'A former member'} ·{' '}
+                      {dateFormat.format(new Date(item.createdAt))}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <label className="sr-only" htmlFor="application-note">
+              New note
+            </label>
+            <Textarea
+              id="application-note"
+              placeholder="Add a note for the team"
+              maxLength={4000}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+            />
+            <div>
               <Button
                 size="sm"
-                variant="outline"
-                disabled={busy}
-                onClick={() => setConfirmErase(false)}
+                disabled={busy || savingNote !== undefined || note.trim() === ''}
+                onClick={() => void saveNote()}
               >
-                Cancel
+                Add note
               </Button>
             </div>
-          </>
-        ) : (
-          <div>
-            <Button size="sm" variant="outline" onClick={() => setConfirmErase(true)}>
-              Erase application…
-            </Button>
-          </div>
-        )}
-      </section>
+          </section>
+
+          <section className="flex flex-col gap-2 border-t pt-4">
+            <SectionHeading className="font-semibold">Erase on request</SectionHeading>
+            <p className="text-xs text-muted-foreground">Consent: {application.consentVersion}</p>
+            {confirmErase ? (
+              <>
+                <p>
+                  This permanently deletes {application.fullName}’s application: answers, notes, CV,
+                  voice note and any unsent email. It cannot be undone.
+                </p>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    disabled={busy}
+                    onClick={() => void erase()}
+                  >
+                    Erase permanently
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => setConfirmErase(false)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <div>
+                <Button size="sm" variant="outline" onClick={() => setConfirmErase(true)}>
+                  Erase application…
+                </Button>
+              </div>
+            )}
+          </section>
+        </>
+      ) : (
+        <LoadingSkeleton label="Loading the application…" variant="record" />
+      )}
     </div>
   );
 }

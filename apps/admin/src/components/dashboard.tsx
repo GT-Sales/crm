@@ -36,6 +36,14 @@ import {
   listWorkspaceMembers,
 } from '../lib/api';
 import { dueTone, followUpLabel, todayDay } from '../lib/dates';
+import {
+  keptAnalytics,
+  keptKey,
+  keptLeadSummaries,
+  keptMembers,
+  keptPlans,
+  keptTasks,
+} from '../lib/kept-screens';
 import { memberName } from '../lib/people';
 import { busiest } from '../lib/stats-windows';
 import { describeError } from '../lib/error-text';
@@ -117,7 +125,10 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
         : undefined,
     [accessToken, workspaceId],
   );
-  const summary = useResource(loadSummary);
+  const summary = useResource(loadSummary, undefined, {
+    store: keptLeadSummaries,
+    key: keptKey(workspaceId, 'dashboard'),
+  });
   const types = useMemo(
     () => (summary.data?.types ?? []).map((entry) => entry.leadType),
     [summary.data],
@@ -135,7 +146,11 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
       accessToken && workspaceId ? () => listWorkspaceMembers(accessToken, workspaceId) : undefined,
     [accessToken, workspaceId],
   );
-  const members = useResource(loadMembers).data?.members ?? [];
+  const members =
+    useResource(loadMembers, undefined, {
+      store: keptMembers,
+      key: keptKey(workspaceId),
+    }).data?.members ?? [];
   const loadPlans = useMemo(
     () =>
       accessToken && workspaceId
@@ -143,7 +158,11 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
         : undefined,
     [accessToken, workspaceId],
   );
-  const plans = useResource(loadPlans).data?.plans ?? [];
+  const plans =
+    useResource(loadPlans, undefined, {
+      store: keptPlans,
+      key: keptKey(workspaceId, 'with-inactive'),
+    }).data?.plans ?? [];
   const firstName = members
     .find((member) => member.isSelf)
     ?.displayName?.trim()
@@ -179,7 +198,10 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
         : undefined,
     [accessToken, workspaceId, typeReady, query],
   );
-  const analytics = useResource(loadAnalytics);
+  const analytics = useResource(loadAnalytics, undefined, {
+    store: keptAnalytics,
+    key: keptKey(workspaceId, query),
+  });
   // Loaded here, not in the card: the card is drawn inside the skeleton and
   // then in the page, and must not ask again when it moves.
   const followUps = useFollowUpsDue(workspaceSlug);
@@ -874,7 +896,10 @@ function useFollowUpsDue(workspaceSlug: string) {
         : undefined,
     [accessToken, workspaceId, today],
   );
-  return useResource(load);
+  return useResource(load, undefined, {
+    store: keptTasks,
+    key: keptKey(workspaceId, 'follow-ups', today),
+  });
 }
 
 function FollowUpsDue({

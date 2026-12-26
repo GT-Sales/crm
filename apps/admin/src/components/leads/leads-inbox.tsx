@@ -65,6 +65,7 @@ import { todayDay } from '../../lib/dates';
 import { replaceAddress } from '../../lib/shallow-url';
 import { memberName } from '../../lib/people';
 import { describeError } from '../../lib/error-text';
+import { keptKey, keptLeadSummaries } from '../../lib/kept-screens';
 import { useResource } from '../../lib/use-resource';
 import { MenuItem, MenuPanel } from '../crm/menu';
 import { SidePanel } from '../crm/side-panel';
@@ -208,7 +209,10 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
         : undefined,
     [accessToken, workspaceId, today],
   );
-  const summary = useResource(loadSummary);
+  const summary = useResource(loadSummary, undefined, {
+    store: keptLeadSummaries,
+    key: keptKey(workspaceId, 'inbox', today),
+  });
   const types = summary.data?.types ?? [];
   const tabTypes = [...types].sort(
     (a, b) => Number(b.leadType === 'sim_order') - Number(a.leadType === 'sim_order'),

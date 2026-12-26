@@ -46,6 +46,7 @@ import { getLeadBoard, updateStaffLead } from '../../lib/api';
 import { dueLabel, dueTone, relativeTime } from '../../lib/dates';
 import { assigneeName } from '../../lib/people';
 import { describeError } from '../../lib/error-text';
+import { keptKey, keptLeadBoards } from '../../lib/kept-screens';
 import { errorReason, useResource } from '../../lib/use-resource';
 import type { InboxQuery } from './inbox-query';
 import {
@@ -232,7 +233,11 @@ export function LeadsBoard({
             }),
     [waiting, accessToken, workspaceId, query.type, query.assignee, query.q, query.where],
   );
-  const board = useResource(load);
+  // Closing a lead that was changed draws the board anew: it keeps its cards meanwhile.
+  const board = useResource(load, undefined, {
+    store: keptLeadBoards,
+    key: keptKey(workspaceId, query.type, query.assignee, query.q, query.where),
+  });
   useEffect(() => {
     if (board.data) onReady?.();
   }, [board.data, onReady]);
