@@ -32,7 +32,7 @@ import {
   type FlowNode,
   type FlowSlot,
 } from './flow-layout';
-import { STEP_CHOICES, StepFooter, StepPicker, type FlowStepsEditor } from './flow-steps';
+import { STEP_CHOICES, StepFooter, StepPicker, branchOf, type FlowStepsEditor } from './flow-steps';
 import {
   campaignRulesText,
   describeCondition,
@@ -128,6 +128,7 @@ function NodeCard({
   selected: boolean;
   onSelect: (() => void) | undefined;
 }): JSX.Element {
+  const side = branchOf(node.path.slice(0, node.path.lastIndexOf('.')));
   const inside = (
     <>
       <span className="flex min-w-0 items-start gap-2.5">
@@ -139,6 +140,7 @@ function NodeCard({
         </span>
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 text-[13px] leading-snug font-semibold break-words">
+            {side ? <span className="sr-only">{`${side}: `}</span> : null}
             {title}
           </span>
           {detail ? (

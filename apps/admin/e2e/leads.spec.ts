@@ -1114,7 +1114,7 @@ test('an automation with a check and a wait is read on its page, turned on and r
   await row.getByRole('link', { name: 'Verified follow-up', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Verified follow-up' })).toBeVisible();
   const definition = page.getByRole('list', { name: 'What this automation does' });
-  await expect(definition.getByRole('region', { name: 'If yes' })).toBeVisible();
+  await expect(definition.getByRole('button', { name: /^If yes: / })).toBeVisible();
   const text = (await definition.textContent()) ?? '';
   let at = 0;
   for (const words of [
@@ -1220,13 +1220,15 @@ test('an automation with a check is built from scratch, turned on and its histor
 
   // It starts when a SIM order moves to Verified.
   const steps = page.getByRole('list', { name: 'What this automation does' });
-  await steps
+  await steps.getByRole('button', { name: /^Nothing chosen yet/ }).click();
+  const start = page.getByRole('complementary', { name: 'Start: settings' });
+  await start
     .getByRole('group', { name: 'When should it start?' })
     .getByRole('button', { name: /^A status changes/ })
     .click();
-  await steps.getByLabel('Which leads?').selectOption('sim_order');
-  await steps.getByLabel('To', { exact: true }).selectOption('verified');
-  await steps.getByRole('button', { name: 'Done', exact: true }).click();
+  await start.getByLabel('Which leads?').selectOption('sim_order');
+  await start.getByLabel('To', { exact: true }).selectOption('verified');
+  await start.getByRole('button', { name: 'Close settings' }).click();
 
   // A check on the plan (Rogers 60GB).
   const menu = page.getByRole('dialog', { name: 'What should happen?' });
@@ -1235,30 +1237,34 @@ test('an automation with a check is built from scratch, turned on and its histor
     await expect(menu).toHaveCount(1);
     await menu.getByRole('button', { name }).click();
   };
-  await steps.getByRole('button', { name: 'Add a step', exact: true }).click();
+  const settingsOf = (step: string) =>
+    page.getByRole('complementary', { name: `${step}: settings` });
+  await steps.getByRole('button', { name: 'Add a step here' }).click();
   await pick(/^Yes or no check/);
-  await steps.getByRole('button', { name: 'Add a condition' }).click();
-  await steps.getByLabel('Condition 1: what to check').selectOption('plan');
-  await steps
+  const check = settingsOf('Yes or no check');
+  await check.getByRole('button', { name: 'Add a condition' }).click();
+  await check.getByLabel('Condition 1: what to check').selectOption('plan');
+  await check
     .getByRole('group', { name: 'Condition 1: plans' })
     .getByText('Rogers 60GB', { exact: true })
     .click();
-  await steps.getByRole('button', { name: 'Done', exact: true }).click();
 
   // A step can go in before the check, and be deleted again.
   await steps.getByRole('button', { name: 'Add a step here' }).first().click();
-  await pick(/^Wait/);
-  await steps.getByRole('button', { name: 'Delete step' }).click();
+  await pick(/^Wait Hours/);
+  await settingsOf('Wait').getByRole('button', { name: 'Delete step' }).click();
 
   // Yes: the Information needed email. No: a task for the lead's owner.
-  const yes = steps.getByRole('region', { name: 'If yes' });
-  await yes.getByRole('button', { name: 'Add a step', exact: true }).click();
-  await pick(/^Email the customer/);
-  await yes.getByLabel('Which email?').selectOption('information_needed');
-  const no = steps.getByRole('region', { name: 'If no' });
-  await no.getByRole('button', { name: 'Add a step', exact: true }).click();
+  await steps.getByRole('button', { name: 'Add a step under “If yes”' }).click();
+  await pick(/^Send a saved email/);
+  await settingsOf('Send a saved email')
+    .getByLabel('Which email?')
+    .selectOption('information_needed');
+  await steps.getByRole('button', { name: 'Add a step under “If no”' }).click();
   await pick(/^Create a task/);
-  await no.getByLabel('What needs to be done?').fill('Verify Fido SIM for {first name}');
+  await settingsOf('Create a task')
+    .getByLabel('What needs to be done?')
+    .fill('Verify Fido SIM for {first name}');
 
   // It saves by itself; one button makes it live and starts it.
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();

@@ -599,7 +599,7 @@ A **flow** is a trigger and ordered steps. Triggers: `lead_submitted`,
 `task_overdue` and `after_submitted`. Steps: `send_email`, `create_task`,
 `assign_lead`, `update_lead` (a property, or the stage through the same
 gates a person passes), `notify_staff`, `if_else` (two branches, last in its
-sequence) and `wait`.
+sequence) and `wait`. The campaign triggers and steps are in 6.8b.
 
 - A flow lives in `app.automations` (at most 50 not archived per site,
   built-ins included) with **versions**: one `draft` and one `active` at
@@ -649,6 +649,38 @@ no app is told anything and the page says so. The screens are the central admin'
 Developers section (`components/developers`), one site at a time; they call the
 site's own routes, which need `integration.manage`. The Message log is the
 `app_event` jobs, so it holds no customer value.
+
+### 6.8b Campaigns
+
+A **campaign** is a flow whose definition has `campaign` rules: an email
+series a lead is put into. It runs on the same engine, versions, waits and
+builder as every other flow; there is no second engine. The **Automations**
+module has five pages: Campaigns, Automations, Templates, History, Settings.
+
+- **Triggers added**: `campaign_picked` (a person or another flow puts the
+  lead in), `property_changed`, `date_near` (days before, on or after a date
+  on the lead) and `customer_replied`. **Steps added**: `write_email` (text
+  kept in the flow), `wait_until` (a date on the lead), `wait_for` (a detail
+  the team fills in; the run ends when nobody does in time) and
+  `move_campaign`.
+- **One campaign per lead** at a time (`app.campaign_leads`). Picking
+  another stops the first. A lead enters once by itself; a person may put it
+  in again. A lead put in by hand must have a status the campaign accepts.
+- **Before each email** the engine reads the lead again: the stop rules
+  (reply, status, detail), the unsubscribe list, the archive and restriction
+  flags, and the date a `wait_until` waited for. A date that moved moves the
+  email; a date that passed skips it.
+- **Site rules** (`app.campaign_settings`): sending hours, time zone and the
+  most campaign emails one lead may get in a day. Bulk adding spreads leads
+  over time in groups.
+- Every campaign email carries the unsubscribe link and the
+  `List-Unsubscribe` headers, so it needs an https `BACKEND_PUBLIC_URL` (or
+  the Railway domain) and `EMAIL_CONTACT_HASH_SECRET`; without them it is
+  skipped with `no_unsubscribe_link`.
+- Turning a campaign on puts nobody in it. Publishing a change affects leads
+  that enter later; those inside finish on their version.
+- Ask AI writes campaigns as drafts and prepares the `automation_on` and
+  `automation_off` cards, for members with `integration.manage`.
 
 ### 6.9 Reports
 

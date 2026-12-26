@@ -190,8 +190,14 @@ Backend paths are under `apps/backend/src/`, admin paths under
   `flow-store.ts`, `site.ts`, `records.ts`, `run.ts`),
   `routes/automations.ts`. Contracts and admin: `automation-keys.ts`,
   `automation-flows.ts`, `automation-api.ts`, `automations.ts`; admin
-  `components/automations/` (`flow-page.tsx`, `flow-steps.tsx`,
-  `step-forms.tsx`, `flow-words.ts`).
+  `components/automations/` (`flow-page.tsx`, `flow-canvas.tsx` for wide
+  windows, `flow-steps.tsx` for phones, `step-forms.tsx`, `flow-words.ts`).
+- **Campaigns** (flows with `campaign` rules): `automations/`
+  (`campaigns.ts`, `campaign-store.ts`, `occurrences.ts`),
+  `routes/campaigns.ts`. Contracts and admin: `campaigns.ts`,
+  `campaign-templates.ts`; admin `components/automations/`
+  (`campaigns-page.tsx`, `campaign-settings-page.tsx`,
+  `campaign-recipes.ts`), `components/leads/lead-campaign.tsx`.
 - **Dashboard and reports**: `analytics/store.ts`,
   `analytics/web-analytics.ts`, `routes/analytics.ts`, `reports/store.ts`,
   `routes/reports.ts`. Contracts and admin: `analytics.ts`, `reports.ts`;

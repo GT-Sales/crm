@@ -78,6 +78,12 @@ export interface FlowStepsEditor {
   onChange(next: FlowDraft): void;
 }
 
+/** Which side of a check a list of steps is on, as people read it. */
+export function branchOf(path: string): 'If yes' | 'If no' | undefined {
+  if (path.endsWith('.then')) return 'If yes';
+  return path.endsWith('.else') ? 'If no' : undefined;
+}
+
 export function StepPicker({
   editor,
   path,
@@ -98,6 +104,7 @@ export function StepPicker({
   first?: boolean;
 }): JSX.Element | null {
   const [open, setOpen] = useState(false);
+  const side = branchOf(path);
   if (countSteps(editor.draft.steps) >= AUTOMATION_MAX_STEPS) {
     return compact ? null : (
       <p className="text-sm text-muted-foreground">
@@ -120,7 +127,7 @@ export function StepPicker({
         {compact ? (
           <button
             type="button"
-            aria-label="Add a step here"
+            aria-label={side ? `Add a step under “${side}”` : 'Add a step here'}
             className="flex size-7 items-center justify-center rounded-full border bg-card text-muted-foreground transition-colors outline-none hover:border-primary hover:text-primary focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-expanded:border-primary aria-expanded:text-primary"
           >
             <PlusIcon aria-hidden="true" className="size-3.5" />
