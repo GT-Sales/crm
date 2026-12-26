@@ -930,4 +930,304 @@ databaseTest('campaigns', () => {
     await tick(siteDay(2, 23).at + 60_000);
     expect(await subjects(night)).toEqual([]);
   });
+
+  it('discloses the email triggered by a normalized custom value on the AI card', async () => {
+    const { DatabaseAiCardStore } = await import('../src/ai/card-store.js');
+    const { sideEffectsDigest } = await import('../src/ai/card-safeguards.js');
+    const cards = new DatabaseAiCardStore(database, environment);
+    const leadId = await insertLead('old_due');
+    const input = {
+      ...scope(),
+      leadId,
+      catalog,
+      changes: { customValues: { custom_tracking_number: ' EXPRESS ' } },
+    };
+    const preview = await cards.previewLeadEdit(input);
+    if (preview.status !== 'ready') throw new Error(preview.status);
+    const outcome = await cards.confirmLeadEdit({
+      ...input,
+      changes: preview.changes,
+      creationId: randomUUID(),
+      version: preview.version,
+      ...(preview.sideEffects.length
+        ? { sideEffects: sideEffectsDigest(preview.sideEffects) }
+        : {}),
+    });
+    expect(outcome.status).toBe('saved');
+    expect(await subjects(leadId)).toEqual(['Express delivery']);
+    expect(preview.sideEffects.join(' ')).toContain('Express delivery');
+  });
+
+  it('rechecks a date_near trigger when the appointment moves during sending hours delay', async () => {
+    await addFlow(flowKey('8801', 16), 'Date changed after timer fired', {
+      schemaVersion: 1,
+      trigger: {
+        kind: 'date_near',
+        leadTypes: ['internet'],
+        key: 'custom_installation_date',
+        days: -1,
+        hour: 9,
+        when: onlyIn('qualified'),
+      },
+      campaign: RULES,
+      steps: [written('s_soon', 'Your appointment is tomorrow')],
+    });
+    await setHours(12, 20);
+    const leadId = await insertLead();
+    await details(leadId, { custom_installation_date: siteDay(3).day });
+    await tick(siteDay(2, 9).at + 60_000);
+    expect(await subjects(leadId)).toEqual([]);
+    expect((await place(leadId))[0]?.status).toBe('active');
+    await details(leadId, { custom_installation_date: siteDay(7).day });
+    await tick(siteDay(2, 12).at + 60_000);
+    const early = await subjects(leadId);
+    await tick(siteDay(6, 9).at + 60_000);
+    await tick(siteDay(6, 12).at + 60_000);
+    expect({ early, atNewDate: (await subjects(leadId)).slice(early.length) }).toEqual({
+      early: [],
+      atNewDate: ['Your appointment is tomorrow'],
+    });
+  });
+
+  it('checks the date of a held email even with a task between wait_until and email', async () => {
+    const key = flowKey('8801', 17);
+    await addFlow(key, 'Delivery and task', {
+      schemaVersion: 1,
+      trigger: pickedIn('qualified'),
+      campaign: RULES,
+      steps: [
+        { id: 's_date', kind: 'wait_until', key: 'custom_delivery_date', days: 0, hour: 9 },
+        {
+          id: 's_task',
+          kind: 'create_task',
+          title: 'Call about delivery',
+          dueInDays: 1,
+          assignee: { kind: 'none' },
+        },
+        written('s_one', 'Delivery today'),
+      ],
+    });
+    await setHours(12, 20);
+    const leadId = await insertLead();
+    await details(leadId, { custom_delivery_date: siteDay(2).day });
+    await pick(leadId, key);
+    await tick(siteDay(2, 9).at + 60_000);
+    expect(await subjects(leadId)).toEqual([]);
+    await details(leadId, { custom_delivery_date: siteDay(5).day });
+    await tick(siteDay(2, 12).at + 60_000);
+    expect(await subjects(leadId)).toEqual([]);
+    await tick(siteDay(5, 12).at + 60_000);
+    expect(await subjects(leadId)).toEqual(['Delivery today']);
+    expect(await admin`select id from app.lead_tasks where lead_id=${leadId}`).toHaveLength(1);
+  });
+
+  /** Hands every queued mail of the lead to the sender; the subjects that really left. */
+  const deliver = async (leadId: string) => {
+    const { sendRenderedCustomerEmail } = await import('@gt-sales/jobs');
+    const { customerEmailJobPayloadSchema } = await import('@gt-sales/contracts');
+    const jobs = await admin<{ id: string; payload: unknown }[]>`
+      select id, payload from app.outbox_jobs
+      where payload ->> 'leadId' = ${leadId} and job_type = 'lead_customer_email'
+        and status = 'pending'
+      order by created_at, id
+    `;
+    const sent: string[] = [];
+    for (const job of jobs) {
+      const payload = customerEmailJobPayloadSchema.parse(job.payload);
+      await sendRenderedCustomerEmail(
+        {
+          eligibility: new DatabaseEmailStore(database),
+          email: {
+            send: async (mail) => {
+              sent.push(mail.rendered?.subject ?? '');
+              return { status: 'delivered', providerId: 'fake' };
+            },
+          },
+        },
+        {
+          id: job.id,
+          workspaceId: SITE,
+          actorId: RUNNER,
+          messageId: job.id,
+          jobType: 'lead_customer_email',
+          payloadVersion: 1,
+          attempts: 1,
+          leaseOwnerId: RUNNER,
+          payload,
+        },
+        payload,
+      );
+    }
+    return sent;
+  };
+
+  it('does not deliver a queued email once the customer replied', async () => {
+    const leadId = await insertLead();
+    await pick(leadId, NO_ANSWER);
+    expect(await subjects(leadId)).toHaveLength(1);
+    await reply(leadId);
+    expect((await place(leadId))[0]?.reason).toBe('customer_replied');
+    expect(await deliver(leadId)).toEqual([]);
+  });
+
+  it('the last email of a campaign is withdrawn too, but not by the campaign ending itself', async () => {
+    const offer = 'Unlimited internet for $48/month';
+    const quiet = await insertLead('old_due');
+    await pick(quiet, OFFER);
+    expect((await place(quiet))[0]?.status).toBe('finished');
+    expect(await deliver(quiet)).toEqual([offer]);
+
+    const replied = await insertLead('old_due');
+    await pick(replied, OFFER);
+    await reply(replied);
+    expect(await deliver(replied)).toEqual([]);
+
+    const moved = await insertLead('old_due');
+    await pick(moved, OFFER);
+    await update(moved, { stage: 'qualified' });
+    expect(await deliver(moved)).toEqual([]);
+  });
+
+  it('delivers the email queued before the campaign itself moved the lead to its goal', async () => {
+    const key = flowKey('8801', 19);
+    await addFlow(key, 'Mail, then move', {
+      schemaVersion: 1,
+      trigger: pickedIn('old_due'),
+      campaign: { ...RULES, goalStages: ['qualified'] },
+      steps: [
+        written('s_one', 'We reopened your order'),
+        { id: 's_up', kind: 'update_lead', change: { kind: 'stage', stage: 'qualified' } },
+      ],
+    });
+    const leadId = await insertLead('old_due');
+    await pick(leadId, key);
+    expect((await place(leadId))[0]?.reason).toBe('goal_reached');
+    expect(await deliver(leadId)).toEqual(['We reopened your order']);
+  });
+
+  it('a held date reminder goes out once for the new date, and not at all when the date is cleared', async () => {
+    await setHours(12, 20);
+    await addFlow(flowKey('8801', 20), 'Reminder, again allowed', {
+      schemaVersion: 1,
+      trigger: {
+        kind: 'date_near',
+        leadTypes: ['internet'],
+        key: 'custom_installation_date',
+        days: -1,
+        hour: 9,
+        when: onlyIn('won'),
+      },
+      campaign: { ...RULES, allowAgain: true },
+      steps: [written('s_soon', 'Tomorrow, once')],
+    });
+    const leadId = await insertLead('won');
+    const cleared = await insertLead('won');
+    for (const id of [leadId, cleared]) {
+      await details(id, { custom_installation_date: siteDay(3).day });
+    }
+    await tick(siteDay(2, 9).at + 60_000);
+    await details(leadId, { custom_installation_date: siteDay(7).day });
+    await details(cleared, { custom_installation_date: null });
+    for (const [day, hour] of [
+      [2, 12],
+      [6, 9],
+      [6, 12],
+      [6, 13],
+      [7, 12],
+    ] as const) {
+      await tick(siteDay(day, hour).at + 60_000);
+    }
+    expect(await subjects(leadId)).toEqual(['Tomorrow, once']);
+    expect(await subjects(cleared)).toEqual([]);
+  });
+
+  it('still sends the second email for a date when only the daily limit held it back', async () => {
+    const key = flowKey('8801', 21);
+    await addFlow(key, 'Two for one date', {
+      schemaVersion: 1,
+      trigger: pickedIn('qualified'),
+      campaign: RULES,
+      steps: [
+        { id: 's_date', kind: 'wait_until', key: 'custom_delivery_date', days: 0, hour: 9 },
+        written('s_one', 'Delivery today'),
+        written('s_two', 'Setup guide'),
+      ],
+    });
+    await setHours(9, 20, 1);
+    const leadId = await insertLead();
+    await details(leadId, { custom_delivery_date: siteDay(0).day });
+    await pick(leadId, key);
+    await tick(siteDay(0, 10).at);
+    expect(await subjects(leadId)).toEqual(['Delivery today']);
+    await tick(siteDay(1, 9).at + 60_000);
+    expect(await subjects(leadId)).toEqual(['Delivery today', 'Setup guide']);
+  });
+
+  it('sends one daily group a day after the scheduler was down for days', async () => {
+    await admin`update app.leads set deleted_at = now() where workspace_id = ${SITE}`;
+    await setHours(9, 20);
+    const morning = new DatabaseCampaignStore(
+      database,
+      environment,
+      () => new Date(siteDay(1, 10).at),
+    );
+    const leads = await Promise.all([1, 2, 3].map(() => insertLead('old_due')));
+    await morning.addMany(scope(), automationKeySchema.parse(OFFER), {
+      leadType: 'internet',
+      stage: 'old_due',
+      perDay: 1,
+      preview: false,
+    });
+    const sentBy = async (day: number) => {
+      await tick(siteDay(day, 11).at);
+      return (await Promise.all(leads.map(subjects))).flat().length;
+    };
+    expect([await sentBy(4), await sentBy(4), await sentBy(5), await sentBy(6)]).toEqual([
+      1, 1, 2, 3,
+    ]);
+  });
+
+  it('keeps groups separate if the next scheduler tick falls just after closing', async () => {
+    await admin`update app.leads set deleted_at=now() where workspace_id=${SITE}`;
+    await setHours(9, 20);
+    const late = new DatabaseCampaignStore(
+      database,
+      environment,
+      () => new Date(siteDay(1, 20).at - 60_000),
+    );
+    const leads = [await insertLead('old_due'), await insertLead('old_due')];
+    const added = await late.addMany(scope(), automationKeySchema.parse(OFFER), {
+      leadType: 'internet',
+      stage: 'old_due',
+      perDay: 1,
+      preview: false,
+    });
+    expect(added).toMatchObject({ status: 'ok', value: { added: 2, days: 2 } });
+    await tick(siteDay(1, 20).at + 60_000);
+    await tick(siteDay(2, 9).at + 60_000);
+    expect((await Promise.all(leads.map(subjects))).flat()).toHaveLength(1);
+  });
+
+  it('warns that switching on a flow that moves a lead to a campaign can send email', async () => {
+    const { automationOnEffects } = await import('../src/ai/card-store.js');
+    const key = flowKey('8801', 18);
+    const definition = flowDefinitionSchemaFor('custom').parse({
+      schemaVersion: 1,
+      trigger: pickedIn('old_due'),
+      campaign: RULES,
+      steps: [{ id: 's_move', kind: 'move_campaign', flowKey: OFFER }],
+    });
+    const effects = automationOnEffects({
+      name: 'Offer handoff',
+      definition,
+      publishes: true,
+      alreadyOn: false,
+    });
+    await addFlow(key, 'Offer handoff', definition);
+    const leadId = await insertLead('old_due');
+    await pick(leadId, key);
+    expect(await subjects(leadId)).toEqual(['Unlimited internet for $48/month']);
+    expect(effects).not.toContain('It sends the customer no email.');
+    expect(effects.join(' ')).toContain('another campaign, which may then email the customer');
+  });
 });

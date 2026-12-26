@@ -9,6 +9,8 @@ import {
 } from '@gt-sales/db';
 import {
   aiLeadEditChangesSchema,
+  applyCustomValueEdits,
+  applyLeadFormEdit,
   isFilled,
   triggerMatchesEvent,
   emailTemplateLabel,
@@ -35,6 +37,7 @@ import {
 } from '@gt-sales/contracts';
 
 import {
+  mailDateOf,
   readLiveFlows,
   runQueuedStarts,
   storedTrigger,
@@ -164,7 +167,7 @@ function stepWords(
     case 'write_email':
       return `${verb('sends', 'send')} the customer the email “${step.subject.slice(0, 60)}”`;
     case 'move_campaign':
-      return `${verb('moves', 'move')} the lead to another campaign`;
+      return `${verb('moves', 'move')} the lead to another campaign, which may email the customer`;
     case 'wait_until':
       return `${verb('waits for a date, then continues', 'wait for a date, then continue')}`;
     case 'wait_for':
@@ -352,11 +355,25 @@ export async function stageMoveEffects(
 /** The details an edit changes, by catalogue key; `unknown` when only Confirm knows the value. */
 function changedDetails(
   lead: LeadEditState & { leadType: string },
-  changes: AiLeadEditChanges,
+  asked: AiLeadEditChanges,
   catalog: PropertyCatalog,
 ): Map<string, { value: unknown; unknown: boolean }> {
   const details = new Map<string, { value: unknown; unknown: boolean }>();
   const properties = catalog.forType(lead.leadType);
+  // As the save will store them (trimmed, checked), or a flow watching for a value is missed.
+  // One the save would refuse is kept as asked: nothing is then written.
+  const parsed = aiLeadEditChangesSchema.safeParse(asked);
+  const changes = parsed.success ? parsed.data : asked;
+  const savedValues = (after: Record<string, unknown>, keys: readonly string[]) =>
+    Object.fromEntries(keys.map((key) => [key, after[key] ?? null]));
+  const customValues = objectOf(lead.customValues);
+  const custom = applyCustomValueEdits({
+    properties,
+    current: customValues,
+    edits: changes.customValues ?? {},
+  });
+  const payload = formPayload(lead.payload);
+  const form = applyLeadFormEdit(lead.leadType, payload, changes.form ?? {});
   const note = (storage: string, stored: Record<string, unknown>, edits: object | undefined) => {
     for (const [field, value] of Object.entries(edits ?? {})) {
       const property = properties.find(
@@ -371,8 +388,12 @@ function changedDetails(
       }
     }
   };
-  note('form', formPayload(lead.payload), changes.form);
-  note('custom', objectOf(lead.customValues), changes.customValues);
+  note('form', payload, form.ok ? savedValues(form.payload, form.changed) : changes.form);
+  note(
+    'custom',
+    customValues,
+    custom.ok ? savedValues(custom.values, custom.changedKeys) : changes.customValues,
+  );
   note('order', objectOf(lead.orderDetails), changes.order);
   if (changes.stage !== undefined && changes.stage !== lead.stage) {
     // The person may still type these on the card, after its effects were signed.
@@ -443,8 +464,14 @@ async function detailEffects(
       }
     }
   }
-  const waits = await tx.execute<{ name: string; stepId: string; definition: unknown }>(sql`
-    select coalesce(a.name, a.key) as name, w.step_id as "stepId", v.definition
+  const waits = await tx.execute<{
+    name: string;
+    stepId: string;
+    triggerKind: string | null;
+    definition: unknown;
+  }>(sql`
+    select coalesce(a.name, a.key) as name, w.step_id as "stepId",
+      r.trigger_kind as "triggerKind", v.definition
     from app.automation_waits w
     join app.automation_runs r on r.workspace_id = w.workspace_id and r.id = w.run_id
     join app.automation_versions v on v.workspace_id = r.workspace_id and v.id = r.version_id
@@ -453,7 +480,12 @@ async function detailEffects(
     order by w.id
   `);
   for (const wait of waits) {
-    const keys = waitedKeys(stepsOf(wait.definition) ?? [], wait.stepId);
+    const steps = stepsOf(wait.definition) ?? [];
+    const trigger = storedTrigger(wait.definition);
+    // A mail held for the sending hours follows its date too.
+    const byDate = wait.triggerKind === 'date_near' ? 'date_near' : 'campaign_picked';
+    const held = trigger && mailDateOf({ trigger, steps }, wait.stepId, byDate);
+    const keys = [...waitedKeys(steps, wait.stepId), ...(held ? [held.key] : [])];
     if (keys.some((key) => details.has(key))) {
       later.push(
         `“${wait.name.slice(0, 80)}” is waiting for this detail on the lead. It continues with the new value and may send the customer its next emails.`,
@@ -581,6 +613,16 @@ export function automationOnEffects(input: {
   const { trigger, campaign } = definition;
   const emails = emailsInLongestPath(definition.steps);
   const types = triggerLeadTypes(trigger).map(leadTypeLabel).join(', ');
+  const { always, maybe } = flowStepsByCertainty(definition.steps);
+  const kinds = new Set([...always, ...maybe].map((step) => step.kind));
+  const setsOff = [
+    ...(kinds.has('move_campaign')
+      ? ['It can move leads to another campaign, which may then email the customer.']
+      : []),
+    ...(kinds.has('update_lead')
+      ? ['It changes leads, which can start other automations that may email the customer.']
+      : []),
+  ];
   const effects = [
     alreadyOn
       ? `The saved changes to “${name}” become live.`
@@ -590,9 +632,12 @@ export function automationOnEffects(input: {
     `Starts for: ${types}. Nothing is sent to leads because of the switch itself: a lead starts when something happens to it from now on${
       campaign ? ', or when staff add it to the campaign' : ''
     }.`.slice(0, 300),
-    emails === 0
-      ? 'It sends the customer no email.'
-      : `Each lead’s customer gets up to ${emails} ${emails === 1 ? 'email' : 'emails'}.`,
+    emails > 0
+      ? `Each lead’s customer gets up to ${emails} ${emails === 1 ? 'email' : 'emails'} from it.`
+      : setsOff.length > 0
+        ? 'It sends the customer no email itself.'
+        : 'It sends the customer no email.',
+    ...setsOff,
   ];
   if (campaign) {
     const ends = [

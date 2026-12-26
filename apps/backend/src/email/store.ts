@@ -12,7 +12,7 @@ import {
 import { JobHandlerError, type EmailEligibilityChecker } from '@gt-sales/jobs';
 import type { EmailDeliveryResult } from '@gt-sales/adapters';
 import { emitAppEvent } from '../apps/emit.js';
-import { stopLeadCampaign } from '../automations/campaigns.js';
+import { campaignMailWithdrawn, stopLeadCampaign } from '../automations/campaigns.js';
 import { customerSubjectActive } from '../leads/restriction.js';
 
 export type EmailMessageStatus =
@@ -262,6 +262,7 @@ export class DatabaseEmailStore implements EmailStore {
     orderId?: string;
     leadId?: string;
     honorOptOut?: boolean;
+    jobId?: string;
   }): Promise<{ eligible: boolean; reason?: string }> {
     return this.database.withTenantTx(
       { workspaceId: input.workspaceId, actorId: input.actorId },
@@ -272,6 +273,8 @@ export class DatabaseEmailStore implements EmailStore {
         if (suppressed) return { eligible: false, reason: suppressed };
         if (input.honorOptOut && (await hasOptedOut(tx, input.workspaceId, input.contactHash)))
           return { eligible: false, reason: 'opted_out' };
+        if (input.jobId && (await campaignMailWithdrawn(tx, input.workspaceId, input.jobId)))
+          return { eligible: false, reason: 'campaign_ended' };
         return { eligible: true };
       },
     );

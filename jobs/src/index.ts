@@ -56,6 +56,8 @@ export interface EmailEligibilityChecker {
     leadId?: string;
     /** Mail with an unsubscribe link: an address that said no since it was queued gets nothing. */
     honorOptOut?: boolean;
+    /** The mail's own job: one whose campaign ended for the lead since it was queued is not sent. */
+    jobId?: string;
   }): Promise<{ eligible: boolean; reason?: string }>;
   checkMarketing(input: {
     workspaceId: string;
@@ -314,7 +316,7 @@ export async function sendRenderedCustomerEmail(
     actorId,
     contactHash,
     leadId,
-    ...(unsubscribeUrl ? { honorOptOut: true } : {}),
+    ...(unsubscribeUrl ? { honorOptOut: true, jobId: job.id } : {}),
   });
   if (!check.eligible) {
     return {

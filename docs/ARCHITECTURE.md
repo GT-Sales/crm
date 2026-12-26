@@ -668,13 +668,17 @@ module has five pages: Campaigns, Automations, Templates, History, Settings.
   in again. A lead put in by hand must have a status the campaign accepts.
 - **Before each email** the engine reads the lead again: the stop rules
   (reply, status), the unsubscribe list, the archive and restriction
-  flags, and the date a `wait_until` waited for. A date that moved moves the
-  email; a date that passed skips it.
+  flags, and the date the email is meant for (a `wait_until`, or the
+  `date_near` that started it), also when it was held for the sending hours
+  and whatever steps ran in between. A date that moved moves the email; a
+  date that passed skips it.
 - **Site rules** (`app.campaign_settings`): sending hours, time zone and the
   most campaign emails one lead may get in a day. Bulk adding spreads leads
-  over time in groups.
-- Mail with an unsubscribe link is checked against the opt-outs again at
-  delivery, so one still queued when the customer unsubscribes is not sent.
+  over time in groups, a day apart by when each really starts
+  (`spaceOutGroups`), also when the scheduler comes late.
+- Mail with an unsubscribe link is checked again at delivery: one still
+  queued when the customer unsubscribes, replies, or leaves the campaign
+  another way is not sent (`campaignMailWithdrawn`).
 - Every campaign email carries the unsubscribe link and the
   `List-Unsubscribe` headers, so it needs an https `BACKEND_PUBLIC_URL` (or
   the Railway domain) and `EMAIL_CONTACT_HASH_SECRET`; without them it is

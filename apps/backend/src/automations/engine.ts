@@ -76,7 +76,7 @@ import {
 import { readAutomationLead } from './run.js';
 import { loadFlowSite } from './site.js';
 import type { StaffNotificationEnvironment } from './staff-notification.js';
-import { occurrenceDate } from './occurrences.js';
+import { dateOccurrence, occurrenceDate } from './occurrences.js';
 
 /**
  * The flow engine (spec §5): inside the transaction of a move or a submit it
@@ -664,8 +664,9 @@ export async function runSteps(
 ): Promise<FireFlowsResult & { ended: Ended }> {
   const result = emptyResult();
   const { steps } = run.definition;
-  const passed = await startDatePassed(tx, context, run, startAt);
-  const ended = await runSequence(tx, context, run, steps, startAt, result, passed);
+  const held = await weighHeldMail(tx, context, run, startAt);
+  if (held === 'waiting' || 'stopped' in held) return { ...result, ended: held };
+  const ended = await runSequence(tx, context, run, steps, held.from, result, held.passed);
   return { ...result, ended };
 }
 
@@ -684,18 +685,10 @@ async function runSequence(
     // Resuming inside a branch: the if/else already chose it, and nothing follows it (R7).
     const step = sequence[first];
     if (!step || step.kind !== 'if_else') return 'completed';
-    // A mail held at the very start of a branch still belongs to the date step before the if/else.
-    if (
-      isHeldMail(run, sequence, position) &&
-      isLeading(rest) &&
-      (await dateMoved(tx, context, run, sequence[first - 1]))
-    ) {
-      return runSequence(tx, context, run, sequence, [first - 1], result, false);
-    }
     const steps = branch === 0 ? step.then : step.else;
     return runSequence(tx, context, run, steps, rest, result, passed);
   }
-  for (let index = await startIndex(tx, context, run, sequence, first); ; index += 1) {
+  for (let index = first; ; index += 1) {
     const step = sequence[index];
     if (!step) break;
     if (step.kind === 'if_else') {
@@ -782,41 +775,6 @@ async function runSequence(
 
 const clock = (context: FireFlowsContext): number => (context.now?.() ?? new Date()).getTime();
 
-/**
- * Where a sequence goes on. A mail held back until sending hours belongs to
- * the date step before it: the run goes back to that step, which weighs the
- * date the lead has now, unless something between them already happened.
- */
-async function startIndex(
-  tx: TenantTransaction,
-  context: FireFlowsContext,
-  run: RunState,
-  sequence: readonly FlowStep[],
-  first: number,
-): Promise<number> {
-  const parked = sequence[first];
-  if (!parked || parked.id !== run.parkedAt) return first;
-  if (parked.kind === 'wait_until' || parked.kind === 'wait_for') return first;
-  return (await dateMoved(tx, context, run, sequence[first - 1])) ? first - 1 : first;
-}
-
-/** Whether `before` is a date step whose moment is no longer now, by the date the lead has. */
-async function dateMoved(
-  tx: TenantTransaction,
-  context: FireFlowsContext,
-  run: RunState,
-  before: FlowStep | undefined,
-): Promise<boolean> {
-  if (before?.kind !== 'wait_until') return false;
-  const value = await detailOfLead(tx, context, run, before.key);
-  const { timeZone } = await readCampaignSettings(tx, context.workspaceId);
-  return dateArrival(value, before, timeZone, new Date(clock(context))).kind !== 'now';
-}
-
-/** Whether nothing ran before `position` in its sequence: the first step, of first branches. */
-const isLeading = (position: StepPosition): boolean =>
-  position.every((entry, depth) => depth % 2 === 1 || entry === 0);
-
 function stepAt(steps: readonly FlowStep[], position: StepPosition): FlowStep | undefined {
   const [index = 0, branch, ...rest] = position;
   const step = steps[index];
@@ -824,29 +782,121 @@ function stepAt(steps: readonly FlowStep[], position: StepPosition): FlowStep | 
   return step?.kind === 'if_else' ? stepAt(branch === 0 ? step.then : step.else, rest) : undefined;
 }
 
-/** Whether the run resumes at a mail it held back until sending hours. */
-function isHeldMail(run: RunState, steps: readonly FlowStep[], position: StepPosition): boolean {
-  const step = stepAt(steps, position);
-  return (
-    step !== undefined &&
-    step.id === run.parkedAt &&
-    (step.kind === 'send_email' || step.kind === 'write_email')
-  );
+/** The date a mail is meant for: the last one its run waited for, or the one that started the run. */
+export interface MailDate {
+  key: string;
+  days: number;
+  hour: number;
+  /** The date step; null when the date is the trigger's. */
+  at: StepPosition | null;
+  /** Whether a step between the date and the mail did something, which is never done twice. */
+  acted: boolean;
+  /** Whether one of those was a mail: the customer has begun to hear about this date. */
+  mailed: boolean;
 }
 
-/** A run a date started, whose first mail was held back until long after that date's moment. */
-async function startDatePassed(
+/** The {@link MailDate} of the mail step `stepId`; undefined when nothing ties it to a date. */
+export function mailDateOf(
+  definition: Pick<FlowDefinition, 'trigger' | 'steps'>,
+  stepId: string,
+  triggerKind: FlowTrigger['kind'],
+): MailDate | undefined {
+  const search = (
+    steps: readonly FlowStep[],
+    prefix: StepPosition,
+    before: MailDate | undefined,
+  ): { date: MailDate | undefined } | undefined => {
+    let date = before;
+    for (const [index, step] of steps.entries()) {
+      const mails = step.kind === 'send_email' || step.kind === 'write_email';
+      if (step.id === stepId) return { date: mails ? date : undefined };
+      if (step.kind === 'if_else') {
+        const found =
+          search(step.then, [...prefix, index, 0], date) ??
+          search(step.else, [...prefix, index, 1], date);
+        if (found) return found;
+      } else if (step.kind === 'wait_until') {
+        const { key, days, hour } = step;
+        date = { key, days, hour, at: [...prefix, index], acted: false, mailed: false };
+      } else if (step.kind === 'wait' || step.kind === 'wait_for') {
+        date = undefined;
+      } else if (date) {
+        date = { ...date, acted: true, mailed: date.mailed || mails };
+      }
+    }
+    return undefined;
+  };
+  const { trigger, steps } = definition;
+  const started: MailDate | undefined =
+    triggerKind === 'date_near' && trigger.kind === 'date_near'
+      ? {
+          key: trigger.key,
+          days: trigger.days,
+          hour: trigger.hour,
+          at: null,
+          acted: false,
+          mailed: false,
+        }
+      : undefined;
+  return search(steps, [], started)?.date;
+}
+
+/**
+ * A mail held back (for the sending hours or the day's limit) is weighed again
+ * against its date as the lead has it now, whatever ran in between: it goes
+ * on, waits for the new date, or is left out when that is long gone. Steps
+ * already done are not repeated; with none in between, the run goes back to
+ * the date step itself, so a branch after it is chosen anew.
+ */
+async function weighHeldMail(
   tx: TenantTransaction,
   context: FireFlowsContext,
   run: RunState,
   startAt: StepPosition,
-): Promise<boolean> {
-  const { trigger, steps } = run.definition;
-  if (run.triggerKind !== 'date_near' || trigger.kind !== 'date_near') return false;
-  if (!isLeading(startAt) || !isHeldMail(run, steps, startAt)) return false;
+): Promise<{ from: StepPosition; passed: boolean } | 'waiting' | { stopped: AutomationReason }> {
+  const on = { from: startAt, passed: false };
+  const mail = stepAt(run.definition.steps, startAt);
+  if (!mail || mail.id !== run.parkedAt) return on;
+  if (mail.kind !== 'send_email' && mail.kind !== 'write_email') return on;
+  const date = mailDateOf(run.definition, mail.id, run.triggerKind);
+  if (!date) return on;
+  const value = await detailOfLead(tx, context, run, date.key);
+  if (date.at === null) await takeOverDate(tx, context, run, date.key, value);
   const { timeZone } = await readCampaignSettings(tx, context.workspaceId);
-  const value = occurrenceDate(run.occurrence)?.value;
-  return dateArrival(value, trigger, timeZone, new Date(clock(context))).kind === 'passed';
+  const arrival = dateArrival(value, date, timeZone, new Date(clock(context)));
+  if (arrival.kind === 'now') return on;
+  if (arrival.kind !== 'later' && date.mailed) return on;
+  if (date.at !== null && !date.acted) return { from: date.at, passed: false };
+  if (arrival.kind === 'passed') return { from: startAt, passed: true };
+  if (arrival.kind === 'missing') {
+    return awaitDetail(tx, context, run, mail, AUTOMATION_MAX_DETAIL_WAIT_DAYS);
+  }
+  await parkRun(tx, context, run, mail, arrival.at);
+  return 'waiting';
+}
+
+/**
+ * The date that started this run moved while its mail was held. This run
+ * follows the new date, so the start written for that date is not needed.
+ */
+async function takeOverDate(
+  tx: TenantTransaction,
+  context: FireFlowsContext,
+  run: RunState,
+  key: string,
+  value: unknown,
+): Promise<void> {
+  if (typeof value !== 'string' || dateOccurrence(key, value) === run.occurrence) return;
+  await tx.execute(sql`
+    update app.automation_timers set status = 'void', updated_at = now()
+    where id in (
+      select id from app.automation_timers
+      where workspace_id = ${context.workspaceId} and automation_id = ${run.flow.id}
+        and lead_id = ${run.leadId} and status = 'pending' and trigger_kind = 'date_near'
+        and occurrence = ${dateOccurrence(key, value)}
+      for update skip locked
+    )
+  `);
 }
 
 async function detailOfLead(
@@ -904,16 +954,40 @@ async function detailWait(
       }
     }
   }
+  return awaitDetail(
+    tx,
+    context,
+    run,
+    step,
+    step.kind === 'wait_for' ? step.maxDays : AUTOMATION_MAX_DETAIL_WAIT_DAYS,
+  );
+}
+
+/** Waits at `step` for a detail the lead does not have, `days` at most from when it first waited there. */
+async function awaitDetail(
+  tx: TenantTransaction,
+  context: FireFlowsContext,
+  run: RunState,
+  step: FlowStep,
+  days: number,
+): Promise<'waiting' | { stopped: AutomationReason }> {
+  const { workspaceId } = context;
+  const now = clock(context);
   const [parked] = await tx.execute<{ since: Date | string | null }>(sql`
     select min(created_at) as since from app.automation_step_runs
     where workspace_id = ${workspaceId} and run_id = ${run.id} and step_id = ${step.id}
       and outcome = 'waiting'
   `);
-  const days = step.kind === 'wait_for' ? step.maxDays : AUTOMATION_MAX_DETAIL_WAIT_DAYS;
   const since = parked?.since ? new Date(parked.since).getTime() : now;
   const until = since + days * 24 * 60 * 60 * 1000;
   if (until <= now) {
-    await record('skipped', 'date_missing');
+    await insertStepRun(tx, workspaceId, {
+      runId: run.id,
+      stepId: step.id,
+      stepKind: step.kind,
+      outcome: 'skipped',
+      reason: 'date_missing',
+    });
     return { stopped: 'date_missing' };
   }
   await parkRun(tx, context, run, step, new Date(until));

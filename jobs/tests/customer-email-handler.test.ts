@@ -119,7 +119,7 @@ describe('lead_customer_email', () => {
     expect(context.sent[0]).toMatchObject({ unsubscribeUrl });
     expect(context.prepared[0]).toMatchObject({ messageClass: 'marketing' });
     // The opt-out is read again at delivery, for mail that carries the link only.
-    expect(context.checked[0]).toMatchObject({ honorOptOut: true });
+    expect(context.checked[0]).toMatchObject({ honorOptOut: true, jobId: expect.any(String) });
     await context.handler(job({ payload }));
     expect(context.checked[1]).not.toHaveProperty('honorOptOut');
   });

@@ -7,6 +7,7 @@ import { withActorTx, withTenantTx, type DatabaseClient } from '@gt-sales/db';
 import type { CustomerEmailEnvironment } from '../email/senders.js';
 import { sanitizeLogIdentifier } from '../http/logger.js';
 import type { SchedulerRunInput } from '../scheduler.js';
+import { spaceOutGroups } from './campaigns.js';
 import {
   errorCode,
   fireTimer,
@@ -190,6 +191,7 @@ export async function runAutomationTick(
         limit ${batch}
       `);
       // The leads a group add put in a campaign for a later day.
+      await spaceOutGroups(tx, workspaceId, now);
       const places = await tx.execute<{ id: string }>(sql`
         select id from app.campaign_leads
         where workspace_id = ${workspaceId} and status = 'scheduled'

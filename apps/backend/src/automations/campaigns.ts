@@ -138,6 +138,8 @@ function endedBy(
  * Ends the lead's campaign when its rules (those of the version the lead is
  * on) say so, with the run waiting in it. The caller holds the lead's lock.
  * A run a tick holds at this moment sees its place gone and stops itself.
+ * One that already ran to its end counts too while a mail of it has yet to
+ * leave: that mail is then not sent ({@link campaignMailWithdrawn}).
  */
 export async function stopLeadCampaign(
   tx: TenantTransaction,
@@ -145,7 +147,17 @@ export async function stopLeadCampaign(
   leadId: string,
   stop: CampaignStop,
 ): Promise<boolean> {
-  const [row] = await tx.execute<{ id: string; runId: string | null; rules: unknown }>(sql`
+  // Going on to another campaign leaves what the last one already queued.
+  const unsent =
+    stop.kind === 'always' && stop.reason === 'switched_campaign'
+      ? sql`false`
+      : sql`c.status = 'finished' and exists (
+          select 1 from app.automation_step_runs s
+          join app.outbox_jobs j on j.workspace_id = s.workspace_id and j.id = s.job_id
+          where s.workspace_id = c.workspace_id and s.run_id = c.run_id
+            and j.job_type = 'lead_customer_email' and j.status in ('pending', 'processing')
+        )`;
+  const rows = await tx.execute<{ id: string; runId: string | null; rules: unknown }>(sql`
     select c.id, c.run_id as "runId", v.definition -> 'campaign' as rules
     from app.campaign_leads c
     join app.automations a on a.workspace_id = c.workspace_id and a.id = c.automation_id
@@ -153,27 +165,76 @@ export async function stopLeadCampaign(
     left join app.automation_versions v
       on v.workspace_id = c.workspace_id and v.id = coalesce(r.version_id, a.active_version_id)
     where c.workspace_id = ${workspaceId} and c.lead_id = ${leadId}
-      and c.status in ('scheduled', 'active')
+      and (c.status in ('scheduled', 'active') or (${unsent}))
+    order by c.id
     for update of c
   `);
-  if (!row) return false;
-  const rules = campaignRulesSchema.safeParse(row.rules);
-  if (!rules.success && stop.kind !== 'always') return false;
-  const end = endedBy(
-    stop,
-    rules.success
-      ? rules.data
-      : { stopOnReply: true, stopOnStatusChange: true, goalStages: [], allowAgain: false },
-    row.runId,
-  );
-  if (!end) return false;
-  await tx.execute(sql`
-    update app.campaign_leads
-    set status = ${end.status}, reason = ${end.reason}, ended_at = now(), updated_at = now()
-    where workspace_id = ${workspaceId} and id = ${row.id}
+  let stopped = false;
+  for (const row of rows) {
+    const rules = campaignRulesSchema.safeParse(row.rules);
+    if (!rules.success && stop.kind !== 'always') continue;
+    const end = endedBy(
+      stop,
+      rules.success
+        ? rules.data
+        : { stopOnReply: true, stopOnStatusChange: true, goalStages: [], allowAgain: false },
+      row.runId,
+    );
+    if (!end) continue;
+    await tx.execute(sql`
+      update app.campaign_leads
+      set status = ${end.status}, reason = ${end.reason}, ended_at = now(), updated_at = now()
+      where workspace_id = ${workspaceId} and id = ${row.id}
+    `);
+    if (row.runId) {
+      await cancelWaitingRun(tx, workspaceId, { runId: row.runId, reason: end.reason });
+    }
+    stopped = true;
+  }
+  return stopped;
+}
+
+/** The ends of a campaign after which the customer should get nothing more of it. */
+const WITHDRAWING_REASONS: readonly AutomationReason[] = [
+  'customer_replied',
+  'status_changed',
+  'unsubscribed',
+  'removed_by_staff',
+  'switched_campaign',
+  'lead_archived',
+  'flow_switched_off',
+];
+
+/**
+ * Asked right before a queued mail leaves: whether the campaign it belongs to
+ * ended for the lead since. A campaign that only ran to its end, or failed at
+ * a later step, still sends what it queued, and so does one whose own move
+ * reached its goal.
+ */
+export async function campaignMailWithdrawn(
+  tx: TenantTransaction,
+  workspaceId: string,
+  jobId: string,
+): Promise<boolean> {
+  const [place] = await tx.execute<{
+    status: string;
+    reason: AutomationReason | null;
+    ownMove: boolean;
+  }>(sql`
+    select c.status, c.reason, coalesce((
+      select l.data ->> 'automation' = a.key from app.lead_activities l
+      where l.workspace_id = c.workspace_id and l.lead_id = c.lead_id and l.kind = 'status_change'
+      order by l.created_at desc, l.id desc limit 1
+    ), false) as "ownMove"
+    from app.automation_step_runs s
+    join app.campaign_leads c on c.workspace_id = s.workspace_id and c.run_id = s.run_id
+    join app.automations a on a.workspace_id = c.workspace_id and a.id = c.automation_id
+    where s.workspace_id = ${workspaceId} and s.job_id = ${jobId}
+    limit 1
   `);
-  if (row.runId) await cancelWaitingRun(tx, workspaceId, { runId: row.runId, reason: end.reason });
-  return true;
+  if (!place?.reason) return false;
+  if (place.reason === 'goal_reached') return !place.ownMove;
+  return place.status === 'stopped' && WITHDRAWING_REASONS.includes(place.reason);
 }
 
 /** Whether a campaign's run still has its lead: undefined while it does, else why it ended. */
@@ -321,8 +382,9 @@ export function dateArrival(
 }
 
 /**
- * A detail of the lead changed: runs waiting for a date or a detail look
- * again at the next tick, so a new delivery date moves its emails.
+ * A detail of the lead changed: runs waiting for a date or a detail, or
+ * holding a mail meant for one, look again at the next tick, so a new
+ * delivery date moves its emails.
  */
 export async function wakeDetailWaits(
   tx: TenantTransaction,
@@ -338,9 +400,84 @@ export async function wakeDetailWaits(
         and exists (
           select 1 from app.automation_step_runs s
           where s.workspace_id = p.workspace_id and s.run_id = p.run_id and s.step_id = p.step_id
-            and s.outcome = 'waiting' and s.step_kind in ('wait_until', 'wait_for')
+            and s.outcome = 'waiting' and s.step_kind <> 'wait'
         )
       for update skip locked
     )
   `);
+}
+
+/**
+ * Keeps the daily groups of one group add a day apart by when they really
+ * start: a group the scheduler reaches after closing, or days late, moves to
+ * the next day mail can go out, and the groups after it move with it. Adds
+ * without groups are left alone. Run before the due places are read.
+ */
+export async function spaceOutGroups(
+  tx: TenantTransaction,
+  workspaceId: string,
+  now: Date,
+): Promise<void> {
+  // One add is one transaction, so its rows share `created_at` (kept as text: a Date drops microseconds).
+  const adds = await tx.execute<{ automationId: string; createdAt: string }>(sql`
+    select distinct automation_id as "automationId", created_at::text as "createdAt"
+    from app.campaign_leads
+    where workspace_id = ${workspaceId} and status = 'scheduled'
+      and starts_at <= ${now.toISOString()}::timestamptz
+  `);
+  if (adds.length === 0) return;
+  const settings = await readCampaignSettings(tx, workspaceId);
+  const { timeZone, sendFromHour } = settings;
+  const dayOf = (at: Date) => {
+    const { year, month, day } = zonedClock(at, timeZone);
+    return Date.UTC(year, month - 1, day);
+  };
+  const nextDay = (at: Date) => {
+    const { year, month, day } = zonedClock(at, timeZone);
+    return zonedInstant(year, month, day + 1, sendFromHour, timeZone);
+  };
+  const opens = nextSendingMoment(settings, now);
+  for (const add of adds) {
+    const which = sql`workspace_id = ${workspaceId} and automation_id = ${add.automationId}
+      and created_at = ${add.createdAt}::timestamptz and source = 'bulk'`;
+    const groups = await tx.execute<{ startsAt: Date | string; waiting: boolean; begun: boolean }>(
+      sql`
+        select starts_at as "startsAt", bool_or(status = 'scheduled') as waiting,
+          bool_or(run_id is not null) as begun
+        from app.campaign_leads where ${which}
+        group by starts_at order by starts_at
+      `,
+    );
+    if (groups.length < 2) continue;
+    const taken = groups.flatMap((group) => {
+      const at = new Date(group.startsAt);
+      return group.begun ? [{ at: at.getTime(), day: dayOf(at) }] : [];
+    });
+    let earliest = opens;
+    // Last group first when writing, so a moved group never merges with one still to move.
+    const moves: { from: Date; to: Date }[] = [];
+    for (const group of groups) {
+      if (!group.waiting) continue;
+      const from = new Date(group.startsAt);
+      const onTime = dayOf(from) === dayOf(earliest) && earliest.getTime() <= now.getTime();
+      let to = onTime || from > earliest ? from : earliest;
+      while (taken.some((other) => other.at !== from.getTime() && other.day === dayOf(to))) {
+        to = nextDay(to);
+      }
+      if (to.getTime() !== from.getTime()) moves.push({ from, to });
+      earliest = nextDay(to);
+    }
+    for (const { from, to } of moves.reverse()) {
+      await tx.execute(sql`
+        update app.campaign_leads
+        set starts_at = ${to.toISOString()}::timestamptz, updated_at = now()
+        where id in (
+          select id from app.campaign_leads
+          where ${which} and status = 'scheduled'
+            and starts_at = ${from.toISOString()}::timestamptz
+          for update skip locked
+        )
+      `);
+    }
+  }
 }
