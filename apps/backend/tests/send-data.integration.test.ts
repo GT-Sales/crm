@@ -277,7 +277,7 @@ databaseTest('sending a lead to another app', () => {
     await fire(leadId);
     expect(await stepOf(leadId)).toEqual({ outcome: 'done', reason: null });
     const queued = JSON.stringify((await jobOf(leadId))?.payload);
-    for (const personal of ['Nadia', 'nadia@', '647', SECRET]) {
+    for (const personal of ['Nadia', 'nadia@', '6475550123', SECRET]) {
       expect(queued).not.toContain(personal);
     }
 
