@@ -170,6 +170,7 @@ const counts: AnalyticsResponse = {
 const owner: AnalyticsResponse = {
   ...counts,
   commission: {
+    byCurrency: [],
     earnedMinor: { current: 150_000, previous: 100_000 },
     expectedMinor: 42_050,
     wonWithoutCommission: 1,
@@ -177,8 +178,8 @@ const owner: AnalyticsResponse = {
     wonDateBasis: 'status_change_else_created',
   },
   commissionTrend: [
-    { bucket: FROM, earnedMinor: 50_000 },
-    { bucket: addDays(FROM, 1), earnedMinor: 100_000 },
+    { bucket: FROM, earnedMinor: 50_000, byCurrency: [] },
+    { bucket: addDays(FROM, 1), earnedMinor: 100_000, byCurrency: [] },
   ],
 };
 
@@ -212,6 +213,9 @@ function resetMocks(analytics: AnalyticsResponse = owner) {
   mocks.getAnalytics.mockResolvedValue(analytics);
 }
 
+const leadsLink = (link: HTMLElement) =>
+  new URL(link.getAttribute('href') ?? '', 'https://crm.test').searchParams;
+
 const kpi = (name: string | RegExp) =>
   screen.getByRole('heading', { name }).closest('.crm-stat') ?? undefined;
 
@@ -238,10 +242,10 @@ describe('Dashboard analytics', () => {
     expect(kpi('Open follow-ups')?.textContent).toContain('2 overdue');
     expect(screen.queryByRole('heading', { name: 'Carrier commission' })).toBeNull();
     expect(screen.queryByText('Documents to review')).toBeNull();
-    // The KPI links to the Leads list filtered to the type.
-    expect(screen.getByRole('link', { name: /New orders/ }).getAttribute('href')).toBe(
-      '/w/getcanadasim/leads?type=sim_order',
-    );
+    // The KPI links to the Leads list filtered to the type and the period.
+    const link = leadsLink(screen.getByRole('link', { name: /New orders/ }));
+    expect(link.get('type')).toBe('sim_order');
+    expect(link.get('where')).toContain('createdAt');
   });
 
   it('keeps the commission cards and chart off the dashboard, even for the owner', async () => {
@@ -307,7 +311,8 @@ describe('Dashboard analytics', () => {
     expect(flow.textContent).toContain('Still open9 · 69%');
     const open = within(flow).getByRole('list', { name: 'Still open, by stage' });
     const pending = within(open).getByRole('link', { name: /Pending/ });
-    expect(pending.getAttribute('href')).toBe('/w/getcanadasim/leads?type=sim_order&stage=pending');
+    expect(leadsLink(pending).get('type')).toBe('sim_order');
+    expect(leadsLink(pending).get('stage')).toBe('pending');
     expect(pending.textContent).toContain('6');
 
     // Open leads by age: 6 of 9 have waited a week or more.
@@ -341,11 +346,24 @@ describe('Dashboard analytics', () => {
     ).toEqual(['google7', 'No UTM source5']);
     const team = screen.getByRole('table', { name: 'Team' });
     const priya = within(team).getByRole('link', { name: 'Priya' });
-    expect(priya.getAttribute('href')).toBe(
-      `/w/getcanadasim/leads?type=sim_order&assignee=${TEAMMATE}`,
-    );
+    expect(leadsLink(priya).get('type')).toBe('sim_order');
+    expect(leadsLink(priya).get('assignee')).toBe(TEAMMATE);
     const trend = screen.getByRole('table', { name: 'New leads over time' });
     expect(within(trend).getAllByRole('row')).toHaveLength(3);
+  });
+
+  it('opens a stage with the teammate and the period the dashboard shows', async () => {
+    navigation.search = `period=custom&from=2026-11-01&to=2026-11-07&assignee=${TEAMMATE}&source=google`;
+    render(<Dashboard workspaceSlug="getcanadasim" />);
+    const flow = await screen.findByRole('list', { name: 'Where leads end up' });
+    const link = leadsLink(within(flow).getByRole('link', { name: /Pending/ }));
+    expect(link.get('assignee')).toBe(TEAMMATE);
+    expect(JSON.parse(link.get('where') ?? '')).toEqual([
+      { key: 'createdAt', op: 'gte', value: '2026-11-01T00:00:00Z' },
+      { key: 'createdAt', op: 'lte', value: '2026-11-07T00:00:00Z' },
+    ]);
+    // The Leads page cannot filter by UTM source, so the card says so.
+    expect(screen.getByText(/without the source filter/)).toBeTruthy();
   });
 
   it('leaves out a chart whose data the site does not record', async () => {

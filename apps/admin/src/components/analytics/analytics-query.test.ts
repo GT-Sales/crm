@@ -4,10 +4,13 @@ import {
   analyticsQueryOf,
   dashboardSearch,
   defaultGroup,
+  filtersLeadsCannotHold,
+  leadsFiltersOf,
   leadsHref,
   parseDashboardState,
   presetRange,
 } from './analytics-query';
+import { parseInboxQuery } from '../leads/inbox-query';
 
 const TODAY = '2026-11-08';
 const parse = (search: string) => parseDashboardState(new URLSearchParams(search), TODAY);
@@ -95,6 +98,31 @@ describe('dashboard URL state', () => {
     });
     expect(analyticsQueryOf(parse('delivery=esim'), 'sim_order').delivery).toBe('esim');
     expect(analyticsQueryOf(parse('type=all'), undefined)).not.toHaveProperty('leadType');
+  });
+
+  it('carries its conditions to the Leads list, which reads every one of them', () => {
+    const state = parse(
+      `type=sim_order&period=custom&from=2026-10-01&to=2026-10-07&assignee=none&payment=paid&delivery=esim&source=google&where=${encodeURIComponent(
+        JSON.stringify([{ key: 'shippingAddress', op: 'contains', value: 'Toronto' }]),
+      )}`,
+    );
+    const href = leadsHref('gcs', {
+      ...leadsFiltersOf(state, 'sim_order'),
+      type: 'sim_order',
+      stage: 'pending',
+    });
+    // Through the Leads page's own reader, which drops what it does not accept.
+    const inbox = parseInboxQuery(new URL(href, 'https://crm.test').searchParams);
+    expect(inbox).toMatchObject({ type: 'sim_order', stage: 'pending', assignee: 'none' });
+    expect(inbox.where).toEqual([
+      { key: 'createdAt', op: 'gte', value: '2026-10-01T00:00:00Z' },
+      { key: 'createdAt', op: 'lte', value: '2026-10-07T00:00:00Z' },
+      { key: 'paymentStatus', op: 'eq', value: 'paid' },
+      { key: 'delivery', op: 'eq', value: 'esim' },
+      { key: 'shippingAddress', op: 'contains', value: 'Toronto' },
+    ]);
+    expect(filtersLeadsCannotHold(state, 'sim_order')).toEqual(['source']);
+    expect(filtersLeadsCannotHold(state, 'internet')).toEqual(['source', 'payment']);
   });
 
   it('links to the Leads list with the filters it supports', () => {

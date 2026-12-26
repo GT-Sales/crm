@@ -11,6 +11,10 @@ All of them work the same way, and a new website is connected the same way.
 3. From the CRM come the price, on or off, the order, and the card's texts. The
    website keeps the page a plan is on, its pictures, and long legal terms.
 4. If the CRM cannot be read, the website keeps showing the last plans it got.
+5. If staff switch every plan off, the website shows no plans. The CRM's answer
+   says `configured: true` while any plan of those types, on or off, has a "Website slug". An
+   empty answer without it means the site is not set up, and the website keeps its
+   last plans.
 
 | Field in the CRM      | On the website                                                                                |
 | --------------------- | --------------------------------------------------------------------------------------------- |
@@ -46,8 +50,10 @@ here": the website keeps its own.
    plan exports `revalidate = 60` (or a cached function with that lifetime). Do
    not leave it out: a build without the site key would make the page static for
    good. Pass plans to browser components as props.
-7. Test against a stand-in CRM: a changed price, a plan switched off, a new order,
-   and the CRM down (the last plans must stay).
+7. Give every page that lists plans a text for when there are none.
+8. Test against a stand-in CRM: a changed price, a plan switched off, the last plan
+   switched off (no plan may stay), a new order, and the CRM down (the last plans
+   must stay).
 
 ## Change the shared file
 

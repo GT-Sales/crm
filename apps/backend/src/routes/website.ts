@@ -375,11 +375,11 @@ export function createWebsiteRouter(dependencies: WebsiteRouteDependencies): Rou
     try {
       if (!dependencies.plans) throw new Error('plan store is not configured');
       const ctx = websiteContext(req);
-      const plans = await dependencies.plans.store.listForWebsite(
+      const { plans, configured } = await dependencies.plans.store.listForWebsite(
         { workspaceId: ctx.workspaceId, actorId: ctx.credentialId },
         query.data.leadType,
       );
-      res.json({ plans, requestId: req.id });
+      res.json({ plans, configured, requestId: req.id });
     } catch (error) {
       failRequest(req, res, '/api/v1/website/plans', error);
     }

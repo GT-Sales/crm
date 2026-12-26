@@ -144,9 +144,6 @@ ENV.md and set on Railway, Coolify or GitHub.
 
 ## 3. Waiting for the owner
 
-- **Campaigns** (Automations): migrations 0078 and 0079 not applied. Apply
-  both **before** merging the backend that uses them.
-  _How:_ [RUNBOOKS/database.md](RUNBOOKS/database.md).
 - **Migration 0048**. Not applied: the tool asked for the owner's confirmation
   and got no answer. Nothing breaks without it; a rescued Get Canada Sim order
   whose name or email is completed later is still not copied to the old admin.

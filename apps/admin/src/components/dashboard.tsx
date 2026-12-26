@@ -44,6 +44,8 @@ import {
   analyticsQueryOf,
   dashboardSearch,
   hasFilters,
+  filtersLeadsCannotHold,
+  leadsFiltersOf,
   leadsHref,
   parseDashboardState,
   type DashboardState,
@@ -289,11 +291,18 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
         >
           <Kpis
             data={data}
+            state={state}
             leadType={leadType}
             workspaceSlug={workspaceSlug}
             compare={compareWords(state.compare)}
           />
-          <Charts data={data} leadType={leadType} workspaceSlug={workspaceSlug} members={members} />
+          <Charts
+            data={data}
+            state={state}
+            leadType={leadType}
+            workspaceSlug={workspaceSlug}
+            members={members}
+          />
           <OperationalKpis data={data} compare={compareWords(state.compare)} />
         </div>
       ) : null}
@@ -417,11 +426,13 @@ function Kpi({
 
 function Kpis({
   data,
+  state,
   leadType,
   workspaceSlug,
   compare,
 }: {
   data: AnalyticsResponse;
+  state: DashboardState;
   leadType: string | undefined;
   workspaceSlug: string;
   compare: CompareWords;
@@ -438,7 +449,9 @@ function Kpis({
         ? null
         : Math.round(rate(kpis.won.previous, kpis.newLeads.previous) * 1000),
   };
-  const typeHref = leadType ? leadsHref(workspaceSlug, { type: leadType }) : undefined;
+  const typeHref = leadType
+    ? leadsHref(workspaceSlug, { type: leadType, ...leadsFiltersOf(state, leadType) })
+    : undefined;
 
   return (
     <section aria-label="Key figures" className="flex flex-col gap-4">
@@ -520,11 +533,13 @@ function OperationalKpis({ data, compare }: { data: AnalyticsResponse; compare: 
 
 function Charts({
   data,
+  state,
   leadType,
   workspaceSlug,
   members,
 }: {
   data: AnalyticsResponse;
+  state: DashboardState;
   leadType: string | undefined;
   workspaceSlug: string;
   members: readonly Parameters<typeof memberName>[0][];
@@ -547,6 +562,8 @@ function Charts({
             total: entry.total,
           }))
         : [];
+  const carried = leadsFiltersOf(state, leadType);
+  const dropped = filtersLeadsCannotHold(state, leadType);
   const outcomes = outcomesOf(data.stages);
   const arrivals = arrivalsOf(data.arrivals);
   const rates = winRatesOf(data.sourceSales);
@@ -648,12 +665,18 @@ function Charts({
         id="chart-flow"
         drawingIsAccessible
         title="Where leads end up"
-        description="Leads that arrived in the period and where they stand now. Click a stage to open its leads."
+        description={
+          dropped.length === 0
+            ? 'Leads that arrived in the period and where they stand now. Click a stage to open its leads.'
+            : `Leads that arrived in the period and where they stand now. Click a stage to open its leads, without the ${dropped.join(' and ')} filter, which the Leads page does not have.`
+        }
         empty={outcomes.length === 0 ? 'No leads in this period.' : undefined}
       >
         <LeadFlow
           outcomes={outcomes}
-          hrefOf={(entry) => leadsHref(workspaceSlug, { type: entry.leadType, stage: entry.stage })}
+          hrefOf={(entry) =>
+            leadsHref(workspaceSlug, { ...carried, type: entry.leadType, stage: entry.stage })
+          }
         />
       </ChartCard>
       <div className="grid gap-6 xl:grid-cols-2 xl:[&>:last-child:nth-child(odd)]:col-span-2">
@@ -809,6 +832,7 @@ function Charts({
                         <th scope="row" className="py-2 pr-3 text-left font-medium">
                           <Link
                             href={leadsHref(workspaceSlug, {
+                              where: carried.where,
                               ...(leadType ? { type: leadType } : {}),
                               assignee: row.actorId ?? 'none',
                             })}

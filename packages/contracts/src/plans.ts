@@ -310,7 +310,14 @@ export const listWebsitePlansQuerySchema = z.object({
 export type ListWebsitePlansQuery = z.infer<typeof listWebsitePlansQuerySchema>;
 
 export const listWebsitePlansResponseSchema = z.object({
+  /** Only the plans that are on, of the lead types the site key may send. */
   plans: z.array(websitePlanSchema),
+  /**
+   * Whether any plan of those types, on or off, carries a "Website slug" the website can see.
+   * With it, no plans means that staff switched every plan off; without it, the
+   * site's plans are not set up yet.
+   */
+  configured: z.boolean(),
   requestId: requestIdSchema,
 });
 export type ListWebsitePlansResponse = z.infer<typeof listWebsitePlansResponseSchema>;

@@ -195,7 +195,11 @@ describe('plans', () => {
     expect('active' in website).toBe(false);
     expect(listWebsitePlansQuerySchema.parse({})).toEqual({});
     expect(
-      listWebsitePlansResponseSchema.parse({ plans: [website], requestId: UUID_B }).plans,
+      listWebsitePlansResponseSchema.parse({
+        plans: [website],
+        configured: true,
+        requestId: UUID_B,
+      }).plans,
     ).toHaveLength(1);
   });
 });
@@ -528,6 +532,7 @@ describe('plan endpoints and client', () => {
           init?.method === 'GET'
             ? {
                 plans: website ? [{ ...SNAPSHOT, id: UUID_A, leadType: 'sim_order' }] : [PLAN],
+                ...(website ? { configured: true } : {}),
                 requestId: UUID_B,
               }
             : { plan: PLAN, requestId: UUID_B };
