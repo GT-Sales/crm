@@ -155,7 +155,7 @@ test('an email to leads that are not qualified yet is written and changed inside
     const editor = page.getByRole('dialog', { name: emailName });
     await editor.getByLabel('Subject').fill('Can we help, {first name}?');
     await editor.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(editor.getByText('Saved.')).toBeVisible();
+    await expect(editor.getByText('Saved.', { exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(editor).toHaveCount(0);
 

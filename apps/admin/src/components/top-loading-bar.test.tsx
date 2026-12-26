@@ -117,3 +117,19 @@ it('stays one bar when an answer starts the next request', () => {
   act(() => vi.advanceTimersByTime(150));
   expect(bar().dataset.phase).toBe('finishing');
 });
+
+it.each(['finishing', 'fading'])('still hides when a quick request comes while %s', (phase) => {
+  render(<TopLoadingBar />);
+  let end = beginActivity();
+  act(() => vi.advanceTimersByTime(200));
+  act(() => end());
+  act(() => vi.advanceTimersByTime(phase === 'finishing' ? 200 : 450));
+  expect(bar().dataset.phase).toBe(phase);
+  act(() => {
+    end = beginActivity();
+  });
+  act(() => vi.advanceTimersByTime(50));
+  act(() => end());
+  act(() => vi.advanceTimersByTime(600));
+  expect(bar().dataset.phase).toBe('idle');
+});
