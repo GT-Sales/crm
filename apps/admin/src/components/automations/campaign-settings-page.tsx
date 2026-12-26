@@ -98,7 +98,7 @@ function SettingsForm({
             >
               {Array.from({ length: 24 }, (_, hour) => hour + 1).map((hour) => (
                 <option key={hour} value={hour}>
-                  {hour === 24 ? 'Midnight' : hourText(hour)}
+                  {hour % 24 === 0 ? 'Midnight' : hourText(hour)}
                 </option>
               ))}
             </NativeSelect>

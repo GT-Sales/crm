@@ -19,6 +19,7 @@ import { applyMigrations } from '@gt-sales/db/migrations';
 import { TEST_RUNTIME_PASSWORD } from '@gt-sales/db/test-helpers';
 
 import { DatabaseCampaignStore } from '../src/automations/campaign-store.js';
+import { DatabaseFlowStore } from '../src/automations/flow-store.js';
 import { runAutomationTick } from '../src/automations/tick.js';
 import { DatabaseInboundReplyStore } from '../src/email/inbound.js';
 import { customerEmailEnvironmentFromEnv } from '../src/email/senders.js';
@@ -41,6 +42,14 @@ const OFFER = flowKey('8801', 3);
 const SHIPPED = flowKey('8801', 4);
 const SECOND = flowKey('8801', 5);
 const DATES = flowKey('8801', 6);
+const REMINDER = flowKey('8801', 7);
+const ANSWERED = flowKey('8801', 8);
+const PATIENT = flowKey('8801', 9);
+const EXPRESS = flowKey('8801', 10);
+const onlyIn = (stage: string) => ({
+  match: 'all',
+  items: [{ kind: 'stage', op: 'in', stages: [stage] }],
+});
 
 const ENV: NodeJS.ProcessEnv = {
   EMAIL_PROVIDER: 'fake',
@@ -268,6 +277,43 @@ databaseTest('campaigns', () => {
       trigger: { kind: 'campaign_picked', leadTypes: ['internet'], when: null },
       campaign: RULES,
       steps: [written('s_one', 'One'), written('s_two', 'Two')],
+    });
+    await addFlow(REMINDER, 'Technician reminder', {
+      schemaVersion: 1,
+      trigger: {
+        kind: 'date_near',
+        leadTypes: ['internet'],
+        key: 'custom_installation_date',
+        days: -1,
+        hour: 9,
+        when: onlyIn('old_due'),
+      },
+      steps: [written('s_soon', 'See you tomorrow')],
+    });
+    await addFlow(ANSWERED, 'Customer answered', {
+      schemaVersion: 1,
+      trigger: { kind: 'customer_replied', leadTypes: ['internet'], when: onlyIn('old_due') },
+      steps: [written('s_thanks', 'Thanks for your answer')],
+    });
+    await addFlow(EXPRESS, 'Express', {
+      schemaVersion: 1,
+      trigger: {
+        kind: 'property_changed',
+        leadTypes: ['internet'],
+        key: 'custom_tracking_number',
+        value: 'EXPRESS',
+        when: onlyIn('old_due'),
+      },
+      steps: [written('s_fast', 'Express delivery')],
+    });
+    await addFlow(PATIENT, 'Waits five days', {
+      schemaVersion: 1,
+      trigger: { kind: 'campaign_picked', leadTypes: ['internet'], when: null },
+      campaign: RULES,
+      steps: [
+        { id: 's_for', kind: 'wait_for', keys: ['custom_delivery_date'], maxDays: 5 },
+        written('s_then', 'After the wait'),
+      ],
     });
   });
 
@@ -577,5 +623,59 @@ databaseTest('campaigns', () => {
     expect(shown?.current?.nextAt).not.toBeNull();
     expect(shown?.choices.map((choice) => choice.name)).toContain('No answer');
     expect(shown?.choices.map((choice) => choice.name)).not.toContain('On its way');
+  });
+
+  it('starts the day before a date staff filled in, and follows the date when it moves', async () => {
+    const leadId = await insertLead('old_due');
+    await details(leadId, { custom_installation_date: siteDay(4).day });
+    await details(leadId, { custom_installation_date: siteDay(6).day });
+    await tick(siteDay(3).at + 60_000);
+    expect(await subjects(leadId)).toEqual([]);
+    await tick(siteDay(5).at + 60_000);
+    await tick(siteDay(6).at + 60_000);
+    expect(await subjects(leadId)).toEqual(['See you tomorrow']);
+    // A date that is cleared again starts nothing.
+    const cleared = await insertLead('old_due');
+    await details(cleared, { custom_installation_date: siteDay(4).day });
+    await details(cleared, { custom_installation_date: null });
+    await tick(siteDay(4).at);
+    expect(await subjects(cleared)).toEqual([]);
+  });
+
+  it('starts when the customer replies, and only on the value a detail is watched for', async () => {
+    const leadId = await insertLead('old_due');
+    await reply(leadId);
+    await tick(Date.now() + 60_000);
+    expect(await subjects(leadId)).toEqual(['Thanks for your answer']);
+    await details(leadId, { custom_tracking_number: 'STANDARD' });
+    expect(await subjects(leadId)).toHaveLength(1);
+    await details(leadId, { custom_tracking_number: 'EXPRESS' });
+    expect((await subjects(leadId)).slice(1)).toEqual(['Express delivery']);
+  });
+
+  it('goes on when a detail is filled in, and ends when nobody fills it in', async () => {
+    const filled = await insertLead();
+    const never = await insertLead();
+    await pick(filled, PATIENT);
+    await pick(never, PATIENT);
+    await details(filled, { custom_delivery_date: siteDay(20).day });
+    await tick(Date.now() + 60_000);
+    expect(await subjects(filled)).toEqual(['After the wait']);
+    await tick(Date.now() + 4 * DAY);
+    expect((await place(never))[0]).toMatchObject({ status: 'active' });
+    await tick(Date.now() + 5 * DAY + 60_000);
+    expect(await subjects(never)).toEqual([]);
+    expect((await place(never))[0]?.status).not.toBe('active');
+
+    const waiting = await insertLead();
+    await pick(waiting, PATIENT);
+    const stats = await new DatabaseFlowStore(database).getStats(
+      scope(),
+      automationKeySchema.parse(PATIENT),
+    );
+    expect(stats?.started).toBe(3);
+    const byStep = Object.fromEntries((stats?.steps ?? []).map((step) => [step.stepId, step]));
+    expect(byStep['s_for']).toMatchObject({ waiting: 1 });
+    expect(byStep['s_then']).toMatchObject({ done: 1, waiting: 0, missed: 0 });
   });
 });

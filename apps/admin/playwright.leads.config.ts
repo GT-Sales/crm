@@ -63,6 +63,8 @@ export default defineConfig({
         E2E_HARNESS_PORT: String(HARNESS_PORT),
         ADMIN_ORIGIN: `http://127.0.0.1:${ADMIN_PORT}`,
         WEBSITE_BOT_CHECK: 'delegated',
+        // Campaign emails carry an unsubscribe link, which needs an https address.
+        BACKEND_PUBLIC_URL: 'https://backend.example',
         EMAIL_CONTACT_HASH_SECRET:
           process.env['EMAIL_CONTACT_HASH_SECRET'] ?? 'ci-email-contact-hash-secret-0123456789',
       },

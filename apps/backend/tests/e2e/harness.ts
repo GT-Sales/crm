@@ -686,27 +686,37 @@ const assistantEngine: AssistantEngine = {
                       });
                       return 'Task draft ready for review.';
                     })()
-                  : question.startsWith('Switch off the automation ')
+                  : question.startsWith('Switch on the automation ')
                     ? await (async () => {
                         if (!input.executeTool) throw new Error('expected executor');
-                        await input.executeTool('prepareAutomationOff', {
-                          automationKey: question.slice('Switch off the automation '.length).trim(),
+                        await input.executeTool('prepareAutomationOn', {
+                          automationKey: question.slice('Switch on the automation '.length).trim(),
                         });
-                        return 'Switch-off draft ready for review.';
+                        return 'Switch-on draft ready for review.';
                       })()
-                    : question.startsWith('Email mentioning another customer:')
-                      ? await wideCard(
-                          'prepareEmail',
-                          (leadId) => ({
-                            leadId,
-                            subject: 'Your order',
-                            body: question
-                              .slice('Email mentioning another customer:'.length)
+                    : question.startsWith('Switch off the automation ')
+                      ? await (async () => {
+                          if (!input.executeTool) throw new Error('expected executor');
+                          await input.executeTool('prepareAutomationOff', {
+                            automationKey: question
+                              .slice('Switch off the automation '.length)
                               .trim(),
-                          }),
-                          'Email draft ready. Review and Send.',
-                        )
-                      : undefined;
+                          });
+                          return 'Switch-off draft ready for review.';
+                        })()
+                      : question.startsWith('Email mentioning another customer:')
+                        ? await wideCard(
+                            'prepareEmail',
+                            (leadId) => ({
+                              leadId,
+                              subject: 'Your order',
+                              body: question
+                                .slice('Email mentioning another customer:'.length)
+                                .trim(),
+                            }),
+                            'Email draft ready. Review and Send.',
+                          )
+                        : undefined;
     if (wideAnswer !== undefined) {
       yield { type: 'text', text: wideAnswer };
       yield { type: 'finish', outputTokens: 8 };
