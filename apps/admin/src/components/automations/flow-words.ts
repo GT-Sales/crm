@@ -201,7 +201,7 @@ export function describeTrigger(trigger: FlowTrigger | FlowDraftTrigger, names: 
       return `${after} after ${typesInWords(trigger.leadTypes, names)} comes in`;
     }
     case 'campaign_picked':
-      return `When someone puts ${typesInWords(trigger.leadTypes, names)} in this campaign`;
+      return `When someone picks this campaign for ${typesInWords(trigger.leadTypes, names)}`;
     case 'customer_replied':
       return `When the customer of ${typesInWords(trigger.leadTypes, names)} replies to an email`;
     case 'property_changed': {

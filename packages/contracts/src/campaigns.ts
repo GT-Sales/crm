@@ -6,6 +6,7 @@ import {
   automationReasonSchema,
   campaignRulesSchema,
   flowTriggerKindSchema,
+  type FlowDraftTrigger,
 } from './automation-flows';
 import { automationKeySchema } from './automation-keys';
 import { isoDateTimeSchema, requestIdSchema } from './common';
@@ -65,6 +66,23 @@ export const DEFAULT_CAMPAIGN_SETTINGS: CampaignSettings = {
 export const CAMPAIGN_AUDIENCE_MAX = 1000;
 export const CAMPAIGN_LEADS_PAGE = 50;
 
+/**
+ * The statuses a lead must have to be put in a campaign by hand: the one it
+ * starts at, or those its "only when" asks for. Null when any status will do.
+ */
+export function campaignStages(trigger: FlowDraftTrigger): readonly string[] | null {
+  if (trigger.kind === 'stage_entered') return trigger.stage === null ? null : [trigger.stage];
+  const { when } = trigger;
+  if (!when || (when.match !== 'all' && when.items.length > 1)) return null;
+  const asked = when.items.flatMap((item) =>
+    'kind' in item && item.kind === 'stage' && item.op === 'in' ? [item.stages] : [],
+  );
+  const [first, ...rest] = asked;
+  return first
+    ? first.filter((stage) => rest.every((stages) => stages.some((s) => s === stage)))
+    : null;
+}
+
 export const campaignSummarySchema = z.object({
   key: automationKeySchema,
   name: z.string().min(1).max(80),
@@ -74,6 +92,8 @@ export const campaignSummarySchema = z.object({
   activeVersion: z.int().positive().nullable(),
   hasDraft: z.boolean(),
   leadTypes: z.array(leadTypeSchema),
+  /** The statuses a lead put in by hand must have; null = any. */
+  stages: z.array(z.string()).nullable(),
   triggerKind: flowTriggerKindSchema.nullable(),
   rules: campaignRulesSchema,
   /** Emails in the longest path of its live version (or its draft). */

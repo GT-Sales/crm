@@ -93,7 +93,7 @@ function CampaignRow({
       <TableCell className="text-right tabular-nums">{counts.stopped}</TableCell>
       <TableCell className="text-right tabular-nums">{counts.replied}</TableCell>
       <TableCell className="text-right tabular-nums">{counts.emailsSent}</TableCell>
-      <TableCell>
+      <TableCell className="text-right">
         {campaign.activeVersion === null ? (
           <Button asChild size="sm" variant="outline">
             <Link href={href}>{canManage ? 'Finish setup' : 'Look'}</Link>

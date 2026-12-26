@@ -657,13 +657,16 @@ function FlowPageEditor({
     }
   }
 
+  const inCampaigns = Boolean(
+    (data?.detail.draft?.definition ?? data?.detail.active?.definition)?.campaign,
+  );
   const back = (
     <Link
       className="inline-flex min-h-7 w-fit items-center gap-1.5 rounded-md text-[13px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-      href={`/w/${workspaceSlug}/automations`}
+      href={`/w/${workspaceSlug}/automations${inCampaigns ? '/campaigns' : ''}`}
     >
       <ArrowLeftIcon className="size-4" aria-hidden="true" />
-      All automations
+      {inCampaigns ? 'All campaigns' : 'All automations'}
     </Link>
   );
 

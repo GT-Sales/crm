@@ -6,6 +6,7 @@ import {
   automationKeySchema,
   buildPropertyCatalog,
   flowDefinitionSchemaFor,
+  leadStageSchema,
   noAnswerCampaign,
   untilInstalledCampaign,
   zonedClock,
@@ -356,6 +357,30 @@ databaseTest('campaigns', () => {
       });
       expect(await place(leadId)).toEqual([{ key: SECOND, status: 'active', reason: null }]);
     });
+  });
+
+  it('does not put a lead by hand where its status does not fit', async () => {
+    const leadId = await insertLead('qualified');
+    expect(await pick(leadId, UNTIL_INSTALLED)).toEqual({
+      status: 'refused',
+      why: 'conditions_not_met',
+    });
+    expect(await subjects(leadId)).toEqual([]);
+    const add = (key: string, stage: string) =>
+      campaigns.addMany(scope(), automationKeySchema.parse(key), {
+        leadType: 'internet',
+        stage: leadStageSchema.parse(stage),
+        perDay: 5,
+        preview: true,
+      });
+    for (const key of [UNTIL_INSTALLED, OFFER]) {
+      expect(await add(key, 'qualified')).toEqual({ status: 'refused', why: 'conditions_not_met' });
+    }
+    expect(await add(OFFER, 'old_due')).toMatchObject({ status: 'ok' });
+    // A won lead may be put in by hand: it starts at the first email.
+    const won = await insertLead('won');
+    expect(await pick(won, UNTIL_INSTALLED)).toEqual({ status: 'ok' });
+    expect(await subjects(won)).toHaveLength(1);
   });
 
   describe('until installed', () => {

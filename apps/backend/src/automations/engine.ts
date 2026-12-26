@@ -27,6 +27,7 @@ import {
   type AutomationReason,
   type CampaignRefusal,
   type CampaignSource,
+  type ConditionGroup,
   type EmailSkipped,
   type FlowDefinition,
   type FlowIssue,
@@ -505,12 +506,28 @@ export async function startFlowRun(
   if (whenIssue) {
     return refuse(whenIssue.code, whenIssue.ref);
   }
-  if (definition.trigger.when) {
+  // A lead put in by hand still needs the status the campaign starts at: nobody
+  // is asked to sign for an order that was not won.
+  const picked = start.triggerKind === 'campaign_picked';
+  const groups: ConditionGroup[] = [
+    ...(picked && definition.trigger.kind === 'stage_entered'
+      ? [
+          {
+            match: 'all' as const,
+            items: [
+              { kind: 'stage' as const, op: 'in' as const, stages: [definition.trigger.stage] },
+            ],
+          },
+        ]
+      : []),
+    ...(definition.trigger.when ? [definition.trigger.when] : []),
+  ];
+  for (const group of groups) {
     const holds = await evaluateConditionGroup(tx, {
       workspaceId,
       leadId: start.leadId,
       leadType: start.leadType,
-      group: definition.trigger.when,
+      group,
       catalog: site.catalog,
     });
     if (!holds) return { ...emptyResult(), refused: 'conditions_not_met' };

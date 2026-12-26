@@ -15,6 +15,7 @@ import {
   automationReasonSchema,
   campaignLeadStatusSchema,
   campaignRulesSchema,
+  campaignStages,
   campaignSourceSchema,
   draftTriggerTypes,
   leadStageSchema,
@@ -196,6 +197,7 @@ export class DatabaseCampaignStore implements CampaignStore {
         const outline = campaignOutline(flow);
         const rules = campaignRulesSchema.safeParse(outline?.campaign);
         const types = outline?.trigger ? draftTriggerTypes(outline.trigger) : null;
+        const stages = outline?.trigger ? campaignStages(outline.trigger) : null;
         return {
           key: flow.key,
           name: flow.name,
@@ -204,6 +206,7 @@ export class DatabaseCampaignStore implements CampaignStore {
           activeVersion: flow.activeVersion?.version ?? null,
           hasDraft: flow.draft !== null,
           leadTypes: [...(types ?? [])],
+          stages: stages ? [...stages] : null,
           triggerKind: outline?.trigger?.kind ?? null,
           rules: rules.success ? rules.data : DEFAULT_CAMPAIGN_RULES,
           emails: emailsInLongestPath(outline?.steps ?? []),
@@ -345,6 +348,8 @@ export class DatabaseCampaignStore implements CampaignStore {
       const types: readonly string[] =
         (outline?.trigger && draftTriggerTypes(outline.trigger)) ?? [];
       if (!types.includes(input.leadType)) return refused('wrong_lead_type');
+      const stages = outline?.trigger ? campaignStages(outline.trigger) : null;
+      if (stages && !stages.includes(input.stage)) return refused('conditions_not_met');
       const rules = campaignRulesSchema.safeParse(outline?.campaign);
       const allowAgain = rules.success && rules.data.allowAgain;
 

@@ -108,6 +108,7 @@ function countsText(step: FlowNode['step'], stats: FlowStatsResponse | undefined
 function NodeCard({
   node,
   tone,
+  label,
   icon: Icon,
   title,
   detail,
@@ -118,6 +119,7 @@ function NodeCard({
 }: {
   node: FlowNode;
   tone: Tone;
+  label: string;
   icon: LucideIcon;
   title: string;
   detail: string;
@@ -152,7 +154,7 @@ function NodeCard({
             : 'bg-muted/60 text-muted-foreground',
         )}
       >
-        {problem ?? (counts || TONE_LABELS[tone])}
+        {problem ?? (counts || label)}
       </span>
     </>
   );
@@ -169,7 +171,7 @@ function NodeCard({
         className="crm-canvas-tag absolute rounded-t-md px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase"
         style={{ left: node.x + 12, top: node.y - 19 }}
       >
-        {TONE_LABELS[tone]}
+        {label}
       </span>
       {onSelect ? (
         <button
@@ -532,6 +534,11 @@ export function FlowCanvas({
                     key={node.id}
                     node={node}
                     tone={own ? TONES[own.kind] : 'start'}
+                    label={
+                      own?.kind === 'if_else'
+                        ? 'Check'
+                        : TONE_LABELS[own ? TONES[own.kind] : 'start']
+                    }
                     icon={own ? STEP_ICONS[own.kind] : ZapIcon}
                     title={
                       own

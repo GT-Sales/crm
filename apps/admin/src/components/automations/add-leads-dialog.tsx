@@ -51,8 +51,12 @@ export function AddLeadsDialog({
   const names = catalog ? namesFromCatalog(catalog) : namesFromCode();
   const types = catalogLeadTypes(catalog).filter((type) => campaign.leadTypes.includes(type.key));
   const [leadType, setLeadType] = useState(types[0]?.key);
-  const stages = leadType ? stagesOf(catalog, [leadType]) : [];
-  const [stage, setStage] = useState('');
+  const stages = (leadType ? stagesOf(catalog, [leadType]) : []).filter(
+    (entry) => campaign.stages?.includes(entry.key) ?? true,
+  );
+  const [picked, setPicked] = useState('');
+  // One the campaign is for is chosen already.
+  const stage = picked || (stages.length === 1 ? (stages[0]?.key ?? '') : '');
   const [perDay, setPerDay] = useState<number | null>(DEFAULT_PER_DAY);
   const [preview, setPreview] = useState<CampaignAudienceResponse>();
   const [busy, setBusy] = useState(false);
@@ -105,7 +109,7 @@ export function AddLeadsDialog({
                 value={leadType}
                 onChange={(event) => {
                   setLeadType(types.find((type) => type.key === event.target.value)?.key);
-                  setStage('');
+                  setPicked('');
                   setPreview(undefined);
                 }}
               >
@@ -121,7 +125,7 @@ export function AddLeadsDialog({
             <NativeSelect
               value={stage}
               onChange={(event) => {
-                setStage(event.target.value);
+                setPicked(event.target.value);
                 setPreview(undefined);
               }}
             >
@@ -157,7 +161,7 @@ export function AddLeadsDialog({
               <p className="font-medium">
                 {preview.added === 0
                   ? 'No leads would be added.'
-                  : `${plural(preview.added, 'lead')} will be added, over ${plural(preview.days, 'day')}.`}
+                  : `${plural(preview.added, 'lead')} will be added, ${preview.days === 1 ? 'all today' : `over ${plural(preview.days, 'day')}`}.`}
               </p>
               {leftOutText(preview).length > 0 ? (
                 <ul className="mt-1 list-disc pl-5 text-muted-foreground">
