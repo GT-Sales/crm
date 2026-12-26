@@ -75,10 +75,11 @@ export function TopLoadingBar() {
 
     function start() {
       window.clearTimeout(settleTimer);
-      window.clearTimeout(hideTimer);
       if (showTimer !== undefined || creepTimer !== undefined) return;
       showTimer = window.setTimeout(() => {
         showTimer = undefined;
+        // Only now: a bar still hiding must finish when this work ends before it shows.
+        window.clearTimeout(hideTimer);
         setPhase('loading');
         setWidth(15);
         // Creep towards 90 %, slower the further it gets; never reaches the end.

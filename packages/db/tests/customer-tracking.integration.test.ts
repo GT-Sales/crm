@@ -147,7 +147,7 @@ databaseTest('customer tracking tables, held files and migration 0018', () => {
     }
   });
 
-  it('tracking tables have forced RLS, two policies each, and 55 backup read policies in all', async () => {
+  it('tracking tables have forced RLS, two policies each, and 65 backup read policies in all', async () => {
     const tables = await admin<{ name: string; rowSecurity: boolean; forced: boolean }[]>`
       select c.relname::text as name,
              c.relrowsecurity as "rowSecurity",
@@ -177,7 +177,7 @@ databaseTest('customer tracking tables, held files and migration 0018', () => {
       where schemaname = 'app' and policyname like '%\\_backup\\_reader\\_read'
         and 'backup_reader' = any (roles)
     `;
-    expect(backupPolicies?.count).toBe(63);
+    expect(backupPolicies?.count).toBe(65);
   });
 
   it('app_runtime may select, insert and update the tracking tables; backup_reader may read them', async () => {

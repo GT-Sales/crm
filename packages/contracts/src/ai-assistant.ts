@@ -53,8 +53,8 @@ export const AI_ASSISTANT_LIMITS = {
   maxToolDataBytes: 24 * 1024,
   /** Output tokens of one model generation. */
   maxOutputTokens: 1_200,
-  /** Output tokens of one generation when automation authoring is on: a draft is long JSON (CHAT-8). */
-  maxAuthoringOutputTokens: 4_800,
+  /** Output tokens of one generation when automation authoring is on: a draft is long JSON, a campaign’s with every email in it (CHAT-8). */
+  maxAuthoringOutputTokens: 6_000,
   /** The whole turn, tools and model included. */
   requestTimeoutMs: 60_000,
   /** One database tool's statement deadline. */
@@ -715,6 +715,7 @@ export const AI_CARD_KINDS = [
   'template_email',
   'lead_archive',
   'automation_off',
+  'automation_on',
 ] as const;
 export const aiCardKindSchema = z.enum(AI_CARD_KINDS);
 export type AiCardKind = z.infer<typeof aiCardKindSchema>;
@@ -840,8 +841,10 @@ export const aiCardDraftSchema = z.discriminatedUnion('kind', [
     .strict(),
   /** Archive one lead (`archived: true`) or restore it. */
   z.object({ kind: z.literal('lead_archive'), leadId: z.uuid(), archived: z.boolean() }).strict(),
-  /** Switch one automation flow off. There is no card that switches one on. */
+  /** Switch one automation flow off. */
   z.object({ kind: z.literal('automation_off'), automationKey: automationKeySchema }).strict(),
+  /** Make a flow's saved draft live, if it has one, and switch the flow on. */
+  z.object({ kind: z.literal('automation_on'), automationKey: automationKeySchema }).strict(),
 ]);
 export type AiCardDraft = z.infer<typeof aiCardDraftSchema>;
 
@@ -899,6 +902,17 @@ export const aiAutomationOffContextSchema = z
   .object({ name: z.string().min(1).max(80), revision: z.int().min(0) })
   .strict();
 
+/** The flow a switch-on card names; `publishes` when its saved draft goes live with it. */
+export const aiAutomationOnContextSchema = z
+  .object({
+    name: z.string().min(1).max(80),
+    revision: z.int().min(0),
+    publishes: z.boolean(),
+    /** On already: the card only makes the saved changes live. */
+    alreadyOn: z.boolean(),
+  })
+  .strict();
+
 /** A choice of assignee for a task card: `me`, `none` or a member id, with its label. */
 export const aiAssigneeChoiceSchema = z
   .object({ value: aiTaskAssigneeSchema, label: z.string().min(1).max(160) })
@@ -932,6 +946,7 @@ export const aiActionCardSchema = z.object({
   leadEditContext: aiLeadEditContextSchema.optional(),
   templateEmailContext: aiTemplateEmailContextSchema.optional(),
   automationOffContext: aiAutomationOffContextSchema.optional(),
+  automationOnContext: aiAutomationOnContextSchema.optional(),
   assigneeChoices: z.array(aiAssigneeChoiceSchema).max(101).optional(),
   taskEditContext: aiTaskEditContextSchema.optional(),
 });

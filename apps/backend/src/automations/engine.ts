@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { and, eq, sql } from 'drizzle-orm';
 import {
   automationRuns,
@@ -7,8 +9,10 @@ import {
   type TenantTransaction,
 } from '@gt-sales/db';
 import {
+  AUTOMATION_DATE_GRACE_MS,
   AUTOMATION_MAX_AUTOMATED_RUNS_PER_DAY,
   AUTOMATION_MAX_CHAIN_DEPTH,
+  AUTOMATION_MAX_DETAIL_WAIT_DAYS,
   BUILT_IN_AUTOMATION_KEYS,
   automationKeySchema,
   timerDueAt,
@@ -22,6 +26,9 @@ import {
   triggerMatchesEvent,
   type AutomationKey,
   type AutomationReason,
+  type CampaignRefusal,
+  type CampaignSource,
+  type ConditionGroup,
   type EmailSkipped,
   type FlowDefinition,
   type FlowIssue,
@@ -36,12 +43,27 @@ import type { CustomerEmailEnvironment } from '../email/senders.js';
 import { sanitizeLogIdentifier } from '../http/logger.js';
 import { intakeCheckCode } from '../intake-check/check.js';
 import {
+  activatorMayChangeLeads,
   emailSkippedFor,
   isActiveMember,
+  mailLabel,
   runActionStep,
   type StepContext,
+  type ActionStep,
   type StepResult,
 } from './actions.js';
+import {
+  campaignEnded,
+  campaignMailGate,
+  countCampaignEmail,
+  dateArrival,
+  joinCampaign,
+  leaveCampaignOfRun,
+  readCampaignSettings,
+  stopLeadCampaign,
+  storedDetail,
+  type CampaignJoin,
+} from './campaigns.js';
 import { evaluateConditionGroup } from './conditions.js';
 import {
   cancelWaitingRun,
@@ -54,6 +76,7 @@ import {
 import { readAutomationLead } from './run.js';
 import { loadFlowSite } from './site.js';
 import type { StaffNotificationEnvironment } from './staff-notification.js';
+import { dateOccurrence, occurrenceDate } from './occurrences.js';
 
 /**
  * The flow engine (spec §5): inside the transaction of a move or a submit it
@@ -67,7 +90,7 @@ import type { StaffNotificationEnvironment } from './staff-notification.js';
  */
 
 export interface FlowEvent {
-  kind: 'lead_submitted' | 'stage_entered';
+  kind: 'lead_submitted' | 'stage_entered' | 'property_changed' | 'customer_replied';
   leadId: string;
   leadType: string;
   stage: string;
@@ -78,6 +101,8 @@ export interface FlowEvent {
   chain: readonly string[];
   parentRunId: string | null;
   at: Date;
+  /** `property_changed`: every detail the write changed, with its new value (null: cleared). */
+  changed?: Readonly<Record<string, unknown>>;
 }
 
 /** The site snapshot, read once per write and only when a flow's trigger matches (P23). */
@@ -144,7 +169,15 @@ export interface RunState {
   depth: number;
   chain: readonly string[];
   triggerKind: FlowTrigger['kind'];
+  /** The step a resumed run was parked at and tries again; its `waiting` row is written. */
+  parkedAt?: string;
 }
+
+/** What starting a flow came to: its run, or why there is none (a repeat has neither). */
+export type StartResult = FireFlowsResult & {
+  runId?: string;
+  refused?: AutomationReason | 'conditions_not_met';
+};
 
 const emptyResult = (): FireFlowsResult => ({ skipped: [], activities: [] });
 
@@ -446,9 +479,15 @@ export async function startFlowRun(
     chain: readonly string[];
     parentRunId: string | null;
     triggerKind: FlowTrigger['kind'];
+    /** How the lead comes into a campaign; by the campaign's own start when absent. */
+    join?: CampaignJoin;
   },
-): Promise<FireFlowsResult> {
+): Promise<StartResult> {
   const { workspaceId } = fire;
+  const refuse = async (reason: AutomationReason, detail?: string): Promise<StartResult> => {
+    await runInsert({ reason, ...(detail === undefined ? {} : { detail }) });
+    return { ...emptyResult(), refused: reason };
+  };
   const runInsert = (skipped?: RunInsert['skipped']) =>
     insertRun(tx, workspaceId, {
       flow,
@@ -459,8 +498,7 @@ export async function startFlowRun(
 
   const parsed = flowDefinitionSchemaFor(flow.origin).safeParse(flow.definition);
   if (!parsed.success) {
-    await runInsert({ reason: 'definition_invalid' });
-    return emptyResult();
+    return refuse('definition_invalid');
   }
   const definition = parsed.data;
   const site = await siteOf(tx, fire);
@@ -468,22 +506,39 @@ export async function startFlowRun(
   // A `when` that names something gone cannot be weighed: the flow is skipped for it.
   const whenIssue = firstIssue(issues, true);
   if (whenIssue) {
-    await runInsert({ reason: whenIssue.code, detail: whenIssue.ref });
-    return emptyResult();
+    return refuse(whenIssue.code, whenIssue.ref);
   }
-  if (definition.trigger.when) {
+  // A lead put in by hand still needs the status the campaign starts at: nobody
+  // is asked to sign for an order that was not won.
+  const picked = start.triggerKind === 'campaign_picked';
+  const { trigger } = definition;
+  const startsAt =
+    picked && (trigger.kind === 'stage_entered' || trigger.kind === 'time_in_stage')
+      ? trigger.stage
+      : 'any';
+  const groups: ConditionGroup[] = [
+    ...(startsAt === 'any'
+      ? []
+      : [
+          {
+            match: 'all' as const,
+            items: [{ kind: 'stage' as const, op: 'in' as const, stages: [startsAt] }],
+          },
+        ]),
+    ...(definition.trigger.when ? [definition.trigger.when] : []),
+  ];
+  for (const group of groups) {
     const holds = await evaluateConditionGroup(tx, {
       workspaceId,
       leadId: start.leadId,
       leadType: start.leadType,
-      group: definition.trigger.when,
+      group,
       catalog: site.catalog,
     });
-    if (!holds) return emptyResult();
+    if (!holds) return { ...emptyResult(), refused: 'conditions_not_met' };
   }
   if (start.chain.includes(flow.key)) {
-    await runInsert({ reason: 'loop_prevented', detail: flow.key });
-    return emptyResult();
+    return refuse('loop_prevented', flow.key);
   }
   // The chain guard above sees one write. A flow set off by an automation (a
   // stage timer, or another flow's move) can still loop across writes: two
@@ -498,23 +553,35 @@ export async function startFlowRun(
         and created_at > ${since.toISOString()}::timestamptz
     `);
     if ((recent?.count ?? 0) >= AUTOMATION_MAX_AUTOMATED_RUNS_PER_DAY) {
-      await runInsert({ reason: 'run_limit_reached', detail: flow.key });
-      return emptyResult();
+      return refuse('run_limit_reached', flow.key);
     }
   }
   const issue = firstIssue(issues, false);
   if (issue) {
-    await runInsert({ reason: issue.code, detail: issue.ref });
-    return emptyResult();
+    return refuse(issue.code, issue.ref);
   }
 
   const runId = await runInsert();
   if (!runId) return emptyResult();
+  if (definition.campaign) {
+    const refused = await joinCampaign(tx, workspaceId, {
+      automationId: flow.id,
+      leadId: start.leadId,
+      runId,
+      rules: definition.campaign,
+      now: fire.now?.() ?? new Date(),
+      join: start.join ?? { source: 'auto', addedBy: fire.actorId },
+    });
+    if (refused) {
+      await finishRun(tx, workspaceId, runId, { status: 'skipped', reason: refused });
+      return { ...emptyResult(), refused };
+    }
+  }
   fire.startedRuns?.push(runId);
   if (fire.queued) {
     await queueStart(tx, fire, { runId, automationId: flow.id, leadId: start.leadId });
     fire.queued.push(runId);
-    return emptyResult();
+    return { ...emptyResult(), runId };
   }
   const run: RunState = {
     id: runId,
@@ -528,13 +595,26 @@ export async function startFlowRun(
     triggerKind: start.triggerKind,
   };
   const ran = await runSteps(tx, fire, run, []);
-  if (ran.ended !== 'waiting') {
-    await finishRun(tx, workspaceId, runId, {
-      status: ran.ended,
-      ...(ran.ended === 'failed' ? { reason: 'step_failed' as const } : {}),
-    });
+  await closeRun(tx, workspaceId, runId, ran.ended);
+  return { skipped: ran.skipped, activities: ran.activities, runId };
+}
+
+/** Writes how a run's steps ended; one left waiting stays open. */
+async function closeRun(
+  tx: TenantTransaction,
+  workspaceId: string,
+  runId: string,
+  ended: Ended,
+): Promise<void> {
+  if (ended === 'waiting') return;
+  if (typeof ended === 'object') {
+    await finishRun(tx, workspaceId, runId, { status: 'cancelled', reason: ended.stopped });
+    return;
   }
-  return { skipped: ran.skipped, activities: ran.activities };
+  await finishRun(tx, workspaceId, runId, {
+    status: ended,
+    ...(ended === 'failed' ? { reason: 'step_failed' as const } : {}),
+  });
 }
 
 export function siteOf(tx: TenantTransaction, fire: FireFlowsContext): Promise<FlowSite> {
@@ -542,7 +622,8 @@ export function siteOf(tx: TenantTransaction, fire: FireFlowsContext): Promise<F
   return holder.get(tx);
 }
 
-type Ended = 'completed' | 'waiting' | 'failed';
+/** `stopped`: the run ends before its last step, for the lead's sake and not as a failure. */
+type Ended = 'completed' | 'waiting' | 'failed' | { stopped: AutomationReason };
 
 /**
  * Where in a definition a step sits, as indices: `[i]` at the top, then for
@@ -582,7 +663,10 @@ export async function runSteps(
   startAt: StepPosition,
 ): Promise<FireFlowsResult & { ended: Ended }> {
   const result = emptyResult();
-  const ended = await runSequence(tx, context, run, run.definition.steps, startAt, result);
+  const { steps } = run.definition;
+  const held = await weighHeldMail(tx, context, run, startAt);
+  if (held === 'waiting' || 'stopped' in held) return { ...result, ended: held };
+  const ended = await runSequence(tx, context, run, steps, held.from, result, held.passed);
   return { ...result, ended };
 }
 
@@ -593,17 +677,20 @@ async function runSequence(
   sequence: readonly FlowStep[],
   position: StepPosition,
   result: FireFlowsResult,
+  /** Set while a date's moment is long gone: what was meant for it is left out, in branches too. */
+  passed: boolean,
 ): Promise<Ended> {
   const [first = 0, branch, ...rest] = position;
   if (branch !== undefined) {
     // Resuming inside a branch: the if/else already chose it, and nothing follows it (R7).
     const step = sequence[first];
     if (!step || step.kind !== 'if_else') return 'completed';
-    return runSequence(tx, context, run, branch === 0 ? step.then : step.else, rest, result);
+    const steps = branch === 0 ? step.then : step.else;
+    return runSequence(tx, context, run, steps, rest, result, passed);
   }
-  for (let index = first; index < sequence.length; index += 1) {
+  for (let index = first; ; index += 1) {
     const step = sequence[index];
-    if (!step) continue;
+    if (!step) break;
     if (step.kind === 'if_else') {
       const site = await siteOf(tx, context);
       const holds = await evaluateConditionGroup(tx, {
@@ -620,34 +707,498 @@ async function runSequence(
         outcome: 'done',
         branch: holds ? 'yes' : 'no',
       });
-      return runSequence(tx, context, run, holds ? step.then : step.else, [], result);
+      return runSequence(tx, context, run, holds ? step.then : step.else, [], result, passed);
     }
     if (step.kind === 'wait') {
-      await startWait(tx, context, run, step);
+      await parkRun(tx, context, run, step, new Date(clock(context) + durationMs(step.for)));
       return 'waiting';
+    }
+    if (step.kind === 'wait_until' || step.kind === 'wait_for') {
+      const arrival = await detailWait(tx, context, run, step);
+      if (arrival === 'waiting' || typeof arrival === 'object') return arrival;
+      passed = arrival === 'passed';
+      continue;
+    }
+    if (step.kind === 'move_campaign') {
+      if (await moveCampaign(tx, context, run, step, result)) return 'completed';
+      continue;
+    }
+    if (passed) {
+      await insertStepRun(tx, context.workspaceId, {
+        runId: run.id,
+        stepId: step.id,
+        stepKind: step.kind,
+        outcome: 'skipped',
+        reason: 'date_passed',
+      });
+      continue;
+    }
+    const mails = step.kind === 'send_email' || step.kind === 'write_email';
+    if (mails && run.definition.campaign) {
+      const gate = await campaignMailGate(tx, {
+        workspaceId: context.workspaceId,
+        lead: await readAutomationLead(tx, context.workspaceId, run.leadId),
+        environment: context.environment,
+        settings: await readCampaignSettings(tx, context.workspaceId),
+        now: new Date(clock(context)),
+      });
+      if (gate.kind === 'later') {
+        await parkRun(tx, context, run, step, gate.at);
+        return 'waiting';
+      }
+      if (gate.kind === 'stop') {
+        await insertStepRun(tx, context.workspaceId, {
+          runId: run.id,
+          stepId: step.id,
+          stepKind: step.kind,
+          outcome: 'skipped',
+          reason: gate.reason,
+        });
+        return { stopped: gate.reason };
+      }
     }
     const done = await runAction(tx, context, run, step, result);
     if (done.outcome === 'failed') return 'failed';
+    if (run.definition.campaign) {
+      if (mails && done.outcome === 'done') {
+        await countCampaignEmail(tx, context.workspaceId, run.id);
+      }
+      // The step's own move may have reached the campaign's goal.
+      if (step.kind === 'update_lead') {
+        const stopped = await campaignEnded(tx, context.workspaceId, run.id);
+        if (stopped) return { stopped };
+      }
+    }
   }
   return 'completed';
 }
 
-/** A wait: its `waiting` row, the wait to resume at, and the run left waiting. */
-async function startWait(
+const clock = (context: FireFlowsContext): number => (context.now?.() ?? new Date()).getTime();
+
+function stepAt(steps: readonly FlowStep[], position: StepPosition): FlowStep | undefined {
+  const [index = 0, branch, ...rest] = position;
+  const step = steps[index];
+  if (branch === undefined) return step;
+  return step?.kind === 'if_else' ? stepAt(branch === 0 ? step.then : step.else, rest) : undefined;
+}
+
+/** The date a mail is meant for: the last one its run waited for, or the one that started the run. */
+export interface MailDate {
+  key: string;
+  days: number;
+  hour: number;
+  /** The date step; null when the date is the trigger's. */
+  at: StepPosition | null;
+  /** Whether a step between the date and the mail did something, which is never done twice. */
+  acted: boolean;
+  /** Whether one of those was a mail: the customer has begun to hear about this date. */
+  mailed: boolean;
+}
+
+/** The {@link MailDate} of the mail step `stepId`; undefined when nothing ties it to a date. */
+export function mailDateOf(
+  definition: Pick<FlowDefinition, 'trigger' | 'steps'>,
+  stepId: string,
+  triggerKind: FlowTrigger['kind'],
+): MailDate | undefined {
+  const search = (
+    steps: readonly FlowStep[],
+    prefix: StepPosition,
+    before: MailDate | undefined,
+  ): { date: MailDate | undefined } | undefined => {
+    let date = before;
+    for (const [index, step] of steps.entries()) {
+      const mails = step.kind === 'send_email' || step.kind === 'write_email';
+      if (step.id === stepId) return { date: mails ? date : undefined };
+      if (step.kind === 'if_else') {
+        const found =
+          search(step.then, [...prefix, index, 0], date) ??
+          search(step.else, [...prefix, index, 1], date);
+        if (found) return found;
+      } else if (step.kind === 'wait_until') {
+        const { key, days, hour } = step;
+        date = { key, days, hour, at: [...prefix, index], acted: false, mailed: false };
+      } else if (step.kind === 'wait' || step.kind === 'wait_for') {
+        date = undefined;
+      } else if (date) {
+        date = { ...date, acted: true, mailed: date.mailed || mails };
+      }
+    }
+    return undefined;
+  };
+  const { trigger, steps } = definition;
+  const started: MailDate | undefined =
+    triggerKind === 'date_near' && trigger.kind === 'date_near'
+      ? {
+          key: trigger.key,
+          days: trigger.days,
+          hour: trigger.hour,
+          at: null,
+          acted: false,
+          mailed: false,
+        }
+      : undefined;
+  return search(steps, [], started)?.date;
+}
+
+/**
+ * A mail held back (for the sending hours or the day's limit) is weighed again
+ * against its date as the lead has it now, whatever ran in between: it goes
+ * on, waits for the new date, or is left out when that is long gone. Steps
+ * already done are not repeated; with none in between, the run goes back to
+ * the date step itself, so a branch after it is chosen anew.
+ */
+async function weighHeldMail(
   tx: TenantTransaction,
   context: FireFlowsContext,
   run: RunState,
-  step: Extract<FlowStep, { kind: 'wait' }>,
+  startAt: StepPosition,
+): Promise<{ from: StepPosition; passed: boolean } | 'waiting' | { stopped: AutomationReason }> {
+  const on = { from: startAt, passed: false };
+  const mail = stepAt(run.definition.steps, startAt);
+  if (!mail || mail.id !== run.parkedAt) return on;
+  if (mail.kind !== 'send_email' && mail.kind !== 'write_email') return on;
+  const date = mailDateOf(run.definition, mail.id, run.triggerKind);
+  if (!date) return on;
+  const value = await detailOfLead(tx, context, run, date.key);
+  if (date.at === null) await takeOverDate(tx, context, run, date.key, value);
+  const { timeZone } = await readCampaignSettings(tx, context.workspaceId);
+  const arrival = dateArrival(value, date, timeZone, new Date(clock(context)));
+  if (arrival.kind === 'now') return on;
+  if (arrival.kind !== 'later' && date.mailed) return on;
+  if (date.at !== null && !date.acted) return { from: date.at, passed: false };
+  if (arrival.kind === 'passed') return { from: startAt, passed: true };
+  if (arrival.kind === 'missing') {
+    return awaitDetail(tx, context, run, mail, AUTOMATION_MAX_DETAIL_WAIT_DAYS);
+  }
+  await parkRun(tx, context, run, mail, arrival.at);
+  return 'waiting';
+}
+
+/**
+ * The date that started this run moved while its mail was held. This run
+ * follows the new date, so the start written for that date is not needed.
+ */
+async function takeOverDate(
+  tx: TenantTransaction,
+  context: FireFlowsContext,
+  run: RunState,
+  key: string,
+  value: unknown,
+): Promise<void> {
+  if (typeof value !== 'string' || dateOccurrence(key, value) === run.occurrence) return;
+  await tx.execute(sql`
+    update app.automation_timers set status = 'void', updated_at = now()
+    where id in (
+      select id from app.automation_timers
+      where workspace_id = ${context.workspaceId} and automation_id = ${run.flow.id}
+        and lead_id = ${run.leadId} and status = 'pending' and trigger_kind = 'date_near'
+        and occurrence = ${dateOccurrence(key, value)}
+      for update skip locked
+    )
+  `);
+}
+
+async function detailOfLead(
+  tx: TenantTransaction,
+  context: FireFlowsContext,
+  run: RunState,
+  key: string,
+): Promise<unknown> {
+  const site = await siteOf(tx, context);
+  const lead = await readAutomationLead(tx, context.workspaceId, run.leadId);
+  return storedDetail(lead, site.catalog, key);
+}
+
+/**
+ * A wait for a date or a detail, weighed from what the lead has now: go on,
+ * go on past what the date was for, wait, or stop when the detail never came.
+ */
+async function detailWait(
+  tx: TenantTransaction,
+  context: FireFlowsContext,
+  run: RunState,
+  step: Extract<FlowStep, { kind: 'wait_until' | 'wait_for' }>,
+): Promise<'now' | 'passed' | 'waiting' | { stopped: AutomationReason }> {
+  const { workspaceId } = context;
+  const now = clock(context);
+  const record = (outcome: 'done' | 'skipped', reason?: AutomationReason) =>
+    insertStepRun(tx, workspaceId, {
+      runId: run.id,
+      stepId: step.id,
+      stepKind: step.kind,
+      outcome,
+      ...(reason ? { reason } : {}),
+    });
+  if (step.kind === 'wait_until') {
+    const { timeZone } = await readCampaignSettings(tx, workspaceId);
+    const value = await detailOfLead(tx, context, run, step.key);
+    const arrival = dateArrival(value, step, timeZone, new Date(now));
+    if (arrival.kind === 'now') {
+      await record('done');
+      return 'now';
+    }
+    if (arrival.kind === 'passed') {
+      await record('skipped', 'date_passed');
+      return 'passed';
+    }
+    if (arrival.kind === 'later') {
+      await parkRun(tx, context, run, step, arrival.at);
+      return 'waiting';
+    }
+  } else {
+    for (const key of step.keys) {
+      if ((await detailOfLead(tx, context, run, key)) !== undefined) {
+        await record('done');
+        return 'now';
+      }
+    }
+  }
+  return awaitDetail(
+    tx,
+    context,
+    run,
+    step,
+    step.kind === 'wait_for' ? step.maxDays : AUTOMATION_MAX_DETAIL_WAIT_DAYS,
+  );
+}
+
+/** Waits at `step` for a detail the lead does not have, `days` at most from when it first waited there. */
+async function awaitDetail(
+  tx: TenantTransaction,
+  context: FireFlowsContext,
+  run: RunState,
+  step: FlowStep,
+  days: number,
+): Promise<'waiting' | { stopped: AutomationReason }> {
+  const { workspaceId } = context;
+  const now = clock(context);
+  const [parked] = await tx.execute<{ since: Date | string | null }>(sql`
+    select min(created_at) as since from app.automation_step_runs
+    where workspace_id = ${workspaceId} and run_id = ${run.id} and step_id = ${step.id}
+      and outcome = 'waiting'
+  `);
+  const since = parked?.since ? new Date(parked.since).getTime() : now;
+  const until = since + days * 24 * 60 * 60 * 1000;
+  if (until <= now) {
+    await insertStepRun(tx, workspaceId, {
+      runId: run.id,
+      stepId: step.id,
+      stepKind: step.kind,
+      outcome: 'skipped',
+      reason: 'date_missing',
+    });
+    return { stopped: 'date_missing' };
+  }
+  await parkRun(tx, context, run, step, new Date(until));
+  return 'waiting';
+}
+
+/** Puts the lead in another campaign; false when that cannot be, and the run goes on. */
+async function moveCampaign(
+  tx: TenantTransaction,
+  context: FireFlowsContext,
+  run: RunState,
+  step: Extract<FlowStep, { kind: 'move_campaign' }>,
+  result: FireFlowsResult,
+): Promise<boolean> {
+  const record = (outcome: 'done' | 'skipped', reason?: AutomationReason) =>
+    insertStepRun(tx, context.workspaceId, {
+      runId: run.id,
+      stepId: step.id,
+      stepKind: 'move_campaign',
+      outcome,
+      detail: step.flowKey,
+      ...(reason ? { reason } : {}),
+    });
+  if (run.depth + 1 > AUTOMATION_MAX_CHAIN_DEPTH) {
+    await record('skipped', 'chain_too_deep');
+    return false;
+  }
+  // R5: putting a lead in a campaign is lead work, so the activator must still be allowed it.
+  if (!(await activatorMayChangeLeads(tx, context.workspaceId, run.flow.activatedBy))) {
+    await record('skipped', 'activator_not_allowed');
+    return false;
+  }
+  const moved = await pickCampaign(tx, context, {
+    leadId: run.leadId,
+    key: step.flowKey,
+    source: 'flow',
+    from: run,
+  });
+  mergeInto(result, moved);
+  if (moved.refused) {
+    await record('skipped', 'campaign_unavailable');
+    return false;
+  }
+  await record('done');
+  return true;
+}
+
+class CampaignRefused extends Error {
+  constructor(readonly refusal: CampaignRefusal) {
+    super(refusal);
+    this.name = 'CampaignRefused';
+  }
+}
+
+/**
+ * Puts one lead in a campaign by name, whatever starts that campaign by
+ * itself: the lead leaves the one it is in, then starts here. When it cannot
+ * start, nothing changed and the reason comes back.
+ */
+export async function pickCampaign(
+  tx: TenantTransaction,
+  context: FireFlowsContext,
+  pick: {
+    leadId: string;
+    key: string;
+    source: Extract<CampaignSource, 'staff' | 'flow'>;
+    /** The run whose step moves the lead. */
+    from?: RunState;
+  },
+): Promise<FireFlowsResult & { refused?: CampaignRefusal }> {
+  const { workspaceId } = context;
+  const lead = await lockItemLead(tx, workspaceId, pick.leadId);
+  if (!lead || lead.gone || !lead.submitted) {
+    return { ...emptyResult(), refused: 'lead_archived' };
+  }
+  const flow = (await readLiveFlows(tx, workspaceId)).find((live) => live.key === pick.key);
+  if (!flow) return { ...emptyResult(), refused: 'campaign_unavailable' };
+  const trigger = storedTrigger(flow.definition);
+  const parsed = flowDefinitionSchemaFor(flow.origin).safeParse(flow.definition);
+  if (!trigger || !parsed.success || !parsed.data.campaign) {
+    return { ...emptyResult(), refused: 'campaign_unavailable' };
+  }
+  if (!triggerLeadTypes(trigger).includes(lead.leadType)) {
+    return { ...emptyResult(), refused: 'wrong_lead_type' };
+  }
+  const base: FireFlowsContext = {
+    ...context,
+    siteHolder: context.siteHolder ?? flowSiteHolder(workspaceId, context.catalog),
+  };
+  const queuedBefore = context.queued?.length ?? 0;
+  try {
+    return await tx.transaction((savepoint) =>
+      countingRuns(savepoint, base, async (fire) => {
+        if (pick.from) await leaveCampaignOfRun(savepoint, workspaceId, pick.from.id);
+        await stopLeadCampaign(savepoint, workspaceId, pick.leadId, {
+          kind: 'always',
+          reason: 'switched_campaign',
+        });
+        const { runId, refused, ...started } = await startFlowRun(savepoint, fire, flow, {
+          leadId: pick.leadId,
+          leadType: lead.leadType,
+          occurrence: `pick:${randomUUID()}`,
+          depth: pick.from ? pick.from.depth + 1 : 0,
+          chain: pick.from ? [...pick.from.chain, pick.from.flow.key] : [],
+          parentRunId: pick.from?.id ?? null,
+          triggerKind: 'campaign_picked',
+          join: { source: pick.source, addedBy: context.actorId },
+        });
+        if (!runId) {
+          throw new CampaignRefused(
+            refused === 'conditions_not_met' ? 'conditions_not_met' : 'needs_attention',
+          );
+        }
+        return started;
+      }),
+    );
+  } catch (error) {
+    if (!(error instanceof CampaignRefused)) throw error;
+    context.queued?.splice(queuedBefore);
+    return { ...emptyResult(), refused: error.refusal };
+  }
+}
+
+/**
+ * Starts a lead a group add scheduled, when its day came. The lead is locked
+ * before its row, as everywhere; a row taken out meanwhile starts nothing.
+ */
+export async function startScheduledCampaign(
+  tx: TenantTransaction,
+  context: FireFlowsContext,
+  placeId: string,
+  now: Date,
+): Promise<'started' | 'stopped' | 'skipped'> {
+  const { workspaceId } = context;
+  const [place] = await tx.execute<{ leadId: string; automationId: string; addedBy: string }>(sql`
+    select lead_id as "leadId", automation_id as "automationId", added_by as "addedBy"
+    from app.campaign_leads where workspace_id = ${workspaceId} and id = ${placeId}
+  `);
+  if (!place) return 'skipped';
+  const lead = await lockItemLead(tx, workspaceId, place.leadId);
+  const held = await tx.execute(sql`
+    select 1 from app.campaign_leads
+    where workspace_id = ${workspaceId} and id = ${placeId} and status = 'scheduled'
+      and starts_at <= ${now.toISOString()}::timestamptz
+    for update
+  `);
+  if (held.length === 0) return 'skipped';
+  const stop = async (reason: AutomationReason) => {
+    await tx.execute(sql`
+      update app.campaign_leads
+      set status = 'stopped', reason = ${reason}, ended_at = now(), updated_at = now()
+      where workspace_id = ${workspaceId} and id = ${placeId} and status = 'scheduled'
+    `);
+    return 'stopped' as const;
+  };
+  if (!lead || lead.gone || !lead.submitted) return stop('lead_archived');
+  await holdFlowSwitch(tx, workspaceId, place.automationId);
+  const flow = (await readLiveFlows(tx, workspaceId)).find(
+    (live) => live.id === place.automationId,
+  );
+  if (!flow) return stop('flow_switched_off');
+  const parsed = flowDefinitionSchemaFor(flow.origin).safeParse(flow.definition);
+  if (!parsed.success || !parsed.data.campaign) return stop('campaign_unavailable');
+  // The version live now may be for other leads than the one the group was added to.
+  if (!triggerLeadTypes(parsed.data.trigger).includes(lead.leadType)) {
+    return stop('campaign_unavailable');
+  }
+  const fire: FireFlowsContext = {
+    ...context,
+    actorId: await actingActor(tx, workspaceId, flow.activatedBy, context.actorId),
+    now: () => now,
+    siteHolder: context.siteHolder ?? flowSiteHolder(workspaceId, context.catalog),
+  };
+  const started = await countingRuns(tx, fire, (counted) =>
+    startFlowRun(tx, counted, flow, {
+      leadId: place.leadId,
+      leadType: lead.leadType,
+      occurrence: `group:${placeId}`,
+      depth: 0,
+      chain: [],
+      parentRunId: null,
+      triggerKind: 'campaign_picked',
+      join: { source: 'bulk', addedBy: place.addedBy, scheduledId: placeId },
+    }),
+  );
+  if (started.runId) return 'started';
+  return stop(
+    started.refused && started.refused !== 'conditions_not_met'
+      ? started.refused
+      : 'campaign_unavailable',
+  );
+}
+
+/** Leaves the run waiting at `step` until `resumeAt`: one `waiting` row per stay, one wait row per run. */
+async function parkRun(
+  tx: TenantTransaction,
+  context: FireFlowsContext,
+  run: RunState,
+  step: FlowStep,
+  resumeAt: Date,
 ): Promise<void> {
   const now = context.now?.() ?? new Date();
-  await insertStepRun(tx, context.workspaceId, {
-    runId: run.id,
-    stepId: step.id,
-    stepKind: 'wait',
-    outcome: 'waiting',
-  });
+  if (run.parkedAt !== step.id) {
+    await insertStepRun(tx, context.workspaceId, {
+      runId: run.id,
+      stepId: step.id,
+      stepKind: step.kind,
+      outcome: 'waiting',
+    });
+  }
   // A run has one wait row (`run_id` is unique): a later wait in the same run reuses it.
-  const resumeAt = new Date(now.getTime() + durationMs(step.for));
   await tx
     .insert(automationWaits)
     .values({
@@ -693,7 +1244,7 @@ async function runAction(
   tx: TenantTransaction,
   context: FireFlowsContext,
   run: RunState,
-  step: Exclude<FlowStep, { kind: 'if_else' | 'wait' }>,
+  step: ActionStep,
   result: FireFlowsResult,
 ): Promise<StepResult> {
   const site = await siteOf(tx, context);
@@ -743,18 +1294,19 @@ async function failedStep(
   tx: TenantTransaction,
   context: FireFlowsContext,
   run: RunState,
-  step: Exclude<FlowStep, { kind: 'if_else' | 'wait' }>,
+  step: ActionStep,
   error: unknown,
 ): Promise<StepResult> {
-  if (step.kind !== 'send_email') {
+  if (step.kind !== 'send_email' && step.kind !== 'write_email') {
     logStepFailure(context, run.flow.key, step.kind, error);
     return { outcome: 'failed', reason: 'step_failed' };
   }
-  logComposeFailure(context, run.flow.key, step.template);
+  const template = mailLabel(run.flow, step);
+  logComposeFailure(context, run.flow.key, template);
   return {
     outcome: 'failed',
     reason: 'compose_failed',
-    emailSkipped: await emailSkippedFor(tx, context.workspaceId, run.flow, step.template, {
+    emailSkipped: await emailSkippedFor(tx, context.workspaceId, run.flow, template, {
       reason: 'compose_failed',
     }),
   };
@@ -1012,6 +1564,9 @@ export async function resumeRun(
   await holdFlowSwitch(tx, workspaceId, wait.automationId);
   const flow = await readVersionedFlow(tx, workspaceId, wait.automationId, run.versionId);
   if (!flow || !flow.enabled || flow.archived) return cancel('flow_switched_off');
+  // A reply or a move may have ended the campaign while a tick held this wait.
+  const over = await campaignEnded(tx, workspaceId, wait.runId);
+  if (over) return cancel(over);
   const parsed = flowDefinitionSchemaFor(flow.origin).safeParse(flow.definition);
   if (!parsed.success) return cancel('definition_invalid');
   const fire: FireFlowsContext = {
@@ -1028,8 +1583,11 @@ export async function resumeRun(
   const [issue] = checkFlowAgainstSite(parsed.data, site);
   if (issue) return cancel(issue.code, issue.ref);
   const starting = wait.stepId === START_STEP_ID;
-  const position = starting ? [] : positionAfter(parsed.data.steps, wait.stepId);
-  if (!position) return cancel('definition_invalid', wait.stepId);
+  const after = starting ? [] : positionAfter(parsed.data.steps, wait.stepId);
+  if (!after) return cancel('definition_invalid', wait.stepId);
+  // A plain wait is over once due. Any other step a run waits at is weighed again.
+  const again = !starting && !isPlainWait(parsed.data.steps, wait.stepId);
+  const position = again ? [...after.slice(0, -1), (after.at(-1) ?? 1) - 1] : after;
 
   const state: RunState = {
     id: wait.runId,
@@ -1044,12 +1602,13 @@ export async function resumeRun(
       ? run.chain.filter((key): key is string => typeof key === 'string')
       : await chainOf(tx, workspaceId, run.parentRunId),
     triggerKind: asTriggerKind(run.triggerKind),
+    ...(again ? { parkedAt: wait.stepId } : {}),
   };
   try {
     await tx.transaction(async (savepoint) => {
       await hooks.insideResume?.();
       // A queued start has no wait step of its own to mark done.
-      if (!starting) {
+      if (!starting && !again) {
         await insertStepRun(savepoint, workspaceId, {
           runId: wait.runId,
           stepId: wait.stepId,
@@ -1064,12 +1623,7 @@ export async function resumeRun(
       await countingRuns(savepoint, fire, async (counted) => {
         const ran = await runSteps(savepoint, counted, state, position);
         if (hooks.collect) mergeInto(hooks.collect, ran);
-        if (ran.ended !== 'waiting') {
-          await finishRun(savepoint, workspaceId, wait.runId, {
-            status: ran.ended,
-            ...(ran.ended === 'failed' ? { reason: 'step_failed' as const } : {}),
-          });
-        }
+        await closeRun(savepoint, workspaceId, wait.runId, ran.ended);
       });
     });
     return 'resumed';
@@ -1080,8 +1634,31 @@ export async function resumeRun(
   }
 }
 
+function isPlainWait(steps: readonly FlowStep[], stepId: string): boolean {
+  return steps.some((step) =>
+    step.kind === 'if_else'
+      ? isPlainWait(step.then, stepId) || isPlainWait(step.else, stepId)
+      : step.id === stepId && step.kind === 'wait',
+  );
+}
+
 /** The first retry of a failed resume; each later one waits twice as long (ENG-L2). */
 export const RESUME_RETRY_BASE_MS = 5 * 60_000;
+
+/** The kind of the step a run waits at, as its `waiting` row has it. */
+async function waitingStepKind(
+  tx: TenantTransaction,
+  workspaceId: string,
+  wait: Pick<ClaimedWait, 'runId' | 'stepId'>,
+): Promise<FlowStep['kind']> {
+  const [row] = await tx.execute<{ kind: FlowStep['kind'] }>(sql`
+    select step_kind as kind from app.automation_step_runs
+    where workspace_id = ${workspaceId} and run_id = ${wait.runId} and step_id = ${wait.stepId}
+      and outcome = 'waiting'
+    limit 1
+  `);
+  return row?.kind ?? 'wait';
+}
 
 /**
  * A resume that failed: one more attempt counted and the next one pushed back
@@ -1111,7 +1688,7 @@ async function noteResumeFailure(
       await insertStepRun(tx, workspaceId, {
         runId: wait.runId,
         stepId: wait.stepId,
-        stepKind: 'wait',
+        stepKind: await waitingStepKind(tx, workspaceId, wait),
         outcome: 'failed',
         reason: 'resume_failed',
       });
@@ -1230,6 +1807,7 @@ export async function fireTimer(
     `);
     if (open.length === 0) return settle('void');
   }
+  const dated = timer.triggerKind === 'date_near' ? occurrenceDate(timer.occurrence) : undefined;
 
   await holdFlowSwitch(tx, workspaceId, timer.automationId);
   const flow = (await readLiveFlows(tx, workspaceId)).find(
@@ -1250,6 +1828,13 @@ export async function fireTimer(
     now: () => now,
     siteHolder: context.siteHolder ?? flowSiteHolder(workspaceId, context.catalog),
   };
+  if (trigger.kind === 'date_near') {
+    // The date the timer was written for must still be the lead's.
+    const { catalog } = await siteOf(tx, fire);
+    const stored = await readAutomationLead(tx, workspaceId, timer.leadId);
+    if (!dated || dated.key !== trigger.key) return settle('void');
+    if (storedDetail(stored, catalog, dated.key) !== dated.value) return settle('void');
+  }
   const parsed = flowDefinitionSchemaFor(flow.origin).safeParse(flow.definition);
   if (parsed.success && parsed.data.trigger.when) {
     const site = await siteOf(tx, fire);
@@ -1267,7 +1852,12 @@ export async function fireTimer(
     }
   }
 
-  const dueAt = timerDueAt(trigger, { eventAt, ...(dueDay ? { dueDay } : {}) });
+  const day = dueDay ?? dated?.value;
+  const dueAt = timerDueAt(trigger, {
+    eventAt,
+    ...(day ? { dueDay: day } : {}),
+    ...(dated ? { timeZone: (await readCampaignSettings(tx, workspaceId)).timeZone } : {}),
+  });
   if (!dueAt) return settle('void');
   if (dueAt.getTime() > now.getTime()) {
     await tx.execute(sql`
@@ -1277,6 +1867,8 @@ export async function fireTimer(
     `);
     return 'deferred';
   }
+  // “See you tomorrow” is not said days later, however late the scheduler comes.
+  if (dated && now.getTime() - dueAt.getTime() > AUTOMATION_DATE_GRACE_MS) return settle('void');
   await settle('fired');
   await countingRuns(tx, fire, (counted) =>
     startFlowRun(tx, counted, flow, {

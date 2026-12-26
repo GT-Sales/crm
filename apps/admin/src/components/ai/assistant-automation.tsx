@@ -29,7 +29,8 @@ function simulationStepText(step: AiAutomationSimulation['steps'][number]): stri
   const value = parsed.data;
   if (value.stepKind === 'wait' && value.outcome === 'done') return 'Would wait';
   const outcome =
-    value.stepKind === 'send_email' && value.outcome === 'done'
+    (value.stepKind === 'send_email' || value.stepKind === 'write_email') &&
+    value.outcome === 'done'
       ? 'Would be sent (nothing was)'
       : testStepOutcomeText(value);
   return `${stepKindLabel(value.stepKind)}: ${outcome}`;
@@ -176,7 +177,7 @@ export function AssistantAutomation({
       <p>
         {proposal.target
           ? 'Saving keeps these changes on the automation’s page. Nothing changes for leads until you make them live there.'
-          : 'Saving creates it turned off. You turn it on from its own page.'}
+          : 'Saving creates it turned off. Then ask here to turn it on, or do it on its own page.'}
       </p>
       <label className="block">
         Name
@@ -244,6 +245,7 @@ export function AssistantAutomation({
           <Link href={href} className="underline">
             Open it
           </Link>
+          , or ask here to turn it on.
         </p>
       ) : cancelled ? (
         <p>Discarded.</p>

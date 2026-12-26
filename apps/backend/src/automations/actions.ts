@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { sql } from 'drizzle-orm';
 import type { TenantTransaction } from '@gt-sales/db';
 import {
@@ -5,6 +7,8 @@ import {
   BUILT_IN_STEP_ID,
   FLOW_TASK_VARIABLES,
   AUTOMATION_MAX_CHAIN_DEPTH,
+  customerEmailJobPayloadSchema,
+  emailTemplateKeySchema,
   emailTemplateLabel,
   isSiteTemplateKey,
   membershipStatusSchema,
@@ -27,6 +31,8 @@ import { z } from 'zod';
 import { composeCustomerEmail } from '../email/compose.js';
 import { fillInValuesForLead, leadPropertyText } from '../email/fill-in-values.js';
 import { queueComposedEmail } from '../email/queue.js';
+import { hasOptedOut } from '../email/store.js';
+import { unsubscribeLinkFromEnv, withUnsubscribe } from '../email/unsubscribe.js';
 import { readEmailTemplate } from '../email/settings-store.js';
 import { todayInToronto } from '../leads/stage-move.js';
 import {
@@ -69,12 +75,17 @@ export interface StepResult {
   nested?: FireFlowsResult;
 }
 
-export type ActionStep = Exclude<FlowStep, { kind: 'if_else' | 'wait' }>;
+export type ActionStep = Exclude<
+  FlowStep,
+  { kind: 'if_else' | 'wait' | 'wait_until' | 'wait_for' | 'move_campaign' }
+>;
 
 /** Runs one action step. */
 export function runActionStep(ctx: StepContext, step: ActionStep): Promise<StepResult> {
   switch (step.kind) {
     case 'send_email':
+      return sendEmailStep(ctx, step);
+    case 'write_email':
       return sendEmailStep(ctx, step);
     case 'create_task':
       return createTaskStep(ctx, step);
@@ -383,6 +394,18 @@ export function sendDedupeKey(run: RunState, stepId: string): string {
   return stepId === BUILT_IN_STEP_ID ? base : `${base}:${stepId}`;
 }
 
+const unsubscribeLink = unsubscribeLinkFromEnv();
+
+/** What a flow's mail is filed under: its saved template, or a label of its own for a written one. */
+export function mailLabel(
+  flow: Pick<LiveFlow, 'key'>,
+  step: Extract<FlowStep, { kind: 'send_email' | 'write_email' }>,
+): EmailTemplateKey {
+  if (step.kind === 'send_email') return step.template;
+  const digest = createHash('sha256').update(`${flow.key}:${step.id}`).digest('hex');
+  return emailTemplateKeySchema.parse(`tpl_${digest.slice(0, 16)}`);
+}
+
 /** What the admin is told about a mail a flow did not queue: the flow, the template, both names, why. */
 export async function emailSkippedFor(
   tx: TenantTransaction,
@@ -411,29 +434,61 @@ export async function emailSkippedFor(
  */
 export async function sendEmailStep(
   ctx: StepContext,
-  step: Extract<FlowStep, { kind: 'send_email' }>,
+  step: Extract<FlowStep, { kind: 'send_email' | 'write_email' }>,
 ): Promise<StepResult> {
   const { tx, fire, run, lead } = ctx;
+  const template = mailLabel(run.flow, step);
+  const written =
+    step.kind === 'write_email'
+      ? { subject: step.subject, body: step.body, name: step.subject.slice(0, 80) }
+      : undefined;
+  const skippedFor = async (
+    skip: Parameters<typeof emailSkippedFor>[4],
+  ): Promise<EmailSkipped> => ({
+    ...(await emailSkippedFor(tx, fire.workspaceId, run.flow, template, skip)),
+    ...(written ? { templateName: written.name } : {}),
+  });
   const composed = await composeCustomerEmail(tx, fire.environment, {
     workspaceId: fire.workspaceId,
-    template: step.template,
+    template,
     recipient: { kind: 'lead', lead },
     catalog: ctx.site.catalog,
+    ...(written ? { written } : {}),
   });
   if (composed.kind === 'skipped') {
     if (composed.reason === 'template_unavailable') {
-      return { outcome: 'skipped', reason: 'template_unavailable', detail: step.template };
+      return { outcome: 'skipped', reason: 'template_unavailable', detail: template };
     }
     const missing = composed.missing;
     return {
       outcome: 'skipped',
       reason: composed.reason,
       ...(missing && missing.length > 0 ? { detail: missing.join(',') } : {}),
-      emailSkipped: await emailSkippedFor(tx, fire.workspaceId, run.flow, step.template, {
+      emailSkipped: await skippedFor({
         reason: composed.reason,
         ...(missing ? { missing } : {}),
       }),
     };
+  }
+
+  let { payload } = composed;
+  // A campaign's mail, and any mail written in a flow, can be stopped by the
+  // customer; a saved template in a plain flow stays the service mail it was.
+  if (written || run.definition.campaign) {
+    if (await hasOptedOut(tx, fire.workspaceId, payload.contactHash)) {
+      return { outcome: 'skipped', reason: 'unsubscribed' };
+    }
+    const url = unsubscribeLink({
+      workspaceId: fire.workspaceId,
+      contactHash: payload.contactHash,
+      leadId: run.leadId,
+    });
+    if (!url) return { outcome: 'skipped', reason: 'no_unsubscribe_link' };
+    payload = customerEmailJobPayloadSchema.parse({
+      ...payload,
+      rendered: withUnsubscribe(payload.rendered, url),
+      unsubscribeUrl: url,
+    });
   }
 
   const queued = await queueComposedEmail(tx, {
@@ -442,7 +497,7 @@ export async function sendEmailStep(
     requestId: fire.requestId,
     leadId: run.leadId,
     dedupeKey: sendDedupeKey(run, step.id),
-    payload: composed.payload,
+    payload,
     automation: {
       key: run.flow.key,
       name: run.flow.name,

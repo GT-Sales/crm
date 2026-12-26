@@ -30,7 +30,7 @@ import {
   type FlowNames,
 } from './flow-words';
 import { STEP_ICONS } from './step-icons';
-import { hasStep } from './step-status';
+import { CUSTOMER_EMAIL_STEPS, hasStep } from './step-status';
 
 /** The status changes that would start it, for the ones that need a real change. */
 function sampleChanges({ trigger }: FlowDefinition): { from: string; to: string }[] {
@@ -68,7 +68,7 @@ export function FlowTestDialog({
   const [result, setResult] = useState<TestFlowResponse>();
   const samples = sampleChanges(definition);
   const sample = samples[sampleIndex];
-  const emails = hasStep(definition.steps, ['send_email']);
+  const emails = hasStep(definition.steps, CUSTOMER_EMAIL_STEPS);
   const leadType = definition.trigger.kind === 'stage_entered' ? definition.trigger.leadType : '';
 
   async function run() {

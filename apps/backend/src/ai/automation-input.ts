@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   aiAutomationProposalInputSchema,
   aiAutomationTargetSchema,
+  campaignRulesSchema,
   conditionSchema,
   STEP_ID_PATTERN,
   walkDraftSteps,
@@ -57,6 +58,10 @@ const step: z.ZodType<Record<string, unknown>> = z.lazy(() =>
         'send_data',
         'if_else',
         'wait',
+        'write_email',
+        'wait_until',
+        'wait_for',
+        'move_campaign',
       ]),
       id: z
         .string()
@@ -65,6 +70,33 @@ const step: z.ZodType<Record<string, unknown>> = z.lazy(() =>
           'Preserve existing IDs when editing. Omit for new steps; the server creates IDs.',
         ),
       template: z.string().nullable().optional(),
+      subject: z.string().optional().describe('write_email: the subject line.'),
+      body: z
+        .string()
+        .optional()
+        .describe(
+          'write_email: the whole email as plain text, written for the customer. Fill-ins: {first name}, {full name}, {address}, {plan}, {site name}, and {prop:<property key>} for a lead detail. A line whose fill-in is empty is left out. An unsubscribe link is added by itself.',
+        ),
+      key: z
+        .string()
+        .nullable()
+        .optional()
+        .describe('wait_until: the key of a date property from the catalog.'),
+      days: z
+        .int()
+        .optional()
+        .describe('wait_until: days from that date; -1 is the day before, 0 the day itself.'),
+      hour: z.int().optional().describe('wait_until: the hour, 0 to 23, in the site’s time zone.'),
+      keys: z
+        .array(z.string())
+        .optional()
+        .describe('wait_for: go on once any of these properties is filled in.'),
+      maxDays: z.int().optional().describe('wait_for: stop after this many days without it.'),
+      flowKey: z
+        .string()
+        .nullable()
+        .optional()
+        .describe('move_campaign: the key of the campaign to move the lead to.'),
       title: z.string().nullable().optional(),
       dueInDays: z.int().nullable().optional(),
       assignee: z
@@ -131,7 +163,22 @@ export const automationModelProposalSchema = z
                   'time_in_stage',
                   'task_overdue',
                   'after_submitted',
+                  'campaign_picked',
+                  'property_changed',
+                  'date_near',
+                  'customer_replied',
                 ]),
+                key: z
+                  .string()
+                  .nullable()
+                  .optional()
+                  .describe('property_changed and date_near: the property key.'),
+                value: z
+                  .union([z.string(), z.number().finite(), z.boolean(), z.null()])
+                  .optional()
+                  .describe('property_changed: only this new value; null is any value.'),
+                days: z.int().optional().describe('date_near: days from the date; -1 is before.'),
+                hour: z.int().optional().describe('date_near: the hour, 0 to 23.'),
                 leadTypes: z.array(z.string()).optional(),
                 leadType: z.string().nullable().optional(),
                 stage: z.string().nullable().optional(),
@@ -142,6 +189,11 @@ export const automationModelProposalSchema = z
               .strict()
               .nullable(),
             steps: z.array(step).max(30),
+            campaign: campaignRulesSchema
+              .optional()
+              .describe(
+                'Makes this a campaign: a lead is in one campaign at a time, staff can add leads to it, and it stops by these rules. Use it for a series of customer emails.',
+              ),
           })
           .strict(),
       })
@@ -285,6 +337,14 @@ export function normalizeAutomationProposal(
         };
       case 'wait':
         return { ...base, for: s.for ?? null };
+      case 'write_email':
+        return { ...base, subject: s.subject ?? '', body: s.body ?? '' };
+      case 'wait_until':
+        return { ...base, key: s.key ?? null, days: s.days ?? 0, hour: s.hour ?? 9 };
+      case 'wait_for':
+        return { ...base, keys: s.keys ?? [], maxDays: s.maxDays ?? 30 };
+      case 'move_campaign':
+        return { ...base, flowKey: s.flowKey ?? null };
       case 'update_lead':
         return { ...base, change: s.change ?? null };
       default:
@@ -314,7 +374,26 @@ export function normalizeAutomationProposal(
               after: t.after ?? null,
               when,
             }
-          : { kind: t.kind, leadTypes: t.leadTypes ?? [], after: t.after ?? null, when };
+          : t.kind === 'campaign_picked' || t.kind === 'customer_replied'
+            ? { kind: t.kind, leadTypes: t.leadTypes ?? [], when }
+            : t.kind === 'property_changed'
+              ? {
+                  kind: t.kind,
+                  leadTypes: t.leadTypes ?? [],
+                  key: t.key ?? null,
+                  value: t.value ?? null,
+                  when,
+                }
+              : t.kind === 'date_near'
+                ? {
+                    kind: t.kind,
+                    leadTypes: t.leadTypes ?? [],
+                    key: t.key ?? null,
+                    days: t.days ?? 0,
+                    hour: t.hour ?? 9,
+                    when,
+                  }
+                : { kind: t.kind, leadTypes: t.leadTypes ?? [], after: t.after ?? null, when };
   return aiAutomationProposalInputSchema.parse({
     ...input,
     draft: {

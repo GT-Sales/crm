@@ -2101,6 +2101,10 @@ const automationStepKindList = quotedList([
   'send_data',
   'if_else',
   'wait',
+  'write_email',
+  'wait_until',
+  'wait_for',
+  'move_campaign',
 ]);
 /** Must match contracts' `FLOW_TRIGGER_KINDS`. */
 const automationTriggerKindList = quotedList([
@@ -2109,6 +2113,10 @@ const automationTriggerKindList = quotedList([
   'time_in_stage',
   'task_overdue',
   'after_submitted',
+  'campaign_picked',
+  'property_changed',
+  'date_near',
+  'customer_replied',
 ]);
 /** Must match contracts' `AUTOMATION_VERSION_STATUSES`. */
 const automationVersionStatusList = quotedList(['draft', 'active', 'retired', 'discarded']);
@@ -2117,7 +2125,16 @@ const automationWaitStatusList = quotedList(['pending', 'resumed', 'cancelled'])
 /** Must match contracts' `AUTOMATION_TIMER_STATUSES`. */
 const automationTimerStatusList = quotedList(['pending', 'fired', 'void']);
 /** Must match contracts' `AUTOMATION_TIMER_KINDS`. */
-const automationTimerKindList = quotedList(['time_in_stage', 'task_overdue', 'after_submitted']);
+const automationTimerKindList = quotedList([
+  'time_in_stage',
+  'task_overdue',
+  'after_submitted',
+  'date_near',
+]);
+/** Must match contracts' `CAMPAIGN_LEAD_STATUSES`. */
+const campaignLeadStatusList = quotedList(['scheduled', 'active', 'finished', 'stopped']);
+/** Must match contracts' `CAMPAIGN_SOURCES`. */
+const campaignSourceList = quotedList(['staff', 'bulk', 'auto', 'flow']);
 
 /**
  * A website's double-submit protection: the keyed hash of the
@@ -2828,6 +2845,114 @@ export const automationTimers = appSchema
       ),
       tenantPolicy('automation_timers_tenant_policy', table.workspaceId),
       backupReadPolicy('automation_timers'),
+    ],
+  )
+  .enableRLS();
+
+/**
+ * A lead in a campaign (a flow whose definition has `campaign`): `scheduled`
+ * until its group starts, `active` while its run goes on, then `finished` or
+ * `stopped` with why. A lead is in one campaign at a time, which the partial
+ * unique index holds even for two writes at once. `run_id` has no foreign
+ * key: runs are pruned after 90 days and this history stays. Keys, ids and
+ * counts only; goes with its lead.
+ */
+export const campaignLeads = appSchema
+  .table(
+    'campaign_leads',
+    {
+      id: uuid('id').defaultRandom().primaryKey(),
+      workspaceId: uuid('workspace_id')
+        .notNull()
+        .references(() => workspaces.id, { onDelete: 'cascade' }),
+      automationId: uuid('automation_id').notNull(),
+      leadId: uuid('lead_id').notNull(),
+      runId: uuid('run_id'),
+      status: text('status').notNull(),
+      source: text('source').notNull(),
+      reason: text('reason'),
+      emailsSent: integer('emails_sent').default(0).notNull(),
+      startsAt: timestamp('starts_at', { withTimezone: true, mode: 'date' }).notNull(),
+      addedBy: uuid('added_by').notNull(),
+      createdAt: createdAt(),
+      updatedAt: updatedAt(),
+      endedAt: timestamp('ended_at', { withTimezone: true, mode: 'date' }),
+    },
+    (table) => [
+      uniqueIndex('campaign_leads_one_at_a_time')
+        .on(table.workspaceId, table.leadId)
+        .where(sql`${table.status} in ('scheduled', 'active')`),
+      foreignKey({
+        name: 'campaign_leads_workspace_automation_fk',
+        columns: [table.workspaceId, table.automationId],
+        foreignColumns: [automations.workspaceId, automations.id],
+      }).onDelete('cascade'),
+      foreignKey({
+        name: 'campaign_leads_workspace_lead_fk',
+        columns: [table.workspaceId, table.leadId],
+        foreignColumns: [leads.workspaceId, leads.id],
+      }).onDelete('cascade'),
+      check('campaign_leads_status_check', sql`${table.status} in (${campaignLeadStatusList})`),
+      check('campaign_leads_source_check', sql`${table.source} in (${campaignSourceList})`),
+      check(
+        'campaign_leads_reason_check',
+        sql`${table.reason} is null or ${table.reason} ~ ${automationReasonShape}`,
+      ),
+      check('campaign_leads_emails_check', sql`${table.emailsSent} >= 0`),
+      check(
+        'campaign_leads_ended_check',
+        sql`(${table.status} in ('finished', 'stopped')) = (${table.endedAt} is not null)`,
+      ),
+      index('campaign_leads_workspace_automation_created_idx').on(
+        table.workspaceId,
+        table.automationId,
+        table.createdAt.desc(),
+      ),
+      index('campaign_leads_workspace_lead_created_idx').on(
+        table.workspaceId,
+        table.leadId,
+        table.createdAt.desc(),
+      ),
+      index('campaign_leads_run_idx')
+        .on(table.workspaceId, table.runId)
+        .where(sql`${table.runId} is not null`),
+      index('campaign_leads_due_idx')
+        .on(table.workspaceId, table.startsAt)
+        .where(sql`${table.status} = 'scheduled'`),
+      tenantPolicy('campaign_leads_tenant_policy', table.workspaceId),
+      backupReadPolicy('campaign_leads'),
+    ],
+  )
+  .enableRLS();
+
+/**
+ * A site's own rules for campaign mail: the hours it goes out in, in the
+ * site's time zone, and the most one customer gets a day. No row: the
+ * defaults (contracts' `DEFAULT_CAMPAIGN_SETTINGS`).
+ */
+export const campaignSettings = appSchema
+  .table(
+    'campaign_settings',
+    {
+      workspaceId: uuid('workspace_id')
+        .primaryKey()
+        .references(() => workspaces.id, { onDelete: 'cascade' }),
+      timeZone: text('time_zone').notNull(),
+      sendFromHour: integer('send_from_hour').notNull(),
+      sendUntilHour: integer('send_until_hour').notNull(),
+      maxEmailsPerDay: integer('max_emails_per_day').notNull(),
+      updatedBy: uuid('updated_by').notNull(),
+      updatedAt: updatedAt(),
+    },
+    (table) => [
+      check('campaign_settings_time_zone_check', sql`char_length(${table.timeZone}) <= 60`),
+      check(
+        'campaign_settings_hours_check',
+        sql`${table.sendFromHour} between 0 and 23 and ${table.sendUntilHour} between 1 and 24 and ${table.sendFromHour} < ${table.sendUntilHour}`,
+      ),
+      check('campaign_settings_max_check', sql`${table.maxEmailsPerDay} between 1 and 10`),
+      tenantPolicy('campaign_settings_tenant_policy', table.workspaceId),
+      backupReadPolicy('campaign_settings'),
     ],
   )
   .enableRLS();

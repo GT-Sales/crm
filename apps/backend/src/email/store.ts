@@ -12,6 +12,7 @@ import {
 import { JobHandlerError, type EmailEligibilityChecker } from '@gt-sales/jobs';
 import type { EmailDeliveryResult } from '@gt-sales/adapters';
 import { emitAppEvent } from '../apps/emit.js';
+import { campaignMailWithdrawn, stopLeadCampaign } from '../automations/campaigns.js';
 import { customerSubjectActive } from '../leads/restriction.js';
 
 export type EmailMessageStatus =
@@ -260,6 +261,8 @@ export class DatabaseEmailStore implements EmailStore {
     contactHash: string;
     orderId?: string;
     leadId?: string;
+    honorOptOut?: boolean;
+    jobId?: string;
   }): Promise<{ eligible: boolean; reason?: string }> {
     return this.database.withTenantTx(
       { workspaceId: input.workspaceId, actorId: input.actorId },
@@ -267,7 +270,12 @@ export class DatabaseEmailStore implements EmailStore {
         if (!(await customerSubjectActive(tx, input.workspaceId, input)))
           return { eligible: false, reason: 'customer_data_restricted' };
         const suppressed = await isSuppressed(tx, input.workspaceId, input.contactHash);
-        return suppressed ? { eligible: false, reason: suppressed } : { eligible: true };
+        if (suppressed) return { eligible: false, reason: suppressed };
+        if (input.honorOptOut && (await hasOptedOut(tx, input.workspaceId, input.contactHash)))
+          return { eligible: false, reason: 'opted_out' };
+        if (input.jobId && (await campaignMailWithdrawn(tx, input.workspaceId, input.jobId)))
+          return { eligible: false, reason: 'campaign_ended' };
+        return { eligible: true };
       },
     );
   }
@@ -507,6 +515,17 @@ export class DatabaseEmailStore implements EmailStore {
             eventId: consent.id,
             at: input.now,
             by: { kind: 'customer', name: null },
+          });
+        }
+        if (active && input.leadId) {
+          // The lead before its campaign, as every writer locks them.
+          await tx.execute(sql`
+            select 1 from app.leads
+            where workspace_id = ${input.workspaceId} and id = ${input.leadId} for update
+          `);
+          await stopLeadCampaign(tx, input.workspaceId, input.leadId, {
+            kind: 'always',
+            reason: 'unsubscribed',
           });
         }
         // Cancel any still-scheduled marketing follow-ups for this contact's

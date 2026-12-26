@@ -222,7 +222,7 @@ export const CRM_GUIDE_TOPICS: readonly CrmGuideTopic[] = [
     id: 'automations',
     summary: 'Automations list: turning a flow on or off, creating, archiving and restoring flows',
     body: text(
-      'Automations lists the flows with Name, When, On, Last run, Runs and Status. Managing flows needs the Integrations permission (the owner has it); flows that change leads or create tasks also need a role that works leads to activate.',
+      'The tabs are Campaigns, Automations, Templates, History and Settings. The Automations tab lists the flows. Managing flows needs the Integrations permission (the owner has it); flows that change leads or create tasks also need a role that works leads to activate.',
       'Turn a flow on or off with its switch in the On column. A flow must be activated first ("Activate the flow first."), see automation-editor.',
       'Create: press "New flow", give it a Name and press "Create". It starts empty and off.',
       'Archive: open a custom flow and press "Archive" at the bottom, then confirm. It is switched off, its waiting runs are cancelled, and you return to the Automations list. Built-in flows cannot be archived.',
@@ -231,11 +231,23 @@ export const CRM_GUIDE_TOPICS: readonly CrmGuideTopic[] = [
     ),
   },
   {
+    id: 'campaigns',
+    summary: 'Campaigns: email series for leads, adding leads, stopping, templates, sending hours',
+    body: text(
+      'Automations → Campaigns lists each email series with how many leads are in it, finished, replied and stopped.',
+      'A lead is in one campaign at a time. Put one lead in with the "Campaign" field on its page; choosing another campaign moves it, choosing none stops it.',
+      'Add many leads: open the campaign’s "Add leads", choose who, and how many start a day.',
+      'A campaign stops for a lead by its own rules (a reply, a status change) and always when the customer unsubscribes.',
+      'Templates: ready-made campaigns to start from. Settings: the time zone, the hours emails may go out and the most emails one customer gets a day.',
+      'Changing a live campaign makes a draft; leads already in it finish on the version they started with.',
+    ),
+  },
+  {
     id: 'automation-editor',
     summary: 'Editing a flow: trigger, steps, Save draft, Test run, Activate, versions and Runs',
     body: text(
       'Automations → click a flow’s name.',
-      '1. Flow tab: choose "Canvas view" or "List view". Click the trigger to set when the flow starts. Use "+" to add a step: Send email, Create task, Assign lead, Update lead, Notify staff, If/else or Wait.',
+      '1. The flow is drawn from top to bottom. Click the first box to set when it starts, and "+" to add a step. An email can be written inside the flow or taken from the saved emails.',
       '2. Edits autosave as a draft; "Save draft" saves now. "Discard draft" drops it; built-in flows also have "Reset to default".',
       '3. "Test run" uses sample lead data and changes no real leads.',
       '4. "Activate" publishes the draft. Then switch the flow on to start new runs.',
@@ -318,12 +330,13 @@ export const CRM_GUIDE_TOPICS: readonly CrmGuideTopic[] = [
   },
   {
     id: 'ask-ai',
-    summary: 'What Ask AI can and cannot do: questions, change cards, emails, automation drafts',
+    summary:
+      'What Ask AI can and cannot do: questions, change cards, emails, automations and campaigns',
     body: text(
       'Open it with "Ask AI" in the top bar. With a lead open it knows which lead you mean.',
-      'It reads only what you can see: leads, timelines, orders, tasks, plans, analytics, mail and job statuses, the team, automations, your permissions. Contact details, documents, hidden fields and mail text never go to the AI provider.',
-      'For people who manage leads it prepares cards: a note; a task for anyone on the team; a change to a task’s stage, title, due date or assignee; an email you write, or a site template it fills in; a stage move with its courier or activation details; plan, quantity, payment, form and custom fields; archiving or restoring one lead. Each card shows the change and what else happens. Nothing is saved until you press "Confirm" ("Send" for mail). A card naming other customers needs your tick first.',
-      'With the Integrations permission it can draft an automation ("Save draft") or switch one off. Switching on and activating stay in Automations.',
+      'It reads only what you can see: leads, timelines, orders, tasks, plans, analytics, mail and job statuses, the team, automations, your permissions. Contact details, documents and mail text never go to the AI provider.',
+      'For people who manage leads it prepares cards: a note; a task for anyone on the team; a change to a task’s stage, title, due date or assignee; an email you write, or a site template it fills in; a stage move; plan, quantity, payment, form and custom fields; archiving or restoring one lead. Each card shows the change and what else happens. Nothing is saved until you press "Confirm" ("Send" for mail). A card naming other customers needs your tick first.',
+      'With the Integrations permission (the owner has it) it can make or change an automation or a campaign, emails included ("Save"), and switch one on or off ("Confirm").',
       'It cannot override documents, change a customer’s email, export, delete, invite or remove people, change roles, reveal sealed values or show contact details; use the page. Each member has a daily limit on changes and emails made with it.',
     ),
   },

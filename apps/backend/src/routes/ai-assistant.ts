@@ -81,6 +81,7 @@ import {
   leadStageLabel,
   leadTypeLabel,
   automationKeySchema,
+  flowDefinitionSchemaFor,
 } from '@gt-sales/contracts';
 import type { RateLimitInput, RateLimitResult } from '@gt-sales/db';
 import { z } from 'zod';
@@ -490,6 +491,7 @@ const CARD_PROGRESS_LABELS: Readonly<Record<string, string>> = {
   prepareTemplateEmail: 'Preparing an email for review',
   prepareArchive: 'Preparing an archive change for review',
   prepareAutomationOff: 'Preparing to switch an automation off',
+  prepareAutomationOn: 'Preparing to switch an automation on',
   listAutomations: 'Reading the automations',
   getAutomation: 'Reading the automation',
   getAutomationCatalog: 'Checking what automations can use',
@@ -611,6 +613,7 @@ export function createAiAssistantRoutes(dependencies: AiAssistantRouteDependenci
       case 'lead_archive':
         return dependencies.cards !== undefined;
       case 'automation_off':
+      case 'automation_on':
         return dependencies.flows !== undefined;
       default:
         return true;
@@ -676,15 +679,25 @@ export function createAiAssistantRoutes(dependencies: AiAssistantRouteDependenci
             automationPreview: async (key: string) => {
               const parsed = automationKeySchema.safeParse(key);
               if (!parsed.success) return undefined;
-              const flow = await wait(flows.get(scope, parsed.data));
-              return flow
-                ? {
-                    name: flow.name,
-                    revision: flow.revision,
-                    enabled: flow.enabled,
-                    archived: flow.archived,
-                  }
-                : undefined;
+              const detail = await wait(flows.detail(scope, parsed.data));
+              if (!detail) return undefined;
+              const { flow, draft, active } = detail;
+              // What would run: the draft once nothing in it is open, else the live version.
+              const drafted = flowDefinitionSchemaFor(flow.origin).safeParse(draft?.definition);
+              const live = draft
+                ? drafted.success && draft.issues.length === 0
+                  ? drafted.data
+                  : undefined
+                : (active?.definition ?? undefined);
+              return {
+                name: flow.name,
+                revision: flow.revision,
+                enabled: flow.enabled,
+                archived: flow.archived,
+                hasDraft: draft !== null,
+                live,
+                issues: draft?.issues ?? [],
+              };
             },
           }
         : {}),
@@ -861,6 +874,7 @@ export function createAiAssistantRoutes(dependencies: AiAssistantRouteDependenci
           case 'task_update':
             return `task:${draft.taskId}`;
           case 'automation_off':
+          case 'automation_on':
             return `automation:${draft.automationKey}`;
           case 'lead_update':
             return `lead:${draft.leadId}:${draft.field}`;
@@ -939,7 +953,7 @@ export function createAiAssistantRoutes(dependencies: AiAssistantRouteDependenci
           else sendDomainError(res, req.id, 'conflict', 409, { reason });
           return;
         }
-        if (revised.kind === 'automation_off') {
+        if (revised.kind === 'automation_off' || revised.kind === 'automation_on') {
           if (reason === 'not_available') sendDomainError(res, req.id, 'not_found', 404);
           else sendDomainError(res, req.id, 'conflict', 409, { reason });
           return;
@@ -1270,6 +1284,44 @@ export function createAiAssistantRoutes(dependencies: AiAssistantRouteDependenci
           return;
         }
         await saved('automation_off', outcome.value.id);
+        return;
+      }
+      if (draft.kind === 'automation_on') {
+        const flows = dependencies.flows;
+        if (!flows || action.automationRevision === undefined) {
+          sendDomainError(res, req.id, 'ai_unavailable', 503);
+          return;
+        }
+        // A retry after the answer was lost: this draft already did it.
+        const done = (await work.aiCardOf?.({ ...scope, rootId })) != null;
+        const outcome = done
+          ? await flows
+              .get(scope, draft.automationKey)
+              .then((flow) =>
+                flow ? { status: 'ok' as const, value: flow } : { status: 'not_found' as const },
+              )
+          : await flows.turnOn(
+              writeScope,
+              draft.automationKey,
+              {
+                expectedRevision: action.automationRevision,
+                mayChangeLeads: decideAccess(access, 'lead.manage').allowed,
+              },
+              { aiActionId: rootId, aiCardId: action.id },
+            );
+        if (outcome.status === 'not_found') {
+          sendDomainError(res, req.id, 'not_found', 404);
+          return;
+        }
+        if (outcome.status === 'needs_lead_manage') {
+          sendDomainError(res, req.id, 'activation_needs_lead_manage', 403);
+          return;
+        }
+        if (outcome.status !== 'ok') {
+          changed();
+          return;
+        }
+        await saved('automation_on', outcome.value.id);
         return;
       }
       if (draft.kind === 'task_update') {

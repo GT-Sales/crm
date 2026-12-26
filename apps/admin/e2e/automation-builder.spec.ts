@@ -27,26 +27,28 @@ test('an automation reads from top to bottom and is turned on and off in one pla
   await turnOff.click();
   await expect(status).toContainText('It does nothing until you turn it on.');
 
-  // Both answers of the check stand side by side, and a card opens in place.
+  // A wide window shows a picture: both answers side by side, settings beside it.
   const steps = page.getByRole('list', { name: 'What this automation does' });
-  const yes = steps.getByRole('region', { name: 'If yes' });
-  const no = steps.getByRole('region', { name: 'If no' });
-  // Wait for the status confirmation to collapse before measuring both branches.
-  await expect
-    .poll(async () => {
-      const [left, right] = await Promise.all([yes.boundingBox(), no.boundingBox()]);
-      return left && right && left.y === right.y && left.x < right.x;
-    })
-    .toBe(true);
-  await no.getByRole('button', { name: /^Wait/ }).click();
-  await expect(no.getByLabel('How long?', { exact: false }).first()).toBeVisible();
+  const yes = steps.getByRole('button', { name: /^If yes: / });
+  const no = steps.getByRole('button', { name: /^If no: Wait/ });
+  const [left, right] = [await yes.first().boundingBox(), await no.boundingBox()];
+  expect(left && right && left.y === right.y && left.x + left.width <= right.x).toBe(true);
+  await no.click();
+  const settings = page.getByRole('complementary', { name: 'Wait: settings' });
+  await expect(settings.getByLabel('How long?', { exact: false }).first()).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(no.getByRole('button', { name: /^Wait/ })).toBeFocused();
+  await expect(settings).toHaveCount(0);
+  await expect(no).toBeFocused();
   await page.screenshot({ path: testInfo.outputPath('automation-desktop.png'), fullPage: true });
 
+  // A phone reads the same automation from top to bottom, and a card opens in place.
   await page.setViewportSize({ width: 375, height: 900 });
-  const [above, below] = [await yes.boundingBox(), await no.boundingBox()];
+  const yesPart = steps.getByRole('region', { name: 'If yes' });
+  const noPart = steps.getByRole('region', { name: 'If no' });
+  const [above, below] = [await yesPart.boundingBox(), await noPart.boundingBox()];
   expect(above && below && above.y + above.height <= below.y).toBe(true);
+  await noPart.getByRole('button', { name: /^Wait/ }).click();
+  await expect(noPart.getByLabel('How long?', { exact: false }).first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
@@ -143,13 +145,17 @@ test('an email to leads that are not qualified yet is written and changed inside
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 
     await page.reload();
-    await page.getByRole('button', { name: /^Email the customer/ }).click();
+    await page
+      .getByRole('list', { name: 'What this automation does' })
+      .getByRole('button', { name: /email/i })
+      .last()
+      .click();
     await expect(chosen.locator('option:checked')).toHaveText(emailName);
     await page.getByRole('button', { name: 'See or change this email' }).click();
     const editor = page.getByRole('dialog', { name: emailName });
     await editor.getByLabel('Subject').fill('Can we help, {first name}?');
     await editor.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(editor.getByText('Saved.')).toBeVisible();
+    await expect(editor.getByText('Saved.', { exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(editor).toHaveCount(0);
 

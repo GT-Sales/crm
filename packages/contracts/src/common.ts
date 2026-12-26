@@ -137,6 +137,8 @@ export const domainErrorCodeSchema = z.enum([
   'invalid_fill_in',
   'invalid_email_markup',
   'automation_not_found',
+  // `details.why` is a `CampaignRefusal`.
+  'campaign_refused',
   'intake_check_off',
   'automation_limit_reached',
   'revision_conflict',

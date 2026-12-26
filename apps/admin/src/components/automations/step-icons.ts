@@ -1,9 +1,13 @@
 import type { FlowStepKind } from '@gt-sales/contracts';
 import {
+  ArrowRightLeftIcon,
   BellIcon,
+  CalendarClockIcon,
   ClockIcon,
+  HourglassIcon,
   ListTodoIcon,
   MailIcon,
+  MailPlusIcon,
   PencilLineIcon,
   SendIcon,
   SplitIcon,
@@ -12,6 +16,7 @@ import {
 } from 'lucide-react';
 
 export const STEP_ICONS: Readonly<Record<FlowStepKind, LucideIcon>> = {
+  write_email: MailPlusIcon,
   send_email: MailIcon,
   notify_staff: BellIcon,
   create_task: ListTodoIcon,
@@ -19,5 +24,8 @@ export const STEP_ICONS: Readonly<Record<FlowStepKind, LucideIcon>> = {
   update_lead: PencilLineIcon,
   send_data: SendIcon,
   wait: ClockIcon,
+  wait_until: CalendarClockIcon,
+  wait_for: HourglassIcon,
+  move_campaign: ArrowRightLeftIcon,
   if_else: SplitIcon,
 };
