@@ -116,11 +116,19 @@ function figures(): AnalyticsFigures {
     commission: {
       earnedMinor: { current: 4500, previous: 3000 },
       expectedMinor: 9000,
+      byCurrency: [
+        {
+          currency: 'CAD',
+          earnedMinor: { current: 4500, previous: 3000 },
+          expectedMinor: 9000,
+        },
+        { currency: 'USD', earnedMinor: { current: 700, previous: 0 }, expectedMinor: 0 },
+      ],
       wonWithoutCommission: 0,
       anyPlanHasCommission: true,
       wonDateBasis: 'status_change_else_created',
     },
-    commissionTrend: [{ bucket: '2026-11-01', earnedMinor: 4500 }],
+    commissionTrend: [{ bucket: '2026-11-01', earnedMinor: 4500, byCurrency: [] }],
   } as AnalyticsFigures;
 }
 
@@ -458,8 +466,14 @@ describe('analytics (R2, R3)', () => {
     expect(forLeads.text).not.toContain('4500');
     const forOwner = await call(owner, 'getAnalytics');
     expect(forOwner.data['commission']).toEqual({
-      earnedMinor: { current: 4500, previous: 3000 },
-      expectedMinor: 9000,
+      byCurrency: [
+        {
+          currency: 'CAD',
+          earnedMinor: { current: 4500, previous: 3000 },
+          expectedMinor: 9000,
+        },
+        { currency: 'USD', earnedMinor: { current: 700, previous: 0 }, expectedMinor: 0 },
+      ],
       wonWithoutCommission: 0,
     });
   });

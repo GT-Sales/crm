@@ -6,7 +6,12 @@ import { isoDateTimeSchema, requestIdSchema } from './common';
 import { MAX_DOCUMENT_BYTES, documentChecklistKeySchema, documentMediaTypeSchema } from './domain';
 import { isCalendarDate } from './lead-fields';
 import { SIM_ORDER_DELIVERIES, SIM_ORDER_PERMIT_TYPES } from './lead-types';
-import { billingPeriodSchema, orderDateSchema, orderLeadTypeSchema } from './plans';
+import {
+  billingPeriodSchema,
+  orderDateSchema,
+  orderLeadTypeSchema,
+  planCurrencySchema,
+} from './plans';
 import { leadStageSchema } from './workspace-leads';
 
 /**
@@ -210,6 +215,8 @@ export const trackingOrderSchema = z
         name: z.string(),
         /** Null when the order carries no price for its plan. */
         priceMinor: z.int().min(0).nullable(),
+        /** The order's own currency, frozen with its price; the site's plans may have changed since. */
+        currency: planCurrencySchema,
         billingPeriod: billingPeriodSchema,
       })
       .strict()

@@ -10,6 +10,7 @@ import {
   type CreatePlanOutcome,
 } from '../src/plans/store.js';
 import { freezePlan } from '@gt-sales/contracts';
+import { generateServiceSecret } from '../src/website/credential.js';
 import { DatabasePropertyStore } from '../src/properties/store.js';
 import { getDisposableTestDatabaseUrl, TEST_RUNTIME_PASSWORD } from '@gt-sales/db/test-helpers';
 
@@ -124,6 +125,12 @@ databaseTest('plan store', () => {
       values
         (${SITE}, 'plan-store-501', 'Plan Store Site'),
         (${OTHER_SITE}, 'plan-store-502', 'Plan Store Other')
+    `;
+    // Each site's key, with no list of lead types: it may send them all.
+    await admin`
+      insert into app.service_credentials (id, workspace_id, secret_hash, scopes, lead_types) values
+        (${ACTOR}, ${SITE}, ${generateServiceSecret().secretHash}, array['leads:write'], null),
+        (${OTHER_ACTOR}, ${OTHER_SITE}, ${generateServiceSecret().secretHash}, array['leads:write'], null)
     `;
   });
 
@@ -371,6 +378,32 @@ databaseTest('plan store', () => {
       update app.properties set hidden = true
       where workspace_id = ${SITE} and object = 'plan' and key = ${slug}
     `;
+    expect(await store.listForWebsite(ctx)).toEqual({ plans: [], configured: false });
+  });
+
+  it('lists only the plans of the lead types the key may send', async () => {
+    const slug = await planProperty('Website slug', { websiteVisible: true });
+    const linked = (leadType: 'internet' | 'sim_order') =>
+      store.create(
+        ctx,
+        planInput({ leadType, name: leadType, customValues: { [slug]: leadType } }),
+      );
+    const internet = planOf(await linked('internet'));
+    planOf(await linked('sim_order'));
+    const allow = (types: string[]) =>
+      admin`update app.service_credentials set lead_types = ${types} where id = ${ACTOR}`;
+
+    await allow(['internet', 'contact_message']);
+    const listed = await store.listForWebsite(ctx);
+    expect(listed.plans.map((plan) => plan.leadType)).toEqual(['internet']);
+    expect(listed.configured).toBe(true);
+    // Asking for a type the key may not send does not reveal it either.
+    expect(await store.listForWebsite(ctx, 'sim_order')).toEqual({ plans: [], configured: false });
+    // The key's own plans all off is still a site that is set up.
+    await store.update(ctx, internet.id, { expectedVersion: 1, active: false });
+    expect(await store.listForWebsite(ctx)).toEqual({ plans: [], configured: true });
+    // Another type's plans say nothing about this key's.
+    await allow(['contact_message']);
     expect(await store.listForWebsite(ctx)).toEqual({ plans: [], configured: false });
   });
 

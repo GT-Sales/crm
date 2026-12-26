@@ -112,11 +112,14 @@ const figures: AnalyticsFigures = {
   commission: {
     earnedMinor: { current: 4000, previous: 0 },
     expectedMinor: 500,
+    byCurrency: [
+      { currency: 'CAD', earnedMinor: { current: 4000, previous: 0 }, expectedMinor: 500 },
+    ],
     wonWithoutCommission: 1,
     anyPlanHasCommission: true,
     wonDateBasis: 'status_change_else_created',
   },
-  commissionTrend: [{ bucket: '2026-11-01', earnedMinor: 4000 }],
+  commissionTrend: [{ bucket: '2026-11-01', earnedMinor: 4000, byCurrency: [] }],
 };
 
 let server: Server;

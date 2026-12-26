@@ -22,6 +22,7 @@ import {
   type LeadAssigneeFilter,
   type LeadPropertyFilter,
   type PropertyCatalog,
+  planCurrencySchema,
 } from '@gt-sales/contracts';
 import {
   contextWorkspaceId,
@@ -143,16 +144,21 @@ const rowSchema = z.object({
   won_previous: count,
   paid_current: count,
   paid_previous: count,
-  earned_current: money,
-  earned_previous: money,
-  expected: money,
+  commission_by_currency: z.array(
+    z.object({ currency: planCurrencySchema, earned: money, previous: money, expected: money }),
+  ),
   won_without_commission: count,
   any_plan_commission: z.boolean(),
   follow_ups_due: count,
   follow_ups_overdue: count,
   documents_to_review: count,
   trend: z.array(z.object({ bucket: z.string(), current: count, previous: count })),
-  commission_trend: z.array(z.object({ bucket: z.string(), earned: money })),
+  commission_trend: z.array(
+    z.object({
+      bucket: z.string(),
+      earned: z.array(z.object({ currency: planCurrencySchema, earnedMinor: money })),
+    }),
+  ),
   stages: z.array(z.object({ leadType: leadTypeSchema, stage: leadStageSchema, total: count })),
   sources: keyed,
   cities: z.array(z.object({ key: z.string(), total: count, won: count })),
@@ -292,6 +298,14 @@ export class DatabaseAnalyticsStore implements AnalyticsStore {
           p.id::text as plan_id,
           coalesce(b.snapshot ->> 'name', p.name) as plan_name,
           coalesce((b.snapshot ->> 'priceMinor')::bigint, p.price_minor) as price_minor,
+          -- The currency of whichever copy the commission is worked out from: a
+          -- fixed amount read from the plan is in the plan's, everything else in
+          -- the frozen price's.
+          coalesce(
+            case when b.snapshot is not null and not b.snapshot ? 'commission'
+              and p.commission_type = 'fixed' then p.currency end,
+            b.snapshot ->> 'currency', p.currency, 'CAD'
+          ) as currency,
           case when b.snapshot ? 'commission' then b.snapshot -> 'commission' ->> 'type'
             else p.commission_type end as c_type,
           case when b.snapshot ? 'commission' then (b.snapshot -> 'commission' ->> 'rateBps')::int
@@ -335,12 +349,22 @@ export class DatabaseAnalyticsStore implements AnalyticsStore {
         (select count(*) from filtered where won_previous) as won_previous,
         (select count(*) from filtered where in_current and payment_status = 'paid') as paid_current,
         (select count(*) from filtered where in_previous and payment_status = 'paid') as paid_previous,
-        (select coalesce(sum(commission_minor), 0) from filtered where won_current) as earned_current,
-        (select coalesce(sum(commission_minor), 0) from filtered where won_previous) as earned_previous,
         (
-          select coalesce(sum(commission_minor), 0) from filtered
-          where in_current and not won and not lost
-        ) as expected,
+          select coalesce(json_agg(json_build_object(
+            'currency', c.currency, 'earned', c.earned, 'previous', c.previous, 'expected', c.expected
+          ) order by c.currency), '[]'::json)
+          from (
+            select currency,
+              coalesce(sum(commission_minor) filter (where won_current), 0) as earned,
+              coalesce(sum(commission_minor) filter (where won_previous), 0) as previous,
+              coalesce(sum(commission_minor) filter (where in_current and not won and not lost), 0)
+                as expected
+            from filtered
+            where commission_minor is not null
+              and (won_current or won_previous or (in_current and not won and not lost))
+            group by currency
+          ) c
+        ) as commission_by_currency,
         (
           select count(*) from filtered where won_current and commission_minor is null
         ) as won_without_commission,
@@ -372,9 +396,15 @@ export class DatabaseAnalyticsStore implements AnalyticsStore {
           select coalesce(json_agg(json_build_object(
             'bucket', to_char(k.bucket, 'YYYY-MM-DD'),
             'earned', (
-              select coalesce(sum(f.commission_minor), 0) from filtered f
-              where f.won_current
-                and date_trunc(${unit}, f.won_at at time zone 'UTC')::date = k.bucket
+              select coalesce(json_agg(json_build_object(
+                'currency', c.currency, 'earnedMinor', c.earned
+              ) order by c.currency), '[]'::json)
+              from (
+                select f.currency, sum(f.commission_minor) as earned from filtered f
+                where f.won_current and f.commission_minor is not null
+                  and date_trunc(${unit}, f.won_at at time zone 'UTC')::date = k.bucket
+                group by f.currency
+              ) c
             )
           ) order by k.bucket), '[]'::json)
           from buckets k
@@ -582,6 +612,7 @@ export class DatabaseAnalyticsStore implements AnalyticsStore {
       const [raw] = await tx.execute<{ [key: string]: unknown }>(statement);
       const row = rowSchema.parse(raw);
       const previous = <T>(value: T): T | null => (comparison ? value : null);
+      const cad = row.commission_by_currency.find(({ currency }) => currency === 'CAD');
       return {
         range: { from: input.from, to: input.to, days: analyticsRangeDays(input.from, input.to) },
         comparison,
@@ -637,15 +668,21 @@ export class DatabaseAnalyticsStore implements AnalyticsStore {
         statuses: { payment: row.payment, commission: row.commission_status },
         team: row.team,
         commission: {
-          earnedMinor: { current: row.earned_current, previous: previous(row.earned_previous) },
-          expectedMinor: row.expected,
+          earnedMinor: { current: cad?.earned ?? 0, previous: previous(cad?.previous ?? 0) },
+          expectedMinor: cad?.expected ?? 0,
+          byCurrency: row.commission_by_currency.map((entry) => ({
+            currency: entry.currency,
+            earnedMinor: { current: entry.earned, previous: previous(entry.previous) },
+            expectedMinor: entry.expected,
+          })),
           wonWithoutCommission: row.won_without_commission,
           anyPlanHasCommission: row.any_plan_commission,
           wonDateBasis: 'status_change_else_created',
         },
         commissionTrend: row.commission_trend.map((entry) => ({
           bucket: entry.bucket,
-          earnedMinor: entry.earned,
+          earnedMinor: entry.earned.find(({ currency }) => currency === 'CAD')?.earnedMinor ?? 0,
+          byCurrency: entry.earned,
         })),
       };
     });

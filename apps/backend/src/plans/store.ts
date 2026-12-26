@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, asc, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import {
   auditEvents,
   plans,
@@ -27,6 +27,7 @@ import {
 import { loadPropertyCatalog } from '../properties/catalog.js';
 import { PLAN_ORDER, loadPlanOptions } from './options.js';
 import type { PropertyContext } from '../properties/store.js';
+import { credentialLeadTypes } from '../website/credential-schema.js';
 
 /**
  * The plans a site sells (spec §5.3): one order lead type each, a price in
@@ -57,7 +58,7 @@ export type UpdatePlanOutcome =
 export interface WebsitePlans {
   /** The active plans. */
   plans: WebsitePlan[];
-  /** Whether any plan, active or not, names a website plan: see the contract. */
+  /** Whether any plan the key may sell, active or not, names a website plan: see the contract. */
   configured: boolean;
 }
 
@@ -75,7 +76,12 @@ export interface PlanStore {
     planId: string,
     input: UpdatePlanRequest,
   ): Promise<UpdatePlanOutcome>;
-  /** For the website: active plans (of one type), with only website-visible custom values (`loadPlanForFreeze` freezes the same). */
+  /**
+   * For the website: active plans (of one type), with only website-visible
+   * custom values (`loadPlanForFreeze` freezes the same). `ctx.actorId` is the
+   * website key: only plans of the lead types it may send are listed, so a
+   * website never offers a plan whose order would be refused.
+   */
   listForWebsite(ctx: TenantContext, leadType?: string): Promise<WebsitePlans>;
   /** Every plan, inactive ones included, for the catalogue. */
   options(ctx: TenantContext): Promise<PlanOption[]>;
@@ -411,11 +417,16 @@ export class DatabasePlanStore implements PlanStore {
 
   listForWebsite(ctx: TenantContext, leadType?: string): Promise<WebsitePlans> {
     return this.database.withTenantTx(ctx, async (tx) => {
+      const permitted = await credentialLeadTypes(tx, {
+        workspaceId: ctx.workspaceId,
+        credentialId: ctx.actorId,
+      });
       const visible = await websiteVisibleProperties(tx, ctx.workspaceId);
       const records = await selectPlans(
         tx,
         and(
           eq(plans.workspaceId, ctx.workspaceId),
+          permitted === null ? undefined : inArray(plans.leadType, [...permitted]),
           leadType === undefined ? undefined : eq(plans.leadType, leadType),
         ),
       );
