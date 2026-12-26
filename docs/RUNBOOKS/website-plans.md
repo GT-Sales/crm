@@ -12,7 +12,7 @@ All of them work the same way, and a new website is connected the same way.
    website keeps the page a plan is on, its pictures, and long legal terms.
 4. If the CRM cannot be read, the website keeps showing the last plans it got.
 5. If staff switch every plan off, the website shows no plans. The CRM's answer
-   says `configured: true` while any plan, on or off, has a "Website slug". An
+   says `configured: true` while any plan of those types, on or off, has a "Website slug". An
    empty answer without it means the site is not set up, and the website keeps its
    last plans.
 
