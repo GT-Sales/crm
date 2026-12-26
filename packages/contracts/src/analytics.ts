@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { requestIdSchema } from './common';
 import { leadTypeSchema } from './leads';
 import { leadTypeEntry } from './lead-types';
-import { paymentStatusSchema } from './plans';
+import { paymentStatusSchema, planCurrencySchema } from './plans';
 import { leadAssigneeFilterSchema, leadStageSchema, leadWhereSchema } from './workspace-leads';
 
 /**
@@ -249,12 +249,26 @@ export const analyticsResponseSchema = z.object({
   team: z.array(
     z.object({ actorId: z.uuid().nullable(), assigned: count, won: count, overdue: count }),
   ),
-  /** Owner only (`revenue.view`); absent for everyone else. Cents, CAD. */
+  /**
+   * Owner only (`revenue.view`); absent for everyone else. Cents. Currencies
+   * are never added together: `byCurrency` has each one's figures, and the two
+   * plain amounts are the Canadian dollar ones.
+   */
   commission: z
     .object({
       earnedMinor: comparedMinor,
       /** On open leads (neither won nor lost) created in the range. */
       expectedMinor: minor,
+      /** One entry per currency with a commission in either range, by code. */
+      byCurrency: z
+        .array(
+          z.object({
+            currency: planCurrencySchema,
+            earnedMinor: comparedMinor,
+            expectedMinor: minor,
+          }),
+        )
+        .default([]),
       /** Won in the range, with no commission resolved (no plan, or a plan with none). */
       wonWithoutCommission: count,
       /** Whether any plan of the selected type (or the site) has a commission set. */
@@ -263,8 +277,18 @@ export const analyticsResponseSchema = z.object({
       wonDateBasis: z.literal('status_change_else_created'),
     })
     .optional(),
-  /** Owner only: commission earned per bucket. */
-  commissionTrend: z.array(z.object({ bucket: isoDay, earnedMinor: minor })).optional(),
+  /** Owner only: commission earned per bucket; `earnedMinor` is Canadian dollars. */
+  commissionTrend: z
+    .array(
+      z.object({
+        bucket: isoDay,
+        earnedMinor: minor,
+        byCurrency: z
+          .array(z.object({ currency: planCurrencySchema, earnedMinor: minor }))
+          .default([]),
+      }),
+    )
+    .optional(),
   requestId: requestIdSchema,
 });
 export type AnalyticsResponse = z.infer<typeof analyticsResponseSchema>;

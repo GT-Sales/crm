@@ -320,8 +320,17 @@ const dataSchemas = {
         .max(30),
       commission: z
         .object({
-          earnedMinor: countsMinor,
-          expectedMinor: z.int(),
+          byCurrency: z
+            .array(
+              z
+                .object({
+                  currency: planCurrencySchema,
+                  earnedMinor: countsMinor,
+                  expectedMinor: z.int(),
+                })
+                .strict(),
+            )
+            .max(planCurrencySchema.options.length),
           wonWithoutCommission: z.int().nonnegative(),
         })
         .strict()
@@ -548,7 +557,7 @@ export function createWideReadTools(
     },
     getAnalytics: {
       description:
-        'The Analytics page’s figures over the last 7, 30 (default) or 90 days, compared with the period before: new leads, won, paid, follow-ups due and overdue, documents to review, stages, top sources, partners and plans, delivery, payment and commission states, and each member’s assigned, won and overdue counts. Commission earned and expected only for members who see revenue.',
+        'The Analytics page’s figures over the last 7, 30 (default) or 90 days, compared with the period before: new leads, won, paid, follow-ups due and overdue, documents to review, stages, top sources, partners and plans, delivery, payment and commission states, and each member’s assigned, won and overdue counts. Commission earned and expected, in cents and apart per currency (never add two currencies together), only for members who see revenue.',
       allowed: read,
       ready: stores.analytics !== undefined,
     },
@@ -858,8 +867,8 @@ export function createWideReadTools(
         ? {}
         : {
             commission: {
-              earnedMinor: figures.commission.earnedMinor,
-              expectedMinor: figures.commission.expectedMinor,
+              // Never one total: Canadian and US dollars do not add up.
+              byCurrency: figures.commission.byCurrency,
               wonWithoutCommission: figures.commission.wonWithoutCommission,
             },
           }),

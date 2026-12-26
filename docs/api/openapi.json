@@ -9962,6 +9962,45 @@
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
+                        "byCurrency": {
+                          "default": [],
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "currency": { "type": "string", "enum": ["CAD", "USD"] },
+                              "earnedMinor": {
+                                "type": "object",
+                                "properties": {
+                                  "current": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "previous": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      { "type": "null" }
+                                    ]
+                                  }
+                                },
+                                "required": ["current", "previous"],
+                                "additionalProperties": false
+                              },
+                              "expectedMinor": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": ["currency", "earnedMinor", "expectedMinor"],
+                            "additionalProperties": false
+                          }
+                        },
                         "wonWithoutCommission": {
                           "type": "integer",
                           "minimum": 0,
@@ -9973,6 +10012,7 @@
                       "required": [
                         "earnedMinor",
                         "expectedMinor",
+                        "byCurrency",
                         "wonWithoutCommission",
                         "anyPlanHasCommission",
                         "wonDateBasis"
@@ -9993,9 +10033,26 @@
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
+                          },
+                          "byCurrency": {
+                            "default": [],
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "currency": { "type": "string", "enum": ["CAD", "USD"] },
+                                "earnedMinor": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": ["currency", "earnedMinor"],
+                              "additionalProperties": false
+                            }
                           }
                         },
-                        "required": ["bucket", "earnedMinor"],
+                        "required": ["bucket", "earnedMinor", "byCurrency"],
                         "additionalProperties": false
                       }
                     },
@@ -155044,12 +155101,19 @@
                                       { "type": "null" }
                                     ]
                                   },
+                                  "currency": { "type": "string", "enum": ["CAD", "USD"] },
                                   "billingPeriod": {
                                     "type": "string",
                                     "enum": ["one_time", "month", "30_days", "90_days", "year"]
                                   }
                                 },
-                                "required": ["id", "name", "priceMinor", "billingPeriod"],
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "priceMinor",
+                                  "currency",
+                                  "billingPeriod"
+                                ],
                                 "additionalProperties": false
                               },
                               { "type": "null" }
