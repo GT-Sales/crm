@@ -390,19 +390,29 @@ export function MyTasks({ workspaceSlug }: { workspaceSlug: string }) {
     ? Math.max(0, tasks.data.page.total - pagesLoaded.current * ACTIVE_PAGE_SIZE)
     : 0;
 
-  /** The next page of active tasks, put on the end of the list and the board. */
+  /**
+   * The next page of active tasks, put on the end of the list and the board.
+   * The pages before it are read again: a task done, moved to another day or
+   * given away since (here or by a teammate) shifts the ones behind it, and
+   * the next page alone would skip the task that slid into an earlier one.
+   */
   async function loadMore() {
     if (!loadPage || loadingMore) return;
     const from = loadPage;
-    const page = pagesLoaded.current + 1;
+    const last = pagesLoaded.current + 1;
     setLoadingMore(true);
     setMessage(undefined);
     try {
-      const next = await from(page);
-      // The scope changed while this page was on its way: it belongs to another list.
-      if (from !== loadPageRef.current) return;
-      pagesLoaded.current = page;
-      tasks.mutate((current) => appendPage(current, next));
+      const pages: ListWorkspaceTasksResponse[] = [];
+      for (let page = 1; page <= last; page += 1) {
+        const next = await from(page);
+        // The scope changed while this page was on its way: it belongs to another list.
+        if (from !== loadPageRef.current) return;
+        pages.push(next);
+        if (!hasMorePages(next, page)) break;
+      }
+      pagesLoaded.current = pages.length;
+      tasks.mutate((current) => pages.reduce(appendPage, current));
     } catch (error) {
       if (from === loadPageRef.current) setMessage(describeError(error, 'load more tasks'));
     } finally {

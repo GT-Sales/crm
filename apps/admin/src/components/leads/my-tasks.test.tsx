@@ -280,6 +280,29 @@ describe('more than one page of active tasks (#91)', () => {
     expect(screen.getByText('201 open tasks')).toBeTruthy();
   });
 
+  it('finds the task that slid into an earlier page when another was finished', async () => {
+    // The server's own list: a finished task leaves the active ones.
+    let active = [...many];
+    mocks.listStaffTasks.mockImplementation(
+      async (_token: string, _workspace: string, query: ListWorkspaceTasksQuery) => {
+        if (query.status === 'done') return response([doneTask]);
+        const page = query.page ?? 1;
+        return {
+          ...response(active.slice((page - 1) * 200, page * 200)),
+          page: { page, pageSize: 200, total: active.length },
+        };
+      },
+    );
+    await showBoard();
+    const first = many[0]!;
+    // Finished by a teammate, so this page cannot know the pages have shifted.
+    active = active.filter((entry) => entry.id !== first.id);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load more tasks' }));
+    expect(await screen.findByText('Follow-up 201')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Load more tasks' })).toBeNull();
+  });
+
   it('offers the same on the board, whose columns take the loaded tasks', async () => {
     servePages();
     await showBoard();
