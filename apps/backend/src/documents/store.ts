@@ -7,6 +7,7 @@ import {
   jobApplications,
   leadActivities,
   leads,
+  uuidSql,
   withTenantTx,
   type TenantTransaction,
 } from '@gt-sales/db';
@@ -1154,8 +1155,8 @@ async function selectFile(
   const [row] = await tx
     .select(fileColumns)
     .from(files)
-    .where(and(eq(files.workspaceId, workspaceId), eq(files.id, fileId)))
-    .limit(1);
+    // Ids as literals: no bind parameters, so one round trip instead of two.
+    .where(and(eq(files.workspaceId, uuidSql(workspaceId)), eq(files.id, uuidSql(fileId))));
   return row ? toFileRow(row) : undefined;
 }
 

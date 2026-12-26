@@ -304,6 +304,7 @@ databaseTest('hiring store', () => {
     // A started application is not the owner's yet.
     expect(await store.listApplications(staff, {})).toEqual({ applications: [], nextCursor: null });
     expect(await store.getApplication(staff, app.id)).toBeUndefined();
+    expect(await store.applicationExists(staff, app.id)).toBe(false);
 
     expect(await store.submitApplication(site, app.id, new Date())).toEqual({
       kind: 'incomplete',
@@ -377,6 +378,8 @@ databaseTest('hiring store', () => {
       kind: 'submitted',
     });
 
+    expect(await store.applicationExists(staff, general.id)).toBe(true);
+    expect(await store.applicationExists(staff, MISSING)).toBe(false);
     const detail = await store.getApplication(staff, general.id);
     expect(detail).toMatchObject({
       jobId: null,

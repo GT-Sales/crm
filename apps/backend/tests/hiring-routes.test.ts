@@ -86,6 +86,7 @@ function fakeHiring() {
       applications: [],
       nextCursor: null,
     })),
+    applicationExists: vi.fn<HiringStore['applicationExists']>(async () => false),
     getApplication: vi.fn<HiringStore['getApplication']>(async () => undefined),
     updateStage: vi.fn<HiringStore['updateStage']>(async () => ({ kind: 'not_found' })),
     addNote: vi.fn<HiringStore['addNote']>(async () => undefined),
@@ -373,25 +374,7 @@ describe('staff hiring routes', () => {
     const link = `/applications/${APPLICATION}/files/${FILE}/link`;
     expect((await staff(link, { method: 'POST' })).status).toBe(404);
     expect(documents.issueDownload).not.toHaveBeenCalled();
-    hiring.getApplication.mockResolvedValueOnce({
-      id: APPLICATION,
-      jobId: JOB,
-      jobTitle: job.title,
-      fullName: 'Rafi Ahmed',
-      email: 'rafi@example.test',
-      phone: '+880',
-      stage: 'new',
-      flagged: false,
-      hasVoiceNote: false,
-      submittedAt: '2026-12-09T00:00:00.000Z',
-      version: 1,
-      answers: application.answers,
-      screeningQuestion: null,
-      consentVersion: 'v',
-      files: [],
-      notes: [],
-      alsoApplied: [],
-    });
+    hiring.applicationExists.mockResolvedValueOnce(true);
     const response = await staff(`${link}?disposition=inline`, { method: 'POST' });
     expect(response.status).toBe(200);
     expect(documents.issueDownload).toHaveBeenCalledWith(
