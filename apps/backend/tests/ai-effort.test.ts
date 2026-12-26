@@ -111,14 +111,14 @@ describe('the turn limits at each effort level', () => {
 
   it('sizes the output limit: Normal unchanged, High’s answer kept clear of its reasoning', () => {
     expect(outputTokenLimit({})).toBe(1_200);
-    expect(outputTokenLimit({ automationAuthoring: true })).toBe(4_800);
+    expect(outputTokenLimit({ automationAuthoring: true })).toBe(6_000);
     expect(outputTokenLimit({ effort: 'normal', reasoning: true })).toBe(1_200);
     expect(outputTokenLimit({ effort: 'high' })).toBe(4_000);
     // Authoring keeps its larger limit at High.
-    expect(outputTokenLimit({ effort: 'high', automationAuthoring: true })).toBe(4_800);
+    expect(outputTokenLimit({ effort: 'high', automationAuthoring: true })).toBe(6_000);
     expect(outputTokenLimit({ effort: 'high', reasoning: true })).toBe(12_000);
     expect(outputTokenLimit({ effort: 'high', automationAuthoring: true, reasoning: true })).toBe(
-      12_800,
+      14_000,
     );
   });
 });
