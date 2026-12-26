@@ -34,7 +34,7 @@ import {
 import { emitAppEvent } from '../apps/emit.js';
 import { fireFlows, readLiveFlows, runQueuedStarts } from '../automations/engine.js';
 import type { BackgroundWork } from '../background-work.js';
-import { writeTimers } from '../automations/timers.js';
+import { writeDateTimers, writeTimers } from '../automations/timers.js';
 import {
   customerEmailEnvironmentFromEnv,
   type CustomerEmailEnvironment,
@@ -520,6 +520,7 @@ export class DatabaseLeadStore implements LeadStore {
       { ...timers, event: { kind: 'stage_entered', stage: lead.stage, occurrence, at } },
       flows,
     );
+    await writeDateTimers(tx, timers, flows);
     // ENG-5: the runs are queued here and run after the submit commits.
     await fireFlows(
       tx,

@@ -203,6 +203,8 @@ const KNOWN: Record<string, string | ((action: string) => string)> = {
   app_key_not_found: `This key no longer exists. ${RELOAD}`,
   app_key_limit_reached:
     'This site has as many app keys as it can hold. Remove one you no longer use first.',
+  campaign_refused:
+    'This lead cannot be in that campaign now. Check that the campaign is on and that the lead has the status it is for.',
   automation_not_found: `This automation no longer exists. ${RELOAD}`,
   automation_limit_reached:
     'This site has as many automations as it can hold. Archive one you no longer use first.',

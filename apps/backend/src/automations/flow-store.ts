@@ -72,6 +72,8 @@ import { templatePropertyKeys } from '../email/markup.js';
 import { loadPlanOptions } from '../plans/options.js';
 import { loadPropertyCatalog } from '../properties/catalog.js';
 import type { Scope, WriteScope } from '../tenant-scope.js';
+import { readCampaignSettings } from './campaigns.js';
+import { occurrenceDate } from './occurrences.js';
 import { connectionChoices, connectionsReady } from './connection-store.js';
 import { cancelFlowWork, takeFlowSwitch } from './records.js';
 import { AUTOMATION_OVERDUE_AFTER_MS } from './schedule.js';
@@ -342,6 +344,15 @@ function selectFlows(tx: TenantTransaction, workspaceId: string, where: SQL | un
       ),
     )
     .where(and(eq(automations.workspaceId, workspaceId), where));
+}
+
+/** The site's flows `where` picks, parsed. */
+export async function selectFlowsOf(
+  tx: TenantTransaction,
+  workspaceId: string,
+  where: SQL | undefined,
+): Promise<StoredFlow[]> {
+  return (await selectFlows(tx, workspaceId, where)).map(toStoredFlow);
 }
 
 export async function readFlow(
@@ -977,10 +988,13 @@ const TASK_OCCURRENCE = /^task:[^:]+:(\d{4}-\d{2}-\d{2})$/;
 /** Whether a pending timer still belongs to `trigger` for a lead of `leadType`. */
 function timerStillMatches(
   trigger: FlowTrigger,
-  timer: { triggerKind: string; stage: string | null },
+  timer: { triggerKind: string; stage: string | null; occurrence: string },
   leadType: string,
 ): boolean {
   if (trigger.kind !== timer.triggerKind) return false;
+  if (trigger.kind === 'date_near' && occurrenceDate(timer.occurrence)?.key !== trigger.key) {
+    return false;
+  }
   if (trigger.kind === 'time_in_stage') {
     return trigger.leadType === leadType && trigger.stage === timer.stage;
   }
@@ -1015,19 +1029,22 @@ async function recomputeTimers(
       and t.status = 'pending'
     for update of t skip locked
   `);
+  const { timeZone } = await readCampaignSettings(tx, workspaceId);
   const moved: { id: string; due: string }[] = [];
   const voided: string[] = [];
   for (const row of rows) {
     const due = timerStillMatches(
       trigger,
-      { triggerKind: row.trigger_kind, stage: row.stage },
+      { triggerKind: row.trigger_kind, stage: row.stage, occurrence: row.occurrence },
       row.lead_type,
     )
       ? timerDueAt(trigger, {
           eventAt: new Date(row.event_at),
           ...(trigger.kind === 'task_overdue'
             ? { dueDay: TASK_OCCURRENCE.exec(row.occurrence)?.[1] ?? '' }
-            : {}),
+            : trigger.kind === 'date_near'
+              ? { dueDay: occurrenceDate(row.occurrence)?.value ?? '', timeZone }
+              : {}),
         })
       : null;
     if (due) moved.push({ id: row.id, due: due.toISOString() });

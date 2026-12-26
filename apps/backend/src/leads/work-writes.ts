@@ -29,7 +29,13 @@ import {
   type PropertyCatalog,
   type AutomationKey,
 } from '@gt-sales/contracts';
-import { fireFlows, type FlowSiteHolder } from '../automations/engine.js';
+import { stopLeadCampaign, wakeDetailWaits } from '../automations/campaigns.js';
+import {
+  fireFlows,
+  readLiveFlows,
+  type FlowEvent,
+  type FlowSiteHolder,
+} from '../automations/engine.js';
 import { taskDueDay, writeTimers } from '../automations/timers.js';
 import type { StaffNotificationEnvironment } from '../automations/staff-notification.js';
 import { type CustomerEmailEnvironment } from '../email/senders.js';
@@ -671,6 +677,7 @@ export async function applyLeadUpdate(
   }
 
   const changedCustom: string[] = [];
+  let customEdited: Readonly<Record<string, unknown>> = {};
   if (input.customValues && Object.keys(input.customValues).length > 0) {
     // Only the custom properties this type shows; a hidden or unknown key is refused.
     const current = isStoredObject(lead.customValues) ? lead.customValues : {};
@@ -694,6 +701,7 @@ export async function applyLeadUpdate(
       );
       set.customValues = sql`(${remaining} || ${JSON.stringify(setValues)}::jsonb)`;
       changedCustom.push(...edit.changedKeys);
+      customEdited = setValues;
     }
   }
 
@@ -825,51 +833,85 @@ export async function applyLeadUpdate(
     chain: automation ? [...automation.chain, automation.key] : [],
     parentRunId: automation?.runId ?? null,
   };
-  const fired =
-    statusChange && set.stage !== undefined
-      ? await fireFlows(
-          tx,
-          {
-            workspaceId: input.workspaceId,
-            actorId: input.actorId,
-            requestId: input.requestId,
-            environment: context.emailEnvironment,
-            catalog: input.catalog,
-            ...(context.siteHolder ? { siteHolder: context.siteHolder } : {}),
-            ...(context.afterFlowsRead ? { afterFlowsRead: context.afterFlowsRead } : {}),
-            ...(context.staffNotifications
-              ? { staffNotifications: context.staffNotifications }
-              : {}),
-            ...(context.startedRuns ? { startedRuns: context.startedRuns } : {}),
-            ...(context.queued && !automation ? { queued: context.queued } : {}),
-          },
-          [
-            ...(rescue
-              ? [
-                  {
-                    kind: 'lead_submitted' as const,
-                    leadId: input.leadId,
-                    leadType: lead.leadType,
-                    stage: set.stage,
-                    occurrence: 'submitted',
-                    ...chained,
-                    at: statusChange.createdAt,
-                  },
-                ]
-              : []),
-            {
-              kind: 'stage_entered',
-              leadId: input.leadId,
-              leadType: lead.leadType,
-              stage: set.stage,
-              previousStage: lead.stage,
-              occurrence: statusChange.id,
-              ...chained,
-              at: statusChange.createdAt,
-            },
-          ],
-        )
-      : { skipped: [], activities: [] };
+  // The changed details by catalogue key, with the values now stored.
+  const details: Record<string, unknown> = {};
+  const properties = input.catalog.forType(lead.leadType);
+  for (const key of changedForm) {
+    const property = properties.find(
+      (entry) => entry.storage === 'form' && (entry.storageKey ?? entry.key) === key,
+    );
+    if (property) details[property.key] = nextFormPayload[key] ?? null;
+  }
+  for (const key of changedCustom) details[key] = customEdited[key] ?? null;
+  for (const key of changedOrder) {
+    const property = properties.find((entry) => entry.storage === 'order' && entry.key === key);
+    if (property) details[key] = storedOrder?.[property.storageKey ?? property.key] ?? null;
+  }
+  const edited = inserted.find((row) => row.kind === 'edit');
+  const detailsChanged = edited !== undefined && Object.keys(details).length > 0;
+  if (statusChange && set.stage !== undefined) {
+    // Before the new stage's flows, so a campaign that starts there finds the lead free.
+    await stopLeadCampaign(tx, input.workspaceId, input.leadId, {
+      kind: 'stage',
+      stage: set.stage,
+      byRunId: automation?.runId ?? null,
+    });
+  }
+  const liveFlows =
+    detailsChanged && !statusChange ? await readLiveFlows(tx, input.workspaceId) : undefined;
+  if (detailsChanged) {
+    await writeTimers(
+      tx,
+      {
+        workspaceId: input.workspaceId,
+        leadId: input.leadId,
+        leadType: lead.leadType,
+        event: { kind: 'details_changed', changed: details },
+      },
+      liveFlows,
+    );
+    await wakeDetailWaits(tx, input.workspaceId, input.leadId);
+  }
+
+  const events: FlowEvent[] = [];
+  const about = { leadId: input.leadId, leadType: lead.leadType, ...chained };
+  if (statusChange && set.stage !== undefined) {
+    const entered = { ...about, stage: set.stage, at: statusChange.createdAt };
+    if (rescue) events.push({ ...entered, kind: 'lead_submitted', occurrence: 'submitted' });
+    events.push({
+      ...entered,
+      kind: 'stage_entered',
+      previousStage: lead.stage,
+      occurrence: statusChange.id,
+    });
+  }
+  if (detailsChanged) {
+    events.push({
+      ...about,
+      kind: 'property_changed',
+      stage: set.stage ?? lead.stage,
+      occurrence: edited.id,
+      at: edited.createdAt,
+      changed: details,
+    });
+  }
+  const fired = await fireFlows(
+    tx,
+    {
+      workspaceId: input.workspaceId,
+      actorId: input.actorId,
+      requestId: input.requestId,
+      environment: context.emailEnvironment,
+      catalog: input.catalog,
+      ...(context.siteHolder ? { siteHolder: context.siteHolder } : {}),
+      ...(context.afterFlowsRead ? { afterFlowsRead: context.afterFlowsRead } : {}),
+      ...(context.staffNotifications ? { staffNotifications: context.staffNotifications } : {}),
+      ...(context.startedRuns ? { startedRuns: context.startedRuns } : {}),
+      ...(context.queued && !automation ? { queued: context.queued } : {}),
+    },
+    events,
+    liveFlows,
+  );
   // The response contract caps the list at 200; the move itself is saved either way.
   const emailSkipped = fired.skipped.slice(0, 200);
 

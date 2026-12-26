@@ -547,6 +547,20 @@
       "when": 1798223157225,
       "tag": "0077_plan_currency",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1798260310880,
+      "tag": "0078_campaigns",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1798260311931,
+      "tag": "0079_campaigns_runtime",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,17 @@
 import { sql } from 'drizzle-orm';
 import type { TenantTransaction } from '@gt-sales/db';
-import { timerDueAt, triggerLeadTypes, type FlowTrigger } from '@gt-sales/contracts';
+import {
+  AUTOMATION_DATE_GRACE_MS,
+  isFilled,
+  timerDueAt,
+  triggerLeadTypes,
+  type FlowTrigger,
+} from '@gt-sales/contracts';
 
+import { readCampaignSettings, storedDetail } from './campaigns.js';
+import { readAutomationLead } from './run.js';
+import { loadFlowSite } from './site.js';
+import { dateOccurrence, occurrenceDate } from './occurrences.js';
 import { readLiveFlows, storedTrigger, type LiveFlow } from './engine.js';
 
 /**
@@ -19,10 +29,12 @@ export type TimerEvent =
   /** The lead was submitted (by the website, or rescued by staff). */
   | { kind: 'submitted'; at: Date }
   /** A task of the lead is open with a due day, set or changed now. */
-  | { kind: 'task_due'; taskId: string; dueDay: string };
+  | { kind: 'task_due'; taskId: string; dueDay: string }
+  /** Details of the lead were written now: every one that changed, with its new value. */
+  | { kind: 'details_changed'; changed: Readonly<Record<string, unknown>> };
 
 interface TimerRow {
-  triggerKind: 'time_in_stage' | 'task_overdue' | 'after_submitted';
+  triggerKind: 'time_in_stage' | 'task_overdue' | 'after_submitted' | 'date_near';
   occurrence: string;
   subjectId: string | null;
   stage: string | null;
@@ -54,6 +66,18 @@ function timerFor(trigger: FlowTrigger, leadType: string, event: TimerEvent): Ti
       eventAt: event.at,
     };
   }
+  if (event.kind === 'details_changed') {
+    if (trigger.kind !== 'date_near' || !trigger.leadTypes.includes(leadType)) return undefined;
+    const value = event.changed[trigger.key];
+    if (typeof value !== 'string' || !isFilled(value)) return undefined;
+    return {
+      triggerKind: 'date_near',
+      occurrence: dateOccurrence(trigger.key, value),
+      subjectId: null,
+      stage: null,
+      eventAt: new Date(value),
+    };
+  }
   if (trigger.kind !== 'task_overdue' || !triggerLeadTypes(trigger).includes(leadType)) {
     return undefined;
   }
@@ -65,6 +89,26 @@ function timerFor(trigger: FlowTrigger, leadType: string, event: TimerEvent): Ti
     // The day the task is due, as stored (noon UTC).
     eventAt: new Date(`${event.dueDay}T12:00:00.000Z`),
   };
+}
+
+/** Timers of dates that were just changed are void: the new date writes its own. */
+async function voidMovedDates(
+  tx: TenantTransaction,
+  input: { workspaceId: string; leadId: string },
+  keys: readonly string[],
+): Promise<void> {
+  for (const key of keys) {
+    await tx.execute(sql`
+      update app.automation_timers t set status = 'void', updated_at = now()
+      where t.id in (
+        select id from app.automation_timers
+        where workspace_id = ${input.workspaceId} and lead_id = ${input.leadId}
+          and status = 'pending' and trigger_kind = 'date_near'
+          and starts_with(occurrence, ${dateOccurrence(key, '')})
+        for update skip locked
+      )
+    `);
+  }
 }
 
 /**
@@ -79,12 +123,32 @@ export async function writeTimers(
   liveFlows?: readonly LiveFlow[],
 ): Promise<number> {
   const flows = liveFlows ?? (await readLiveFlows(tx, input.workspaceId));
+  const { event } = input;
+  const dated = flows.some((flow) => storedTrigger(flow.definition)?.kind === 'date_near');
+  if (event.kind === 'details_changed') {
+    if (!dated) return 0;
+    await voidMovedDates(tx, input, Object.keys(event.changed));
+  }
+  const timeZone = dated ? (await readCampaignSettings(tx, input.workspaceId)).timeZone : undefined;
   const due = flows.flatMap((flow) => {
     const trigger = storedTrigger(flow.definition);
     const timer = trigger && timerFor(trigger, input.leadType, input.event);
     if (!trigger || !timer) return [];
-    const dueDay = input.event.kind === 'task_due' ? input.event.dueDay : undefined;
-    const dueAt = timerDueAt(trigger, { eventAt: timer.eventAt, ...(dueDay ? { dueDay } : {}) });
+    const dueDay =
+      event.kind === 'task_due' ? event.dueDay : occurrenceDate(timer.occurrence)?.value;
+    const dueAt = timerDueAt(trigger, {
+      eventAt: timer.eventAt,
+      ...(dueDay ? { dueDay } : {}),
+      ...(timeZone ? { timeZone } : {}),
+    });
+    // A date whose moment is already well gone starts nothing.
+    if (
+      timer.triggerKind === 'date_near' &&
+      dueAt &&
+      dueAt.getTime() < Date.now() - AUTOMATION_DATE_GRACE_MS
+    ) {
+      return [];
+    }
     return dueAt ? [{ flow, timer, dueAt }] : [];
   });
   if (due.length === 0) return 0;
@@ -106,12 +170,33 @@ export async function writeTimers(
         ${timer.occurrence}, ${timer.subjectId}, ${timer.stage},
         ${timer.eventAt.toISOString()}::timestamptz, ${dueAt.toISOString()}::timestamptz
       )
-      on conflict (workspace_id, automation_id, lead_id, occurrence) do nothing
+      on conflict (workspace_id, automation_id, lead_id, occurrence) do update
+        set status = 'pending', due_at = excluded.due_at, updated_at = now()
+        where automation_timers.trigger_kind = 'date_near' and automation_timers.status = 'void'
       returning id
     `);
     written += rows.length;
   }
   return written;
+}
+
+/** A submitted lead may come with the dates a date trigger counts from: they are written as if just set. */
+export async function writeDateTimers(
+  tx: TenantTransaction,
+  input: { workspaceId: string; leadId: string; leadType: string },
+  flows: readonly LiveFlow[],
+): Promise<void> {
+  const keys = flows.flatMap((flow) => {
+    const trigger = storedTrigger(flow.definition);
+    return trigger?.kind === 'date_near' ? [trigger.key] : [];
+  });
+  if (keys.length === 0) return;
+  const { catalog } = await loadFlowSite(tx, input.workspaceId);
+  const lead = await readAutomationLead(tx, input.workspaceId, input.leadId);
+  const changed = Object.fromEntries(
+    [...new Set(keys)].map((key) => [key, storedDetail(lead, catalog, key) ?? null]),
+  );
+  await writeTimers(tx, { ...input, event: { kind: 'details_changed', changed } }, flows);
 }
 
 /** The UTC calendar day of a stored task due time (tasks are stored at noon UTC). */

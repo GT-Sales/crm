@@ -1,5 +1,11 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { emailTemplates, memberships, uuidSql, type TenantTransaction } from '@gt-sales/db';
+import {
+  automations,
+  emailTemplates,
+  memberships,
+  uuidSql,
+  type TenantTransaction,
+} from '@gt-sales/db';
 import {
   buildPropertyCatalog,
   CUSTOMER_EMAIL_TEMPLATES,
@@ -32,7 +38,7 @@ export async function loadFlowSite(
   );
   // No bind parameters, so the five go out together in about one round trip (`uuidSql`).
   const site = uuidSql(workspaceId);
-  const [siteMade, members, plans, propertyRows, connections] = await Promise.all([
+  const [siteMade, members, plans, propertyRows, connections, campaigns] = await Promise.all([
     tx
       .select({
         key: emailTemplates.key,
@@ -55,6 +61,14 @@ export async function loadFlowSite(
     loadPlanOptions(tx),
     catalog ? undefined : loadPropertyRows(tx, 'lead'),
     connectionChoices(tx, workspaceId),
+    tx.execute<{ key: string }>(sql`
+      select a.key from ${automations} a
+      where a.workspace_id = ${site} and a.archived_at is null and exists (
+        select 1 from app.automation_versions v
+        where v.workspace_id = a.workspace_id and v.automation_id = a.id
+          and v.status in ('active', 'draft') and v.definition ? 'campaign'
+      )
+    `),
   ]);
   for (const row of siteMade) {
     if (!isSiteTemplateKey(row.key)) continue;
@@ -70,6 +84,7 @@ export async function loadFlowSite(
     templates,
     memberIds,
     connectionIds: new Set(connections.map((connection) => connection.id)),
+    campaignKeys: new Set(campaigns.map((campaign) => campaign.key)),
     plans: new Map(plans.map((plan) => [plan.id, { leadType: plan.leadType }])),
     catalog: catalog ?? buildPropertyCatalog(propertyRows ?? [], 'lead', { plans }),
   };

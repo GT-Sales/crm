@@ -34,7 +34,8 @@ export interface StepRunRecord {
 }
 
 function shapeProblem(record: StepRunRecord): string | undefined {
-  if (record.outcome === 'done' && record.stepKind === 'send_email' && !record.jobId) {
+  const mails = record.stepKind === 'send_email' || record.stepKind === 'write_email';
+  if (record.outcome === 'done' && mails && !record.jobId) {
     return 'a sent email step names its job';
   }
   if (record.outcome === 'done' && record.stepKind === 'create_task' && !record.taskId) {
@@ -93,6 +94,14 @@ export async function finishRun(
       updatedAt: now,
     })
     .where(and(eq(automationRuns.workspaceId, workspaceId), eq(automationRuns.id, runId)));
+  // A campaign's run ending ends the lead's place in it.
+  const finished = end.status === 'completed';
+  await tx.execute(sql`
+    update app.campaign_leads
+    set status = ${finished ? 'finished' : 'stopped'}, reason = ${end.reason ?? null},
+      ended_at = now(), updated_at = now()
+    where workspace_id = ${workspaceId} and run_id = ${runId} and status = 'active'
+  `);
 }
 
 /**
@@ -127,14 +136,34 @@ async function cancelClaimedWaits(
     steps as (
       insert into app.automation_step_runs
         (workspace_id, run_id, step_id, step_kind, outcome, reason, detail)
-      select ${workspaceId}, waits.run_id, waits.step_id, 'wait', 'cancelled', ${end.reason},
-        ${end.detail}
+      select ${workspaceId}, waits.run_id, waits.step_id,
+        coalesce((
+          select s.step_kind from app.automation_step_runs s
+          where s.workspace_id = ${workspaceId} and s.run_id = waits.run_id
+            and s.step_id = waits.step_id and s.outcome = 'waiting'
+          limit 1
+        ), 'wait'),
+        'cancelled', ${end.reason}, ${end.detail}
       from waits
+      returning 1
+    ),
+    places as (
+      select c.id from app.campaign_leads c
+      join waits on c.run_id = waits.run_id
+      where c.workspace_id = ${workspaceId} and c.status = 'active'
+      for update of c skip locked
+    ),
+    ended as (
+      update app.campaign_leads c
+      set status = 'stopped', reason = ${end.reason}, ended_at = now(), updated_at = now()
+      from places
+      where c.id = places.id
       returning 1
     )
     select (select count(*) from waits)::int as cancelled,
       (select count(*) from runs)::int as runs,
-      (select count(*) from steps)::int as steps
+      (select count(*) from steps)::int as steps,
+      (select count(*) from ended)::int as ended
   `);
   return rows[0]?.cancelled ?? 0;
 }
@@ -213,6 +242,7 @@ export async function cancelFlowWork(
     `,
     { reason, detail: null },
   );
+  await stopScheduledPlaces(tx, workspaceId, sql`automation_id = ${automationId}`, reason);
   const timers = await tx.execute<{ voided: number }>(sql`
     with claimed as (
       select id from app.automation_timers
@@ -254,6 +284,7 @@ export async function cancelLeadWork(
     `,
     { reason: 'lead_archived', detail: null },
   );
+  await stopScheduledPlaces(tx, workspaceId, sql`lead_id = ${leadId}`, 'lead_archived');
   const timers = await tx.execute<{ voided: number }>(sql`
     with claimed as (
       select id from app.automation_timers
@@ -270,6 +301,24 @@ export async function cancelLeadWork(
     select count(*)::int as voided from voided
   `);
   return { cancelledRuns, voidedTimers: timers[0]?.voided ?? 0 };
+}
+
+/** Ends the campaign places still waiting for their group's start. */
+async function stopScheduledPlaces(
+  tx: TenantTransaction,
+  workspaceId: string,
+  which: ReturnType<typeof sql>,
+  reason: AutomationReason,
+): Promise<void> {
+  await tx.execute(sql`
+    update app.campaign_leads
+    set status = 'stopped', reason = ${reason}, ended_at = now(), updated_at = now()
+    where id in (
+      select id from app.campaign_leads
+      where workspace_id = ${workspaceId} and ${which} and status = 'scheduled'
+      for update skip locked
+    )
+  `);
 }
 
 /** Keys, ids and fill-in names only, joined by `,` and cut to 200 characters. */

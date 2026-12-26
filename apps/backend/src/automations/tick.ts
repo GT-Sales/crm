@@ -12,6 +12,7 @@ import {
   fireTimer,
   recordResumeFailure,
   resumeRun,
+  startScheduledCampaign,
   type FireFlowsContext,
   type ItemHooks,
 } from './engine.js';
@@ -97,7 +98,7 @@ function add(into: AutomationTickResult, from: AutomationTickResult): void {
   into.deferred += from.deferred;
 }
 
-function logItemFailure(kind: 'wait' | 'timer', id: string, error: unknown): void {
+function logItemFailure(kind: 'wait' | 'timer' | 'campaign', id: string, error: unknown): void {
   console.warn(
     JSON.stringify({
       event: 'automation_tick_item_failed',
@@ -188,11 +189,25 @@ export async function runAutomationTick(
         order by due_at, id
         limit ${batch}
       `);
-      return splitPass(
+      // The leads a group add put in a campaign for a later day.
+      const places = await tx.execute<{ id: string }>(sql`
+        select id from app.campaign_leads
+        where workspace_id = ${workspaceId} and status = 'scheduled'
+          and starts_at <= ${now.toISOString()}::timestamptz
+          and not (id = any(${`{${skip.join(',')}}`}::uuid[]))
+        order by starts_at, id
+        limit ${batch}
+      `);
+      const split = splitPass(
         waits.map((row) => row.id),
         timers.map((row) => row.id),
         batch,
       );
+      return {
+        ...split,
+        places: places.map((row) => row.id),
+        full: split.full || places.length >= batch,
+      };
     });
 
     const context = (): FireFlowsContext => ({
@@ -239,6 +254,19 @@ export async function runAutomationTick(
       } catch (error) {
         siteCounts.failed += 1;
         logItemFailure('timer', id, error);
+      }
+    }
+    for (const id of due.places) {
+      attempted.add(id);
+      try {
+        const outcome = await database.withTenantTx(scope, (tx) =>
+          startScheduledCampaign(tx, context(), id, now),
+        );
+        if (outcome === 'started') siteCounts.fired += 1;
+        else if (outcome === 'stopped') siteCounts.voided += 1;
+      } catch (error) {
+        siteCounts.failed += 1;
+        logItemFailure('campaign', id, error);
       }
     }
     return due.full;

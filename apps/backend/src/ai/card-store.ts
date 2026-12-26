@@ -150,6 +150,14 @@ function stepWords(
   switch (step.kind) {
     case 'send_email':
       return `${verb('sends', 'send')} the “${templates.get(step.template) ?? emailTemplateLabel(step.template)}” email to the customer`;
+    case 'write_email':
+      return `${verb('sends', 'send')} the customer the email “${step.subject.slice(0, 60)}”`;
+    case 'move_campaign':
+      return `${verb('moves', 'move')} the lead to another campaign`;
+    case 'wait_until':
+      return `${verb('waits for a date, then continues', 'wait for a date, then continue')}`;
+    case 'wait_for':
+      return `${verb('waits for a detail, then continues', 'wait for a detail, then continue')}`;
     case 'create_task':
       return `${verb('creates', 'create')} a task`;
     case 'assign_lead':

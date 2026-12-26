@@ -524,6 +524,8 @@ export * from './automation-connections';
 export * from './connected-apps';
 export * from './automation-flows';
 export * from './automation-api';
+export * from './campaigns';
+export * from './campaign-templates';
 
 export {
   BUILT_IN_AUTOMATIONS,
