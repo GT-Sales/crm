@@ -261,6 +261,7 @@ export class DatabaseEmailStore implements EmailStore {
     contactHash: string;
     orderId?: string;
     leadId?: string;
+    honorOptOut?: boolean;
   }): Promise<{ eligible: boolean; reason?: string }> {
     return this.database.withTenantTx(
       { workspaceId: input.workspaceId, actorId: input.actorId },
@@ -268,7 +269,10 @@ export class DatabaseEmailStore implements EmailStore {
         if (!(await customerSubjectActive(tx, input.workspaceId, input)))
           return { eligible: false, reason: 'customer_data_restricted' };
         const suppressed = await isSuppressed(tx, input.workspaceId, input.contactHash);
-        return suppressed ? { eligible: false, reason: suppressed } : { eligible: true };
+        if (suppressed) return { eligible: false, reason: suppressed };
+        if (input.honorOptOut && (await hasOptedOut(tx, input.workspaceId, input.contactHash)))
+          return { eligible: false, reason: 'opted_out' };
+        return { eligible: true };
       },
     );
   }

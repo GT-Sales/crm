@@ -9,6 +9,7 @@ import {
   type TenantTransaction,
 } from '@gt-sales/db';
 import {
+  AUTOMATION_DATE_GRACE_MS,
   AUTOMATION_MAX_AUTOMATED_RUNS_PER_DAY,
   AUTOMATION_MAX_CHAIN_DEPTH,
   AUTOMATION_MAX_DETAIL_WAIT_DAYS,
@@ -42,6 +43,7 @@ import type { CustomerEmailEnvironment } from '../email/senders.js';
 import { sanitizeLogIdentifier } from '../http/logger.js';
 import { intakeCheckCode } from '../intake-check/check.js';
 import {
+  activatorMayChangeLeads,
   emailSkippedFor,
   isActiveMember,
   mailLabel,
@@ -509,17 +511,20 @@ export async function startFlowRun(
   // A lead put in by hand still needs the status the campaign starts at: nobody
   // is asked to sign for an order that was not won.
   const picked = start.triggerKind === 'campaign_picked';
+  const { trigger } = definition;
+  const startsAt =
+    picked && (trigger.kind === 'stage_entered' || trigger.kind === 'time_in_stage')
+      ? trigger.stage
+      : 'any';
   const groups: ConditionGroup[] = [
-    ...(picked && definition.trigger.kind === 'stage_entered'
-      ? [
+    ...(startsAt === 'any'
+      ? []
+      : [
           {
             match: 'all' as const,
-            items: [
-              { kind: 'stage' as const, op: 'in' as const, stages: [definition.trigger.stage] },
-            ],
+            items: [{ kind: 'stage' as const, op: 'in' as const, stages: [startsAt] }],
           },
-        ]
-      : []),
+        ]),
     ...(definition.trigger.when ? [definition.trigger.when] : []),
   ];
   for (const group of groups) {
@@ -658,7 +663,9 @@ export async function runSteps(
   startAt: StepPosition,
 ): Promise<FireFlowsResult & { ended: Ended }> {
   const result = emptyResult();
-  const ended = await runSequence(tx, context, run, run.definition.steps, startAt, result);
+  const { steps } = run.definition;
+  const passed = await startDatePassed(tx, context, run, startAt);
+  const ended = await runSequence(tx, context, run, steps, startAt, result, passed);
   return { ...result, ended };
 }
 
@@ -669,16 +676,25 @@ async function runSequence(
   sequence: readonly FlowStep[],
   position: StepPosition,
   result: FireFlowsResult,
+  /** Set while a date's moment is long gone: what was meant for it is left out, in branches too. */
+  passed: boolean,
 ): Promise<Ended> {
   const [first = 0, branch, ...rest] = position;
   if (branch !== undefined) {
     // Resuming inside a branch: the if/else already chose it, and nothing follows it (R7).
     const step = sequence[first];
     if (!step || step.kind !== 'if_else') return 'completed';
-    return runSequence(tx, context, run, branch === 0 ? step.then : step.else, rest, result);
+    // A mail held at the very start of a branch still belongs to the date step before the if/else.
+    if (
+      isHeldMail(run, sequence, position) &&
+      isLeading(rest) &&
+      (await dateMoved(tx, context, run, sequence[first - 1]))
+    ) {
+      return runSequence(tx, context, run, sequence, [first - 1], result, false);
+    }
+    const steps = branch === 0 ? step.then : step.else;
+    return runSequence(tx, context, run, steps, rest, result, passed);
   }
-  // Set while a date step's moment is long gone: what was meant for it is left out.
-  let passed = false;
   for (let index = await startIndex(tx, context, run, sequence, first); ; index += 1) {
     const step = sequence[index];
     if (!step) break;
@@ -698,7 +714,7 @@ async function runSequence(
         outcome: 'done',
         branch: holds ? 'yes' : 'no',
       });
-      return runSequence(tx, context, run, holds ? step.then : step.else, [], result);
+      return runSequence(tx, context, run, holds ? step.then : step.else, [], result, passed);
     }
     if (step.kind === 'wait') {
       await parkRun(tx, context, run, step, new Date(clock(context) + durationMs(step.for)));
@@ -780,13 +796,57 @@ async function startIndex(
 ): Promise<number> {
   const parked = sequence[first];
   if (!parked || parked.id !== run.parkedAt) return first;
-  const before = sequence[first - 1];
   if (parked.kind === 'wait_until' || parked.kind === 'wait_for') return first;
-  if (before?.kind !== 'wait_until') return first;
+  return (await dateMoved(tx, context, run, sequence[first - 1])) ? first - 1 : first;
+}
+
+/** Whether `before` is a date step whose moment is no longer now, by the date the lead has. */
+async function dateMoved(
+  tx: TenantTransaction,
+  context: FireFlowsContext,
+  run: RunState,
+  before: FlowStep | undefined,
+): Promise<boolean> {
+  if (before?.kind !== 'wait_until') return false;
   const value = await detailOfLead(tx, context, run, before.key);
   const { timeZone } = await readCampaignSettings(tx, context.workspaceId);
-  const arrival = dateArrival(value, before, timeZone, new Date(clock(context)));
-  return arrival.kind === 'now' ? first : first - 1;
+  return dateArrival(value, before, timeZone, new Date(clock(context))).kind !== 'now';
+}
+
+/** Whether nothing ran before `position` in its sequence: the first step, of first branches. */
+const isLeading = (position: StepPosition): boolean =>
+  position.every((entry, depth) => depth % 2 === 1 || entry === 0);
+
+function stepAt(steps: readonly FlowStep[], position: StepPosition): FlowStep | undefined {
+  const [index = 0, branch, ...rest] = position;
+  const step = steps[index];
+  if (branch === undefined) return step;
+  return step?.kind === 'if_else' ? stepAt(branch === 0 ? step.then : step.else, rest) : undefined;
+}
+
+/** Whether the run resumes at a mail it held back until sending hours. */
+function isHeldMail(run: RunState, steps: readonly FlowStep[], position: StepPosition): boolean {
+  const step = stepAt(steps, position);
+  return (
+    step !== undefined &&
+    step.id === run.parkedAt &&
+    (step.kind === 'send_email' || step.kind === 'write_email')
+  );
+}
+
+/** A run a date started, whose first mail was held back until long after that date's moment. */
+async function startDatePassed(
+  tx: TenantTransaction,
+  context: FireFlowsContext,
+  run: RunState,
+  startAt: StepPosition,
+): Promise<boolean> {
+  const { trigger, steps } = run.definition;
+  if (run.triggerKind !== 'date_near' || trigger.kind !== 'date_near') return false;
+  if (!isLeading(startAt) || !isHeldMail(run, steps, startAt)) return false;
+  const { timeZone } = await readCampaignSettings(tx, context.workspaceId);
+  const value = occurrenceDate(run.occurrence)?.value;
+  return dateArrival(value, trigger, timeZone, new Date(clock(context))).kind === 'passed';
 }
 
 async function detailOfLead(
@@ -879,6 +939,11 @@ async function moveCampaign(
     });
   if (run.depth + 1 > AUTOMATION_MAX_CHAIN_DEPTH) {
     await record('skipped', 'chain_too_deep');
+    return false;
+  }
+  // R5: putting a lead in a campaign is lead work, so the activator must still be allowed it.
+  if (!(await activatorMayChangeLeads(tx, context.workspaceId, run.flow.activatedBy))) {
+    await record('skipped', 'activator_not_allowed');
     return false;
   }
   const moved = await pickCampaign(tx, context, {
@@ -1012,6 +1077,10 @@ export async function startScheduledCampaign(
   if (!flow) return stop('flow_switched_off');
   const parsed = flowDefinitionSchemaFor(flow.origin).safeParse(flow.definition);
   if (!parsed.success || !parsed.data.campaign) return stop('campaign_unavailable');
+  // The version live now may be for other leads than the one the group was added to.
+  if (!triggerLeadTypes(parsed.data.trigger).includes(lead.leadType)) {
+    return stop('campaign_unavailable');
+  }
   const fire: FireFlowsContext = {
     ...context,
     actorId: await actingActor(tx, workspaceId, flow.activatedBy, context.actorId),
@@ -1724,6 +1793,8 @@ export async function fireTimer(
     `);
     return 'deferred';
   }
+  // “See you tomorrow” is not said days later, however late the scheduler comes.
+  if (dated && now.getTime() - dueAt.getTime() > AUTOMATION_DATE_GRACE_MS) return settle('void');
   await settle('fired');
   await countingRuns(tx, fire, (counted) =>
     startFlowRun(tx, counted, flow, {

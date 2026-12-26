@@ -40,7 +40,7 @@ import {
   type CustomerEmailEnvironment,
 } from '../email/senders.js';
 import type { Scope, WriteScope } from '../tenant-scope.js';
-import { readCampaignSettings, stopLeadCampaign } from './campaigns.js';
+import { nextSendingMoment, readCampaignSettings, stopLeadCampaign } from './campaigns.js';
 import { pickCampaign, runQueuedStarts } from './engine.js';
 import { flowOutline, selectFlowsOf, type StoredFlow } from './flow-store.js';
 
@@ -395,10 +395,13 @@ export class DatabaseCampaignStore implements CampaignStore {
 
       const settings = await readCampaignSettings(tx, ctx.workspaceId);
       const now = this.now();
-      const clock = zonedClock(now, settings.timeZone);
+      // The first group counts for the day its mail can go out: added after hours, that
+      // is tomorrow, and the second group is the day after.
+      const opens = input.perDay === null ? now : nextSendingMoment(settings, now);
+      const clock = zonedClock(opens, settings.timeZone);
       const startOf = (day: number) =>
         day === 0
-          ? now
+          ? opens
           : zonedInstant(
               clock.year,
               clock.month,

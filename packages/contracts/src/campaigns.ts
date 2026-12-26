@@ -71,7 +71,9 @@ export const CAMPAIGN_LEADS_PAGE = 50;
  * starts at, or those its "only when" asks for. Null when any status will do.
  */
 export function campaignStages(trigger: FlowDraftTrigger): readonly string[] | null {
-  if (trigger.kind === 'stage_entered') return trigger.stage === null ? null : [trigger.stage];
+  if (trigger.kind === 'stage_entered' || trigger.kind === 'time_in_stage') {
+    return trigger.stage === null || trigger.stage === 'any' ? null : [trigger.stage];
+  }
   const { when } = trigger;
   if (!when || (when.match !== 'all' && when.items.length > 1)) return null;
   const asked = when.items.flatMap((item) =>
