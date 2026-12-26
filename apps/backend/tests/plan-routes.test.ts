@@ -118,7 +118,10 @@ function memoryPlanStore() {
       kind: 'updated',
       plan: { ...plan, name: input.name ?? plan.name, version: input.expectedVersion + 1 },
     })),
-    listForWebsite: vi.fn<PlanStore['listForWebsite']>(async () => []),
+    listForWebsite: vi.fn<PlanStore['listForWebsite']>(async () => ({
+      plans: [],
+      configured: false,
+    })),
     options: vi.fn<PlanStore['options']>(async () => []),
   } satisfies PlanStore;
 }
