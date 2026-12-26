@@ -31,6 +31,8 @@ const NOW = '2026-10-26T12:00:00.000Z';
 
 const mocks = vi.hoisted(() => ({
   getStaffLead: vi.fn(),
+  getLeadCampaign: vi.fn(),
+  pickLeadCampaign: vi.fn(),
   updateStaffLead: vi.fn(),
   setLeadArchived: vi.fn(),
   addLeadNote: vi.fn(),

@@ -56,6 +56,7 @@ import {
   GlobeIcon,
   InfoIcon,
   MapPinIcon,
+  MegaphoneIcon,
   PackageIcon,
   PlaneLandingIcon,
   ClockIcon,
@@ -88,6 +89,7 @@ import type { PropertyEdits } from './lead-form-editor';
 import { leadSummaryText } from './lead-summary';
 import { LeadAttentionStrip, leadAttention, type LeadAttentionTarget } from './lead-attention';
 import { LeadMail } from './lead-mail';
+import { LeadCampaignField, hasCampaigns, useLeadCampaign } from './lead-campaign';
 import { LeadTasks } from './lead-tasks';
 import { changeRequestText, LeadTimeline, pendingChangeRequest } from './lead-timeline';
 import { RelatedRequests } from './related-requests';
@@ -234,6 +236,12 @@ export function LeadRecordContent({
     [accessToken, workspaceId, leadId],
   );
   const record = useResource(load);
+  const campaign = useLeadCampaign(
+    accessToken,
+    record.data ? workspaceId : undefined,
+    leadId,
+    record.data?.lead.updatedAt ?? '',
+  );
   const [saving, setSaving] = useState(false);
   const opening = useRef<string>(undefined);
   // The caller hears of each saved change; its callback may change every render.
@@ -804,6 +812,15 @@ export function LeadRecordContent({
       ) : null}
     </NativeSelect>
   );
+  const campaignField = hasCampaigns(campaign.data) ? (
+    <LeadCampaignField
+      resource={campaign}
+      accessToken={accessToken}
+      workspaceId={workspaceId}
+      leadId={lead.id}
+      className={inPanel ? PANEL_SELECT : 'sm:h-8 sm:w-52'}
+    />
+  ) : null;
   const assignee = lead.assignedActorId
     ? members.find((member) => member.actorId === lead.assignedActorId)
     : undefined;
@@ -827,6 +844,11 @@ export function LeadRecordContent({
             <PropertyRow icon={UserIcon} label="Assignee" control>
               {assigneeSelect}
             </PropertyRow>
+            {campaignField ? (
+              <PropertyRow icon={MegaphoneIcon} label="Campaign" control>
+                {campaignField}
+              </PropertyRow>
+            ) : null}
           </>
         ) : (
           <>
@@ -866,6 +888,12 @@ export function LeadRecordContent({
         <span className="text-xs font-medium text-muted-foreground">Assignee</span>
         {assigneeSelect}
       </label>
+      {campaignField ? (
+        <div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+          <span className="text-xs font-medium text-muted-foreground">Campaign</span>
+          {campaignField}
+        </div>
+      ) : null}
     </div>
   ) : (
     <div data-slot="lead-work-controls">

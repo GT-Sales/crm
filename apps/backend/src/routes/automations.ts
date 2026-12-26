@@ -431,6 +431,28 @@ export function createAutomationRoutes(dependencies: AutomationRouteDependencies
     }
   });
 
+  router.get(`${base}/:key/stats`, async (req, res) => {
+    const workspaceId = workspaceIdOf(req);
+    if (!workspaceId) {
+      sendStaffAuthError(res, req.id, 'invalid_request', 400);
+      return;
+    }
+    try {
+      const caller = await allowed(req, res, workspaceId, 'workspace.read');
+      if (!caller) return;
+      const key = keyOf(req, res);
+      if (!key) return;
+      const stats = await store.getStats(caller.scope, key);
+      if (!stats) {
+        sendDomainError(res, req.id, 'automation_not_found', 404);
+        return;
+      }
+      res.json({ ...stats, requestId: req.id });
+    } catch (error) {
+      failed(req, res, error);
+    }
+  });
+
   router.get(`${base}/:key/runs`, async (req, res) => {
     const workspaceId = workspaceIdOf(req);
     const query = listFlowRunsQuerySchema.safeParse(req.query);

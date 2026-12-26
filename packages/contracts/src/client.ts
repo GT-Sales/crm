@@ -152,6 +152,8 @@ import {
   flowListResponseSchema,
   flowToggleResponseSchema,
   listFlowRunsResponseSchema,
+  flowStatsResponseSchema,
+  type FlowStatsResponse,
   toggleFlowRequestSchema,
   type FlowListQuery,
   type FlowListResponse,
@@ -957,6 +959,7 @@ export interface BackendClient {
       key: AutomationKey,
       query?: ListFlowRunsQuery,
     ): Promise<ListFlowRunsResponse>;
+    getAutomationStats(workspaceId: string, key: AutomationKey): Promise<FlowStatsResponse>;
     createAutomation(workspaceId: string, body: CreateFlowRequest): Promise<FlowDetailResponse>;
     listCampaigns(workspaceId: string): Promise<CampaignListResponse>;
     saveCampaignSettings(
@@ -2193,6 +2196,12 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           path: `/api/v1/staff/workspaces/${encode(workspaceId)}/automations/${encode(key)}/runs`,
           query: { before: query?.before },
           responseSchema: listFlowRunsResponseSchema,
+        }),
+      getAutomationStats: (workspaceId, key) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/automations/${encode(key)}/stats`,
+          responseSchema: flowStatsResponseSchema,
         }),
       createAutomation: (workspaceId, body) =>
         call({

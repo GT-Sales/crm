@@ -62,6 +62,7 @@ import {
   type FlowOrigin,
   type FlowOverlapWarning,
   type FlowRun,
+  type FlowStatsResponse,
   type FlowSite,
   type FlowStepRun,
   type UpdateFlowDetailsRequest,
@@ -77,7 +78,7 @@ import { occurrenceDate } from './occurrences.js';
 import { connectionChoices, connectionsReady } from './connection-store.js';
 import { cancelFlowWork, takeFlowSwitch } from './records.js';
 import { AUTOMATION_OVERDUE_AFTER_MS } from './schedule.js';
-import { loadFlowSite } from './site.js';
+import { campaignChoices, loadFlowSite } from './site.js';
 
 /**
  * A site's automation flows (phase 8 spec §4, §6, §8): the six built-ins,
@@ -167,6 +168,11 @@ export interface FlowStore {
   ): Promise<FlowStoreOutcome<StoredFlow>>;
   archive(ctx: WriteScope, key: AutomationKey): Promise<FlowStoreOutcome<StoredFlow>>;
   restore(ctx: WriteScope, key: AutomationKey): Promise<FlowStoreOutcome<StoredFlow>>;
+  /** How many leads reached each step; undefined without such a flow. */
+  getStats(
+    ctx: Scope,
+    key: AutomationKey,
+  ): Promise<Omit<FlowStatsResponse, 'requestId'> | undefined>;
   listRuns(
     ctx: Scope,
     key: AutomationKey,
@@ -1366,6 +1372,52 @@ export class DatabaseFlowStore implements FlowStore {
     });
   }
 
+  getStats(
+    ctx: Scope,
+    key: AutomationKey,
+  ): Promise<Omit<FlowStatsResponse, 'requestId'> | undefined> {
+    return this.database.withTenantTx(ctx, async (tx) => {
+      const flow = await readFlow(tx, ctx.workspaceId, key);
+      if (!flow) return undefined;
+      const steps = await tx.execute<{
+        step_id: string;
+        done: string;
+        waiting: string;
+        missed: string;
+      }>(sql`
+        select s.step_id,
+          count(distinct s.run_id) filter (where s.outcome = 'done')::text as done,
+          count(distinct w.run_id)::text as waiting,
+          count(distinct s.run_id) filter (where s.outcome in ('skipped', 'failed'))::text as missed
+        from app.automation_runs r
+        join app.automation_step_runs s
+          on s.workspace_id = r.workspace_id and s.run_id = r.id
+        left join app.automation_waits w
+          on w.workspace_id = s.workspace_id and w.run_id = s.run_id
+            and w.step_id = s.step_id and w.status = 'pending'
+        where r.workspace_id = ${ctx.workspaceId} and r.automation_id = ${flow.id}
+        group by s.step_id
+        limit 2000
+      `);
+      const [started] = await tx.execute<{ count: string }>(sql`
+        select count(distinct s.run_id)::text as count
+        from app.automation_runs r
+        join app.automation_step_runs s
+          on s.workspace_id = r.workspace_id and s.run_id = r.id
+        where r.workspace_id = ${ctx.workspaceId} and r.automation_id = ${flow.id}
+      `);
+      return {
+        started: Number(started?.count ?? 0),
+        steps: steps.map((row) => ({
+          stepId: row.step_id,
+          done: Number(row.done),
+          waiting: Number(row.waiting),
+          missed: Number(row.missed),
+        })),
+      };
+    });
+  }
+
   listRuns(
     ctx: Scope,
     key: AutomationKey,
@@ -1744,6 +1796,7 @@ export class DatabaseFlowStore implements FlowStore {
           sensitiveFieldsKey() !== undefined && (await connectionsReady(tx))
             ? await connectionChoices(tx, ctx.workspaceId)
             : null,
+        campaigns: await campaignChoices(tx, ctx.workspaceId),
       };
     });
   }

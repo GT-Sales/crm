@@ -1,4 +1,5 @@
 import {
+  DEFAULT_CAMPAIGN_RULES,
   randomKeySuffix,
   walkDraftSteps,
   type FlowDefinition,
@@ -26,6 +27,8 @@ export function collectStepIds(steps: readonly FlowDraftStep[]): Set<string> {
 
 export function createBlankDraftStep(kind: FlowStepKind, id: string): FlowDraftStep {
   switch (kind) {
+    case 'write_email':
+      return { id, kind: 'write_email', subject: null, body: null };
     case 'send_email':
       return { id, kind: 'send_email', template: null };
     case 'create_task':
@@ -48,6 +51,12 @@ export function createBlankDraftStep(kind: FlowStepKind, id: string): FlowDraftS
       return { id, kind: 'if_else', condition: null, then: [], else: [] };
     case 'wait':
       return { id, kind: 'wait', for: { amount: 1, unit: 'days' } };
+    case 'wait_until':
+      return { id, kind: 'wait_until', key: null, days: 0, hour: 9 };
+    case 'wait_for':
+      return { id, kind: 'wait_for', keys: [], maxDays: 30 };
+    case 'move_campaign':
+      return { id, kind: 'move_campaign', flowKey: null };
   }
 }
 
@@ -262,6 +271,18 @@ export function definitionToDraft(definition: FlowDefinition | FlowDraft): FlowD
   return {
     schemaVersion: 1,
     trigger: definition.trigger ? { ...definition.trigger } : null,
+    ...(definition.campaign ? { campaign: definition.campaign } : {}),
     steps: definition.steps.map(cloneStep),
   };
+}
+
+/**
+ * `draft` with another start. "Someone adds a lead to it" only makes sense for
+ * a campaign, so choosing it makes the automation one.
+ */
+export function withTrigger(draft: FlowDraft, trigger: FlowDraft['trigger']): FlowDraft {
+  const next = { ...draft, trigger };
+  return trigger?.kind === 'campaign_picked' && !draft.campaign
+    ? { ...next, campaign: DEFAULT_CAMPAIGN_RULES }
+    : next;
 }

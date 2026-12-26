@@ -301,6 +301,7 @@ const unconfiguredFlowStore: FlowStore = {
   setEnabled: () => notConfigured('flow store'),
   archive: () => notConfigured('flow store'),
   restore: () => notConfigured('flow store'),
+  getStats: () => notConfigured('flow store'),
   listRuns: () => notConfigured('flow store'),
   getRun: () => notConfigured('flow store'),
   saveDraft: () => notConfigured('flow store'),

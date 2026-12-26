@@ -38,6 +38,15 @@ import {
   type ConfirmAiCardResponse,
   type AiChatRequest,
   type AiStreamPart,
+  type CampaignAudienceRequest,
+  type CampaignAudienceResponse,
+  type CampaignLeadsQuery,
+  type CampaignLeadsResponse,
+  type CampaignListResponse,
+  type CampaignSettings,
+  type CampaignSettingsResponse,
+  type FlowStatsResponse,
+  type LeadCampaignResponse,
   type AutomationKey,
   type ActivateFlowRequest,
   type ArchiveConnectionResponse,
@@ -850,6 +859,67 @@ export async function updateAutomation(
   body: ToggleFlowRequest,
 ): Promise<FlowToggleResponse> {
   return client(accessToken).staff.updateAutomation(workspaceId, key, body);
+}
+
+export async function getAutomationStats(
+  accessToken: string,
+  workspaceId: string,
+  key: AutomationKey,
+): Promise<FlowStatsResponse> {
+  return client(accessToken).staff.getAutomationStats(workspaceId, key);
+}
+
+// ---- Campaigns: automations a lead is in, one at a time. ----
+
+export async function listCampaigns(
+  accessToken: string,
+  workspaceId: string,
+): Promise<CampaignListResponse> {
+  return client(accessToken).staff.listCampaigns(workspaceId);
+}
+
+export async function saveCampaignSettings(
+  accessToken: string,
+  workspaceId: string,
+  body: CampaignSettings,
+): Promise<CampaignSettingsResponse> {
+  return client(accessToken).staff.saveCampaignSettings(workspaceId, body);
+}
+
+export async function listCampaignLeads(
+  accessToken: string,
+  workspaceId: string,
+  key: string,
+  query?: CampaignLeadsQuery,
+): Promise<CampaignLeadsResponse> {
+  return client(accessToken).staff.listCampaignLeads(workspaceId, key, query);
+}
+
+export async function addCampaignAudience(
+  accessToken: string,
+  workspaceId: string,
+  key: string,
+  body: CampaignAudienceRequest,
+): Promise<CampaignAudienceResponse> {
+  return client(accessToken).staff.addCampaignAudience(workspaceId, key, body);
+}
+
+export async function getLeadCampaign(
+  accessToken: string,
+  workspaceId: string,
+  leadId: string,
+): Promise<LeadCampaignResponse> {
+  return client(accessToken).staff.getLeadCampaign(workspaceId, leadId);
+}
+
+/** A key starts or switches the lead's campaign; null takes it out. */
+export async function pickLeadCampaign(
+  accessToken: string,
+  workspaceId: string,
+  leadId: string,
+  campaign: AutomationKey | null,
+): Promise<LeadCampaignResponse> {
+  return client(accessToken).staff.pickLeadCampaign(workspaceId, leadId, { campaign });
 }
 
 export async function listAutomationRuns(

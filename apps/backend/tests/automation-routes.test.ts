@@ -241,6 +241,9 @@ function memoryFlowStore() {
     detail: vi.fn<FlowStore['detail']>(async (_ctx, key) =>
       key === 'flow_zzzzzzzzzzzzzzzz' ? undefined : detailOf(storedFlow(key)),
     ),
+    getStats: vi.fn<FlowStore['getStats']>(async (_ctx, key) =>
+      key === 'flow_zzzzzzzzzzzzzzzz' ? undefined : { started: 3, steps: [] },
+    ),
   } satisfies FlowStore;
 }
 

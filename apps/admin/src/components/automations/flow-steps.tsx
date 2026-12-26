@@ -28,8 +28,11 @@ import {
   removeStepById,
   stepMoveAvailability,
   updateStepById,
+  withTrigger,
 } from './draft-mutations';
+import { CampaignRulesForm } from './campaign-rules-form';
 import {
+  campaignRulesText,
   describeCondition,
   describeStep,
   describeTrigger,
@@ -51,7 +54,8 @@ import {
 } from './step-status';
 
 /** The step picker's order (what teams use most first) and one line on each. */
-const STEP_CHOICES: readonly { kind: FlowStepKind; hint: string }[] = [
+export const STEP_CHOICES: readonly { kind: FlowStepKind; hint: string }[] = [
+  { kind: 'write_email', hint: 'Written here, for this automation only' },
   { kind: 'send_email', hint: 'One of your saved emails' },
   { kind: 'notify_staff', hint: 'Let teammates know, with a link to the lead' },
   { kind: 'create_task', hint: 'Something for a teammate to do' },
@@ -59,6 +63,9 @@ const STEP_CHOICES: readonly { kind: FlowStepKind; hint: string }[] = [
   { kind: 'update_lead', hint: 'Change its status or a detail' },
   { kind: 'send_data', hint: 'Claude, or any app with an API' },
   { kind: 'wait', hint: 'Hours or days, before the next step' },
+  { kind: 'wait_until', hint: 'Days before, on or after a date on the lead' },
+  { kind: 'wait_for', hint: 'Until your team fills something in' },
+  { kind: 'move_campaign', hint: 'Leave this one and start another' },
   { kind: 'if_else', hint: 'Do different things for different leads' },
 ];
 
@@ -71,7 +78,7 @@ export interface FlowStepsEditor {
   onChange(next: FlowDraft): void;
 }
 
-function StepPicker({
+export function StepPicker({
   editor,
   path,
   index,
@@ -294,7 +301,7 @@ function StepCard({
   );
 }
 
-function StepFooter({
+export function StepFooter({
   step,
   editor,
 }: {
@@ -504,6 +511,7 @@ export function FlowSteps({
 }): JSX.Element {
   const { trigger, steps } = definition;
   const onlyWhen = trigger?.when ? [`Only when ${describeCondition(trigger.when, names)}`] : [];
+  const leadType = triggerLeadTypes(trigger)[0];
   return (
     <div className="@container">
       <div role="list" aria-label="What this automation does">
@@ -513,7 +521,12 @@ export function FlowSteps({
             icon={ZapIcon}
             kicker="Starts"
             sentence={trigger ? describeTrigger(trigger, names) : 'Nothing chosen yet'}
-            details={onlyWhen}
+            details={[
+              ...onlyWhen,
+              ...(definition.campaign
+                ? [campaignRulesText(definition.campaign, names, leadType)]
+                : []),
+            ]}
             problems={cardProblems(triggerGap(trigger), issuesForTrigger(issues))}
             editor={editor}
           >
@@ -521,9 +534,10 @@ export function FlowSteps({
               <TriggerForm
                 trigger={editor.draft.trigger}
                 site={editor.site}
-                onChange={(next) => editor.onChange({ ...editor.draft, trigger: next })}
+                onChange={(next) => editor.onChange(withTrigger(editor.draft, next))}
               />
             ) : null}
+            {editor ? <CampaignRulesForm editor={editor} /> : null}
           </StepCard>
         </div>
         <Sequence

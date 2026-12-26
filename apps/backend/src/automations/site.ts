@@ -7,6 +7,8 @@ import {
   type TenantTransaction,
 } from '@gt-sales/db';
 import {
+  automationKeySchema,
+  type AutomationKey,
   buildPropertyCatalog,
   CUSTOMER_EMAIL_TEMPLATES,
   isSiteTemplateKey,
@@ -19,6 +21,23 @@ import { templatePropertyKeys } from '../email/markup.js';
 import { loadPropertyRows } from '../properties/catalog.js';
 import { loadPlanOptions } from '../plans/options.js';
 import { connectionChoices } from './connection-store.js';
+
+/** The site's campaigns (flows whose live version or draft has campaign rules), by name. */
+export async function campaignChoices(
+  tx: TenantTransaction,
+  workspaceId: string,
+): Promise<{ key: AutomationKey; name: string }[]> {
+  const rows = await tx.execute<{ key: string; name: string }>(sql`
+    select a.key, a.name from ${automations} a
+    where a.workspace_id = ${uuidSql(workspaceId)} and a.archived_at is null and exists (
+      select 1 from app.automation_versions v
+      where v.workspace_id = a.workspace_id and v.automation_id = a.id
+        and v.status in ('active', 'draft') and v.definition ? 'campaign'
+    )
+    order by a.name, a.key
+  `);
+  return rows.map((row) => ({ key: automationKeySchema.parse(row.key), name: row.name }));
+}
 
 /**
  * What a site has now, for `checkFlowAgainstSite` (spec §3): every template
@@ -61,14 +80,7 @@ export async function loadFlowSite(
     loadPlanOptions(tx),
     catalog ? undefined : loadPropertyRows(tx, 'lead'),
     connectionChoices(tx, workspaceId),
-    tx.execute<{ key: string }>(sql`
-      select a.key from ${automations} a
-      where a.workspace_id = ${site} and a.archived_at is null and exists (
-        select 1 from app.automation_versions v
-        where v.workspace_id = a.workspace_id and v.automation_id = a.id
-          and v.status in ('active', 'draft') and v.definition ? 'campaign'
-      )
-    `),
+    campaignChoices(tx, workspaceId),
   ]);
   for (const row of siteMade) {
     if (!isSiteTemplateKey(row.key)) continue;

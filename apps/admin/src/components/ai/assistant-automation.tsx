@@ -29,7 +29,8 @@ function simulationStepText(step: AiAutomationSimulation['steps'][number]): stri
   const value = parsed.data;
   if (value.stepKind === 'wait' && value.outcome === 'done') return 'Would wait';
   const outcome =
-    value.stepKind === 'send_email' && value.outcome === 'done'
+    (value.stepKind === 'send_email' || value.stepKind === 'write_email') &&
+    value.outcome === 'done'
       ? 'Would be sent (nothing was)'
       : testStepOutcomeText(value);
   return `${stepKindLabel(value.stepKind)}: ${outcome}`;

@@ -159,6 +159,7 @@ const flowStore: FlowStore = {
   setEnabled: unused,
   archive: unused,
   restore: unused,
+  getStats: unused,
   listRuns: unused,
   getRun: unused,
   saveDraft: unused,
