@@ -337,7 +337,8 @@ databaseTest('plan store', () => {
       await store.create(ctx, planInput({ leadType: 'internet', name: 'Fibre', priceMinor: 6000 })),
     );
 
-    expect(await store.listForWebsite(ctx, 'sim_order')).toEqual([
+    const sims = await store.listForWebsite(ctx, 'sim_order');
+    expect(sims.plans).toEqual([
       {
         id: shown.id,
         leadType: 'sim_order',
@@ -351,8 +352,26 @@ databaseTest('plan store', () => {
       },
     ]);
     const every = await store.listForWebsite(ctx);
-    expect(every.map((plan) => plan.id)).toEqual([internet.id, shown.id]);
-    expect(await store.listForWebsite(otherCtx)).toEqual([]);
+    expect(every.plans.map((plan) => plan.id)).toEqual([internet.id, shown.id]);
+    expect(every.configured).toBe(false);
+    expect(await store.listForWebsite(otherCtx)).toEqual({ plans: [], configured: false });
+  });
+
+  it('tells "every plan is off" from "not set up" by the Website slug', async () => {
+    const slug = await planProperty('Website slug', { websiteVisible: true });
+    expect(slug).toBe('custom_website_slug');
+    const plan = planOf(
+      await store.create(ctx, planInput({ name: 'Linked', customValues: { [slug]: 'linked' } })),
+    );
+    expect((await store.listForWebsite(ctx)).configured).toBe(true);
+    await store.update(ctx, plan.id, { expectedVersion: 1, active: false });
+    expect(await store.listForWebsite(ctx)).toEqual({ plans: [], configured: true });
+    // A slug the website cannot see is no link.
+    await admin`
+      update app.properties set hidden = true
+      where workspace_id = ${SITE} and object = 'plan' and key = ${slug}
+    `;
+    expect(await store.listForWebsite(ctx)).toEqual({ plans: [], configured: false });
   });
 
   it('stores a commission (none by default, percent or fixed), audits it, freezes it, and never sends it to the website', async () => {
@@ -392,7 +411,7 @@ databaseTest('plan store', () => {
         commission_minor = null where id = ${percent.id}`,
     ).rejects.toThrow(/plans_commission_check/);
 
-    for (const plan of await store.listForWebsite(ctx)) {
+    for (const plan of (await store.listForWebsite(ctx)).plans) {
       expect(Object.hasOwn(plan, 'commission')).toBe(false);
     }
 

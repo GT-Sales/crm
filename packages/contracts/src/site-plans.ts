@@ -1,5 +1,5 @@
 /**
- * How every GT Sales website reads its plans from the CRM. Version 1.
+ * How every GT Sales website reads its plans from the CRM. Version 2.
  *
  * The master copy is `packages/contracts/src/site-plans.ts` in the CRM
  * repository. Each website keeps an exact copy of this file, so it must not
@@ -95,9 +95,13 @@ function readTexts(properties: Record<string, unknown>, priceMinor: number): Sit
 }
 
 /**
- * The plans in a `GET /api/v1/website/plans` answer, in the CRM's order. Null
- * when it is not a plan list, or no plan in it names a website plan: then the
- * slugs are not reaching us, which must not read as "every plan is off".
+ * The plans in a `GET /api/v1/website/plans` answer, in the CRM's order.
+ *
+ * No plans can mean two things, and `configured` tells them apart. True: the
+ * site's plans are set up and staff switched them all off, so the answer is an
+ * empty list and the website sells none. Otherwise the slugs are not reaching
+ * us, which must not read as "every plan is off": the answer is null, as it is
+ * when this is not a plan list.
  */
 export function parseSitePlans(body: unknown): SitePlan[] | null {
   if (!isRecord(body) || !Array.isArray(body.plans)) return null;
@@ -119,7 +123,7 @@ export function parseSitePlans(body: unknown): SitePlan[] | null {
       texts: readTexts(properties, priceMinor),
     });
   }
-  return plans.length > 0 ? plans : null;
+  return plans.length > 0 || body.configured === true ? plans : null;
 }
 
 /**

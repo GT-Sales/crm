@@ -76,10 +76,18 @@ describe('parseSitePlans', () => {
   it.each([
     ['not a list', { error: 'x' }],
     ['no plan with a slug', { plans: [{ leadType: 'internet', priceMinor: 1, properties: {} }] }],
-    ['no plans', { plans: [] }],
+    ['no plans from a site that is not set up', { plans: [], configured: false }],
+    ['no plans from a CRM that does not say', { plans: [] }],
+    ['an error that claims to be set up', { configured: true }],
     ['a broken price', { plans: [{ ...plan('a', 1), priceMinor: '1' }] }],
   ])('answers null for %s', (_name, body) => {
     expect(parseSitePlans(body)).toBeNull();
+  });
+
+  it('answers an empty list when staff switched every website plan off', () => {
+    expect(parseSitePlans({ plans: [], configured: true })).toEqual([]);
+    const other = { leadType: 'internet', priceMinor: 1, properties: {} };
+    expect(parseSitePlans({ plans: [other], configured: true })).toEqual([]);
   });
 });
 
@@ -131,6 +139,22 @@ describe('createSitePlanReader', () => {
     await expect(reader.forPage()).rejects.toThrow('503');
     await expect(reader.forForm()).resolves.toEqual(plans);
     await expect(createSitePlanReader(crm).forForm()).resolves.toBeNull();
+  });
+
+  it('shows no plans once the last one is off, and still none while the CRM is down', async () => {
+    vi.stubGlobal('fetch', answer());
+    const reader = createSitePlanReader(crm);
+    await expect(reader.forPage()).resolves.toHaveLength(1);
+    vi.advanceTimersByTime(16_000);
+    const allOff = vi.fn(async () => Response.json({ plans: [], configured: true }));
+    vi.stubGlobal('fetch', allOff);
+    await expect(reader.forPage()).resolves.toEqual([]);
+    await expect(reader.forForm()).resolves.toEqual([]);
+    expect(allOff).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(16_000);
+    vi.stubGlobal('fetch', answer(503));
+    await expect(reader.forPage()).rejects.toThrow('503');
+    await expect(reader.forForm()).resolves.toEqual([]);
   });
 
   it('builds without the CRM, and asks nothing without a site key', async () => {
