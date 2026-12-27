@@ -7,6 +7,7 @@ describe('outcomesOf', () => {
     const outcomes = outcomesOf([
       { leadType: 'internet', stage: 'old_due', total: 107 },
       { leadType: 'internet', stage: 'existing_shaw', total: 64 },
+      { leadType: 'internet', stage: 'old_dealer', total: 12 },
       { leadType: 'internet', stage: 'qualified', total: 39 },
       { leadType: 'internet', stage: 'new', total: 114 },
       { leadType: 'internet', stage: 'lost', total: 0 },
@@ -15,10 +16,14 @@ describe('outcomesOf', () => {
     expect(outcomes.map((entry) => [entry.key, entry.total])).toEqual([
       ['won', 248],
       ['open', 153],
-      ['notSold', 171],
+      ['notSold', 183],
     ]);
     expect(outcomes[1]?.stages.map((stage) => stage.stage)).toEqual(['new', 'qualified']);
-    expect(outcomes[2]?.stages.map((stage) => stage.stage)).toEqual(['old_due', 'existing_shaw']);
+    expect(outcomes[2]?.stages.map((stage) => stage.stage)).toEqual([
+      'old_due',
+      'existing_shaw',
+      'old_dealer',
+    ]);
   });
 });
 

@@ -138,6 +138,7 @@ export const TRACKING_STAGE_WORDS: Readonly<
     qualified: 'In progress',
     existing_shaw: 'In progress',
     old_due: 'In progress',
+    old_dealer: 'In progress',
     non_serviceable_address: 'Closed',
     lost: 'Closed',
     installed: 'Installed',

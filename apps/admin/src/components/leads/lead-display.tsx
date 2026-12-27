@@ -18,6 +18,7 @@ const STAGE_TONES: Record<string, string> = {
   existing_shaw: 'border-orange-500/30 bg-orange-500/15 text-orange-700 dark:text-orange-300',
   non_serviceable_address: 'border-rose-500/30 bg-rose-500/15 text-rose-700 dark:text-rose-300',
   old_due: 'border-yellow-500/30 bg-yellow-500/15 text-yellow-700 dark:text-yellow-300',
+  old_dealer: 'border-fuchsia-500/30 bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300',
   installed: 'border-cyan-500/30 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300',
   activated: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
   // A SIM order's stages (an order's lifecycle, its payment kept apart).
@@ -43,6 +44,7 @@ const STAGE_DOTS: Record<string, string> = {
   existing_shaw: 'bg-orange-400',
   non_serviceable_address: 'bg-rose-400',
   old_due: 'bg-yellow-400',
+  old_dealer: 'bg-fuchsia-400',
   installed: 'bg-cyan-400',
   activated: 'bg-emerald-400',
   incomplete: 'bg-gray-400',

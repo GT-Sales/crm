@@ -814,6 +814,7 @@ describe('staff lead work routes', () => {
       'existing_shaw',
       'non_serviceable_address',
       'old_due',
+      'old_dealer',
       'installed',
       'won',
       'lost',
