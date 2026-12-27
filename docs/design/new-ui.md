@@ -48,9 +48,8 @@ in both themes, with the navigation expanded and collapsed.
 
 ## Working layout
 
-- Leads: the Table and Board switch sits in the toolbar, and saved views show
-  as tabs under it once one exists. "Default" leaves a view and keeps the lead
-  type. Renaming, deleting and saving a view stay in the Saved views menu.
+- Leads: the Table and Board switch sits in the toolbar. The Saved views menu
+  opens, renames, deletes and saves views.
 - Open lead: Previous and Next follow the list on screen. In the table they
   cross pages; on the board they go column by column, skipping hidden and
   collapsed columns.

@@ -337,7 +337,7 @@ export function leadConditions(filters: LeadFilters): SQL {
       select 1 from app.lead_tasks due
       where due.workspace_id = l.workspace_id
         and due.lead_id = l.id
-        and due.status in ('open', 'in_progress')
+        and due.status in ('backlog', 'open', 'in_progress', 'in_review')
         and due.due_at < ${dueCutoff(filters.dueBy)}
     )`);
   }
@@ -386,7 +386,7 @@ export function leadConditions(filters: LeadFilters): SQL {
 /** A lead's soonest active task, for ordering the follow-ups due before the page is cut. */
 const NEXT_DUE = sql.raw(`(
   select min(task.due_at) from app.lead_tasks task
-  where task.workspace_id = l.workspace_id and task.lead_id = l.id and task.status in ('open', 'in_progress')
+  where task.workspace_id = l.workspace_id and task.lead_id = l.id and task.status in ('backlog', 'open', 'in_progress', 'in_review')
 )`);
 
 /** A property's sort key: its value as its kind orders it, null (last) when absent or malformed. */

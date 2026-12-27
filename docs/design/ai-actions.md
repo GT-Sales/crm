@@ -7,22 +7,23 @@ chat text or a record says "confirm". Every change Ask AI can make is one of
 the card kinds below; there is no direct write tool, bulk operation or
 autonomous action.
 
-| Card                                | What Confirm does                                                                                                     |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `note`                              | Adds a note to one lead (up to 4,000 characters).                                                                     |
-| `task`                              | Creates a follow-up task for one lead, or a plain task, for any active member or nobody (title up to 200 characters). |
-| `task_update`                       | Changes one task's status, title, due date or assignee.                                                               |
-| `email`                             | Queues a plain-text email the member reviewed to the lead's own customer, from the site's sender.                     |
-| `template_email`                    | Queues one of the templates staff send by hand (today `sim_number_ready`).                                            |
-| lead update                         | Changes one field of a lead: stage, assignee, customer name or phone.                                                 |
-| `lead_edit`                         | Changes a lead's stage, order details, form fields and custom values in one signed diff.                              |
-| `lead_archive`                      | Archives or restores one lead.                                                                                        |
-| `automation_off`                    | Switches one flow off. Nothing switches a flow on or activates one.                                                   |
-| automation proposal (its own route) | Saves a flow **draft** explicitly at the flow's expected revision; publishing and switching on stay in the builder.   |
+| Card                                | What Confirm does                                                                                                           |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `note`                              | Adds a note to one lead (up to 4,000 characters).                                                                           |
+| `task`                              | Creates a follow-up task for one lead, or a plain task, for any active member or nobody (title up to 200 characters).       |
+| `task_update`                       | Changes one task's status, title, due date or assignee.                                                                     |
+| `email`                             | Queues a plain-text email the member reviewed to the lead's own customer, from the site's sender.                           |
+| `template_email`                    | Queues one of the templates staff send by hand (today `sim_number_ready`).                                                  |
+| lead update                         | Changes one field of a lead: stage, assignee, customer name or phone.                                                       |
+| `lead_edit`                         | Changes a lead's stage, order details, form fields and custom values in one signed diff.                                    |
+| `lead_archive`                      | Archives or restores one lead.                                                                                              |
+| `automation_off`                    | Switches one flow off.                                                                                                      |
+| `automation_on`                     | Makes a flow's saved draft live and switches it on, for members with `integration.manage`.                                  |
+| automation proposal (its own route) | Saves a flow **draft** explicitly at the flow's expected revision; switching on is the `automation_on` card or the builder. |
 
 What stays with a person on the CRM's own screens: the customer's email
-address, the documents override, sensitive properties, bulk edits, deleting
-anything, and switching a flow on.
+address, the documents override, sensitive properties, bulk edits and deleting
+anything.
 
 Each card names the Site and lead and shows exactly what will be saved.
 Ambiguous targets, members or dates must be clarified, never guessed
@@ -213,11 +214,14 @@ id>`, so a retry finds the first job.
   an archived lead's own page the model is told the open lead is archived,
   so "restore this lead" prepares the restore card there.
 - **`automation_off`**: switches one flow off through `setEnabled(false)`
-  with the revision the card was prepared against. There is no card that
-  switches a flow on or activates one.
+  with the revision the card was prepared against.
+- **`automation_on`**: publishes the saved draft and switches the flow on
+  through `flows.turnOn`, at the revision the card was prepared against. It is
+  refused while the draft has something missing. A campaign switched on starts
+  for nobody already on the site.
 
 Each card that moves a stage, changes a plan, archives, sends mail or
-switches a flow off shows what else happens (`sideEffects`), computed on the
+switches a flow on or off shows what else happens (`sideEffects`), computed on the
 server: the flows that fire for the stage entered and what their steps do
 ("sends the Cancelled email to the customer"), a checkout the move submits, a
 plan's re-freeze, the runs and timers an archive cancels. A flow's steps that

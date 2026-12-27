@@ -38,6 +38,15 @@ import {
   type ConfirmAiCardResponse,
   type AiChatRequest,
   type AiStreamPart,
+  type CampaignAudienceRequest,
+  type CampaignAudienceResponse,
+  type CampaignLeadsQuery,
+  type CampaignLeadsResponse,
+  type CampaignListResponse,
+  type CampaignSettings,
+  type CampaignSettingsResponse,
+  type FlowStatsResponse,
+  type LeadCampaignResponse,
   type AutomationKey,
   type ActivateFlowRequest,
   type ArchiveConnectionResponse,
@@ -126,6 +135,14 @@ import {
   type UpdateStaffProfileResponse,
   type UpdateWorkspaceLeadRequest,
   type UpdateWorkspaceLeadResponse,
+  type AppKeyResponse,
+  type AppSubscriptionResponse,
+  type ConnectedAppOptionsResponse,
+  type ConnectedAppsResponse,
+  type ListAppMessagesResponse,
+  type CreateAppKeyRequest,
+  type CreateAppKeyResponse,
+  type SaveAppSubscriptionRequest,
   type CreateServiceCredentialRequest,
   type CreateServiceCredentialResponse,
   type HealthResponse,
@@ -163,7 +180,7 @@ import {
   propertiesInFlight,
 } from './reference-reads';
 
-const API_BASE_URL =
+export const API_BASE_URL =
   process.env.NEXT_PUBLIC_DEPLOYMENT_ENV === 'preview' && typeof window !== 'undefined'
     ? window.location.origin
     : (process.env['NEXT_PUBLIC_API_BASE_URL'] ??
@@ -853,6 +870,67 @@ export async function updateAutomation(
   return client(accessToken).staff.updateAutomation(workspaceId, key, body);
 }
 
+export async function getAutomationStats(
+  accessToken: string,
+  workspaceId: string,
+  key: AutomationKey,
+): Promise<FlowStatsResponse> {
+  return client(accessToken).staff.getAutomationStats(workspaceId, key);
+}
+
+// ---- Campaigns: automations a lead is in, one at a time. ----
+
+export async function listCampaigns(
+  accessToken: string,
+  workspaceId: string,
+): Promise<CampaignListResponse> {
+  return client(accessToken).staff.listCampaigns(workspaceId);
+}
+
+export async function saveCampaignSettings(
+  accessToken: string,
+  workspaceId: string,
+  body: CampaignSettings,
+): Promise<CampaignSettingsResponse> {
+  return client(accessToken).staff.saveCampaignSettings(workspaceId, body);
+}
+
+export async function listCampaignLeads(
+  accessToken: string,
+  workspaceId: string,
+  key: string,
+  query?: CampaignLeadsQuery,
+): Promise<CampaignLeadsResponse> {
+  return client(accessToken).staff.listCampaignLeads(workspaceId, key, query);
+}
+
+export async function addCampaignAudience(
+  accessToken: string,
+  workspaceId: string,
+  key: string,
+  body: CampaignAudienceRequest,
+): Promise<CampaignAudienceResponse> {
+  return client(accessToken).staff.addCampaignAudience(workspaceId, key, body);
+}
+
+export async function getLeadCampaign(
+  accessToken: string,
+  workspaceId: string,
+  leadId: string,
+): Promise<LeadCampaignResponse> {
+  return client(accessToken).staff.getLeadCampaign(workspaceId, leadId);
+}
+
+/** A key starts or switches the lead's campaign; null takes it out. */
+export async function pickLeadCampaign(
+  accessToken: string,
+  workspaceId: string,
+  leadId: string,
+  campaign: AutomationKey | null,
+): Promise<LeadCampaignResponse> {
+  return client(accessToken).staff.pickLeadCampaign(workspaceId, leadId, { campaign });
+}
+
 export async function listAutomationRuns(
   accessToken: string,
   workspaceId: string,
@@ -921,6 +999,54 @@ export async function testAutomationConnection(
   connectionId: string,
 ): Promise<TestConnectionResponse> {
   return client(accessToken).staff.testAutomationConnection(workspaceId, connectionId);
+}
+
+/** What the site's connected apps are told, and the keys apps work leads with. */
+export async function getConnectedApps(
+  accessToken: string,
+  workspaceId: string,
+): Promise<ConnectedAppsResponse> {
+  return client(accessToken).staff.getConnectedApps(workspaceId);
+}
+
+/** The names an app uses for a site's statuses, fields and saved emails. */
+export async function getConnectedAppOptions(
+  accessToken: string,
+  workspaceId: string,
+): Promise<ConnectedAppOptionsResponse> {
+  return client(accessToken).staff.getConnectedAppOptions(workspaceId);
+}
+
+export async function listAppMessages(
+  accessToken: string,
+  workspaceId: string,
+): Promise<ListAppMessagesResponse> {
+  return client(accessToken).staff.listAppMessages(workspaceId);
+}
+
+export async function saveAppSubscription(
+  accessToken: string,
+  workspaceId: string,
+  connectionId: string,
+  body: SaveAppSubscriptionRequest,
+): Promise<AppSubscriptionResponse> {
+  return client(accessToken).staff.saveAppSubscription(workspaceId, connectionId, body);
+}
+
+export async function createAppKey(
+  accessToken: string,
+  workspaceId: string,
+  body: CreateAppKeyRequest,
+): Promise<CreateAppKeyResponse> {
+  return client(accessToken).staff.createAppKey(workspaceId, body);
+}
+
+export async function revokeAppKey(
+  accessToken: string,
+  workspaceId: string,
+  keyId: string,
+): Promise<AppKeyResponse> {
+  return client(accessToken).staff.revokeAppKey(workspaceId, keyId);
 }
 
 export async function updateAutomationDetails(

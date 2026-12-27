@@ -60,6 +60,8 @@ The numbers are cited from code comments ("AGENTS.md rule 7"); keep them.
    key also names the lead types it may send
    (`service_credentials.lead_types`): a create or a draft save of any other
    type is `403 lead_type_not_permitted` and writes nothing.
+   Other apps (n8n and the like) use their own key (`gtak_…`, `/api/v1/apps`),
+   hashed and revocable the same way, with a permission for each action.
 6. **Side effects go through the outbox** (`app.outbox_jobs`), never straight
    from a request handler: emails, analytics, alerts. Dedupe on
    `(workspace, job_type, dedupe_key)`. A mail the provider refuses outright
@@ -188,8 +190,14 @@ Backend paths are under `apps/backend/src/`, admin paths under
   `flow-store.ts`, `site.ts`, `records.ts`, `run.ts`),
   `routes/automations.ts`. Contracts and admin: `automation-keys.ts`,
   `automation-flows.ts`, `automation-api.ts`, `automations.ts`; admin
-  `components/automations/` (`flow-page.tsx`, `flow-steps.tsx`,
-  `step-forms.tsx`, `flow-words.ts`).
+  `components/automations/` (`flow-page.tsx`, `flow-canvas.tsx` for wide
+  windows, `flow-steps.tsx` for phones, `step-forms.tsx`, `flow-words.ts`).
+- **Campaigns** (flows with `campaign` rules): `automations/`
+  (`campaigns.ts`, `campaign-store.ts`, `occurrences.ts`),
+  `routes/campaigns.ts`. Contracts and admin: `campaigns.ts`,
+  `campaign-templates.ts`; admin `components/automations/`
+  (`campaigns-page.tsx`, `campaign-settings-page.tsx`,
+  `campaign-recipes.ts`), `components/leads/lead-campaign.tsx`.
 - **Dashboard and reports**: `analytics/store.ts`,
   `analytics/web-analytics.ts`, `routes/analytics.ts`, `reports/store.ts`,
   `routes/reports.ts`. Contracts and admin: `analytics.ts`, `reports.ts`;
@@ -231,6 +239,8 @@ Also:
 - **The leads search** is kept in page state (`lib/lead-search-handoff.ts`
   carries it from Ctrl/Cmd K) and sent in the body of `POST …/leads/search`.
 - **The admin's CSP**: a per-request nonce in `src/proxy.ts` and `lib/csp.ts`.
+- **Plans on the websites**: every website reads its plans from here with the same
+  file, `packages/contracts/src/site-plans.ts` (docs/RUNBOOKS/website-plans.md).
 - **Legacy imports**: `packages/db/sql/` (docs/RUNBOOKS/legacy-import.md).
 - **Tests**: `apps/backend/tests/` (unit, `*.integration.test.ts`,
   `isolation.spec.ts` the tenant-isolation gate, `e2e/harness.ts`),

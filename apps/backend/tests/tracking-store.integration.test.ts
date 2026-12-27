@@ -519,7 +519,13 @@ databaseTest('tracking store and service (challenges and the customer’s orders
         stage: 'pending',
         stageLabel: 'Received',
         submittedAt: days(10).toISOString(),
-        plan: { id: PLAN, name: 'Unlimited data', priceMinor: 4000, billingPeriod: '30_days' },
+        plan: {
+          id: PLAN,
+          name: 'Unlimited data',
+          priceMinor: 4000,
+          currency: 'CAD',
+          billingPeriod: '30_days',
+        },
         quantity: 1,
         delivery: 'pickup',
         courier: 'Canada Post',
@@ -578,7 +584,11 @@ databaseTest('tracking store and service (challenges and the customer’s orders
           planLabel: 'Unlimited Data Rogers',
           permitType: 'student',
         },
-        orderDetails: { planId: PLAN, plan: { ...frozenPlan, requiredDocuments: [] }, quantity: 1 },
+        orderDetails: {
+          planId: PLAN,
+          plan: { ...frozenPlan, currency: 'USD', requiredDocuments: [] },
+          quantity: 1,
+        },
       });
       // A label of the wrong shape is read as absent, never refused.
       const odd = await insertLead({
@@ -603,7 +613,7 @@ databaseTest('tracking store and service (challenges and the customer’s orders
         documents: [{ documentType: 'passport', state: 'missing' }],
       });
       expect(byRef.get('MS-6521')).toMatchObject({
-        plan: { id: PLAN },
+        plan: { id: PLAN, currency: 'USD' },
         details: { websitePlanSlug: null, websitePlanLabel: null },
         documents: [
           { documentType: 'passport', state: 'missing' },

@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type JSX } from 'react';
 import {
+  formatPlanMoney,
   renderPropertyLayout,
   type LeadOrder,
   type PlanSnapshot,
@@ -34,8 +35,6 @@ import { LeadFormEditor, storedValue, type PropertyEdits } from '../leads/lead-f
 import { BILLING_PERIOD_LABELS } from '../plans/plan-editor';
 import { PropertyValueText } from './property-value';
 
-const price = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' });
-
 /** The order's `plan`: the one property whose frozen copy reads beneath it. */
 const isOrderPlan = (property: Pick<SiteProperty, 'key' | 'storage'>) =>
   property.storage === 'order' && property.key === 'plan';
@@ -58,7 +57,7 @@ function FrozenPlan({ plan }: { plan: PlanSnapshot | null }) {
       <time dateTime={plan.frozenAt} title={dateTimeLabel(plan.frozenAt)}>
         {day}
       </time>
-      : {plan.name}, {price.format(plan.priceMinor / 100)} /{' '}
+      : {plan.name}, {formatPlanMoney(plan.priceMinor, plan.currency)} /{' '}
       {BILLING_PERIOD_LABELS[plan.billingPeriod]}
     </p>
   );

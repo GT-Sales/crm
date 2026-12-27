@@ -180,7 +180,7 @@ function documentsDependencies(): Pick<WebsiteRouteDependencies, 'documents'> {
  * Each failure is logged with scrubbed identifiers only.
  */
 export function failRequest(req: Request, res: Response, route: string, error: unknown): void {
-  const workspaceId = req.websiteContext?.workspaceId;
+  const workspaceId = req.websiteContext?.workspaceId ?? req.appContext?.workspaceId;
   if (isConnectionLevelError(error)) {
     logRequestError({
       requestId: req.id,
@@ -375,11 +375,11 @@ export function createWebsiteRouter(dependencies: WebsiteRouteDependencies): Rou
     try {
       if (!dependencies.plans) throw new Error('plan store is not configured');
       const ctx = websiteContext(req);
-      const plans = await dependencies.plans.store.listForWebsite(
+      const { plans, configured } = await dependencies.plans.store.listForWebsite(
         { workspaceId: ctx.workspaceId, actorId: ctx.credentialId },
         query.data.leadType,
       );
-      res.json({ plans, requestId: req.id });
+      res.json({ plans, configured, requestId: req.id });
     } catch (error) {
       failRequest(req, res, '/api/v1/website/plans', error);
     }

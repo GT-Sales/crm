@@ -173,9 +173,9 @@ const MAIN_BEFORE_PLAN: readonly FixedField[] = [
 const MAIN_ORDER_PROPERTIES = ['plan', 'paymentStatus'] as const;
 
 const ORDER_EXTRAS: readonly FixedField[] = [
-  fixed('order', 'planPrice', 'Plan price (CAD)', 'money', 'contacts', true),
+  fixed('order', 'planPrice', 'Plan price', 'money', 'contacts', true),
   fixed('order', 'planBillingPeriod', 'Billing period', 'text', 'contacts', true),
-  fixed('order', 'planCommission', 'Commission (CAD)', 'money', 'revenue', true),
+  fixed('order', 'planCommission', 'Commission', 'money', 'revenue', true),
 ];
 
 const DATE_FIELDS: readonly FixedField[] = [

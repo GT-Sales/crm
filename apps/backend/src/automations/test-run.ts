@@ -24,6 +24,7 @@ import { composeCustomerEmail } from '../email/compose.js';
 import { queueComposedEmail } from '../email/queue.js';
 import { resolveSiteSender, type CustomerEmailEnvironment } from '../email/senders.js';
 import type { WriteScope } from '../tenant-scope.js';
+import { mailLabel } from './actions.js';
 import { loadFlowSite } from './site.js';
 import { evaluateSyntheticConditionGroup } from './conditions.js';
 import { resolvePropertyFor } from '../leads/lead-filters.js';
@@ -492,6 +493,25 @@ export async function runFlowTest(
           });
           break;
         }
+        case 'wait_until':
+        case 'wait_for':
+        case 'move_campaign':
+          // The sample has no dates and joins nothing: a test walks straight on.
+          steps.push({
+            stepId: step.id,
+            stepKind: step.kind,
+            outcome: 'done',
+            branch: null,
+            reason: null,
+            detail:
+              step.kind === 'wait_until'
+                ? step.key
+                : step.kind === 'wait_for'
+                  ? step.keys.join(',').slice(0, 200)
+                  : step.flowKey,
+            at,
+          });
+          break;
         case 'create_task': {
           if (step.assignee.kind === 'member' && !site.memberIds.has(step.assignee.actorId)) {
             steps.push({
@@ -609,7 +629,9 @@ export async function runFlowTest(
           }
           break;
         }
-        case 'send_email': {
+        case 'send_email':
+        case 'write_email': {
+          const template = mailLabel({ key: flowKey }, step);
           if (input.simulation || !email) {
             steps.push({
               stepId: step.id,
@@ -625,32 +647,41 @@ export async function runFlowTest(
           if (!customerEmailEnvironment) {
             steps.push({
               stepId: step.id,
-              stepKind: 'send_email',
+              stepKind: step.kind,
               outcome: 'skipped',
               branch: null,
               reason: 'no_sender',
-              detail: step.template,
+              detail: template,
               at,
             });
             break;
           }
           const composed = await composeCustomerEmail(tx, customerEmailEnvironment, {
             workspaceId: scope.workspaceId,
-            template: step.template,
+            template,
+            ...(step.kind === 'write_email'
+              ? {
+                  written: {
+                    subject: step.subject,
+                    body: step.body,
+                    name: step.subject.slice(0, 80),
+                  },
+                }
+              : {}),
             recipient: { kind: 'staff_test', toAddress: email },
             catalog: site.catalog,
           });
           if (composed.kind === 'skipped') {
             steps.push({
               stepId: step.id,
-              stepKind: 'send_email',
+              stepKind: step.kind,
               outcome: 'skipped',
               branch: null,
               reason: composed.reason,
               detail:
                 composed.missing && composed.missing.length > 0
                   ? composed.missing.join(',')
-                  : step.template,
+                  : template,
               at,
             });
             break;
@@ -668,11 +699,11 @@ export async function runFlowTest(
           if (queued.queued) emailsQueued += 1;
           steps.push({
             stepId: step.id,
-            stepKind: 'send_email',
+            stepKind: step.kind,
             outcome: 'done',
             branch: null,
             reason: null,
-            detail: step.template,
+            detail: template,
             at,
           });
           break;

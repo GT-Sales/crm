@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 
 import {
+  AUTOMATION_MAX_WAITS,
   AUTOMATION_KEY_SHAPE,
   AUTOMATION_REASONS,
   AUTOMATION_REASON_SHAPE,
@@ -274,11 +275,13 @@ describe('the flow definition schema', () => {
       expect(refusal(flowDefinitionSchema, flowWith([four]))).not.toEqual([]);
     });
 
-    it('6 waits', () => {
-      const five = Array.from({ length: 5 }, (_, index) => wait(`s_${index}`, 1, 'hours'));
-      expect(refusal(flowDefinitionSchema, flowWith([...five, mail('s_m')]))).toEqual([]);
+    it('more waits than a flow may have', () => {
+      const most = Array.from({ length: AUTOMATION_MAX_WAITS }, (_, index) =>
+        wait(`s_${index}`, 1, 'hours'),
+      );
+      expect(refusal(flowDefinitionSchema, flowWith([...most, mail('s_m')]))).toEqual([]);
       expect(
-        refusal(flowDefinitionSchema, flowWith([...five, wait('s_5', 1, 'hours')])),
+        refusal(flowDefinitionSchema, flowWith([...most, wait('s_more', 1, 'hours')])),
       ).not.toEqual([]);
     });
 

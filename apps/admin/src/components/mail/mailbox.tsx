@@ -444,7 +444,7 @@ function Conversation({
                     <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                       {mail.direction === 'in' ? (
                         <ReplyIcon aria-hidden="true" className="size-3.5 text-primary" />
-                      ) : mail.automation ? (
+                      ) : mail.automation || mail.appName ? (
                         <BotIcon aria-hidden="true" className="size-3.5" />
                       ) : null}
                       {mail.direction === 'in'

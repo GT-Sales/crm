@@ -2,12 +2,15 @@
 
 import { useId, useRef, useState, type JSX, type ReactNode } from 'react';
 import {
+  AUTOMATION_MAX_DATE_OFFSET_DAYS,
+  AUTOMATION_MAX_DETAIL_WAIT_DAYS,
   AUTOMATION_MAX_HOURS,
   AUTOMATION_MAX_TRIGGER_DAYS,
   AUTOMATION_MAX_WAIT_DAYS,
   FLOW_TASK_VARIABLES,
   MAX_NOTIFY_EMAILS,
   NON_LEAD_TEMPLATES,
+  automationKeySchema,
   emailTemplateKeySchema,
   notifyEmailsSchema,
   statusDestinations,
@@ -25,17 +28,22 @@ import {
   HourglassIcon,
   InboxIcon,
   ListTodoIcon,
+  MegaphoneIcon,
+  MessageSquareReplyIcon,
   PencilIcon,
+  PencilLineIcon,
   PlusIcon,
   type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
 
+import { NEW_EMAIL_KEY } from '../email/new-email-form';
+import { EmailWords } from '../email/template-editor';
 import { AutomationEmailDialog } from './automation-email-dialog';
 import { SendDataForm } from './send-data-form';
 import { ChoiceChips } from './choice-chips';
 import { ConditionBuilder } from './condition-builder';
-import { leadTypePlural, type FlowNames } from './flow-words';
+import { hourText, leadTypePlural, type FlowNames } from './flow-words';
 import { catalogLeadTypes, stagesOf, triggerLeadTypes, usedLeadTypes } from './lead-type-choices';
 import { NumberInput } from './number-input';
 
@@ -86,6 +94,30 @@ export const TRIGGER_CHOICES: readonly {
     hint: 'For example, 3 days later.',
   },
   {
+    kind: 'date_near',
+    icon: CalendarClockIcon,
+    title: 'A date on the lead is near',
+    hint: 'For example, the day before the delivery date.',
+  },
+  {
+    kind: 'property_changed',
+    icon: PencilLineIcon,
+    title: 'A detail changes',
+    hint: 'For example, someone adds a tracking number.',
+  },
+  {
+    kind: 'customer_replied',
+    icon: MessageSquareReplyIcon,
+    title: 'A customer replies',
+    hint: 'When they answer an email from the CRM.',
+  },
+  {
+    kind: 'campaign_picked',
+    icon: MegaphoneIcon,
+    title: 'Someone adds a lead to it',
+    hint: 'Your team picks this campaign on the lead.',
+  },
+  {
     kind: 'task_overdue',
     icon: ListTodoIcon,
     title: 'A task is overdue',
@@ -115,10 +147,17 @@ export function triggerOfKind(
       return { kind, leadTypes: likely, after: { amount: 3, unit: 'days' }, when };
     case 'task_overdue':
       return { kind, leadTypes: [], after: null, when };
+    case 'campaign_picked':
+    case 'customer_replied':
+      return { kind, leadTypes: likely, when };
+    case 'property_changed':
+      return { kind, leadTypes: likely, key: null, value: null, when };
+    case 'date_near':
+      return { kind, leadTypes: likely, key: null, days: -1, hour: 9, when };
   }
 }
 
-function CheckRow({
+export function CheckRow({
   checked,
   disabled = false,
   onChange,
@@ -390,6 +429,172 @@ function StatusChangeFields({
   );
 }
 
+/** The lead details this automation's leads have, as one choice. */
+function DetailSelect({
+  label,
+  value,
+  dates = false,
+  site,
+  leadTypes,
+  onChange,
+}: {
+  label: string;
+  value: string | null;
+  /** Dates only. */
+  dates?: boolean;
+  site: FormSite;
+  leadTypes: readonly string[];
+  onChange(key: string): void;
+}): JSX.Element {
+  const id = useId();
+  const details = detailsOf(site.catalog, leadTypes, dates);
+  const known = value === null || details.some((entry) => entry.key === value);
+  return (
+    <FormField
+      id={id}
+      label={label}
+      {...(dates && details.length === 0
+        ? { hint: 'These leads have no date field yet. Add one in Settings, under Lead details.' }
+        : {})}
+    >
+      <NativeSelect value={value ?? ''} onChange={(event) => onChange(event.target.value)}>
+        <option value="" disabled>
+          Choose…
+        </option>
+        {details.map((entry) => (
+          <option key={entry.key} value={entry.key}>
+            {entry.label}
+          </option>
+        ))}
+        {known ? null : <option value={value ?? ''}>{site.names.property(value ?? '')}</option>}
+      </NativeSelect>
+    </FormField>
+  );
+}
+
+function detailsOf(
+  catalog: FlowCatalogResponse | undefined,
+  leadTypes: readonly string[],
+  dates: boolean,
+): FlowCatalogResponse['properties'] {
+  return (catalog?.properties ?? []).filter(
+    (entry) =>
+      (!dates || entry.kind === 'date') &&
+      (leadTypes.length === 0 ||
+        entry.leadTypes.length === 0 ||
+        entry.leadTypes.some((type) => leadTypes.includes(type))),
+  );
+}
+
+/** For a choice or a yes/no detail: any change, or only one value. */
+function ChangedValueField({
+  trigger,
+  site,
+  onChange,
+}: {
+  trigger: Extract<FlowDraftTrigger, { kind: 'property_changed' }>;
+  site: FormSite;
+  onChange(next: FlowDraftTrigger): void;
+}): JSX.Element | null {
+  const id = useId();
+  const detail = site.catalog?.properties.find((entry) => entry.key === trigger.key);
+  const yesNo = detail?.kind === 'yesNo';
+  const options = yesNo
+    ? [
+        { value: 'true', label: 'Yes' },
+        { value: 'false', label: 'No' },
+      ]
+    : detail?.kind === 'choice'
+      ? (detail.options ?? [])
+      : [];
+  if (options.length === 0) return null;
+  return (
+    <FormField id={id} label="Changed to what?">
+      <NativeSelect
+        value={trigger.value === null ? '' : String(trigger.value)}
+        onChange={(event) => {
+          const picked = event.target.value;
+          onChange({
+            ...trigger,
+            value: picked === '' ? null : yesNo ? picked === 'true' : picked,
+          });
+        }}
+      >
+        <option value="">Anything</option>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </NativeSelect>
+    </FormField>
+  );
+}
+
+/** A moment around a date: "2 days before, at 9 AM". */
+function DateMomentFields({
+  days,
+  hour,
+  onChange,
+}: {
+  days: number;
+  hour: number;
+  onChange(next: { days: number; hour: number }): void;
+}): JSX.Element {
+  const id = useId();
+  const side = days < 0 ? 'before' : days > 0 ? 'after' : 'on';
+  return (
+    <div className="grid gap-4 @md:grid-cols-2">
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${id}-side`}>On which day?</Label>
+        <div className="flex items-center gap-2">
+          {side === 'on' ? null : (
+            <NumberInput
+              aria-label="How many days"
+              className="w-20"
+              whole
+              min={1}
+              max={AUTOMATION_MAX_DATE_OFFSET_DAYS}
+              value={Math.abs(days)}
+              onChange={(amount) => {
+                if (amount !== null) onChange({ days: side === 'before' ? -amount : amount, hour });
+              }}
+            />
+          )}
+          <NativeSelect
+            id={`${id}-side`}
+            value={side}
+            onChange={(event) => {
+              const amount = Math.abs(days) || 1;
+              const picked = event.target.value;
+              onChange({
+                days: picked === 'on' ? 0 : picked === 'before' ? -amount : amount,
+                hour,
+              });
+            }}
+          >
+            <option value="before">days before</option>
+            <option value="on">On the date</option>
+            <option value="after">days after</option>
+          </NativeSelect>
+        </div>
+      </div>
+      <FormField id={`${id}-hour`} label="At what time?">
+        <NativeSelect
+          value={String(hour)}
+          onChange={(event) => onChange({ days, hour: Number(event.target.value) })}
+        >
+          {Array.from({ length: 24 }, (_, value) => (
+            <option key={value} value={value}>
+              {hourText(value)}
+            </option>
+          ))}
+        </NativeSelect>
+      </FormField>
+    </div>
+  );
+}
+
 /** When the automation starts: the kind, then only the settings that kind has. */
 export function TriggerForm({
   trigger,
@@ -468,7 +673,9 @@ export function TriggerForm({
           />
         </>
       ) : null}
-      {trigger.kind === 'lead_submitted' || trigger.kind === 'after_submitted' ? (
+      {trigger.kind !== 'stage_entered' &&
+      trigger.kind !== 'time_in_stage' &&
+      trigger.kind !== 'task_overdue' ? (
         <LeadTypeChips
           label="Which leads?"
           value={trigger.leadTypes}
@@ -483,6 +690,35 @@ export function TriggerForm({
           maxDays={AUTOMATION_MAX_TRIGGER_DAYS}
           onChange={(after) => onChange({ ...trigger, after })}
         />
+      ) : null}
+      {trigger.kind === 'property_changed' ? (
+        <>
+          <DetailSelect
+            label="Which detail?"
+            value={trigger.key}
+            site={site}
+            leadTypes={trigger.leadTypes}
+            onChange={(key) => onChange({ ...trigger, key, value: null })}
+          />
+          <ChangedValueField trigger={trigger} site={site} onChange={onChange} />
+        </>
+      ) : null}
+      {trigger.kind === 'date_near' ? (
+        <>
+          <DetailSelect
+            label="Which date?"
+            dates
+            value={trigger.key}
+            site={site}
+            leadTypes={trigger.leadTypes}
+            onChange={(key) => onChange({ ...trigger, key })}
+          />
+          <DateMomentFields
+            days={trigger.days}
+            hour={trigger.hour}
+            onChange={(moment) => onChange({ ...trigger, ...moment })}
+          />
+        </>
       ) : null}
       {trigger.kind === 'task_overdue' ? (
         <>
@@ -553,6 +789,117 @@ function MemberOptions({
 }
 
 type StepOf<K extends FlowDraftStep['kind']> = Extract<FlowDraftStep, { kind: K }>;
+
+function WriteEmailForm({
+  step,
+  site,
+  onChange,
+}: {
+  step: StepOf<'write_email'>;
+  site: FormSite;
+  onChange(next: FlowDraftStep): void;
+}): JSX.Element {
+  // Empty is "not written yet": a draft may hold that, never ''.
+  const orNull = (text: string) => (text.trim() === '' ? null : text);
+  return (
+    <EmailWords
+      templateKey={NEW_EMAIL_KEY}
+      subject={step.subject ?? ''}
+      body={step.body ?? ''}
+      errors={{}}
+      properties={(site.catalog?.properties ?? []).filter((entry) => entry.emailVariable)}
+      onSubject={(subject) => onChange({ ...step, subject: orNull(subject) })}
+      onBody={(body) => onChange({ ...step, body: orNull(body) })}
+    />
+  );
+}
+
+function WaitForForm({
+  step,
+  site,
+  leadTypes,
+  onChange,
+}: {
+  step: StepOf<'wait_for'>;
+  site: FormSite;
+  leadTypes: readonly string[];
+  onChange(next: FlowDraftStep): void;
+}): JSX.Element {
+  const id = useId();
+  const details = detailsOf(site.catalog, leadTypes, false);
+  return (
+    <>
+      <ChoiceChips
+        label="Wait until one of these is filled in"
+        max={5}
+        choices={[
+          ...details.map((entry) => ({ value: entry.key, label: entry.label })),
+          ...step.keys
+            .filter((key) => !details.some((entry) => entry.key === key))
+            .map((key) => ({ value: key, label: site.names.property(key) })),
+        ]}
+        value={step.keys}
+        onChange={(keys) => onChange({ ...step, keys })}
+      />
+      <FormField
+        id={id}
+        label="For how many days at most?"
+        hint="If none is filled in by then, it ends for this lead."
+      >
+        <NumberInput
+          whole
+          min={1}
+          max={AUTOMATION_MAX_DETAIL_WAIT_DAYS}
+          value={step.maxDays}
+          onChange={(maxDays) => {
+            if (maxDays !== null) onChange({ ...step, maxDays: Math.round(maxDays) });
+          }}
+        />
+      </FormField>
+    </>
+  );
+}
+
+function MoveCampaignForm({
+  step,
+  site,
+  onChange,
+}: {
+  step: StepOf<'move_campaign'>;
+  site: FormSite;
+  onChange(next: FlowDraftStep): void;
+}): JSX.Element {
+  const id = useId();
+  const campaigns = site.catalog?.campaigns ?? [];
+  const { flowKey } = step;
+  return (
+    <FormField
+      id={id}
+      label="Which campaign?"
+      hint="The lead leaves the campaign it is in and starts this one."
+    >
+      <NativeSelect
+        value={flowKey ?? ''}
+        onChange={(event) => {
+          const parsed = automationKeySchema.safeParse(event.target.value);
+          onChange({ ...step, flowKey: parsed.success ? parsed.data : null });
+        }}
+      >
+        <option value="" disabled>
+          Choose a campaign…
+        </option>
+        {campaigns.map((campaign) => (
+          <option key={campaign.key} value={campaign.key}>
+            {campaign.name}
+          </option>
+        ))}
+        {flowKey !== null && !campaigns.some((campaign) => campaign.key === flowKey) ? (
+          <option value={flowKey}>{site.names.campaign(flowKey)}</option>
+        ) : null}
+      </NativeSelect>
+    </FormField>
+  );
+}
 
 function EmailForm({
   step,
@@ -1078,6 +1425,30 @@ export function StepForm({
   onChange(next: FlowDraftStep): void;
 }): JSX.Element {
   switch (step.kind) {
+    case 'write_email':
+      return <WriteEmailForm step={step} site={site} onChange={onChange} />;
+    case 'wait_until':
+      return (
+        <>
+          <DetailSelect
+            label="Which date?"
+            dates
+            value={step.key}
+            site={site}
+            leadTypes={leadTypes}
+            onChange={(key) => onChange({ ...step, key })}
+          />
+          <DateMomentFields
+            days={step.days}
+            hour={step.hour}
+            onChange={(moment) => onChange({ ...step, ...moment })}
+          />
+        </>
+      );
+    case 'wait_for':
+      return <WaitForForm step={step} site={site} leadTypes={leadTypes} onChange={onChange} />;
+    case 'move_campaign':
+      return <MoveCampaignForm step={step} site={site} onChange={onChange} />;
     case 'send_email':
       return <EmailForm step={step} site={site} onChange={onChange} />;
     case 'create_task':

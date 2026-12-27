@@ -1,3 +1,4 @@
+import type { AppContext } from '../apps/session.js';
 import type { VerifiedStaffSession } from '../auth/session.js';
 import type { WebsiteContext } from '../website/session.js';
 
@@ -10,6 +11,7 @@ declare global {
       staffSession?: VerifiedStaffSession;
       /** Present only after the website credential middleware succeeds. */
       websiteContext?: WebsiteContext;
+      appContext?: AppContext;
     }
   }
 }

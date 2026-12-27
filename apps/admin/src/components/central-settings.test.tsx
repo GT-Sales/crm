@@ -133,6 +133,7 @@ it('copies a plan turned off, without its properties or commission, and keeps a 
     leadType: 'sim_order',
     name: 'Basic',
     priceMinor: 2500,
+    currency: 'CAD',
     billingPeriod: 'month',
     paymentRequired: false,
     requiredDocuments: ['passport'],
@@ -160,7 +161,7 @@ it('opens on unpriced active plans and saves a price with the version it read', 
   expect(within(table).queryByText('Old')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Edit Free, South' }));
   const dialog = await screen.findByRole('dialog');
-  fireEvent.change(within(dialog).getByLabelText('Price (CAD)'), { target: { value: '40' } });
+  fireEvent.change(within(dialog).getByLabelText('Price'), { target: { value: '40' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save plan' }));
   await waitFor(() =>
     expect(api.updatePlan).toHaveBeenCalledWith('token', 'south', 'p1', {

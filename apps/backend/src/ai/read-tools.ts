@@ -6,6 +6,7 @@ import {
   leadTypeCatalog,
   leadTypeLabel,
   planCommissionSchema,
+  planCurrencySchema,
   type AiSource,
   type Plan,
   type PropertyCatalog,
@@ -233,7 +234,7 @@ const dataSchemas = {
               leadType: z.string(),
               leadTypeLabel: z.string(),
               priceMinor: z.int().nonnegative(),
-              currency: z.literal('CAD'),
+              currency: planCurrencySchema,
               billingPeriod: z.string(),
               paymentRequired: z.boolean(),
               requiredDocuments: z.array(z.string().max(64)).max(16),
@@ -319,8 +320,17 @@ const dataSchemas = {
         .max(30),
       commission: z
         .object({
-          earnedMinor: countsMinor,
-          expectedMinor: z.int(),
+          byCurrency: z
+            .array(
+              z
+                .object({
+                  currency: planCurrencySchema,
+                  earnedMinor: countsMinor,
+                  expectedMinor: z.int(),
+                })
+                .strict(),
+            )
+            .max(planCurrencySchema.options.length),
           wonWithoutCommission: z.int().nonnegative(),
         })
         .strict()
@@ -535,7 +545,7 @@ export function createWideReadTools(
   const specs: Record<WideReadToolName, ToolSpec> = {
     listPlans: {
       description:
-        'The site’s plans, as Settings → Plans lists them: name, lead type, price (CAD cents), billing period, whether payment is required, the documents it needs, and whether it is active (inactive ones only with includeInactive). The commission only for members who see revenue. 10 per page.',
+        'The site’s plans, as Settings → Plans lists them: name, lead type, price (cents) and currency, billing period, whether payment is required, the documents it needs, and whether it is active (inactive ones only with includeInactive). The commission only for members who see revenue. 10 per page.',
       allowed: read,
       ready: stores.plans !== undefined,
     },
@@ -547,7 +557,7 @@ export function createWideReadTools(
     },
     getAnalytics: {
       description:
-        'The Analytics page’s figures over the last 7, 30 (default) or 90 days, compared with the period before: new leads, won, paid, follow-ups due and overdue, documents to review, stages, top sources, partners and plans, delivery, payment and commission states, and each member’s assigned, won and overdue counts. Commission earned and expected only for members who see revenue.',
+        'The Analytics page’s figures over the last 7, 30 (default) or 90 days, compared with the period before: new leads, won, paid, follow-ups due and overdue, documents to review, stages, top sources, partners and plans, delivery, payment and commission states, and each member’s assigned, won and overdue counts. Commission earned and expected, in cents and apart per currency (never add two currencies together), only for members who see revenue.',
       allowed: read,
       ready: stores.analytics !== undefined,
     },
@@ -857,8 +867,8 @@ export function createWideReadTools(
         ? {}
         : {
             commission: {
-              earnedMinor: figures.commission.earnedMinor,
-              expectedMinor: figures.commission.expectedMinor,
+              // Never one total: Canadian and US dollars do not add up.
+              byCurrency: figures.commission.byCurrency,
               wonWithoutCommission: figures.commission.wonWithoutCommission,
             },
           }),

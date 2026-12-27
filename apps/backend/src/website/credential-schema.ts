@@ -60,22 +60,33 @@ export const credentialLeadTypesSchema: CredentialLeadTypesSchemaProbe =
   new DatabaseCredentialLeadTypesSchemaProbe();
 
 /**
+ * The lead types the website key `credentialId` may send, or null when nothing
+ * limits it: a key with no list (made before the column) and a database without
+ * the column. A key that is not in this site is permitted nothing.
+ */
+export async function credentialLeadTypes(
+  tx: Pick<TenantTransaction, 'execute'>,
+  input: { workspaceId: string; credentialId: string },
+  probe: CredentialLeadTypesSchemaProbe = credentialLeadTypesSchema,
+): Promise<readonly string[] | null> {
+  if (!(await probe.ready(tx))) return null;
+  const [row] = await tx.execute<{ leadTypes: string[] | null }>(sql`
+    select lead_types as "leadTypes" from app.service_credentials
+    where workspace_id = ${input.workspaceId} and id = ${input.credentialId}
+  `);
+  return row ? row.leadTypes : [];
+}
+
+/**
  * Whether the website key `credentialId` may create or save a lead of
- * `leadType`, read inside the write's own transaction so the answer and the
- * write are one. A key with no list (`null`: made before the column) and a
- * database without the column limit nothing; a key that is not in this site
- * is permitted nothing.
+ * `leadType` (`credentialLeadTypes`), read inside the write's own transaction
+ * so the answer and the write are one.
  */
 export async function credentialPermitsLeadType(
   tx: Pick<TenantTransaction, 'execute'>,
   input: { workspaceId: string; credentialId: string; leadType: string },
   probe: CredentialLeadTypesSchemaProbe = credentialLeadTypesSchema,
 ): Promise<boolean> {
-  if (!(await probe.ready(tx))) return true;
-  const [row] = await tx.execute<{ leadTypes: string[] | null }>(sql`
-    select lead_types as "leadTypes" from app.service_credentials
-    where workspace_id = ${input.workspaceId} and id = ${input.credentialId}
-  `);
-  if (!row) return false;
-  return row.leadTypes === null || row.leadTypes.includes(input.leadType);
+  const permitted = await credentialLeadTypes(tx, input, probe);
+  return permitted === null || permitted.includes(input.leadType);
 }

@@ -521,8 +521,11 @@ export {
 
 export * from './automation-keys';
 export * from './automation-connections';
+export * from './connected-apps';
 export * from './automation-flows';
 export * from './automation-api';
+export * from './campaigns';
+export * from './campaign-templates';
 
 export {
   BUILT_IN_AUTOMATIONS,
@@ -696,6 +699,10 @@ export {
   planResponseSchema,
   planSchema,
   planSnapshotSchema,
+  planCurrencies,
+  planCurrencySchema,
+  formatPlanMoney,
+  type PlanCurrency,
   trackingNumberSchema,
   updatePlanRequestSchema,
   websitePlanSchema,
@@ -944,6 +951,7 @@ export {
   aiLeadEditContextSchema,
   aiTemplateEmailContextSchema,
   aiAutomationOffContextSchema,
+  aiAutomationOnContextSchema,
   aiAssigneeChoiceSchema,
   aiTaskEditContextSchema,
   aiActionCardSchema,

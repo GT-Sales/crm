@@ -117,7 +117,7 @@ describe('AutomationRuns', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'What it did for Ada Lovelace' }));
     const stepList = screen.getByRole('list', { name: 'Steps for Ada Lovelace' });
-    expect(within(stepList).getByText('Email the customer')).toBeTruthy();
+    expect(within(stepList).getByText('Send a saved email')).toBeTruthy();
     expect(within(stepList).queryByText(/Cancelled email/)).toBeNull();
   });
 

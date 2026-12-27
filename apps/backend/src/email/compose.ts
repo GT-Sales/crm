@@ -3,6 +3,7 @@ import {
   customerEmailJobPayloadSchema,
   emailTemplateLabel,
   isSiteTemplateKey,
+  normalizeFillInName,
   type CustomerEmailJobPayload,
   type EmailFillInName,
   type EmailTemplateKey,
@@ -87,6 +88,21 @@ function fillInValues(
   }
 }
 
+/** The body without the lines naming a fill-in that has no value; all of it when none would be left. */
+function withoutEmptyLines(body: string, values: FillInValues): string {
+  const known = new Map<string, unknown>(Object.entries(values));
+  for (const [key, value] of Object.entries(values.props ?? {})) known.set(`prop:${key}`, value);
+  const kept = body.split('\n').filter((line) =>
+    [...line.matchAll(/\{([^{}]*)\}/g)].every((match) => {
+      const typed = (match[1] ?? '').trim();
+      const name = normalizeFillInName(typed) ?? typed.replace(/\s*:\s*/, ':');
+      const value = known.get(name);
+      return typeof value === 'string' && value.trim() !== '';
+    }),
+  );
+  return kept.some((line) => line.trim() !== '') ? kept.join('\n') : body;
+}
+
 export async function composeCustomerEmail(
   tx: TenantTransaction,
   environment: CustomerEmailEnvironment,
@@ -96,6 +112,12 @@ export async function composeCustomerEmail(
     recipient: ComposeRecipient;
     /** The site's catalogue, when the caller has it; loaded only for a template that needs it. */
     catalog?: PropertyCatalog;
+    /**
+     * A mail written inside an automation: its own subject and body under
+     * `template` (a `tpl_` label nothing is saved under). A line of the body
+     * whose fill-in the lead has no value for is left out.
+     */
+    written?: { subject: string; body: string; name: string };
   },
 ): Promise<ComposeOutcome> {
   if (!environment.providerReady) return { kind: 'skipped', reason: 'no_sender' };
@@ -108,7 +130,9 @@ export async function composeCustomerEmail(
   );
   if (!toAddress) return { kind: 'skipped', reason: 'no_customer_email' };
 
-  const stored = await readEmailTemplate(tx, input.workspaceId, input.template);
+  const stored = input.written
+    ? { ...input.written, version: 0 }
+    : await readEmailTemplate(tx, input.workspaceId, input.template);
   if (!stored) return { kind: 'skipped', reason: 'template_unavailable' };
   const siteValues = { siteName: site.sender.fromName, siteUrl: site.siteUrl };
   const propertyKeys = isSiteTemplateKey(input.template)
@@ -118,12 +142,13 @@ export async function composeCustomerEmail(
     propertyKeys.length > 0
       ? { catalog: input.catalog ?? (await loadPropertyCatalog(tx)), propertyKeys }
       : undefined;
+  const values = fillInValues(recipient, siteValues, properties);
   const rendered = renderCustomerEmail({
     template: input.template,
     subject: stored.subject,
-    body: stored.body,
+    body: input.written ? withoutEmptyLines(stored.body, values) : stored.body,
     branding: site.branding,
-    values: fillInValues(recipient, siteValues, properties),
+    values,
   });
   if (!rendered.ok) {
     if ('missing' in rendered) {

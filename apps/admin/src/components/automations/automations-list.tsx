@@ -15,19 +15,15 @@ import {
 import { Button, Input, Switch, cn } from '@gt-sales/ui';
 import { ChevronRightIcon, SearchIcon, WorkflowIcon, ZapIcon } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 
 import {
-  createAutomation,
   getAutomationCatalog,
   listAutomations,
   restoreAutomation,
-  saveAutomationDraft,
   updateAutomation,
 } from '../../lib/api';
 import { dateTimeLabel, relativeTime } from '../../lib/dates';
 import { describeError } from '../../lib/error-text';
-import { toast } from '../../lib/toast';
 import { useResource } from '../../lib/use-resource';
 import { EmptyState } from '../affect/empty-state-clean';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
@@ -46,12 +42,14 @@ import {
   type FlowNames,
 } from './flow-words';
 import { triggerLeadTypes, usedLeadTypes } from './lead-type-choices';
+import { ModuleTabs } from './module-tabs';
 import { NewAutomation } from './new-automation';
 import { Notice } from './notice';
 import { STEP_ICONS } from './step-icons';
-import { hasStep } from './step-status';
+import { CUSTOMER_EMAIL_STEPS, hasStep } from './step-status';
 import { TurnOnDialog } from './turn-on-dialog';
 import { useAutomations } from './use-automations';
+import { useCreateAutomation } from './use-site';
 import './automation-ui.css';
 
 type StateFilter = 'all' | 'on' | 'off';
@@ -187,7 +185,7 @@ function AutomationRow({
               disabled={!canManage || saving !== undefined}
               onCheckedChange={(enabled) => {
                 const emailsCustomers =
-                  !flow.outline || hasStep(flow.outline.steps, ['send_email']);
+                  !flow.outline || hasStep(flow.outline.steps, CUSTOMER_EMAIL_STEPS);
                 if (enabled && (emailsCustomers || flow.hasDraft)) {
                   setError(undefined);
                   setAsking(true);
@@ -202,7 +200,7 @@ function AutomationRow({
         title={title}
         sentence={does ? `${when}: ${does.charAt(0).toLowerCase()}${does.slice(1)}` : when}
         emails={customerEmails(flow.outline?.steps ?? [], names)}
-        emailsCustomers={!flow.outline || hasStep(flow.outline.steps, ['send_email'])}
+        emailsCustomers={!flow.outline || hasStep(flow.outline.steps, CUSTOMER_EMAIL_STEPS)}
         builtIn={flow.origin === 'builtin'}
         busy={saving !== undefined}
         error={error}
@@ -494,17 +492,19 @@ export function AutomationsList({
       text.toLowerCase().includes(term),
     );
   };
-  const other = data.automations.filter((flow) => isForOtherWebsites(flow, used));
-  const main = data.automations.filter((flow) => !other.includes(flow));
+  // Campaigns have their own page.
+  const flows = data.automations.filter((flow) => !flow.outline?.campaign);
+  const other = flows.filter((flow) => isForOtherWebsites(flow, used));
+  const main = flows.filter((flow) => !other.includes(flow));
   const onCount = main.filter((flow) => flow.enabled).length;
   const builtIn = main.filter((flow) => flow.origin === 'builtin' && matches(flow));
   const custom = main.filter((flow) => flow.origin === 'custom' && matches(flow));
   const otherShown = other.filter(matches);
   const nothing = builtIn.length + custom.length + (filtering ? otherShown.length : 0) === 0;
 
-  const rows = (flows: readonly FlowListItem[]) => (
+  const rows = (shown: readonly FlowListItem[]) => (
     <ul className={ROWS}>
-      {flows.map((flow) => (
+      {shown.map((flow) => (
         <AutomationRow
           key={flow.key}
           workspaceSlug={workspaceSlug}
@@ -527,6 +527,7 @@ export function AutomationsList({
         description="Things the CRM does by itself, like emailing a customer or reminding the team."
         actions={newAutomation}
       />
+      <ModuleTabs workspaceSlug={workspaceSlug} current="automations" />
       {data.canManage ? null : (
         <p className="text-sm text-muted-foreground">{NEEDS_INTEGRATIONS}</p>
       )}
@@ -656,7 +657,7 @@ export function AutomationsList({
 /** The Automations page for one website, loaded and wired to the backend. */
 export function SiteAutomations({ workspaceSlug }: { workspaceSlug: string }): JSX.Element {
   const staff = useStaffSession();
-  const router = useRouter();
+  const onCreate = useCreateAutomation(workspaceSlug);
   const workspace = staff.workspaces.find((item) => item.slug === workspaceSlug);
   const workspaceId = workspace?.id;
   const accessToken = staff.accessToken;
@@ -680,29 +681,6 @@ export function SiteAutomations({ workspaceSlug }: { workspaceSlug: string }): J
       return undefined;
     } catch (caught) {
       return changeError(caught);
-    }
-  }
-
-  async function onCreate(name: string, draft: FlowDraft | null): Promise<string | undefined> {
-    if (!accessToken || !workspaceId) return SIGNED_OUT;
-    try {
-      const created = await createAutomation(accessToken, workspaceId, { name });
-      const { key } = created.automation;
-      if (draft) {
-        try {
-          await saveAutomationDraft(accessToken, workspaceId, key, {
-            expectedRevision: created.revision,
-            definition: draft,
-          });
-        } catch {
-          // It exists, so open it rather than making a second one on the next try.
-          toast('It was created, but empty. Fill it in here.', { tone: 'warning' });
-        }
-      }
-      router.push(`/w/${workspaceSlug}/automations/${key}`);
-      return undefined;
-    } catch (caught) {
-      return changeError(caught, 'create the automation');
     }
   }
 
@@ -734,6 +712,7 @@ export function SiteAutomations({ workspaceSlug }: { workspaceSlug: string }): J
           title="Automations"
           description="Things the CRM does by itself, like emailing a customer or reminding the team."
         />
+        <ModuleTabs workspaceSlug={workspaceSlug} current="automations" />
         {error ? (
           <div className="flex flex-col items-start gap-2">
             <p role="alert" className="text-sm text-destructive">

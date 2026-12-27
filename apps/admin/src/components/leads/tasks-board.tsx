@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import {
+  ACTIVE_TASK_STATUSES,
   isActiveTaskStatus,
   leadTypeLabel,
   type AssignableMember,
@@ -21,7 +22,7 @@ import {
   Input,
   Skeleton,
 } from '@gt-sales/ui';
-import { AlertCircleIcon, CheckIcon, EllipsisIcon, PlusIcon } from 'lucide-react';
+import { AlertCircleIcon, CalendarDaysIcon, CheckIcon, EllipsisIcon, PlusIcon } from 'lucide-react';
 
 import { addDays, dueAtFromDay, dueDay, dueLabel, relativeTime } from '../../lib/dates';
 import { describeError } from '../../lib/error-text';
@@ -33,11 +34,11 @@ import { Count } from './inbox-controls';
 /**
  * The Tasks page's board. Two layouts, one card:
  *
- * - **By status**: To do, In progress and Done. Inside To do and In progress
- *   the cards are grouped by due date (Overdue, Today, Upcoming, No due
+ * - **By status**: Backlog, To do, In progress, In review and Done. Active
+ *   cards are grouped by due date (Overdue, Today, Upcoming, No due
  *   date), as the list groups them. Moving a card changes its status.
  * - **By date**: Overdue, Today, Upcoming and No due date (the active tasks,
- *   each card badged To do or In progress), then Done. Moving a card to
+ *   each card badged with its status), then Done. Moving a card to
  *   Today dates it today, to Upcoming tomorrow (another day is picked from the
  *   card's menu) and to No due date clears it; Overdue only shows, it takes
  *   no drops. A done task moved to a date column is reopened as To do.
@@ -55,7 +56,8 @@ const DRAG_TYPE = 'application/x-gt-task';
 
 export type BoardGroupBy = 'status' | 'date';
 export type DateGroup = 'overdue' | 'today' | 'upcoming' | 'undated';
-export type BoardColumnKey = 'open' | 'in_progress' | 'done' | DateGroup;
+const BOARD_STATUSES = [...ACTIVE_TASK_STATUSES, 'done'] as const;
+export type BoardColumnKey = (typeof BOARD_STATUSES)[number] | DateGroup;
 
 export interface TaskChange {
   status?: LeadTaskStatus;
@@ -76,9 +78,7 @@ export const DATE_GROUPS: readonly { key: DateGroup; label: string }[] = [
 ];
 
 const COLUMN_LABELS: Record<BoardColumnKey, string> = {
-  open: 'To do',
-  in_progress: 'In progress',
-  done: 'Done',
+  ...TASK_STATUS_LABELS,
   overdue: 'Overdue',
   today: 'Today',
   upcoming: 'Upcoming',
@@ -86,7 +86,7 @@ const COLUMN_LABELS: Record<BoardColumnKey, string> = {
 };
 
 export const BOARD_COLUMNS: Record<BoardGroupBy, readonly BoardColumnKey[]> = {
-  status: ['open', 'in_progress', 'done'],
+  status: BOARD_STATUSES,
   date: ['overdue', 'today', 'upcoming', 'undated', 'done'],
 };
 
@@ -121,7 +121,7 @@ export function columnTasks(
       .filter((task) => task.status === 'done' && (task.completedAt ?? '') >= since)
       .sort(byCompleted);
   }
-  if (column === 'open' || column === 'in_progress') {
+  if (isActiveTaskStatus(column)) {
     return tasks.filter((task) => task.status === column).sort(byDue);
   }
   return tasks
@@ -138,7 +138,7 @@ export function dropChange(
   column: BoardColumnKey,
   today: string,
 ): TaskChange | undefined {
-  if (column === 'open' || column === 'in_progress' || column === 'done') {
+  if (isActiveTaskStatus(column) || column === 'done') {
     return task.status === column ? undefined : { status: column };
   }
   if (column === 'overdue') return undefined;
@@ -264,7 +264,7 @@ export function TasksBoard({
         }}
         aria-busy={busy || undefined}
         className={cn(
-          'rounded-md border bg-card p-3 text-sm shadow-xs transition-colors hover:border-primary/40',
+          'rounded-lg border bg-card px-3 py-2.5 text-[13px] transition-colors focus-within:border-primary/50 hover:border-primary/40',
           canWrite && 'cursor-grab active:cursor-grabbing',
           overdue && 'border-l-[3px] border-l-rose-500 dark:border-l-rose-400',
           dragging === task.id && 'opacity-50',
@@ -274,7 +274,7 @@ export function TasksBoard({
         <div className="flex items-start gap-2">
           <p
             className={cn(
-              'min-w-0 flex-1 font-medium break-words',
+              'min-w-0 flex-1 font-semibold break-words',
               task.status === 'done' && 'text-muted-foreground line-through',
             )}
           >
@@ -296,7 +296,7 @@ export function TasksBoard({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuLabel>Status</DropdownMenuLabel>
-                {(['open', 'in_progress', 'done'] as const).map((status) => (
+                {BOARD_STATUSES.map((status) => (
                   <DropdownMenuItem
                     key={status}
                     disabled={task.status === status}
@@ -343,7 +343,7 @@ export function TasksBoard({
         <TaskLead
           task={task}
           workspaceSlug={workspaceSlug}
-          className="mt-0.5 block truncate text-xs text-muted-foreground"
+          className="mt-1 block truncate text-xs text-muted-foreground"
         />
         {picking === task.id ? (
           <DatePicker
@@ -361,9 +361,15 @@ export function TasksBoard({
             }}
           />
         ) : null}
-        <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted-foreground">
+        <div className="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted-foreground">
           {task.status === 'done' && task.completedAt ? (
-            <span>Done {relativeTime(task.completedAt)}</span>
+            <span className="inline-flex items-center gap-1">
+              <CheckIcon
+                className="size-3.5 text-emerald-600 dark:text-emerald-400"
+                aria-hidden="true"
+              />
+              Done {relativeTime(task.completedAt)}
+            </span>
           ) : task.dueAt ? (
             <span
               className={cn(
@@ -375,7 +381,11 @@ export function TasksBoard({
                     : undefined,
               )}
             >
-              {overdue ? <AlertCircleIcon className="size-3.5" aria-hidden="true" /> : null}
+              {overdue ? (
+                <AlertCircleIcon className="size-3.5" aria-hidden="true" />
+              ) : (
+                <CalendarDaysIcon className="size-3.5" aria-hidden="true" />
+              )}
               {overdue ? 'Overdue · ' : ''}
               {dueLabel(task.dueAt)}
             </span>
@@ -405,7 +415,7 @@ export function TasksBoard({
       role="region"
       aria-label={groupBy === 'status' ? 'Tasks board by status' : 'Tasks board by date'}
       tabIndex={0}
-      className="flex snap-x gap-3 overflow-x-auto pb-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      className="relative grid auto-cols-[minmax(min(17rem,82vw),1fr)] grid-flow-col snap-x gap-2.5 overflow-x-auto pb-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset lg:auto-cols-[minmax(14rem,1fr)]"
     >
       {BOARD_COLUMNS[groupBy].map((column) => {
         const entries = columnTasks(tasks, column, today);
@@ -421,7 +431,7 @@ export function TasksBoard({
             aria-label={`${label}, ${entries.length} task${entries.length === 1 ? '' : 's'}`}
             data-column={column}
             className={cn(
-              'flex w-[min(18rem,83vw)] shrink-0 snap-start flex-col gap-2 self-start rounded-xl border bg-muted/35 p-2.5 transition-colors dark:bg-sidebar',
+              'flex min-h-[min(28rem,55dvh)] min-w-0 snap-start flex-col gap-2 rounded-xl border bg-muted/25 p-2 transition-colors dark:bg-sidebar',
               dropTarget === column &&
                 wouldChange &&
                 'border-primary/40 bg-muted/30 dark:bg-muted/30',
@@ -438,8 +448,11 @@ export function TasksBoard({
             }}
             onDrop={(event) => (droppable ? onDrop(event, column) : undefined)}
           >
-            <header className="flex items-center gap-2 border-b px-1 pb-2 text-[13px] font-medium">
-              <span aria-hidden="true" className={cn('size-2 rounded-full', columnDot(column))} />
+            <header className="flex min-h-7 items-center gap-2 px-1.5 text-[13px] font-semibold">
+              <span
+                aria-hidden="true"
+                className={cn('size-2 shrink-0 rounded-full', columnDot(column))}
+              />
               <h2
                 className={cn(
                   'truncate',
@@ -450,7 +463,7 @@ export function TasksBoard({
               </h2>
               <Count value={entries.length} />
               {isDone ? (
-                <span className="ml-auto text-xs text-muted-foreground">
+                <span className="ml-auto whitespace-nowrap text-xs font-normal text-muted-foreground">
                   Last {DONE_WINDOW_DAYS} days
                 </span>
               ) : null}
@@ -477,9 +490,7 @@ export function TasksBoard({
               </div>
             ) : entries.length === 0 ? (
               addColumn === column ? null : (
-                <p className="rounded-lg border border-dashed px-2 py-4 text-center text-xs text-muted-foreground">
-                  No tasks
-                </p>
+                <p className="px-1.5 py-2 text-xs text-muted-foreground">No tasks</p>
               )
             ) : groupBy === 'status' && !isDone ? (
               DATE_GROUPS.map((group) => {
@@ -489,7 +500,7 @@ export function TasksBoard({
                   <div key={group.key} className="flex flex-col gap-2">
                     <h3
                       className={cn(
-                        'flex items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground',
+                        'flex items-center gap-1.5 px-1.5 text-xs font-medium text-muted-foreground',
                         group.key === 'overdue' && 'text-rose-700 dark:text-rose-300',
                       )}
                     >
@@ -513,7 +524,7 @@ export function TasksBoard({
                   data-add-row={column}
                   aria-label={`Add task to ${label}`}
                   onClick={() => onAddColumn?.(column)}
-                  className="flex h-9 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground outline-none hover:bg-muted/60 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  className="flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground outline-none hover:bg-muted/60 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 >
                   <PlusIcon className="size-4" aria-hidden="true" />
                   Add task
@@ -541,6 +552,10 @@ export function TasksBoard({
 
 function columnDot(column: BoardColumnKey): string {
   switch (column) {
+    case 'backlog':
+      return 'bg-muted-foreground/30';
+    case 'in_review':
+      return 'bg-amber-500';
     case 'open':
       return 'bg-muted-foreground/50';
     case 'in_progress':

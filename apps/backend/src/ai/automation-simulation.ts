@@ -65,6 +65,10 @@ export async function simulateAutomation(
     const triggerMatched =
       triggerLeadTypes(trigger).includes(scenario.leadType) &&
       (trigger.kind !== 'time_in_stage' || trigger.stage === scenario.stage) &&
+      (trigger.kind !== 'property_changed' ||
+        trigger.value === null ||
+        scenario.properties[trigger.key] === trigger.value) &&
+      (trigger.kind !== 'date_near' || Boolean(scenario.properties[trigger.key])) &&
       (trigger.kind !== 'stage_entered' ||
         ((trigger.fromStage === undefined ||
           (scenario.previousStage !== undefined &&

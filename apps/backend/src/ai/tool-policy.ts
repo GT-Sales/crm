@@ -32,6 +32,7 @@ const ALLOWED_TOOLS = new Set([
   'prepareTemplateEmail',
   'prepareArchive',
   'prepareAutomationOff',
+  'prepareAutomationOn',
   'listAutomations',
   'getAutomation',
   'getAutomationCatalog',

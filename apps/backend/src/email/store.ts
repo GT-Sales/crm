@@ -11,6 +11,8 @@ import {
 } from '@gt-sales/db';
 import { JobHandlerError, type EmailEligibilityChecker } from '@gt-sales/jobs';
 import type { EmailDeliveryResult } from '@gt-sales/adapters';
+import { emitAppEvent } from '../apps/emit.js';
+import { campaignMailWithdrawn, stopLeadCampaign } from '../automations/campaigns.js';
 import { customerSubjectActive } from '../leads/restriction.js';
 
 export type EmailMessageStatus =
@@ -259,6 +261,8 @@ export class DatabaseEmailStore implements EmailStore {
     contactHash: string;
     orderId?: string;
     leadId?: string;
+    honorOptOut?: boolean;
+    jobId?: string;
   }): Promise<{ eligible: boolean; reason?: string }> {
     return this.database.withTenantTx(
       { workspaceId: input.workspaceId, actorId: input.actorId },
@@ -266,7 +270,12 @@ export class DatabaseEmailStore implements EmailStore {
         if (!(await customerSubjectActive(tx, input.workspaceId, input)))
           return { eligible: false, reason: 'customer_data_restricted' };
         const suppressed = await isSuppressed(tx, input.workspaceId, input.contactHash);
-        return suppressed ? { eligible: false, reason: suppressed } : { eligible: true };
+        if (suppressed) return { eligible: false, reason: suppressed };
+        if (input.honorOptOut && (await hasOptedOut(tx, input.workspaceId, input.contactHash)))
+          return { eligible: false, reason: 'opted_out' };
+        if (input.jobId && (await campaignMailWithdrawn(tx, input.workspaceId, input.jobId)))
+          return { eligible: false, reason: 'campaign_ended' };
+        return { eligible: true };
       },
     );
   }
@@ -486,14 +495,39 @@ export class DatabaseEmailStore implements EmailStore {
       { workspaceId: input.workspaceId, actorId: input.workspaceId },
       async (tx) => {
         const active = await customerSubjectActive(tx, input.workspaceId, input);
-        await tx.insert(marketingConsents).values({
-          workspaceId: input.workspaceId,
-          leadId: active ? input.leadId : undefined,
-          contactHash: input.contactHash,
-          marketingOptIn: false,
-          version: active ? input.version : 'retained-opt-out',
-          capturedAt: input.now,
-        });
+        const already = await hasOptedOut(tx, input.workspaceId, input.contactHash);
+        const [consent] = await tx
+          .insert(marketingConsents)
+          .values({
+            workspaceId: input.workspaceId,
+            leadId: active ? input.leadId : undefined,
+            contactHash: input.contactHash,
+            marketingOptIn: false,
+            version: active ? input.version : 'retained-opt-out',
+            capturedAt: input.now,
+          })
+          .returning({ id: marketingConsents.id });
+        // Pressing the link again is not news.
+        if (consent && active && input.leadId && !already) {
+          await emitAppEvent(tx, input.workspaceId, {
+            event: 'lead.unsubscribed',
+            leadId: input.leadId,
+            eventId: consent.id,
+            at: input.now,
+            by: { kind: 'customer', name: null },
+          });
+        }
+        if (active && input.leadId) {
+          // The lead before its campaign, as every writer locks them.
+          await tx.execute(sql`
+            select 1 from app.leads
+            where workspace_id = ${input.workspaceId} and id = ${input.leadId} for update
+          `);
+          await stopLeadCampaign(tx, input.workspaceId, input.leadId, {
+            kind: 'always',
+            reason: 'unsubscribed',
+          });
+        }
         // Cancel any still-scheduled marketing follow-ups for this contact's
         // lead/order so a pending job never fires after unsubscribe.
         if (input.leadId) {
@@ -513,7 +547,27 @@ export class DatabaseEmailStore implements EmailStore {
   }
 }
 
-async function isSuppressed(
+/** Whether the address's latest answer about marketing mail is no. An address never asked has not opted out. */
+export async function hasOptedOut(
+  tx: TenantTransaction,
+  workspaceId: string,
+  contactHash: string,
+): Promise<boolean> {
+  const [latest] = await tx
+    .select({ marketingOptIn: marketingConsents.marketingOptIn })
+    .from(marketingConsents)
+    .where(
+      and(
+        eq(marketingConsents.workspaceId, workspaceId),
+        eq(marketingConsents.contactHash, contactHash),
+      ),
+    )
+    .orderBy(desc(marketingConsents.capturedAt))
+    .limit(1);
+  return latest?.marketingOptIn === false;
+}
+
+export async function isSuppressed(
   tx: TenantTransaction,
   workspaceId: string,
   contactHash: string,

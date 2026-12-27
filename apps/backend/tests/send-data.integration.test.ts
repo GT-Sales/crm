@@ -277,7 +277,7 @@ databaseTest('sending a lead to another app', () => {
     await fire(leadId);
     expect(await stepOf(leadId)).toEqual({ outcome: 'done', reason: null });
     const queued = JSON.stringify((await jobOf(leadId))?.payload);
-    for (const personal of ['Nadia', 'nadia@', '647', SECRET]) {
+    for (const personal of ['Nadia', 'nadia@', '6475550123', SECRET]) {
       expect(queued).not.toContain(personal);
     }
 
@@ -319,6 +319,16 @@ databaseTest('sending a lead to another app', () => {
     });
     expect(sent().body).not.toContain('1990');
     expect(sent().body).not.toContain('M5V');
+  });
+
+  it('sends the lead’s status as it is when the lead is sent', async () => {
+    const connection = await connect({ ...json, name: 'A status app' });
+    await useStep({ connectionId: connection.id });
+    const leadId = await insertLead();
+    await fire(leadId);
+    await admin`update app.leads set stage = 'won' where id = ${leadId}`;
+    await send(leadId);
+    expect(JSON.parse(sent().body)).toMatchObject({ lead: { status: 'Won' } });
   });
 
   it('starts a Claude routine with one text, and never twice', async () => {

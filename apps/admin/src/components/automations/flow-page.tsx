@@ -56,6 +56,7 @@ import {
   getAutomation,
   getAutomationCatalog,
   getAutomationRun,
+  getAutomationStats,
   getAutomationVersion,
   listAutomationRuns,
   listAutomations,
@@ -77,7 +78,8 @@ import { AutomationRuns } from './automation-runs';
 import { NEEDS_INTEGRATIONS, SIGNED_OUT, changeError } from './change-error';
 import { definitionToDraft, findStepById } from './draft-mutations';
 import { FlowStatusBar, type FlowState } from './flow-status-bar';
-import { FlowSteps } from './flow-steps';
+import { FlowCanvas } from './flow-canvas';
+import { FlowSteps, type FlowStepsEditor } from './flow-steps';
 import { FlowTestDialog } from './flow-test-dialog';
 import {
   customerEmails,
@@ -91,8 +93,16 @@ import {
 } from './flow-words';
 import { Notice } from './notice';
 import { RenameDialog } from './rename-dialog';
-import { hasStep, problemIds, schemaIssue, siteIssue, type CardIssue } from './step-status';
+import {
+  CUSTOMER_EMAIL_STEPS,
+  hasStep,
+  problemIds,
+  schemaIssue,
+  siteIssue,
+  type CardIssue,
+} from './step-status';
 import { TurnOnDialog } from './turn-on-dialog';
+import { useWideScreen } from './use-wide-screen';
 import './automation-ui.css';
 
 const AUTOSAVE_DELAY_MS = 600;
@@ -183,6 +193,16 @@ function FlowPageEditor({
     [accessToken, workspaceId, key],
   );
   const { data, error, failure, reload, mutate } = useResource(load);
+  const wide = useWideScreen();
+  // Only the picture shows the counts; without them it shows the steps alone.
+  const loadStats = useMemo(
+    () =>
+      wide && accessToken && workspaceId && key
+        ? () => getAutomationStats(accessToken, workspaceId, key)
+        : undefined,
+    [wide, accessToken, workspaceId, key],
+  );
+  const stats = useResource(loadStats);
   const names: FlowNames = useMemo(
     () => (data?.catalog ? namesFromCatalog(data.catalog) : namesFromCode()),
     [data?.catalog],
@@ -637,13 +657,16 @@ function FlowPageEditor({
     }
   }
 
+  const inCampaigns = Boolean(
+    (data?.detail.draft?.definition ?? data?.detail.active?.definition)?.campaign,
+  );
   const back = (
     <Link
       className="inline-flex min-h-7 w-fit items-center gap-1.5 rounded-md text-[13px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-      href={`/w/${workspaceSlug}/automations`}
+      href={`/w/${workspaceSlug}/automations${inCampaigns ? '/campaigns' : ''}`}
     >
       <ArrowLeftIcon className="size-4" aria-hidden="true" />
-      All automations
+      {inCampaigns ? 'All campaigns' : 'All automations'}
     </Link>
   );
 
@@ -720,7 +743,7 @@ function FlowPageEditor({
   const needsLeadsRole =
     !canManageLeads &&
     hasStep(workingDraft.steps, ['assign_lead', 'update_lead', 'create_task', 'send_data']);
-  const emailsCustomers = hasStep(workingDraft.steps, ['send_email']);
+  const emailsCustomers = hasStep(workingDraft.steps, CUSTOMER_EMAIL_STEPS);
   const needsRepublish =
     flow.needsAttention !== null && REPUBLISH_FIXES.has(flow.needsAttention.code);
   const unreadable =
@@ -768,6 +791,16 @@ function FlowPageEditor({
   }
 
   const saveText = canEdit ? SAVE_TEXT[saveStatus] : '';
+  const editor: FlowStepsEditor | undefined =
+    canEdit && !actionBusy
+      ? {
+          draft: workingDraft,
+          site: { workspaceSlug, catalog: data.catalog, names, onChoicesChanged },
+          openId,
+          onOpen: setOpenId,
+          onChange: (next) => scheduleAutosave(next),
+        }
+      : undefined;
   const historyDisabled = actionBusy || saveStatus === 'conflict';
 
   return (
@@ -965,30 +998,25 @@ function FlowPageEditor({
           ) : (
             <section
               aria-label="Automation canvas"
-              className="crm-flow-canvas rounded-xl border p-3 sm:p-5"
+              className={wide ? undefined : 'crm-flow-canvas rounded-xl border p-3 sm:p-5'}
             >
-              <div
-                className={
-                  hasStep(shown.steps, ['if_else']) ? 'mx-auto max-w-5xl' : 'mx-auto max-w-2xl'
-                }
-              >
-                <FlowSteps
+              {wide ? (
+                <FlowCanvas
                   definition={shown}
                   names={names}
                   issues={issues}
-                  editor={
-                    canEdit && !actionBusy
-                      ? {
-                          draft: workingDraft,
-                          site: { workspaceSlug, catalog: data.catalog, names, onChoicesChanged },
-                          openId,
-                          onOpen: setOpenId,
-                          onChange: (next) => scheduleAutosave(next),
-                        }
-                      : undefined
-                  }
+                  stats={stats.data}
+                  editor={editor}
                 />
-              </div>
+              ) : (
+                <div
+                  className={
+                    hasStep(shown.steps, ['if_else']) ? 'mx-auto max-w-5xl' : 'mx-auto max-w-2xl'
+                  }
+                >
+                  <FlowSteps definition={shown} names={names} issues={issues} editor={editor} />
+                </div>
+              )}
             </section>
           )}
         </TabsContent>

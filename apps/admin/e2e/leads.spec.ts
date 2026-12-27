@@ -335,7 +335,7 @@ test('a lead is assigned, noted and given a task, which then shows in My tasks',
   await expect(page.getByRole('region', { name: /Tasks/ })).toContainText('Book the installer');
 
   await page.getByRole('link', { name: 'My tasks' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'My tasks' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Whose tasks' })).toBeVisible();
   const installTask = page.getByText('Confirm the install window');
   await expect(installTask).toBeVisible();
   const overdue = page.locator('summary').filter({ hasText: 'Overdue' });
@@ -359,7 +359,7 @@ test('the Tasks board moves tasks by status and by date, and remembers the layou
 }) => {
   const errors = trackErrors(page);
   await page.goto('/w/canadawide/tasks');
-  await expect(page.getByRole('heading', { level: 1, name: 'My tasks' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Whose tasks' })).toBeVisible();
   await page.getByRole('button', { name: 'Board', exact: true }).click();
   const byStatus = page.getByRole('region', { name: 'Tasks board by status' });
   await expect(byStatus).toBeVisible();
@@ -407,7 +407,7 @@ test('the Tasks board moves tasks by status and by date, and remembers the layou
 test('a plain task is made on the Tasks page and moved across the board', async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto('/w/canadawide/tasks');
-  await expect(page.getByRole('heading', { level: 1, name: 'My tasks' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Whose tasks' })).toBeVisible();
   await page.getByRole('button', { name: 'Add task', exact: true }).click();
   const form = page.getByRole('form', { name: 'New task' });
   const title = 'Order SIM stock for the shop';
@@ -428,6 +428,16 @@ test('a plain task is made on the Tasks page and moved across the board', async 
   await page.getByRole('menuitem', { name: 'In progress' }).click();
   await expect(statusColumn('In progress')).toContainText(title);
   await page.getByRole('button', { name: `Move “${title}”` }).click();
+  await page.getByRole('menuitem', { name: 'Backlog', exact: true }).click();
+  await expect(statusColumn('Backlog')).toContainText(title);
+  await page.reload();
+  await expect(statusColumn('Backlog')).toContainText(title);
+
+  await statusColumn('Backlog').getByText(title, { exact: true }).dragTo(statusColumn('In review'));
+  await expect(statusColumn('In review')).toContainText(title);
+  await page.reload();
+  await expect(statusColumn('In review')).toContainText(title);
+  await page.getByRole('button', { name: `Move “${title}”` }).click();
   await page.getByRole('menuitem', { name: 'Done' }).click();
   await expect(statusColumn('Done')).toContainText(title);
   // Saved, not only shown: a reload reads it back from the backend.
@@ -440,7 +450,7 @@ test('a plain task is made on the Tasks page and moved across the board', async 
 test('the composer adds a plain task and a lead task, one after another', async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto('/w/canadawide/tasks');
-  await expect(page.getByRole('heading', { level: 1, name: 'My tasks' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Whose tasks' })).toBeVisible();
   // The C key opens the composer, with the cursor in the task name (once the page may add).
   await expect(page.getByRole('button', { name: 'Add task', exact: true })).toBeVisible();
   await page.keyboard.press('c');
@@ -805,7 +815,7 @@ test('a plan is added, an order is marked paid, filtered on, archived and restor
   await page.getByRole('button', { name: 'Add SIM order plan' }).click();
   const addPlan = page.getByRole('dialog', { name: 'Add plan' });
   await addPlan.getByLabel('Name').fill('Chatr 25GB');
-  await addPlan.getByLabel('Price (CAD)').fill('35');
+  await addPlan.getByLabel('Price').fill('35');
   await expect(addPlan.getByLabel('Billing period')).toHaveValue('month');
   await addPlan.getByRole('checkbox', { name: 'Payment required' }).click();
   await expect(addPlan.getByRole('checkbox', { name: 'Payment required' })).toBeChecked();
@@ -863,7 +873,9 @@ test('a plan is added, an order is marked paid, filtered on, archived and restor
   await expect(page.getByRole('link', { name: 'Nadia Khan' })).toHaveCount(0);
 
   await page.getByRole('tab', { name: /Archive\s*1/ }).click();
-  await expect(page).toHaveURL(/archived=1/);
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get('archived') === '1' && !url.searchParams.has('lead'),
+  );
   await page.getByRole('link', { name: 'Nadia Khan' }).click();
   await expect(panel.getByText(/This lead is archived \(since /)).toBeVisible();
   await panel.getByRole('button', { name: 'Restore' }).click();
@@ -1102,7 +1114,7 @@ test('an automation with a check and a wait is read on its page, turned on and r
   await row.getByRole('link', { name: 'Verified follow-up', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Verified follow-up' })).toBeVisible();
   const definition = page.getByRole('list', { name: 'What this automation does' });
-  await expect(definition.getByRole('region', { name: 'If yes' })).toBeVisible();
+  await expect(definition.getByRole('button', { name: /^If yes: / })).toBeVisible();
   const text = (await definition.textContent()) ?? '';
   let at = 0;
   for (const words of [
@@ -1208,13 +1220,15 @@ test('an automation with a check is built from scratch, turned on and its histor
 
   // It starts when a SIM order moves to Verified.
   const steps = page.getByRole('list', { name: 'What this automation does' });
-  await steps
+  await steps.getByRole('button', { name: /^Nothing chosen yet/ }).click();
+  const start = page.getByRole('complementary', { name: 'Start: settings' });
+  await start
     .getByRole('group', { name: 'When should it start?' })
     .getByRole('button', { name: /^A status changes/ })
     .click();
-  await steps.getByLabel('Which leads?').selectOption('sim_order');
-  await steps.getByLabel('To', { exact: true }).selectOption('verified');
-  await steps.getByRole('button', { name: 'Done', exact: true }).click();
+  await start.getByLabel('Which leads?').selectOption('sim_order');
+  await start.getByLabel('To', { exact: true }).selectOption('verified');
+  await start.getByRole('button', { name: 'Close settings' }).click();
 
   // A check on the plan (Rogers 60GB).
   const menu = page.getByRole('dialog', { name: 'What should happen?' });
@@ -1223,30 +1237,34 @@ test('an automation with a check is built from scratch, turned on and its histor
     await expect(menu).toHaveCount(1);
     await menu.getByRole('button', { name }).click();
   };
-  await steps.getByRole('button', { name: 'Add a step', exact: true }).click();
+  const settingsOf = (step: string) =>
+    page.getByRole('complementary', { name: `${step}: settings` });
+  await steps.getByRole('button', { name: 'Add a step here' }).click();
   await pick(/^Yes or no check/);
-  await steps.getByRole('button', { name: 'Add a condition' }).click();
-  await steps.getByLabel('Condition 1: what to check').selectOption('plan');
-  await steps
+  const check = settingsOf('Yes or no check');
+  await check.getByRole('button', { name: 'Add a condition' }).click();
+  await check.getByLabel('Condition 1: what to check').selectOption('plan');
+  await check
     .getByRole('group', { name: 'Condition 1: plans' })
     .getByText('Rogers 60GB', { exact: true })
     .click();
-  await steps.getByRole('button', { name: 'Done', exact: true }).click();
 
   // A step can go in before the check, and be deleted again.
   await steps.getByRole('button', { name: 'Add a step here' }).first().click();
-  await pick(/^Wait/);
-  await steps.getByRole('button', { name: 'Delete step' }).click();
+  await pick(/^Wait Hours/);
+  await settingsOf('Wait').getByRole('button', { name: 'Delete step' }).click();
 
   // Yes: the Information needed email. No: a task for the lead's owner.
-  const yes = steps.getByRole('region', { name: 'If yes' });
-  await yes.getByRole('button', { name: 'Add a step', exact: true }).click();
-  await pick(/^Email the customer/);
-  await yes.getByLabel('Which email?').selectOption('information_needed');
-  const no = steps.getByRole('region', { name: 'If no' });
-  await no.getByRole('button', { name: 'Add a step', exact: true }).click();
+  await steps.getByRole('button', { name: 'Add a step under “If yes”' }).click();
+  await pick(/^Send a saved email/);
+  await settingsOf('Send a saved email')
+    .getByLabel('Which email?')
+    .selectOption('information_needed');
+  await steps.getByRole('button', { name: 'Add a step under “If no”' }).click();
   await pick(/^Create a task/);
-  await no.getByLabel('What needs to be done?').fill('Verify Fido SIM for {first name}');
+  await settingsOf('Create a task')
+    .getByLabel('What needs to be done?')
+    .fill('Verify Fido SIM for {first name}');
 
   // It saves by itself; one button makes it live and starts it.
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
@@ -1352,7 +1370,11 @@ test('the redesigned workspace supports page finding, persistent themes and narr
   ];
   for (const { route, title } of pages) {
     await page.goto(`/w/getcanadasim/${route}`);
-    await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
+    if (route === 'tasks') {
+      await expect(page.getByRole('group', { name: 'Whose tasks' })).toBeVisible();
+    } else {
+      await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
+    }
     if (route === 'dashboard')
       await expect(page.getByRole('heading', { name: 'New orders', exact: true })).toBeVisible();
     if (route.startsWith('leads'))
@@ -1534,9 +1556,9 @@ test('lead panel tabs preserve drafts and work on desktop and mobile', async ({
   await expect(recordHeader.getByRole('button', { name: 'Copy info' })).toBeVisible();
   await expect(recordHeader.getByRole('button', { name: 'Archive', exact: true })).toBeVisible();
   await expect(recordHeader.getByRole('link', { name: 'Print delivery letter' })).toHaveCount(0);
-  // Docked: search and the list's menus step aside while the panel runs the full height.
-  await expect(page.getByRole('searchbox', { name: 'Search leads', exact: true })).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeHidden();
+  // The sheet leaves the table toolbar in place.
+  await expect(page.getByRole('searchbox', { name: 'Search leads', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath('design-inbox-with-panel-light.png'),
     animations: 'disabled',
@@ -1652,7 +1674,34 @@ test('lead panel tabs preserve drafts and work on desktop and mobile', async ({
   expect(errors).toEqual([]);
 });
 for (const layout of ['table', 'board']) {
-  test(`the lead slider and table resize smoothly in both directions (${layout})`, async ({
+  test(`assigning a lead updates the open ${layout} without closing its panel`, async ({
+    page,
+  }) => {
+    await page.goto(`/w/canadawide/leads?type=internet&layout=${layout}`);
+    const list = page.locator('[data-slot="lead-list"]');
+    const lead = list.getByRole('link', { name: 'Avery Example', exact: true });
+    const entry = list
+      .getByRole(layout === 'board' ? 'listitem' : 'row')
+      .filter({ has: page.getByRole('link', { name: 'Avery Example', exact: true }) });
+    await lead.click();
+    const panel = page.getByRole('complementary', { name: 'Lead', exact: true });
+    const assignee = panel.getByRole('combobox', { name: /^Assignee/ });
+    await expect(assignee).toBeEnabled();
+    const original = await assignee.inputValue();
+    const originalLabel = await assignee.locator('option:checked').textContent();
+
+    await assignee.selectOption({ label: 'Unassigned' });
+    await expect(entry).toContainText('Unassigned');
+    await assignee.selectOption({ label: 'Sam' });
+    await expect(entry).toContainText('Sam');
+    await expect(panel).toBeVisible();
+    await expect(page).toHaveURL(/lead=/);
+
+    await assignee.selectOption(original);
+    await expect(entry).toContainText(originalLabel?.replace(/ \(you\)$/, '') ?? 'Unassigned');
+  });
+
+  test(`the lead slider preserves the table and resizes the board smoothly (${layout})`, async ({
     page,
   }) => {
     const errors = trackErrors(page);
@@ -1660,7 +1709,10 @@ for (const layout of ['table', 'board']) {
     await page.goto(`/w/canadawide/leads?type=internet&layout=${layout}`);
     const list = page.locator('[data-slot="lead-list"]');
     await expect(page.getByRole('link', { name: 'Avery Example', exact: true })).toBeVisible();
-    const initialWidth = await list.evaluate((element) => element.getBoundingClientRect().width);
+    const initial = await list.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x, y, width, height };
+    });
 
     async function sampleResize(slot: Locator) {
       return slot.evaluate(async (element) => {
@@ -1684,14 +1736,15 @@ for (const layout of ['table', 'board']) {
         if (motions.length === 0) throw new Error('The panel has no resize transition');
         for (const motion of motions) motion.pause();
         const durations = motions.map((motion) => Number(motion.effect?.getTiming().duration));
-        const widths = [0, 0.5, 1].map((fraction) => {
+        const boxes = [0, 0.5, 1].map((fraction) => {
           motions.forEach((motion, index) => {
             motion.currentTime = (durations[index] ?? 0) * fraction;
           });
-          return listElement.getBoundingClientRect().width;
+          const { x, y, width, height } = listElement.getBoundingClientRect();
+          return { x, y, width, height };
         });
         for (const motion of motions) motion.finish();
-        return { durations, widths };
+        return { durations, boxes };
       });
     }
 
@@ -1701,21 +1754,27 @@ for (const layout of ['table', 'board']) {
       const opening = await sampleResize(slot);
       expect(opening.durations.length, `Opening ${cycle + 1} has transitions`).toBeGreaterThan(0);
       expect(opening.durations.every((duration) => duration >= 350)).toBe(true);
-      expect(opening.widths[0], `Opening ${cycle + 1} narrows the table`).toBeGreaterThan(
-        opening.widths[1] ?? 0,
-      );
-      expect(opening.widths[1]).toBeGreaterThan(opening.widths[2] ?? 0);
-      expect(opening.widths[0]).toBeCloseTo(initialWidth, 0);
+      if (layout === 'table') {
+        expect(opening.boxes).toEqual([initial, initial, initial]);
+      } else {
+        expect(opening.boxes[0]?.width).toBeCloseTo(initial.width, 0);
+        expect(opening.boxes[0]?.width).toBeGreaterThan(opening.boxes[1]?.width ?? 0);
+        expect(opening.boxes[1]?.width).toBeGreaterThan(opening.boxes[2]?.width ?? 0);
+      }
       await expect(page.getByRole('heading', { name: 'Avery Example', exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Close panel' }).click();
       const closing = await sampleResize(slot);
       expect(closing.durations.every((duration) => duration >= 300)).toBe(true);
-      expect(closing.widths[0]).toBeLessThan(closing.widths[1] ?? Infinity);
-      expect(closing.widths[1]).toBeLessThan(closing.widths[2] ?? Infinity);
+      if (layout === 'table') {
+        expect(closing.boxes).toEqual([initial, initial, initial]);
+      } else {
+        expect(closing.boxes[0]?.width).toBeLessThan(closing.boxes[1]?.width ?? Infinity);
+        expect(closing.boxes[1]?.width).toBeLessThan(closing.boxes[2]?.width ?? Infinity);
+      }
       await expect(page).not.toHaveURL(/lead=/);
       await expect(slot).toHaveCount(0);
       expect(await list.evaluate((element) => element.getBoundingClientRect().width)).toBeCloseTo(
-        initialWidth,
+        initial.width,
         0,
       );
     }

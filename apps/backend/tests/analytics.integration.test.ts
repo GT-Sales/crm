@@ -19,6 +19,9 @@ const PLAN_PERCENT = '76000000-0000-4000-8000-000000000b01';
 const PLAN_FIXED = '76000000-0000-4000-8000-000000000b02';
 const PLAN_NONE = '76000000-0000-4000-8000-000000000b03';
 
+const MIXED_SITE = '16000000-0000-4000-8000-000000000b03';
+const PLAN_USD = '76000000-0000-4000-8000-000000000b04';
+
 const DAY = 86_400_000;
 const day = (offset: number) => new Date(Date.now() + offset * DAY).toISOString().slice(0, 10);
 /** The ten days ending today; the previous range is the ten before. */
@@ -322,6 +325,50 @@ databaseTest('the analytics dashboard (analytics store)', () => {
     expect(figures.commissionTrend?.find((entry) => entry.bucket === day(-1))?.earnedMinor).toBe(
       1000,
     );
+  });
+
+  test('never adds two currencies together', async () => {
+    // A site that sold in Canadian dollars and then moved its plan to US dollars.
+    await admin`delete from app.workspaces where id = ${MIXED_SITE}`;
+    await admin`insert into app.workspaces (id, slug, name) values (${MIXED_SITE}, 'analytics-b03', 'b03')`;
+    await admin`
+      insert into app.plans (
+        id, workspace_id, lead_type, name, price_minor, currency, billing_period, payment_required,
+        custom_values, commission_type, commission_rate_bps, commission_minor
+      ) values
+        (${PLAN_USD}, ${MIXED_SITE}, 'sim_order', 'US 50', 5000, 'USD', 'month', true,
+          '{}'::jsonb, 'fixed', null, 700)
+    `;
+    const percent = { type: 'percent', rateBps: 1000 };
+    const sold = (order: unknown, daysAgo = 1, stage = 'completed') =>
+      lead({ workspaceId: MIXED_SITE, daysAgo, stage, order });
+    // Frozen in each currency: CAD 5.00 and USD 5.00.
+    await sold({ planId: PLAN_USD, plan: snapshot(PLAN_USD, percent) });
+    await sold({ planId: PLAN_USD, plan: { ...snapshot(PLAN_USD, percent), currency: 'USD' } });
+    // A CAD copy with no commission on it takes the plan's fixed USD 7.00: US dollars.
+    await sold({ planId: PLAN_USD, plan: snapshot(PLAN_USD) });
+    // Open with no copy: the plan's own USD 7.00 is expected.
+    await sold({ planId: PLAN_USD }, 1, 'pending');
+    // The range before: USD 5.00.
+    await sold({ planId: PLAN_USD, plan: { ...snapshot(PLAN_USD, percent), currency: 'USD' } }, 12);
+
+    const figures = await analytics({ workspaceId: MIXED_SITE });
+    expect(figures.commission).toMatchObject({
+      earnedMinor: { current: 500, previous: 0 },
+      expectedMinor: 0,
+      byCurrency: [
+        { currency: 'CAD', earnedMinor: { current: 500, previous: 0 }, expectedMinor: 0 },
+        { currency: 'USD', earnedMinor: { current: 1200, previous: 500 }, expectedMinor: 700 },
+      ],
+    });
+    expect(figures.commissionTrend?.find((entry) => entry.bucket === day(-1))).toEqual({
+      bucket: day(-1),
+      earnedMinor: 500,
+      byCurrency: [
+        { currency: 'CAD', earnedMinor: 500 },
+        { currency: 'USD', earnedMinor: 1200 },
+      ],
+    });
   });
 
   test('resolves plans by frozen copy, link and website slug; unmatched slugs count apart', async () => {

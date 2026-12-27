@@ -235,6 +235,29 @@ export const listFlowRunsResponseSchema = z.object({
 });
 export type ListFlowRunsResponse = z.infer<typeof listFlowRunsResponseSchema>;
 
+/**
+ * `GET …/automations/:key/stats`: how far leads got, a line for each step that
+ * was reached, over every version. A step keeps its id when it is edited.
+ */
+export const flowStatsResponseSchema = z.object({
+  /** Runs that got past the start's own condition. */
+  started: z.int().min(0),
+  steps: z
+    .array(
+      z.object({
+        stepId: z.string(),
+        done: z.int().min(0),
+        /** Leads standing at this step now. */
+        waiting: z.int().min(0),
+        /** Skipped or failed. */
+        missed: z.int().min(0),
+      }),
+    )
+    .max(2000),
+  requestId: requestIdSchema,
+});
+export type FlowStatsResponse = z.infer<typeof flowStatsResponseSchema>;
+
 export const flowRunResponseSchema = z.object({ run: flowRunSchema, requestId: requestIdSchema });
 export type FlowRunResponse = z.infer<typeof flowRunResponseSchema>;
 
@@ -335,6 +358,11 @@ export const flowCatalogResponseSchema = z.object({
     .array(connectionSchema.pick({ id: true, name: true, format: true, lastErrorCode: true }))
     .max(CONNECTION_MAX)
     .nullable()
+    .optional(),
+  /** The site's campaigns, for a step that moves a lead to one; absent from an older backend. */
+  campaigns: z
+    .array(z.object({ key: automationKeySchema, name: z.string().min(1).max(80) }))
+    .max(AUTOMATION_MAX_FLOWS)
     .optional(),
   requestId: requestIdSchema,
 });

@@ -66,7 +66,11 @@ export interface EmailMessage {
   /** Present for lead-scoped templates (e.g. abandoned-form marketing). */
   leadId?: string;
   reference?: string;
-  /** Required only for the marketing template; a one-click, no-login unsubscribe URL. */
+  /**
+   * A one-click, no-login unsubscribe URL, on commercial mail only. The mail's
+   * own text carries it too; an adapter adds the headers mail apps read
+   * (RFC 2369 and RFC 8058).
+   */
   unsubscribeUrl?: string;
   /** Small, bounded template variables. Never raw documents or full personal payloads. */
   variables?: Readonly<Record<string, string>>;
@@ -211,6 +215,14 @@ export class ResendEmailAdapter implements EmailAdapter {
           text,
           html,
           tags: [{ name: 'cp_message_id', value: message.messageId }],
+          ...(message.unsubscribeUrl
+            ? {
+                headers: {
+                  'List-Unsubscribe': `<${message.unsubscribeUrl}>`,
+                  'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+                },
+              }
+            : {}),
         }),
       });
       // A 429 is a refusal before anything was accepted: safe to send again.

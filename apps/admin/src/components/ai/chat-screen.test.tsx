@@ -1465,7 +1465,10 @@ describe('Ask AI full page: review findings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await within(thread).findByText('Six.');
     const retried = mocks.askAiAssistant.mock.calls[1]?.[2];
-    expect(window.location.pathname).toBe(`${BASE}/${retried?.conversationId}`);
+    // The address follows in an effect, which can run just after the text shows.
+    await waitFor(() =>
+      expect(window.location.pathname).toBe(`${BASE}/${retried?.conversationId}`),
+    );
     expect(within(thread).getAllByText('Count the leads')).toHaveLength(1);
     // The same thread throughout: no remount, no flash.
     expect(screen.getByRole('log', { name: 'Conversation' })).toBe(thread);
@@ -1613,7 +1616,7 @@ describe('Ask AI full page: the address and the open conversation agree', () => 
     fireEvent.keyDown(composer(), { key: 'Enter' });
     await screen.findByText('Fresh answer');
     const created = mocks.askAiAssistant.mock.calls[0]?.[2]?.conversationId;
-    expect(window.location.pathname).toBe(`${BASE}/${created}`);
+    await waitFor(() => expect(window.location.pathname).toBe(`${BASE}/${created}`));
     // The router rewrites the address it last committed, then catches up.
     show(`${BASE}/${id(1)}`);
     catchUp();

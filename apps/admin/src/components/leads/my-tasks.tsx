@@ -47,7 +47,6 @@ import { assigneeName } from '../../lib/people';
 import { useLeadWorkspace } from './use-lead-workspace';
 import { useStoredChoice } from './view-preferences';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
-import { PageHeader } from '../page-header';
 import { EmptyState } from '../affect/empty-state-clean';
 import { Kbd } from '../affect/kbd-clean';
 import { Count } from './inbox-controls';
@@ -96,7 +95,7 @@ function Segmented<T extends string>({
     <div
       role="group"
       aria-label={label}
-      className="inline-flex flex-wrap rounded-lg border bg-card p-0.5 text-[13px]"
+      className="inline-flex flex-wrap items-center gap-0.5 rounded-lg border bg-muted/40 p-0.5 text-xs"
     >
       {options.map(([option, text]) => (
         <button
@@ -105,10 +104,10 @@ function Segmented<T extends string>({
           aria-pressed={value === option}
           onClick={() => onChange(option)}
           className={cn(
-            'rounded px-2.5 py-1',
+            'rounded-md px-2.5 py-1.5 font-medium',
             value === option
-              ? 'bg-primary/10 text-primary'
-              : 'text-muted-foreground hover:bg-muted',
+              ? 'bg-accent text-accent-foreground'
+              : 'text-muted-foreground hover:bg-muted hover:text-foreground',
           )}
         >
           {text}
@@ -151,7 +150,7 @@ function appendPage(
 }
 
 /**
- * "My tasks": the active (to do and in progress) tasks assigned to the
+ * "My tasks": the unfinished tasks assigned to the
  * viewer on this site, the unassigned ones for picking up work, or the whole
  * team's: tasks on leads and plain tasks (no lead), which this page asks for
  * with `plain: 'include'`. As a list, by due date; as a board (`TasksBoard`),
@@ -398,19 +397,29 @@ export function MyTasks({ workspaceSlug }: { workspaceSlug: string }) {
     ? Math.max(0, tasks.data.page.total - pagesLoaded.current * ACTIVE_PAGE_SIZE)
     : 0;
 
-  /** The next page of active tasks, put on the end of the list and the board. */
+  /**
+   * The next page of active tasks, put on the end of the list and the board.
+   * The pages before it are read again: a task done, moved to another day or
+   * given away since (here or by a teammate) shifts the ones behind it, and
+   * the next page alone would skip the task that slid into an earlier one.
+   */
   async function loadMore() {
     if (!loadPage || loadingMore) return;
     const from = loadPage;
-    const page = pagesLoaded.current + 1;
+    const last = pagesLoaded.current + 1;
     setLoadingMore(true);
     setMessage(undefined);
     try {
-      const next = await from(page);
-      // The scope changed while this page was on its way: it belongs to another list.
-      if (from !== loadPageRef.current) return;
-      pagesLoaded.current = page;
-      tasks.mutate((current) => appendPage(current, next));
+      const pages: ListWorkspaceTasksResponse[] = [];
+      for (let page = 1; page <= last; page += 1) {
+        const next = await from(page);
+        // The scope changed while this page was on its way: it belongs to another list.
+        if (from !== loadPageRef.current) return;
+        pages.push(next);
+        if (!hasMorePages(next, page)) break;
+      }
+      pagesLoaded.current = pages.length;
+      tasks.mutate((current) => pages.reduce(appendPage, current));
     } catch (error) {
       if (from === loadPageRef.current) setMessage(describeError(error, 'load more tasks'));
     } finally {
@@ -489,59 +498,56 @@ export function MyTasks({ workspaceSlug }: { workspaceSlug: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader
-        title="My tasks"
-        description="Follow-ups on this site’s leads and tasks with no lead, soonest first."
-        actions={
-          <>
-            {canWrite ? (
-              <Button
-                ref={addButton}
-                type="button"
-                size="sm"
-                aria-keyshortcuts="C"
-                onClick={() => openComposer('top')}
-              >
-                <PlusIcon className="size-4" aria-hidden="true" />
-                Add task
-                <span className="hidden sm:inline-flex">
-                  <Kbd keys="C" aria-hidden="true" />
-                </span>
-              </Button>
-            ) : null}
-            <Segmented<Scope>
-              label="Whose tasks"
-              value={scope}
-              onChange={setScope}
+      <h1 className="sr-only">My tasks</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+        <Segmented<Scope>
+          label="Whose tasks"
+          value={scope}
+          onChange={setScope}
+          options={[
+            ['me', 'Assigned to me'],
+            ['none', 'Unassigned'],
+            ['all', 'Everyone'],
+          ]}
+        />
+        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+          {view === 'board' ? (
+            <Segmented<BoardGroupBy>
+              label="Group by"
+              value={groupBy}
+              onChange={setGroupBy}
               options={[
-                ['me', 'Assigned to me'],
-                ['none', 'Unassigned'],
-                ['all', 'Everyone'],
+                ['status', 'Status'],
+                ['date', 'Date'],
               ]}
             />
-            <Segmented<View>
-              label="View"
-              value={view}
-              onChange={setView}
-              options={[
-                ['list', 'List'],
-                ['board', 'Board'],
-              ]}
-            />
-            {view === 'board' ? (
-              <Segmented<BoardGroupBy>
-                label="Group by"
-                value={groupBy}
-                onChange={setGroupBy}
-                options={[
-                  ['status', 'Status'],
-                  ['date', 'Date'],
-                ]}
-              />
-            ) : null}
-          </>
-        }
-      />
+          ) : null}
+          <Segmented<View>
+            label="View"
+            value={view}
+            onChange={setView}
+            options={[
+              ['list', 'List'],
+              ['board', 'Board'],
+            ]}
+          />
+          {canWrite ? (
+            <Button
+              ref={addButton}
+              type="button"
+              size="sm"
+              aria-keyshortcuts="C"
+              onClick={() => openComposer('top')}
+            >
+              <PlusIcon className="size-4" aria-hidden="true" />
+              Add task
+              <span className="hidden sm:inline-flex">
+                <Kbd keys="C" aria-hidden="true" />
+              </span>
+            </Button>
+          ) : null}
+        </div>
+      </div>
 
       {canWrite && composer === 'top' ? composerFor('top') : null}
 
@@ -569,9 +575,7 @@ export function MyTasks({ workspaceSlug }: { workspaceSlug: string }) {
               Your role can read these tasks but not change them.
             </p>
           ) : boardTasks.length > 0 ? (
-            <p className="text-xs text-muted-foreground">
-              Drag cards to move them, or use a card’s menu.
-            </p>
+            <p className="sr-only">Drag cards to move them, or use a card’s menu.</p>
           ) : null}
           {notLoaded > 0 ? (
             <p className="text-sm text-muted-foreground" aria-live="polite">

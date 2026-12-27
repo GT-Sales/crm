@@ -38,6 +38,7 @@ export const mailboxItemSchema = z.object({
   viaAi: z.literal(true).optional(),
   automation: automationKeySchema.optional(),
   automationName: z.string().min(1).max(80).optional(),
+  appName: z.string().min(1).max(80).optional(),
   template: emailTemplateKeySchema.optional(),
   templateName: z.string().min(1).max(80).optional(),
   /** Absent on mails queued before the CRM kept what it sent. */

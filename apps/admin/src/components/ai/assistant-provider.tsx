@@ -2225,7 +2225,7 @@ export function AssistantProvider({
             workspace.id,
             draft.kind === 'task_update'
               ? (action.proposal.taskUpdateContext?.leadId ?? null)
-              : draft.kind === 'automation_off'
+              : draft.kind === 'automation_off' || draft.kind === 'automation_on'
                 ? null
                 : (draft.leadId ?? null),
           );

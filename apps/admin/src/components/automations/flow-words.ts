@@ -1,4 +1,5 @@
 import {
+  type CampaignRules,
   automationReasonSchema,
   builtInFlowName,
   emailTemplateLabel,
@@ -41,6 +42,7 @@ export interface FlowNames {
   plan(id: string): string;
   /** An app leads are sent to. */
   connection(id: string): string;
+  campaign(key: string): string;
   property(key: string): string;
   /** A choice property's option label, else the value. */
   option(key: string, value: string): string;
@@ -60,7 +62,7 @@ const TYPE_NOUNS: Readonly<Record<string, string>> = {
 export function namesFromCatalog(
   catalog: Pick<
     FlowCatalogResponse,
-    'leadTypes' | 'templates' | 'members' | 'plans' | 'properties' | 'connections'
+    'leadTypes' | 'templates' | 'members' | 'plans' | 'properties' | 'connections' | 'campaigns'
   >,
 ): FlowNames {
   const types = new Map(catalog.leadTypes.map((type) => [type.key, type]));
@@ -68,6 +70,7 @@ export function namesFromCatalog(
   const members = new Map(catalog.members.map((member) => [member.actorId, member.displayName]));
   const plans = new Map(catalog.plans.map((plan) => [plan.id, plan.name]));
   const connections = new Map((catalog.connections ?? []).map((app) => [app.id, app.name]));
+  const campaigns = new Map((catalog.campaigns ?? []).map((entry) => [entry.key, entry.name]));
   const properties = new Map(catalog.properties.map((property) => [property.key, property]));
   return {
     leadType: (key) => types.get(key)?.label ?? key,
@@ -84,6 +87,7 @@ export function namesFromCatalog(
     member: (actorId) => members.get(actorId) ?? 'a former teammate',
     plan: (id) => plans.get(id) ?? 'a plan no longer on this site',
     connection: (id) => connections.get(id) ?? 'an app no longer connected',
+    campaign: (key) => campaigns.get(key) ?? 'a campaign no longer on this site',
     property: (key) => properties.get(key)?.label ?? key,
     option: (key, value) =>
       properties.get(key)?.options?.find((option) => option.value === value)?.label ?? value,
@@ -146,6 +150,21 @@ export function durationText(duration: Duration): string {
   return `${duration.amount} ${unit}${duration.amount === 1 ? '' : 's'}`;
 }
 
+/** "9 AM", "2 PM", "midnight". */
+export function hourText(hour: number): string {
+  if (hour === 0 || hour === 24) return 'midnight';
+  if (hour === 12) return 'noon';
+  return hour < 12 ? `${hour} AM` : `${hour - 12} PM`;
+}
+
+/** "the day before the Delivery date", "on the Delivery date", "3 days after the Delivery date". */
+export function dateOffsetText(days: number, label: string): string {
+  if (days === 0) return `on the ${label}`;
+  const amount = Math.abs(days);
+  const when = days < 0 ? 'before' : 'after';
+  return amount === 1 ? `the day ${when} the ${label}` : `${amount} days ${when} the ${label}`;
+}
+
 /** When the automation runs, as the start of a sentence: "When a SIM order moves to Delivered". */
 export function describeTrigger(trigger: FlowTrigger | FlowDraftTrigger, names: FlowNames): string {
   switch (trigger.kind) {
@@ -180,6 +199,24 @@ export function describeTrigger(trigger: FlowTrigger | FlowDraftTrigger, names: 
     case 'after_submitted': {
       const after = trigger.after === null ? 'Some time' : capitalize(durationText(trigger.after));
       return `${after} after ${typesInWords(trigger.leadTypes, names)} comes in`;
+    }
+    case 'campaign_picked':
+      return `When someone picks this campaign for ${typesInWords(trigger.leadTypes, names)}`;
+    case 'customer_replied':
+      return `When the customer of ${typesInWords(trigger.leadTypes, names)} replies to an email`;
+    case 'property_changed': {
+      const label = trigger.key === null ? 'a detail' : names.property(trigger.key);
+      const lead = typesInWords(trigger.leadTypes, names);
+      return trigger.key === null || trigger.value === null
+        ? `When ${label} is filled in or changed on ${lead}`
+        : `When ${label} becomes ${propertyValueText(trigger.key, trigger.value, names)} on ${lead}`;
+    }
+    case 'date_near': {
+      const label = trigger.key === null ? 'date you choose' : names.property(trigger.key);
+      return `${capitalize(dateOffsetText(trigger.days, label))} of ${typesInWords(
+        trigger.leadTypes,
+        names,
+      )}, at ${hourText(trigger.hour)}`;
     }
   }
 }
@@ -272,6 +309,24 @@ function dueText(dueInDays: number | null): string {
 /** One step as a sentence: "Send the Dispatched email", "Wait 2 days". */
 export function describeStep(step: FlowStep | FlowDraftStep, names: FlowNames): string {
   switch (step.kind) {
+    case 'write_email':
+      return step.subject ? `Send the email “${step.subject}”` : 'Send the customer an email';
+    case 'wait_until':
+      return `Wait until ${dateOffsetText(
+        step.days,
+        step.key === null ? 'date you choose' : names.property(step.key),
+      )}, ${hourText(step.hour)}`;
+    case 'wait_for':
+      return step.keys.length === 0
+        ? 'Wait until a detail is filled in'
+        : `Wait until ${joined(step.keys.map(names.property), 'or')} is filled in, ${durationText({
+            amount: step.maxDays,
+            unit: 'days',
+          })} at most`;
+    case 'move_campaign':
+      return step.flowKey === null
+        ? 'Move the lead to another campaign'
+        : `Move the lead to the campaign “${names.campaign(step.flowKey)}”`;
     case 'send_email':
       if (step.template === null) return 'Send the customer an email';
       return isSiteTemplateKey(step.template)
@@ -331,13 +386,17 @@ export function describeStep(step: FlowStep | FlowDraftStep, names: FlowNames): 
 
 /** What each step does, as the step picker and each step's card name it. */
 const STEP_KIND_NAMES: Readonly<Record<FlowStepKind, string>> = {
-  send_email: 'Email the customer',
+  write_email: 'Write an email',
+  send_email: 'Send a saved email',
   notify_staff: 'Email the team',
   create_task: 'Create a task',
   assign_lead: 'Assign the lead',
   update_lead: 'Update the lead',
   send_data: 'Send to another app',
   wait: 'Wait',
+  wait_until: 'Wait for a date',
+  wait_for: 'Wait for a detail',
+  move_campaign: 'Move to another campaign',
   if_else: 'Yes or no check',
 };
 
@@ -378,6 +437,19 @@ const REASONS: Readonly<Record<AutomationReason, string>> = {
   run_limit_reached: 'it already ran several times for this lead today',
   activator_unavailable: 'the person who made it live has left this website; make it live again',
   work_overdue: 'it is running late',
+  customer_replied: 'the customer replied',
+  status_changed: 'the lead’s status changed',
+  goal_reached: 'the lead reached the goal',
+  unsubscribed: 'the customer no longer wants these emails',
+  address_blocked: 'the customer’s address does not accept email',
+  removed_by_staff: 'someone took the lead out',
+  switched_campaign: 'the lead moved to another campaign',
+  in_other_campaign: 'the lead is already in another campaign',
+  already_in_campaign: 'the lead was in this campaign before',
+  campaign_unavailable: 'uses a campaign that is not on this website',
+  no_unsubscribe_link: 'the CRM could not add an unsubscribe link',
+  date_passed: 'the date had already passed',
+  date_missing: 'the date is not filled in',
 };
 
 /** Why a run or a step stopped: "uses a status that does not fit this lead type (paid)". */
@@ -493,13 +565,17 @@ export function customerEmails(
   names: FlowNames,
 ): string[] {
   const found = steps.flatMap((step) =>
-    step.kind === 'send_email'
-      ? step.template
-        ? [names.template(step.template)]
+    step.kind === 'write_email'
+      ? step.subject
+        ? [step.subject]
         : []
-      : step.kind === 'if_else'
-        ? customerEmails([...step.then, ...step.else], names)
-        : [],
+      : step.kind === 'send_email'
+        ? step.template
+          ? [names.template(step.template)]
+          : []
+        : step.kind === 'if_else'
+          ? customerEmails([...step.then, ...step.else], names)
+          : [],
   );
   return [...new Set(found)];
 }
@@ -524,9 +600,33 @@ export function testStepOutcomeText(step: FlowStepRun): string {
   if (step.outcome !== 'done') return stepOutcomeText(step);
   if (step.stepKind === 'if_else')
     return step.branch === null ? 'Checked' : `The answer was ${step.branch}`;
-  if (step.stepKind === 'send_email')
+  if (step.stepKind === 'send_email' || step.stepKind === 'write_email')
     return step.detail === 'Simulated; no email queued'
       ? 'Would be sent'
       : 'Test email on its way to you';
-  return step.stepKind === 'wait' ? 'Would wait' : 'Would happen';
+  return step.stepKind === 'wait' || step.stepKind === 'wait_until' || step.stepKind === 'wait_for'
+    ? 'Would wait'
+    : 'Would happen';
+}
+
+/** When a campaign ends by itself for a lead, in one sentence. */
+export function campaignRulesText(
+  rules: CampaignRules,
+  names: FlowNames,
+  leadType: string | undefined,
+): string {
+  const ends = [
+    ...(rules.stopOnReply ? ['the customer replies'] : []),
+    'they unsubscribe',
+    ...(rules.stopOnStatusChange ? ['the status changes'] : []),
+    ...(rules.goalStages.length > 0 && !rules.stopOnStatusChange
+      ? [
+          `the lead is ${joined(
+            rules.goalStages.map((stage) => names.stage(leadType ?? '', stage)),
+            'or',
+          )}`,
+        ]
+      : []),
+  ];
+  return `Campaign: stops when ${joined(ends, 'or')}`;
 }

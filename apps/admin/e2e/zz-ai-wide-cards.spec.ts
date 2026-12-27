@@ -575,7 +575,7 @@ test('archive and restore are cards that say what else happens', async ({ page, 
   await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
 });
 
-test('the owner can switch an automation off with a card; a member without integration access is not offered it', async ({
+test('the owner can switch an automation off and on with a card; a member without integration access is not offered it', async ({
   page,
   request,
   browser,
@@ -605,9 +605,7 @@ test('the owner can switch an automation off with a card; a member without integ
   await expect(
     card.getByRole('heading', { name: 'Switch off “Verified follow-up”' }),
   ).toBeVisible();
-  await expect(
-    card.getByText(/Switching it on again is done on the Automations page/),
-  ).toBeVisible();
+  await expect(card.getByText(/Leads in it stop where they are/)).toBeVisible();
   await expect(card.getByRole('link', { name: 'View automation' })).toBeVisible();
   expect(await enabledOf(SIM, flow.key)).toBe(true);
   await confirmButton(card).click();
@@ -619,6 +617,24 @@ test('the owner can switch an automation off with a card; a member without integ
     'It does nothing until you turn it on.',
   );
 
+  // And on again, with a card of its own: nothing happens before the owner confirms.
+  await openAsk(page, 'getcanadasim');
+  await ask(page, `Switch on the automation ${flow.key}`);
+  const onCard = page.getByRole('region', { name: 'Confirm automation switch-on' });
+  await expect(onCard.getByRole('heading', { name: 'Turn on “Verified follow-up”' })).toBeVisible();
+  expect(await enabledOf(SIM, flow.key)).toBe(false);
+  await confirmButton(onCard).click();
+  await expect(onCard.getByText('Automation is on.', { exact: true })).toBeVisible();
+  expect(await enabledOf(SIM, flow.key)).toBe(true);
+  const after = flowDetailResponseSchema.parse(
+    (await staff(request, 'GET', SIM, `/automations/${flow.key}`)).json,
+  );
+  await staff(request, 'PUT', SIM, `/automations/${flow.key}`, {
+    enabled: false,
+    expectedRevision: after.revision,
+  });
+  expect(await enabledOf(SIM, flow.key)).toBe(false);
+
   // Sam (an Agent, no integration access): the capabilities and the app offer no such card.
   const cardActions = async (bearer: string) =>
     aiCapabilitiesResponseSchema.parse(
@@ -628,9 +644,12 @@ test('the owner can switch an automation off with a card; a member without integ
         })
       ).json(),
     ).cardActions ?? [];
-  expect(await cardActions(OWNER)).toContain('automation_off');
+  expect(await cardActions(OWNER)).toEqual(
+    expect.arrayContaining(['automation_off', 'automation_on']),
+  );
   const samCards = await cardActions(SAM);
   expect(samCards).not.toContain('automation_off');
+  expect(samCards).not.toContain('automation_on');
   expect(samCards).toContain('lead_edit');
   const samContext = await browser.newContext({ baseURL: LEAD_JOURNEYS_URL });
   const samPage = await samContext.newPage();
@@ -788,4 +807,47 @@ test('wider reads: a lead’s timeline and documents, inbox counters and plans c
   // The answer shown to the person is the same text: no contact detail on screen.
   const shown = (await page.locator('pre').last().innerText()).replace(/\s+/g, ' ');
   expectNoContactDetails(shown);
+});
+
+test('a campaign made from a template is turned on, given to a lead, seen on Campaigns and stopped', async ({
+  page,
+  request,
+}) => {
+  const name = `Campaign ${run}`;
+  const id = await makeLead({ request, site: 'cw', name, stage: 'qualified' });
+  await page.goto('/w/canadawide/automations/templates');
+  await page.getByRole('button', { name: /^Didn’t answer/ }).click();
+  await expect(page).toHaveURL(/\/automations\/flow_[a-z0-9_]+$/i);
+  const created = page.url();
+  const status = page.getByRole('region', { name: 'Status' });
+  try {
+    await status.getByRole('button', { name: 'Turn on' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Turn on' }).click();
+    await expect(status).toContainText('It runs by itself.');
+
+    // Turned on, it starts for nobody by itself: staff pick it on the lead.
+    await page.goto(`/w/canadawide/leads/${id}`);
+    const picker = page.getByRole('combobox', { name: 'Campaign' });
+    await expect(picker).toHaveValue('');
+    await picker.selectOption({ label: 'Didn’t answer' });
+    const start = page.getByRole('dialog', { name: 'Start “Didn’t answer” for this lead?' });
+    await start.getByRole('button', { name: 'Start' }).click();
+    await expect(start).toHaveCount(0);
+    await expect(picker.locator('option:checked')).toHaveText('Didn’t answer');
+
+    await page.goto('/w/canadawide/automations/campaigns');
+    const people = page.getByRole('region', { name: 'Who is in a campaign' });
+    await people.getByRole('combobox', { name: 'Campaign' }).selectOption('Didn’t answer');
+    await expect(people.getByRole('link', { name })).toBeVisible();
+    await people.getByRole('button', { name: `Take ${name} out` }).click();
+    await expect(people.getByRole('link', { name })).toHaveCount(0);
+    await people.getByRole('combobox', { name: 'Show' }).selectOption('Stopped');
+    await expect(people.getByRole('link', { name })).toBeVisible();
+  } finally {
+    await page.goto(created);
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Archive' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Archive', exact: true }).click();
+    await expect(page).toHaveURL(/\/automations(\/campaigns)?$/);
+  }
 });

@@ -185,12 +185,12 @@ describe('LeadExportDialog', () => {
     expect(screen.queryByRole('checkbox', { name: 'Passport number' })).toBeNull();
     expect(screen.queryByRole('checkbox', { name: 'Hidden one' })).toBeNull();
     expect(screen.queryByRole('checkbox', { name: 'Date of birth' })).toBeNull();
-    expect(box('Commission (CAD)')).toBeTruthy();
+    expect(box('Commission')).toBeTruthy();
     unmount();
 
     show({ access: { contacts: true, revenue: false } });
-    expect(screen.queryByRole('checkbox', { name: 'Commission (CAD)' })).toBeNull();
-    expect(box('Plan price (CAD)')).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: 'Commission' })).toBeNull();
+    expect(box('Plan price')).toBeTruthy();
   });
 
   it('offers someone without contact access only what the list shows them', () => {
@@ -359,7 +359,7 @@ describe('LeadExportDialog', () => {
     );
     show({ access: { contacts: true, revenue: false } });
     expect(isOn('Courier')).toBe(true);
-    expect(screen.queryByRole('checkbox', { name: 'Commission (CAD)' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Commission' })).toBeNull();
     expect(group('Order details').getByText(/^1 of \d+$/)).toBeTruthy();
   });
 

@@ -7,6 +7,7 @@ import {
   leadStageLabel,
   leadTypeCatalog,
   leadTypeLabel,
+  taskStatusFilterSchema,
   type AiPeriod,
 } from '@gt-sales/contracts';
 import { tool, type ToolSet } from 'ai';
@@ -139,8 +140,8 @@ export const toolInputSchemas = {
     .object({
       assignee: z.union([z.enum(['me', 'all', 'none']), z.uuid()]).optional(),
       due: z.enum(['any', 'overdue', 'due_today', 'due_today_or_earlier']).optional(),
-      /** `active` (To do and In progress, the default) or one stage. */
-      status: z.enum(['active', 'open', 'in_progress', 'done', 'cancelled']).optional(),
+      /** `active` (unfinished tasks, the default) or one stage. */
+      status: taskStatusFilterSchema.optional(),
       /** A few words of the task's title, to find one task (case-insensitive). */
       titleContains: z.string().trim().min(1).max(100).optional(),
       /** Only tasks completed on or after this day (YYYY-MM-DD), for done tasks. */
@@ -1065,7 +1066,7 @@ export function createAssistantTools(context: ToolContext): AssistantToolset {
     }),
     listOpenTasks: tool({
       description:
-        'List tasks with their ids, stages and due days: follow-ups on active leads and plain tasks (no lead; leadId null). Filter by status (active, the default, is To do and In progress together; or open, in_progress, done, cancelled), assignee, due date (default due today or earlier; use due any to find a task to move; or dueFrom and dueTo, calendar days, for a range), completedSince (done tasks completed on or after a day) and titleContains (a few words of the title, such as "supplier", to find the one task the person means; use it whenever they name the task). Done tasks come most recently completed first, cancelled ones most recently changed first, active ones undated first then soonest due. "Due today or earlier" includes overdue and due today; overdue alone means before today.',
+        'List tasks with their ids, stages and due days: follow-ups on active leads and plain tasks (no lead; leadId null). Filter by status (active, the default, includes Backlog, To do, In progress and In review; or backlog, open, in_progress, in_review, done, cancelled), assignee, due date (default due today or earlier; use due any to find a task to move; or dueFrom and dueTo, calendar days, for a range), completedSince (done tasks completed on or after a day) and titleContains (a few words of the title, such as "supplier", to find the one task the person means; use it whenever they name the task). Done tasks come most recently completed first, cancelled ones most recently changed first, active ones undated first then soonest due. "Due today or earlier" includes overdue and due today; overdue alone means before today.',
       inputSchema: toolInputSchemas.listOpenTasks,
       execute: async (input) => run('listOpenTasks', input),
     }),

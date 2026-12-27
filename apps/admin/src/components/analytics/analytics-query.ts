@@ -264,15 +264,63 @@ export function analyticsQueryOf(
   };
 }
 
-/** The Leads list pre-filtered where its URL supports it: type, stage, assignee. */
+/** The most property filters the Leads page reads from its URL. */
+const LEADS_WHERE_MAX = 10;
+
+/**
+ * The dashboard's own conditions as the Leads list can hold them, so a figure
+ * opens the leads it counted: the assignee, the field filters, the period (UTC
+ * days, as the figures), and a SIM order's payment status and delivery.
+ */
+export function leadsFiltersOf(
+  state: DashboardState,
+  leadType: string | undefined,
+): { assignee?: string; where: LeadPropertyFilter[] } {
+  const sim = leadType === 'sim_order';
+  return {
+    ...(state.assignee ? { assignee: state.assignee } : {}),
+    where: [
+      { key: 'createdAt', op: 'gte' as const, value: `${state.from}T00:00:00Z` },
+      { key: 'createdAt', op: 'lte' as const, value: `${state.to}T00:00:00Z` },
+      ...(sim && state.payment
+        ? [{ key: 'paymentStatus', op: 'eq' as const, value: state.payment }]
+        : []),
+      ...(sim && state.delivery
+        ? [{ key: 'delivery', op: 'eq' as const, value: state.delivery }]
+        : []),
+      ...(state.where ?? []),
+    ].slice(0, LEADS_WHERE_MAX),
+  };
+}
+
+/** The dashboard filters in use that the Leads list has no match for, as staff read them. */
+export function filtersLeadsCannotHold(
+  state: DashboardState,
+  leadType: string | undefined,
+): string[] {
+  return [
+    ...(state.source ? ['source'] : []),
+    ...(state.partner ? ['partner'] : []),
+    ...(state.plan ? ['plan'] : []),
+    ...(state.payment && leadType !== 'sim_order' ? ['payment'] : []),
+  ];
+}
+
+/** The Leads list pre-filtered where its URL supports it. */
 export function leadsHref(
   workspaceSlug: string,
-  filters: { type?: string; stage?: string; assignee?: string },
+  filters: {
+    type?: string;
+    stage?: string;
+    assignee?: string;
+    where?: readonly LeadPropertyFilter[];
+  },
 ): string {
   const params = new URLSearchParams();
   if (filters.type) params.set('type', filters.type);
   if (filters.type && filters.stage) params.set('stage', filters.stage);
   if (filters.assignee) params.set('assignee', filters.assignee);
+  if (filters.where?.length) params.set('where', JSON.stringify(filters.where));
   const search = params.toString();
   return `/w/${workspaceSlug}/leads${search ? `?${search}` : ''}`;
 }

@@ -53,12 +53,20 @@ import {
   type EmailRouteDependencies,
 } from './routes/email.js';
 
+import {
+  createAppRouter,
+  createDefaultAppRouteDependencies,
+  type AppRouteDependencies,
+} from './routes/apps.js';
+
 export interface CreateAppOptions {
   staff?: StaffRouteDependencies;
   website?: WebsiteRouteDependencies;
   /** Customer order tracking; by default the database stores with `TRACKING_HASH_SECRET`. */
   tracking?: TrackingRouteDependencies;
   jobs?: JobsRouteDependencies;
+  /** What connected apps do with leads (`/api/v1/apps`); by default the database stores. */
+  apps?: AppRouteDependencies;
   /** The manual intake check run; by default the database stores and `INTAKE_CHECK_WORKSPACE_ID`. */
   intakeCheck?: IntakeCheckRouteDependencies;
   email?: EmailRouteDependencies;
@@ -148,8 +156,12 @@ export function createLastResortErrorHandler(errorTracker: ErrorTracker): ErrorR
   return (error, req, res, _next) => {
     errorTracker.captureException(error, {
       requestId: req.id,
-      workspaceId: req.websiteContext?.workspaceId ?? paramWorkspaceId(req.params?.workspaceId),
-      actorId: req.staffSession?.actorId ?? req.websiteContext?.credentialId,
+      workspaceId:
+        req.websiteContext?.workspaceId ??
+        req.appContext?.workspaceId ??
+        paramWorkspaceId(req.params?.workspaceId),
+      actorId:
+        req.staffSession?.actorId ?? req.websiteContext?.credentialId ?? req.appContext?.keyId,
       route: req.path,
       release: process.env['RELEASE_SHA'] ?? 'unknown',
       environment: process.env['DEPLOYMENT_ENV'] ?? process.env['NODE_ENV'],
@@ -259,6 +271,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
     }),
   );
   app.use('/api/v1/website', createTrackingRouter(trackingDependencies));
+  // Connected apps (n8n and the like), server to server: their key is the only proof.
+  app.use('/api/v1/apps', createAppRouter(options.apps ?? createDefaultAppRouteDependencies()));
   app.use('/api/v1/email', createEmailRouter(emailDependencies));
   app.use(createLastResortErrorHandler(errorTracker));
 

@@ -44,6 +44,7 @@ const REGION_NAMES: Record<Kind, string> = {
   template_email: 'Review email',
   lead_archive: 'Confirm archive change',
   automation_off: 'Confirm automation switch-off',
+  automation_on: 'Confirm automation switch-on',
 };
 
 const SAVED_TEXT: Record<Kind, string> = {
@@ -56,6 +57,7 @@ const SAVED_TEXT: Record<Kind, string> = {
   template_email: 'Email queued for delivery.',
   lead_archive: 'Done.',
   automation_off: 'Automation switched off.',
+  automation_on: 'Automation is on.',
 };
 
 /** What the card says once saved: a task whose stage alone changed was moved (T9). */
@@ -99,6 +101,10 @@ function titleOf(proposal: AiActionCard): string {
       return draft.archived ? 'Archive the lead' : 'Restore the lead';
     case 'automation_off':
       return `Switch off “${proposal.automationOffContext?.name ?? 'automation'}”`;
+    case 'automation_on':
+      return proposal.automationOnContext?.alreadyOn
+        ? `Make the changes to “${proposal.automationOnContext.name}” live`
+        : `Turn on “${proposal.automationOnContext?.name ?? 'automation'}”`;
   }
 }
 
@@ -200,10 +206,11 @@ export function AssistantAction({
     choices.find((choice) => choice.value === value)?.label ?? 'A member';
   // Cards the person cannot edit: the server's own mail, an archive and a
   // switch, and a lead change with no detail to type (T6: never an empty form).
+  const aboutAutomation = kind === 'automation_off' || kind === 'automation_on';
   const editable =
     kind !== 'template_email' &&
     kind !== 'lead_archive' &&
-    kind !== 'automation_off' &&
+    !aboutAutomation &&
     (kind !== 'lead_edit' || (editContext?.inputs.length ?? 0) > 0);
   // T4: where focus goes after each step, so a keyboard user never lands on the page.
   const regionRef = useRef<HTMLElement>(null);
@@ -303,7 +310,7 @@ export function AssistantAction({
           <h3 className="font-semibold">{titleOf(proposal)}</h3>
           <p className="mt-0.5 break-words text-xs text-muted-foreground">
             {proposal.siteName} ·{' '}
-            {kind === 'automation_off' ? 'Automation' : (proposal.leadLabel ?? 'No lead')}
+            {aboutAutomation ? 'Automation' : (proposal.leadLabel ?? 'No lead')}
           </p>
         </div>
       </div>
@@ -668,7 +675,7 @@ export function AssistantAction({
       ) : null}
       {href ? (
         <Link href={href} className="text-xs underline underline-offset-2">
-          {kind === 'automation_off' ? 'View automation' : 'View lead'}
+          {aboutAutomation ? 'View automation' : 'View lead'}
         </Link>
       ) : null}
     </section>
@@ -806,8 +813,15 @@ function CardBody({
     case 'automation_off':
       return (
         <p className="rounded-xl bg-muted/50 p-3">
-          Switch “{proposal.automationOffContext?.name}” off. Switching it on again is done on the
-          Automations page.
+          Switch “{proposal.automationOffContext?.name}” off. Leads in it stop where they are.
+        </p>
+      );
+    case 'automation_on':
+      return (
+        <p className="rounded-xl bg-muted/50 p-3">
+          {proposal.automationOnContext?.alreadyOn
+            ? 'It is on now. Confirm to use the saved changes.'
+            : 'Confirm to turn it on. You can turn it off at any time.'}
         </p>
       );
     case 'email':

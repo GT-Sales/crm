@@ -277,6 +277,7 @@ function toTrackingOrder(
           id: order.plan.planId,
           name: order.plan.name,
           priceMinor: order.plan.priceMinor,
+          currency: order.plan.currency,
           billingPeriod: order.plan.billingPeriod,
         }
       : null,

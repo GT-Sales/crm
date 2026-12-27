@@ -4,6 +4,9 @@ import { sql } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
 
+import { emitAppEvent } from '../apps/emit.js';
+import { stopLeadCampaign } from '../automations/campaigns.js';
+import { fireFlows } from '../automations/engine.js';
 import { verifyResendSignature } from '../machines/registry.js';
 import { keptMailText } from './kept-text.js';
 import {
@@ -12,6 +15,7 @@ import {
   replyText,
   type ReplyAddressing,
 } from './reply-address.js';
+import { customerEmailEnvironmentFromEnv } from './senders.js';
 
 /**
  * Customer replies coming in. The mail provider (Resend) posts an
@@ -64,8 +68,16 @@ export class DatabaseInboundReplyStore implements InboundReplyStore {
       { workspaceId: input.workspaceId, actorId: CUSTOMER_MAIL_ACTOR_ID },
       async (tx): Promise<'recorded' | 'duplicate' | 'no_lead'> => {
         // A lead whose customer data is restricted keeps nothing new about them.
-        const [lead] = await tx.execute<{ id: string; sameSender: boolean | null }>(sql`
-          select l.id,
+        const [lead] = await tx.execute<{
+          id: string;
+          leadType: string;
+          stage: string;
+          submitted: boolean;
+          archived: boolean;
+          sameSender: boolean | null;
+        }>(sql`
+          select l.id, l.lead_type as "leadType", l.stage, l.status <> 'incomplete' as submitted,
+            l.deleted_at is not null as archived,
             lower(l.email) = lower(${input.from ?? null}::text) as "sameSender"
           from app.leads l
           where l.workspace_id = ${input.workspaceId} and l.id = ${input.leadId}
@@ -89,16 +101,52 @@ export class DatabaseInboundReplyStore implements InboundReplyStore {
           // so, without keeping the address.
           ...(input.from !== undefined && lead.sameSender !== true ? { otherSender: true } : {}),
         };
-        await tx.execute(sql`
+        const [entry] = await tx.execute<{ id: string }>(sql`
           insert into app.lead_activities (workspace_id, lead_id, actor_id, kind, body, data)
           values (${input.workspaceId}, ${input.leadId}, ${CUSTOMER_MAIL_ACTOR_ID}, 'system',
             ${kept.body}, ${JSON.stringify(data)}::jsonb)
+          returning id
         `);
+        if (!entry) throw new Error('activity insert did not return a row');
+        await emitAppEvent(tx, input.workspaceId, {
+          event: 'lead.replied',
+          leadId: input.leadId,
+          eventId: entry.id,
+          at: new Date(),
+          by: { kind: 'customer', name: null },
+        });
         // A reply is news on the lead: it moves up the inbox.
         await tx.execute(sql`
           update app.leads set updated_at = now()
           where workspace_id = ${input.workspaceId} and id = ${input.leadId}
         `);
+        await stopLeadCampaign(tx, input.workspaceId, input.leadId, { kind: 'replied' });
+        if (lead.submitted && !lead.archived) {
+          // Queued: the automations tick runs them, out of the provider's request.
+          await fireFlows(
+            tx,
+            {
+              workspaceId: input.workspaceId,
+              actorId: CUSTOMER_MAIL_ACTOR_ID,
+              requestId: input.inboundId,
+              environment: customerEmailEnvironmentFromEnv(),
+              queued: [],
+            },
+            [
+              {
+                kind: 'customer_replied',
+                leadId: input.leadId,
+                leadType: lead.leadType,
+                stage: lead.stage,
+                occurrence: `reply:${entry.id}`,
+                depth: 0,
+                chain: [],
+                parentRunId: null,
+                at: new Date(),
+              },
+            ],
+          );
+        }
         return 'recorded';
       },
     );

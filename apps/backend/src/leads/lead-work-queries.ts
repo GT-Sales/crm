@@ -261,8 +261,8 @@ export async function selectLeadWithWork(
           'createdAt', ${iso('k.created_at')},
           'updatedAt', ${iso('k.updated_at')}
         ) order by
-          (k.status in ('open', 'in_progress')) desc,
-          case when k.status in ('open', 'in_progress') then k.due_at end asc nulls last,
+          (k.status in ('backlog', 'open', 'in_progress', 'in_review')) desc,
+          case when k.status in ('backlog', 'open', 'in_progress', 'in_review') then k.due_at end asc nulls last,
           k.updated_at desc,
           k.id
         ), '[]'::json)
@@ -388,7 +388,7 @@ export interface TaskFilters {
   workspaceId: string;
   actorId: string;
   assignee: TaskAssigneeFilter;
-  /** One status, or `active` for `open` and `in_progress` together. */
+  /** One status, or `active` for all unfinished stages. */
   status: TaskStatusFilter;
   /** Only tasks due on or before this calendar day (an undated task never is). */
   dueBy?: string;
@@ -422,7 +422,7 @@ export async function selectWorkspaceTasks(
   const due = filters.dueBy ? sql`k.due_at < ${dueCutoff(filters.dueBy)}` : sql`true`;
   const status =
     filters.status === 'active'
-      ? sql`k.status in ('open', 'in_progress')`
+      ? sql`k.status in ('backlog', 'open', 'in_progress', 'in_review')`
       : sql`k.status = ${filters.status}`;
   const completed = filters.completedSince
     ? sql`k.completed_at >= ${`${filters.completedSince}T00:00:00.000Z`}::timestamptz`

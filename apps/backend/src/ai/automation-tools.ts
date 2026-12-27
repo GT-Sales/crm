@@ -12,7 +12,7 @@ import {
   type AiAutomationProposal,
 } from '@gt-sales/contracts';
 import type { Scope } from '../tenant-scope.js';
-import type { FlowStore } from '../automations/flow-store.js';
+import { flowOutline, type FlowStore } from '../automations/flow-store.js';
 import { decideAiAccess } from '../routes/ai-assistant.js';
 import { decideAccess, type StaffAccessSnapshot } from '../staff/authorization.js';
 import { canSeeLeadDetails } from '../staff/lead-visibility.js';
@@ -156,6 +156,7 @@ export function createAutomationTools(input: {
               .slice(offset, offset + 20)
               .map((f) => ({
                 key: f.key,
+                campaign: flowOutline(f)?.campaign !== undefined,
                 name: f.name,
                 enabled: f.enabled,
                 revision: f.revision,
@@ -241,6 +242,10 @@ export function createAutomationTools(input: {
                     'after_submitted',
                     'time_in_stage',
                     'task_overdue',
+                    'campaign_picked',
+                    'property_changed',
+                    'date_near',
+                    'customer_replied',
                   ],
                   actions: [
                     'send_email',
@@ -251,7 +256,13 @@ export function createAutomationTools(input: {
                     'send_data',
                     'if_else',
                     'wait',
+                    'write_email',
+                    'wait_until',
+                    'wait_for',
+                    'move_campaign',
                   ],
+                  campaigns:
+                    'For a series of customer emails set definition.campaign and write each email with write_email. Start it with campaign_picked when staff choose the leads (put the status it is for in trigger.when), or with stage_entered when every lead with a status should get it. A lead is in one campaign at a time. Dates use wait_until with a date property; a changed date moves the wait, and a day already gone skips the steps up to the next wait_until.',
                 }
               : {}),
           };
@@ -404,7 +415,7 @@ export function createAutomationTools(input: {
       'Read valid stages, templates, plans, members and properties. currentMember identifies the signed-in person. Me/myself always means this person; never ask for UUIDs. Ask named choices only for other ambiguous members.',
     getAutomationRuns: 'Read bounded recorded run statuses. Queued email is not delivery.',
     proposeAutomationCreate:
-      'Prepare a visual automation draft only when requested. Use catalog IDs, never invented references. Ask for missing choices. No saving or activation occurs.',
+      'Prepare a visual automation or campaign draft only when requested, with every email written in full. Use catalog IDs, never invented references. Ask for missing choices. No saving or activation occurs.',
     proposeAutomationEdit:
       'Prepare a visual edit after reading the flow and selecting draft or active base. Preserve unrelated nodes and step IDs. No saving or activation occurs.',
   };

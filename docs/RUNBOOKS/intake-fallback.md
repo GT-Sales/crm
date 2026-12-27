@@ -5,9 +5,8 @@ CRM switched on, CanadaWide's lead routes answered every lead in that window
 with 502 "We couldn't save your request. Please call us instead." and stored
 nothing. The fallback keeps those leads.
 
-**Status: prepared, not applied.** Code on CanadaWide branch
-`claude/crm-intake-fallback`; the SQL below is not in production and the
-cron job is not scheduled.
+**Status: on.** The job `cw-intake-fallback-sync` runs in production every 5
+minutes (checked 2026-12-24).
 
 ## How it works
 

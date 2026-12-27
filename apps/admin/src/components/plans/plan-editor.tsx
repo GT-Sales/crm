@@ -5,7 +5,10 @@ import {
   PLAN_COMMISSION_RATE_MAX_BPS,
   PLAN_NAME_MAX,
   createPlanRequestSchema,
+  formatPlanMoney,
+  planCurrencies,
   type PlanCommission,
+  type PlanCurrency,
   updatePlanRequestSchema,
   type CreatePlanRequest,
   type Plan,
@@ -24,6 +27,7 @@ import { describeInvalid } from '../../lib/error-text';
 const PLAN_FIELD_LABELS: Readonly<Record<string, string>> = {
   name: 'The name',
   priceMinor: 'The price',
+  currency: 'The currency',
   billingPeriod: 'The billing period',
   requiredDocuments: 'The required documents',
   customValues: 'A plan property',
@@ -43,6 +47,12 @@ function billingPeriodFromValue(value: string): BillingPeriod | undefined {
   return billingPeriods.find((entry) => entry === value);
 }
 
+/** How staff read each currency, for the selector. */
+const CURRENCY_LABELS: Record<PlanCurrency, string> = {
+  CAD: 'Canadian dollars (CAD)',
+  USD: 'US dollars (USD)',
+};
+
 const PRICE_HELP = 'Enter the price in dollars, such as 19.99.';
 
 type CommissionType = PlanCommission['type'];
@@ -53,13 +63,10 @@ const COMMISSION_LABELS: Record<CommissionType, string> = {
 };
 
 /** A plan's commission in words, for the plan list: "12.5 % of price", "$25.00 fixed". */
-export function commissionLabel(commission: PlanCommission): string {
+export function commissionLabel(commission: PlanCommission, currency: PlanCurrency): string {
   if (commission.type === 'none') return 'No commission';
   if (commission.type === 'percent') return `${commission.rateBps / 100}% of price commission`;
-  return `${(commission.amountMinor / 100).toLocaleString('en-CA', {
-    style: 'currency',
-    currency: 'CAD',
-  })} commission`;
+  return `${formatPlanMoney(commission.amountMinor, currency)} commission`;
 }
 
 function commissionText(commission: PlanCommission | undefined): string {
@@ -109,6 +116,7 @@ export function PlanEditor({
   catalog,
   documentTypes,
   canSetCommission = false,
+  defaultCurrency = 'CAD',
   onSave,
 }: {
   leadType: string;
@@ -118,10 +126,13 @@ export function PlanEditor({
   documentTypes: readonly string[];
   /** The viewer is the owner (`revenue.view`), who sees and sets a plan's commission. */
   canSetCommission?: boolean;
+  /** What a new plan starts with: the currency of the site's other plans. */
+  defaultCurrency?: PlanCurrency;
   onSave(input: CreatePlanRequest | UpdatePlanRequest): Promise<string | undefined>;
 }): JSX.Element {
   const [name, setName] = useState(initial?.name ?? '');
   const [price, setPrice] = useState(initial ? (initial.priceMinor / 100).toFixed(2) : '');
+  const [currency, setCurrency] = useState<PlanCurrency>(initial?.currency ?? defaultCurrency);
   const [billingPeriod, setBillingPeriod] = useState<BillingPeriod>(
     initial?.billingPeriod ?? 'month',
   );
@@ -194,6 +205,7 @@ export function PlanEditor({
       const changes = {
         ...(trimmed !== initial.name ? { name: trimmed } : {}),
         ...(priceMinor !== initial.priceMinor ? { priceMinor } : {}),
+        ...(currency !== initial.currency ? { currency } : {}),
         ...(billingPeriod !== initial.billingPeriod ? { billingPeriod } : {}),
         ...(paymentRequired !== initial.paymentRequired ? { paymentRequired } : {}),
         ...(active !== initial.active ? { active } : {}),
@@ -226,6 +238,7 @@ export function PlanEditor({
         leadType,
         name: trimmed,
         priceMinor,
+        currency,
         billingPeriod,
         paymentRequired,
         active,
@@ -265,12 +278,28 @@ export function PlanEditor({
         />
       </FormField>
 
-      <FormField id="plan-price" label="Price (CAD)" hint="In dollars, such as 19.99.">
+      <FormField id="plan-price" label="Price" hint="In dollars, such as 19.99.">
         <Input
           inputMode="decimal"
           value={price}
           onChange={(event) => setPrice(event.target.value)}
         />
+      </FormField>
+
+      <FormField id="plan-currency" label="Currency">
+        <NativeSelect
+          value={currency}
+          onChange={(event) => {
+            const next = planCurrencies.find((entry) => entry === event.target.value);
+            if (next) setCurrency(next);
+          }}
+        >
+          {planCurrencies.map((entry) => (
+            <option key={entry} value={entry}>
+              {CURRENCY_LABELS[entry]}
+            </option>
+          ))}
+        </NativeSelect>
       </FormField>
 
       <FormField id="plan-billing-period" label="Billing period">
@@ -334,7 +363,7 @@ export function PlanEditor({
           {commissionType === 'none' ? null : (
             <FormField
               id="plan-commission-value"
-              label={commissionType === 'percent' ? 'Commission (%)' : 'Commission (CAD)'}
+              label={commissionType === 'percent' ? 'Commission (%)' : `Commission (${currency})`}
               hint={
                 commissionType === 'percent'
                   ? 'Percent of the plan price per unit sold, such as 12.5.'

@@ -360,15 +360,16 @@
 }
 /* Docked (the leads inbox): the panel runs from under the top bar to the
    bottom of the window, flush with its right edge, in its own lighter gray.
-   The slot stays in the page as a spacer, so the list moves over rather than
-   sitting under the panel. It has the page's own background and cards, so
-   it matches every other screen. */
+   The board reserves space for the panel; the table keeps its full width. */
 .crm-lead-panel-slot[data-docked='true'] {
   --crm-panel-width: min(600px, 50vw);
   /* The panel covers the page's 1.5rem right padding and keeps 1rem from the list. */
   width: calc(var(--crm-panel-width) - 0.5rem);
   margin-left: 0;
   overflow: visible;
+}
+.crm-leads-table-layout > .crm-lead-panel-slot[data-docked='true'] {
+  width: 0;
 }
 .crm-lead-panel[data-docked='true'] {
   position: fixed;

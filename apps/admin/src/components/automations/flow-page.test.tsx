@@ -555,7 +555,7 @@ describe('setting it up', () => {
     expect(within(await status()).getByText('Now add a step: what should it do?')).toBeTruthy();
     expect(within(await steps()).queryByText('Something here is not filled in yet.')).toBeNull();
     fireEvent.click(within(await status()).getByRole('button', { name: 'Add a step' }));
-    fireEvent.click(await screen.findByRole('button', { name: /^Wait/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Wait.*Hours or days/ }));
     expect(within(await status()).getByText('Everything is filled in.')).toBeTruthy();
     expect(within(await status()).getByRole('button', { name: 'Turn on' })).toBeTruthy();
   });
@@ -696,7 +696,7 @@ describe('setting it up', () => {
       });
       mocks.updateEmailTemplate.mockResolvedValue({ template: followUp, requestId: 'req_test' });
       open();
-      fireEvent.click(await screen.findByRole('button', { name: /^Email the customer/ }));
+      fireEvent.click(await screen.findByRole('button', { name: /^Send a saved email/ }));
       fireEvent.click(await screen.findByRole('button', { name: 'See or change this email' }));
       const dialog = await screen.findByRole('dialog', { name: 'Activated' });
       expect(dialog.textContent).toContain('right away, everywhere it is used');
@@ -881,7 +881,7 @@ describe('setting it up', () => {
       }),
     );
     open();
-    const card = await screen.findByRole('button', { name: /^Email the customer/ });
+    const card = await screen.findByRole('button', { name: /^Send a saved email/ });
     expect(card.textContent).toContain('Uses an email that no longer exists');
     expect(within(await status()).getByText(/One thing still needs you/)).toBeTruthy();
   });

@@ -9,6 +9,9 @@ import {
 } from '@gt-sales/db';
 import {
   aiLeadEditChangesSchema,
+  applyCustomValueEdits,
+  applyLeadFormEdit,
+  isFilled,
   triggerMatchesEvent,
   emailTemplateLabel,
   flowStepSchema,
@@ -18,18 +21,29 @@ import {
   leadFormSchema,
   requiredDocumentsFor,
   leadStageLabel,
+  leadTypeLabel,
+  triggerLeadTypes,
   stageGates,
   updateWorkspaceLeadRequestSchema,
   type AiLeadEditChanges,
   type AiLeadEditContext,
   type AiOrderDetailField,
   type AiStageMoveNeed,
+  type FlowDefinition,
   type FlowStep,
+  type FlowTrigger,
   type PropertyCatalog,
   type SiteProperty,
 } from '@gt-sales/contracts';
 
-import { readLiveFlows, runQueuedStarts, storedTrigger } from '../automations/engine.js';
+import {
+  mailDateOf,
+  readLiveFlows,
+  runQueuedStarts,
+  storedTrigger,
+  type LiveFlow,
+} from '../automations/engine.js';
+import { emailsInLongestPath } from '../automations/campaign-store.js';
 import { readEmailTemplate } from '../email/settings-store.js';
 import {
   customerEmailEnvironmentFromEnv,
@@ -150,6 +164,14 @@ function stepWords(
   switch (step.kind) {
     case 'send_email':
       return `${verb('sends', 'send')} the “${templates.get(step.template) ?? emailTemplateLabel(step.template)}” email to the customer`;
+    case 'write_email':
+      return `${verb('sends', 'send')} the customer the email “${step.subject.slice(0, 60)}”`;
+    case 'move_campaign':
+      return `${verb('moves', 'move')} the lead to another campaign, which may email the customer`;
+    case 'wait_until':
+      return `${verb('waits for a date, then continues', 'wait for a date, then continue')}`;
+    case 'wait_for':
+      return `${verb('waits for a detail, then continues', 'wait for a detail, then continue')}`;
     case 'create_task':
       return `${verb('creates', 'create')} a task`;
     case 'assign_lead':
@@ -247,6 +269,26 @@ function templatesOf(steps: readonly FlowStep[]): string[] {
   );
 }
 
+/** `flowRunSentence` for a live flow, its saved emails named as the site names them. */
+async function runSentence(
+  tx: TenantTransaction,
+  workspaceId: string,
+  names: Map<string, string>,
+  flow: LiveFlow,
+  leadType: string,
+  conditional: boolean,
+): Promise<string> {
+  const steps = stepsOf(flow.definition);
+  for (const key of steps ? templatesOf(steps) : []) {
+    if (names.has(key)) continue;
+    const stored = isSiteTemplateKey(key)
+      ? await readEmailTemplate(tx, workspaceId, key)
+      : undefined;
+    names.set(key, emailTemplateLabel(key, stored?.name ?? null).slice(0, 80));
+  }
+  return flowRunSentence({ name: flow.name, conditional, steps, templates: names, leadType });
+}
+
 /**
  * C3 + B3: what a stage move sets off besides the move, in words, from the
  * site's live flows as they are now: the submission of a checkout the
@@ -301,27 +343,156 @@ export async function stageMoveEffects(
       later.push(`“${name}” runs later if the lead stays at ${toLabel}.`);
       continue;
     }
-    const steps = stepsOf(flow.definition);
-    for (const key of steps ? templatesOf(steps) : []) {
-      if (names.has(key)) continue;
-      const stored = isSiteTemplateKey(key)
-        ? await readEmailTemplate(tx, workspaceId, key)
-        : undefined;
-      names.set(key, emailTemplateLabel(key, stored?.name ?? null).slice(0, 80));
-    }
     runs.push(
-      flowRunSentence({
-        name,
-        conditional: trigger.when !== null,
-        steps,
-        templates: names,
-        leadType: lead.leadType,
-      }),
+      await runSentence(tx, workspaceId, names, flow, lead.leadType, trigger.when !== null),
     );
   }
   effects.push(...runs, ...later);
   if (runs.length === 0 && later.length === 0) effects.push('No automation runs for this move.');
   return effects.slice(0, 20);
+}
+
+/** The details an edit changes, by catalogue key; `unknown` when only Confirm knows the value. */
+function changedDetails(
+  lead: LeadEditState & { leadType: string },
+  asked: AiLeadEditChanges,
+  catalog: PropertyCatalog,
+): Map<string, { value: unknown; unknown: boolean }> {
+  const details = new Map<string, { value: unknown; unknown: boolean }>();
+  const properties = catalog.forType(lead.leadType);
+  // As the save will store them (trimmed, checked), or a flow watching for a value is missed.
+  // One the save would refuse is kept as asked: nothing is then written.
+  const parsed = aiLeadEditChangesSchema.safeParse(asked);
+  const changes = parsed.success ? parsed.data : asked;
+  const savedValues = (after: Record<string, unknown>, keys: readonly string[]) =>
+    Object.fromEntries(keys.map((key) => [key, after[key] ?? null]));
+  const customValues = objectOf(lead.customValues);
+  const custom = applyCustomValueEdits({
+    properties,
+    current: customValues,
+    edits: changes.customValues ?? {},
+  });
+  const payload = formPayload(lead.payload);
+  const form = applyLeadFormEdit(lead.leadType, payload, changes.form ?? {});
+  const note = (storage: string, stored: Record<string, unknown>, edits: object | undefined) => {
+    for (const [field, value] of Object.entries(edits ?? {})) {
+      const property = properties.find(
+        (entry) =>
+          entry.storage === storage &&
+          (entry.key === field || (entry.storageKey ?? entry.key) === field),
+      );
+      if (!property || value === undefined) continue;
+      const before = stored[property.storageKey ?? property.key];
+      if (canonical(before) !== canonical(value)) {
+        details.set(property.key, { value, unknown: false });
+      }
+    }
+  };
+  note('form', payload, form.ok ? savedValues(form.payload, form.changed) : changes.form);
+  note(
+    'custom',
+    customValues,
+    custom.ok ? savedValues(custom.values, custom.changedKeys) : changes.customValues,
+  );
+  note('order', objectOf(lead.orderDetails), changes.order);
+  if (changes.stage !== undefined && changes.stage !== lead.stage) {
+    // The person may still type these on the card, after its effects were signed.
+    const gates = stageGates(lead.leadType, changes.stage);
+    for (const gate of ['dispatch', 'activation'] as const) {
+      if (!gates.includes(gate)) continue;
+      for (const { field } of GATE_INPUTS[gate]) {
+        const property = properties.find(
+          (entry) => entry.storage === 'order' && entry.key === field,
+        );
+        if (property) details.set(property.key, { value: null, unknown: true });
+      }
+    }
+  }
+  return details;
+}
+
+/** The keys of the date and detail steps a definition waits at, by step id. */
+function waitedKeys(steps: readonly FlowStep[], stepId: string): readonly string[] {
+  for (const step of steps) {
+    if (step.kind === 'if_else') {
+      const inside = [...waitedKeys(step.then, stepId), ...waitedKeys(step.else, stepId)];
+      if (inside.length > 0) return inside;
+    } else if (step.id === stepId) {
+      if (step.kind === 'wait_until') return [step.key];
+      if (step.kind === 'wait_for') return step.keys;
+    }
+  }
+  return [];
+}
+
+/**
+ * C3: what changed details set off: the flows that start on such a change,
+ * those that count from a date that was set, and the runs of this lead
+ * waiting for one of them.
+ */
+async function detailEffects(
+  tx: TenantTransaction,
+  workspaceId: string,
+  lead: LeadEditState & { id: string; leadType: string },
+  changes: AiLeadEditChanges,
+  catalog: PropertyCatalog,
+): Promise<string[]> {
+  const details = changedDetails(lead, changes, catalog);
+  // A checkout the customer never finished starts nothing until it is submitted.
+  if (details.size === 0 || (lead.status === 'incomplete' && changes.stage === undefined)) {
+    return [];
+  }
+  const names = new Map<string, string>();
+  const runs: string[] = [];
+  const later: string[] = [];
+  const starts = (trigger: Extract<FlowTrigger, { kind: 'property_changed' }>): boolean => {
+    const detail = details.get(trigger.key);
+    if (!detail || !trigger.leadTypes.includes(lead.leadType)) return false;
+    if (detail.unknown) return true;
+    return isFilled(detail.value) && (trigger.value === null || trigger.value === detail.value);
+  };
+  for (const flow of await readLiveFlows(tx, workspaceId)) {
+    const trigger = storedTrigger(flow.definition);
+    if (trigger?.kind === 'property_changed' && starts(trigger)) {
+      const conditional = trigger.when !== null || details.get(trigger.key)?.unknown === true;
+      runs.push(await runSentence(tx, workspaceId, names, flow, lead.leadType, conditional));
+    }
+    if (trigger?.kind === 'date_near' && trigger.leadTypes.includes(lead.leadType)) {
+      const detail = details.get(trigger.key);
+      if (detail && (detail.unknown || isFilled(detail.value))) {
+        later.push(`“${flow.name.slice(0, 80)}” may run later, at its time for the new date.`);
+      }
+    }
+  }
+  const waits = await tx.execute<{
+    name: string;
+    stepId: string;
+    triggerKind: string | null;
+    definition: unknown;
+  }>(sql`
+    select coalesce(a.name, a.key) as name, w.step_id as "stepId",
+      r.trigger_kind as "triggerKind", v.definition
+    from app.automation_waits w
+    join app.automation_runs r on r.workspace_id = w.workspace_id and r.id = w.run_id
+    join app.automation_versions v on v.workspace_id = r.workspace_id and v.id = r.version_id
+    join app.automations a on a.workspace_id = w.workspace_id and a.id = w.automation_id
+    where w.workspace_id = ${workspaceId} and w.lead_id = ${lead.id} and w.status = 'pending'
+    order by w.id
+  `);
+  for (const wait of waits) {
+    const steps = stepsOf(wait.definition) ?? [];
+    const trigger = storedTrigger(wait.definition);
+    // A mail held for the sending hours follows its date too.
+    const byDate = wait.triggerKind === 'date_near' ? 'date_near' : 'campaign_picked';
+    const held = trigger && mailDateOf({ trigger, steps }, wait.stepId, byDate);
+    const keys = [...waitedKeys(steps, wait.stepId), ...(held ? [held.key] : [])];
+    if (keys.some((key) => details.has(key))) {
+      later.push(
+        `“${wait.name.slice(0, 80)}” is waiting for this detail on the lead. It continues with the new value and may send the customer its next emails.`,
+      );
+    }
+  }
+  return [...runs, ...later];
 }
 
 /** An active plan's name for the lead's type, or undefined when there is none by that id. */
@@ -341,7 +512,8 @@ async function activePlanName(
 
 /**
  * C3 + B3: everything a lead edit sets off besides its own changes, in words:
- * a stage move's effects (`stageMoveEffects`), then a plan change's re-freeze.
+ * a stage move's effects (`stageMoveEffects`), what the changed details start
+ * or wake (`detailEffects`), then a plan change's re-freeze.
  * The one function the card's preview and its confirmation both call (R1),
  * so the digest signed at prepare is the one recomputed at Confirm. Undefined
  * when the card's plan is no longer an active plan of the lead's type.
@@ -349,12 +521,14 @@ async function activePlanName(
 export async function leadEditEffects(
   tx: TenantTransaction,
   workspaceId: string,
-  lead: { leadType: string; status: string; stage: string },
+  lead: LeadEditState & { id: string; leadType: string },
   changes: AiLeadEditChanges,
+  catalog: PropertyCatalog,
 ): Promise<string[] | undefined> {
   const effects: string[] = [];
   if (changes.stage !== undefined && changes.stage !== lead.stage)
     effects.push(...(await stageMoveEffects(tx, workspaceId, lead, changes.stage)));
+  effects.push(...(await detailEffects(tx, workspaceId, lead, changes, catalog)));
   const planId = changes.order?.planId;
   if (planId === null) effects.push('Clears the order’s plan and its frozen price.');
   else if (planId !== undefined) {
@@ -418,8 +592,63 @@ export function archiveEffects(archived: boolean): string[] {
 export function automationOffEffects(name: string): string[] {
   return [
     `Switches “${name.slice(0, 80)}” off: its waiting runs are cancelled and its timers voided.`,
-    'No new runs start until someone switches it on again on the Automations page.',
+    'No new runs start until someone switches it on again.',
   ];
+}
+
+/**
+ * What switching a flow on sets off, in words (C3), read from the definition
+ * that will be live: whether a draft is published, who starts, what the
+ * customer gets and what ends it. Nobody is emailed because of the switch
+ * itself: only what happens to a lead from then on starts a run.
+ */
+export function automationOnEffects(input: {
+  name: string;
+  definition: FlowDefinition;
+  publishes: boolean;
+  alreadyOn: boolean;
+}): string[] {
+  const { definition, publishes, alreadyOn } = input;
+  const name = input.name.slice(0, 80);
+  const { trigger, campaign } = definition;
+  const emails = emailsInLongestPath(definition.steps);
+  const types = triggerLeadTypes(trigger).map(leadTypeLabel).join(', ');
+  const { always, maybe } = flowStepsByCertainty(definition.steps);
+  const kinds = new Set([...always, ...maybe].map((step) => step.kind));
+  const setsOff = [
+    ...(kinds.has('move_campaign')
+      ? ['It can move leads to another campaign, which may then email the customer.']
+      : []),
+    ...(kinds.has('update_lead')
+      ? ['It changes leads, which can start other automations that may email the customer.']
+      : []),
+  ];
+  const effects = [
+    alreadyOn
+      ? `The saved changes to “${name}” become live.`
+      : publishes
+        ? `“${name}” is made live with its saved draft and switched on.`
+        : `“${name}” is switched on.`,
+    `Starts for: ${types}. Nothing is sent to leads because of the switch itself: a lead starts when something happens to it from now on${
+      campaign ? ', or when staff add it to the campaign' : ''
+    }.`.slice(0, 300),
+    emails > 0
+      ? `Each lead’s customer gets up to ${emails} ${emails === 1 ? 'email' : 'emails'} from it.`
+      : setsOff.length > 0
+        ? 'It sends the customer no email itself.'
+        : 'It sends the customer no email.',
+    ...setsOff,
+  ];
+  if (campaign) {
+    const ends = [
+      ...(campaign.stopOnReply ? ['when the customer replies'] : []),
+      'when they unsubscribe',
+      ...(campaign.stopOnStatusChange ? ['when the lead’s status changes'] : []),
+    ];
+    effects.push(`It stops for a lead ${ends.join(', or ')}.`);
+  }
+  if (publishes) effects.push('Leads already inside an earlier version finish on that version.');
+  return effects;
 }
 
 export type AiLeadEditPreview =
@@ -643,7 +872,13 @@ export class DatabaseAiCardStore implements AiCardStore {
           after: leadStageLabel(lead.leadType, changes.stage),
         });
       }
-      const sideEffects = await leadEditEffects(tx, input.workspaceId, lead, signed);
+      const sideEffects = await leadEditEffects(
+        tx,
+        input.workspaceId,
+        { ...lead, id: input.leadId },
+        signed,
+        input.catalog,
+      );
       if (sideEffects === undefined) return { status: 'invalid', field: 'plan' };
 
       const currentOrder: Record<string, unknown> = Object.fromEntries(Object.entries(current));
@@ -762,7 +997,13 @@ export class DatabaseAiCardStore implements AiCardStore {
         if (leadEditVersion(lead, input.changes) !== input.version) return { status: 'conflict' };
         // C3: the edit would now set off something the card did not show,
         // computed by the very function the card's preview used (R1).
-        const effects = await leadEditEffects(tx, input.workspaceId, lead, input.changes);
+        const effects = await leadEditEffects(
+          tx,
+          input.workspaceId,
+          { ...lead, id: input.leadId },
+          input.changes,
+          input.catalog,
+        );
         if (effects === undefined) return { status: 'conflict' };
         if (
           (effects.length > 0 || input.sideEffects !== undefined) &&

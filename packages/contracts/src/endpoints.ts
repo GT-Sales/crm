@@ -30,6 +30,37 @@ import {
   testConnectionResponseSchema,
 } from './automation-connections';
 import {
+  addAppNoteRequestSchema,
+  addAppTaskRequestSchema,
+  appKeyResponseSchema,
+  appLeadResponseSchema,
+  appOptionsResponseSchema,
+  appRecordResponseSchema,
+  appSubscriptionResponseSchema,
+  connectedAppsResponseSchema,
+  createAppKeyRequestSchema,
+  connectedAppOptionsResponseSchema,
+  createAppKeyResponseSchema,
+  listAppMessagesResponseSchema,
+  listAppLeadsQuerySchema,
+  listAppLeadsResponseSchema,
+  saveAppSubscriptionRequestSchema,
+  sendAppEmailRequestSchema,
+  sendAppEmailResponseSchema,
+  updateAppLeadRequestSchema,
+} from './connected-apps';
+import {
+  campaignAudienceRequestSchema,
+  campaignAudienceResponseSchema,
+  campaignLeadsQuerySchema,
+  campaignLeadsResponseSchema,
+  campaignListResponseSchema,
+  campaignSettingsResponseSchema,
+  campaignSettingsSchema,
+  leadCampaignResponseSchema,
+  pickCampaignRequestSchema,
+} from './campaigns';
+import {
   activateFlowRequestSchema,
   createFlowRequestSchema,
   flowCatalogResponseSchema,
@@ -41,6 +72,7 @@ import {
   flowVersionResponseSchema,
   listFlowRunsQuerySchema,
   listFlowRunsResponseSchema,
+  flowStatsResponseSchema,
   saveFlowDraftRequestSchema,
   testFlowRequestSchema,
   testFlowResponseSchema,
@@ -263,7 +295,7 @@ import {
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 /** How the operation is authenticated. Drives the OpenAPI security requirement. */
-export type EndpointAuth = 'public' | 'staff' | 'website' | 'customer' | 'machine';
+export type EndpointAuth = 'public' | 'staff' | 'website' | 'customer' | 'machine' | 'app';
 
 export interface EndpointHeader {
   readonly name: string;
@@ -338,6 +370,14 @@ const IDEMPOTENCY_KEY: EndpointHeader = {
   required: false,
   description:
     'Optional; with submit, a retry with the same key and body within 24 hours returns the lead already created (replayed: true).',
+};
+
+/** Optional: the same value on a retry finds what the first try made instead of making another. */
+const APP_IDEMPOTENCY_HEADER: EndpointHeader = {
+  name: 'Idempotency-Key',
+  required: false,
+  description:
+    'Up to 200 characters, the same on every try of one action: a repeat changes nothing and is answered as the first was.',
 };
 
 export const endpoints: readonly EndpointDef[] = [
@@ -1256,6 +1296,15 @@ export const endpoints: readonly EndpointDef[] = [
     response: listFlowRunsResponseSchema,
   },
   {
+    operationId: 'getAutomationStats',
+    method: 'GET',
+    path: '/api/v1/staff/workspaces/{workspaceId}/automations/{key}/stats',
+    summary: 'How many leads reached each step of a flow, and how many wait there now.',
+    auth: 'staff',
+    successStatus: 200,
+    response: flowStatsResponseSchema,
+  },
+  {
     operationId: 'createAutomation',
     method: 'POST',
     path: '/api/v1/staff/workspaces/{workspaceId}/automations',
@@ -1323,6 +1372,198 @@ export const endpoints: readonly EndpointDef[] = [
     auth: 'staff',
     successStatus: 200,
     response: testConnectionResponseSchema,
+  },
+  {
+    operationId: 'listCampaigns',
+    method: 'GET',
+    path: '/api/v1/staff/workspaces/{workspaceId}/campaigns',
+    summary: 'The site’s campaigns with their counts, and its sending rules.',
+    auth: 'staff',
+    successStatus: 200,
+    response: campaignListResponseSchema,
+  },
+  {
+    operationId: 'saveCampaignSettings',
+    method: 'PUT',
+    path: '/api/v1/staff/workspaces/{workspaceId}/campaigns/settings',
+    summary:
+      'Set the hours and the daily limit campaign mail goes out by (integration management).',
+    auth: 'staff',
+    successStatus: 200,
+    request: campaignSettingsSchema,
+    response: campaignSettingsResponseSchema,
+  },
+  {
+    operationId: 'listCampaignLeads',
+    method: 'GET',
+    path: '/api/v1/staff/workspaces/{workspaceId}/campaigns/{key}/leads',
+    summary: 'The leads in a campaign now and before, newest first.',
+    auth: 'staff',
+    successStatus: 200,
+    query: campaignLeadsQuerySchema,
+    response: campaignLeadsResponseSchema,
+  },
+  {
+    operationId: 'addCampaignAudience',
+    method: 'POST',
+    path: '/api/v1/staff/workspaces/{workspaceId}/campaigns/{key}/audience',
+    summary:
+      'Put every lead of a type and status in a campaign, at once or in daily groups (integration management).',
+    auth: 'staff',
+    successStatus: 200,
+    request: campaignAudienceRequestSchema,
+    response: campaignAudienceResponseSchema,
+  },
+  {
+    operationId: 'getLeadCampaign',
+    method: 'GET',
+    path: '/api/v1/staff/workspaces/{workspaceId}/leads/{leadId}/campaign',
+    summary: 'The campaign a lead is in, those it was in, and those it may join.',
+    auth: 'staff',
+    successStatus: 200,
+    response: leadCampaignResponseSchema,
+  },
+  {
+    operationId: 'pickLeadCampaign',
+    method: 'PUT',
+    path: '/api/v1/staff/workspaces/{workspaceId}/leads/{leadId}/campaign',
+    summary: 'Start, switch or stop a lead’s campaign (lead management).',
+    auth: 'staff',
+    successStatus: 200,
+    request: pickCampaignRequestSchema,
+    response: leadCampaignResponseSchema,
+  },
+  {
+    operationId: 'getConnectedApps',
+    method: 'GET',
+    path: '/api/v1/staff/workspaces/{workspaceId}/connected-apps',
+    summary:
+      'What each connected app is told, and the keys apps work leads with (integration management).',
+    auth: 'staff',
+    successStatus: 200,
+    response: connectedAppsResponseSchema,
+  },
+  {
+    operationId: 'getConnectedAppOptions',
+    method: 'GET',
+    path: '/api/v1/staff/workspaces/{workspaceId}/connected-apps/options',
+    summary:
+      'The names an app uses for this site’s statuses, fields and emails (integration management).',
+    auth: 'staff',
+    successStatus: 200,
+    response: connectedAppOptionsResponseSchema,
+  },
+  {
+    operationId: 'listAppMessages',
+    method: 'GET',
+    path: '/api/v1/staff/workspaces/{workspaceId}/connected-apps/messages',
+    summary:
+      'The newest messages to connected apps and whether they arrived (integration management).',
+    auth: 'staff',
+    successStatus: 200,
+    response: listAppMessagesResponseSchema,
+  },
+  {
+    operationId: 'saveAppSubscription',
+    method: 'PUT',
+    path: '/api/v1/staff/workspaces/{workspaceId}/connected-apps/subscriptions/{connectionId}',
+    summary: 'Choose what a connected app is told about leads (integration management).',
+    auth: 'staff',
+    successStatus: 200,
+    request: saveAppSubscriptionRequestSchema,
+    response: appSubscriptionResponseSchema,
+  },
+  {
+    operationId: 'createAppKey',
+    method: 'POST',
+    path: '/api/v1/staff/workspaces/{workspaceId}/connected-apps/keys',
+    summary:
+      'Make a key an app works leads with (integration management). The key is in this answer only.',
+    auth: 'staff',
+    successStatus: 201,
+    request: createAppKeyRequestSchema,
+    response: createAppKeyResponseSchema,
+  },
+  {
+    operationId: 'revokeAppKey',
+    method: 'POST',
+    path: '/api/v1/staff/workspaces/{workspaceId}/connected-apps/keys/{keyId}/revoke',
+    summary: 'Stop a key at once, for good (integration management).',
+    auth: 'staff',
+    successStatus: 200,
+    response: appKeyResponseSchema,
+  },
+  {
+    operationId: 'appOptions',
+    method: 'GET',
+    path: '/api/v1/apps/options',
+    summary: 'The site’s lead types, statuses, fields and saved emails, and what this key may do.',
+    auth: 'app',
+    successStatus: 200,
+    response: appOptionsResponseSchema,
+  },
+  {
+    operationId: 'appListLeads',
+    method: 'GET',
+    path: '/api/v1/apps/leads',
+    summary: 'List leads by type, status or date received, oldest first (`leads:read`).',
+    auth: 'app',
+    successStatus: 200,
+    query: listAppLeadsQuerySchema,
+    response: listAppLeadsResponseSchema,
+  },
+  {
+    operationId: 'appGetLead',
+    method: 'GET',
+    path: '/api/v1/apps/leads/{leadId}',
+    summary: 'Read one lead (`leads:read`).',
+    auth: 'app',
+    successStatus: 200,
+    response: appLeadResponseSchema,
+  },
+  {
+    operationId: 'appUpdateLead',
+    method: 'PATCH',
+    path: '/api/v1/apps/leads/{leadId}',
+    summary: 'Change a lead’s status or details, by the same rules as staff (`leads:write`).',
+    auth: 'app',
+    successStatus: 200,
+    request: updateAppLeadRequestSchema,
+    response: appLeadResponseSchema,
+  },
+  {
+    operationId: 'appAddNote',
+    method: 'POST',
+    path: '/api/v1/apps/leads/{leadId}/notes',
+    summary: 'Add a note to a lead (`notes:write`).',
+    auth: 'app',
+    successStatus: 201,
+    request: addAppNoteRequestSchema,
+    response: appRecordResponseSchema,
+    headers: [APP_IDEMPOTENCY_HEADER],
+  },
+  {
+    operationId: 'appAddTask',
+    method: 'POST',
+    path: '/api/v1/apps/leads/{leadId}/tasks',
+    summary: 'Add a task to a lead (`tasks:write`).',
+    auth: 'app',
+    successStatus: 201,
+    request: addAppTaskRequestSchema,
+    response: appRecordResponseSchema,
+    headers: [APP_IDEMPOTENCY_HEADER],
+  },
+  {
+    operationId: 'appSendEmail',
+    method: 'POST',
+    path: '/api/v1/apps/leads/{leadId}/emails',
+    summary:
+      'Email the lead’s customer from the site, or answer why a series should stop (`emails:send`).',
+    auth: 'app',
+    successStatus: 200,
+    request: sendAppEmailRequestSchema,
+    response: sendAppEmailResponseSchema,
+    headers: [APP_IDEMPOTENCY_HEADER],
   },
   {
     operationId: 'getAutomation',

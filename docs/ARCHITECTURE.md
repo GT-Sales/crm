@@ -218,16 +218,16 @@ logs its code once (`scheduler_scope_missing`, …) and the others run.
 Schema `app`. Every table carries `workspace_id` except `contacts` and
 `rate_limit_buckets`. A workspace **is a site**.
 
-| Group        | Tables                                                                                                                                                                                                                                                                            |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sites, staff | `workspaces`, `memberships` (pending, active or revoked; `display_name`, `notification_email`), `roles`, `membership_roles`, `permissions`, `membership_permissions`, `service_credentials` (`scopes`, `lead_types`)                                                              |
-| CRM          | `contacts` (global, unique by `lower(btrim(email))`), `leads`, `lead_activities` (the append-only timeline), `lead_tasks`, `draft_grants`, `lead_identities` (append-only), `site_counters`, `idempotency_keys`, `change_requests`, `tracking_challenges`, `tracking_order_links` |
-| Properties   | `properties` (built-in overrides and custom properties; tombstones keep keys reserved), `property_layouts`, `saved_views`, `plans`                                                                                                                                                |
-| Documents    | `files`, `file_revisions`, `file_review_events`, `file_object_deletions`                                                                                                                                                                                                          |
-| Email        | `workspace_email_settings`, `email_templates`, `email_template_versions` (append-only), `email_messages`, `email_provider_events`, `email_suppressions`, `marketing_consents`, `follow_up_schedules`, `deleted_email_messages`                                                    |
-| Automations  | `automations`, `automation_versions`, `automation_runs`, `automation_step_runs` (append-only), `automation_waits`, `automation_timers`, `automation_connections` (sealed keys)                                                                                                    |
-| Ask AI       | `ai_turns` (counts per turn, no text, 90 days), `ai_automation_proposals`, `ai_conversations`, `ai_messages` (written once), `ai_attachments` (rows only; bytes in the `documents` bucket), `ai_model_settings`                                                                   |
-| Operations   | `outbox_jobs`, `outbox_job_alerts`, `audit_events` (redaction-only updates), `rate_limit_buckets`                                                                                                                                                                                 |
+| Group        | Tables                                                                                                                                                                                                                                                                               |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Sites, staff | `workspaces`, `memberships` (pending, active or revoked; `display_name`, `notification_email`), `roles`, `membership_roles`, `permissions`, `membership_permissions`, `service_credentials` (`scopes`, `lead_types`)                                                                 |
+| CRM          | `contacts` (global, unique by `lower(btrim(email))`), `leads`, `lead_activities` (the append-only timeline), `lead_tasks`, `draft_grants`, `lead_identities` (append-only), `site_counters`, `idempotency_keys`, `change_requests`, `tracking_challenges`, `tracking_order_links`    |
+| Properties   | `properties` (built-in overrides and custom properties; tombstones keep keys reserved), `property_layouts`, `saved_views`, `plans`                                                                                                                                                   |
+| Documents    | `files`, `file_revisions`, `file_review_events`, `file_object_deletions`                                                                                                                                                                                                             |
+| Email        | `workspace_email_settings`, `email_templates`, `email_template_versions` (append-only), `email_messages`, `email_provider_events`, `email_suppressions`, `marketing_consents`, `follow_up_schedules`, `deleted_email_messages`                                                       |
+| Automations  | `automations`, `automation_versions`, `automation_runs`, `automation_step_runs` (append-only), `automation_waits`, `automation_timers`, `automation_connections` (sealed keys), `app_subscriptions` (what each connection is told), `app_keys` (hashed, revoked rather than deleted) |
+| Ask AI       | `ai_turns` (counts per turn, no text, 90 days), `ai_automation_proposals`, `ai_conversations`, `ai_messages` (written once), `ai_attachments` (rows only; bytes in the `documents` bucket), `ai_model_settings`                                                                      |
+| Operations   | `outbox_jobs`, `outbox_job_alerts`, `audit_events` (redaction-only updates), `rate_limit_buckets`                                                                                                                                                                                    |
 
 **Tenancy.** `withTenantTx` opens a transaction and sets `app.workspace_id`
 and `app.actor_id` with `set_config(…, true)`; every `tenantPolicy` requires
@@ -432,7 +432,7 @@ lead type. A **saved view** is one member's private copy of the inbox state
 (never the free-text search or the page), at most 30 per person per site.
 
 A **plan** is something a site sells, for one order lead type (`sim_order`,
-`internet` or `mobility`): name, price in cents (CAD), billing period
+`internet` or `mobility`): name, price in cents (CAD or USD), billing period
 (`one_time`, `month`, `30_days`, `90_days`, `year`), whether payment is
 required, required documents, a staff-only commission, custom values
 (**plan properties**, each with a _Show on website_ switch) and a position.
@@ -599,7 +599,7 @@ A **flow** is a trigger and ordered steps. Triggers: `lead_submitted`,
 `task_overdue` and `after_submitted`. Steps: `send_email`, `create_task`,
 `assign_lead`, `update_lead` (a property, or the stage through the same
 gates a person passes), `notify_staff`, `if_else` (two branches, last in its
-sequence) and `wait`.
+sequence) and `wait`. The campaign triggers and steps are in 6.8b.
 
 - A flow lives in `app.automations` (at most 50 not archived per site,
   built-ins included) with **versions**: one `draft` and one `active` at
@@ -630,6 +630,63 @@ sequence) and `wait`.
   archived, restricted or erased before the send is not mailed. Ask AI sees
   how many outside addresses a step has, never which.
 - A Test run mails only the caller's own address.
+
+### 6.8a Connected apps
+
+The general link between a site and any other app; the how-to is
+[RUNBOOKS/connected-apps.md](RUNBOOKS/connected-apps.md). Signals out:
+`emitAppEvent` (`apps/emit.ts`) runs in the transaction of the write that
+caused the event and queues one `app_event` job per subscribed connection. The
+job names what changed, never a value; the handler (`apps/events.ts`) reads the
+lead when it sends. Actions in: `/api/v1/apps` (`routes/apps.ts`) with a
+`gtak_…` key (`apps/session.ts`), which names its site and its permissions. A
+lead, note or task is written through the same store as staff's, with the key's
+id as the actor and the key's name as `appName` on the timeline. An app's email
+(`apps/store.ts`) is checked and queued under the lead's lock, and answers
+`stop` when its series should end; a `follow_up` carries an unsubscribe link
+and the `List-Unsubscribe` headers. Until migrations 0074 and 0075 are applied
+no app is told anything and the page says so. The screens are the central admin's
+Developers section (`components/developers`), one site at a time; they call the
+site's own routes, which need `integration.manage`. The Message log is the
+`app_event` jobs, so it holds no customer value.
+
+### 6.8b Campaigns
+
+A **campaign** is a flow whose definition has `campaign` rules: an email
+series a lead is put into. It runs on the same engine, versions, waits and
+builder as every other flow; there is no second engine. The **Automations**
+module has five pages: Campaigns, Automations, Templates, History, Settings.
+
+- **Triggers added**: `campaign_picked` (a person or another flow puts the
+  lead in), `property_changed`, `date_near` (days before, on or after a date
+  on the lead) and `customer_replied`. **Steps added**: `write_email` (text
+  kept in the flow), `wait_until` (a date on the lead), `wait_for` (a detail
+  the team fills in; the run ends when nobody does in time) and
+  `move_campaign`.
+- **One campaign per lead** at a time (`app.campaign_leads`). Picking
+  another stops the first. A lead enters once by itself; a person may put it
+  in again. A lead put in by hand must have a status the campaign accepts.
+- **Before each email** the engine reads the lead again: the stop rules
+  (reply, status), the unsubscribe list, the archive and restriction
+  flags, and the date the email is meant for (a `wait_until`, or the
+  `date_near` that started it), also when it was held for the sending hours
+  and whatever steps ran in between. A date that moved moves the email; a
+  date that passed skips it.
+- **Site rules** (`app.campaign_settings`): sending hours, time zone and the
+  most campaign emails one lead may get in a day. Bulk adding spreads leads
+  over time in groups, a day apart by when each really starts
+  (`spaceOutGroups`), also when the scheduler comes late.
+- Mail with an unsubscribe link is checked again at delivery: one still
+  queued when the customer unsubscribes, replies, or leaves the campaign
+  another way is not sent (`campaignMailWithdrawn`).
+- Every campaign email carries the unsubscribe link and the
+  `List-Unsubscribe` headers, so it needs an https `BACKEND_PUBLIC_URL` (or
+  the Railway domain) and `EMAIL_CONTACT_HASH_SECRET`; without them it is
+  skipped with `no_unsubscribe_link`.
+- Turning a campaign on puts nobody in it. Publishing a change affects leads
+  that enter later; those inside finish on their version.
+- Ask AI writes campaigns as drafts and prepares the `automation_on` and
+  `automation_off` cards, for members with `integration.manage`.
 
 ### 6.9 Reports
 

@@ -383,7 +383,13 @@ address recorded at sign-in, never shown. R10: the canvas is `@xyflow/react`
 with our own auto-layout plus a list view. **O7, O11 and R10 are superseded
 (2026-12-23):** Takib asked for the automation screens to be rethought from
 scratch for ease of use; the canvas is gone, and an automation is one list of
-sentences, read and edited from top to bottom. Controller ruling (2026-10-31): a
+sentences, read and edited from top to bottom. **Superseded again
+(2026-12-26):** Takib asked for a visual flow like n8n, campaigns, and an AI
+that builds and switches automations on. A wide window shows our own drawn
+canvas (`flow-canvas.tsx`, no canvas library) with the steps to add and the
+settings beside it; phones and narrow windows keep the list. Campaigns run on
+the same engine ([ARCHITECTURE.md](ARCHITECTURE.md) 6.8b), one per lead.
+Controller ruling (2026-10-31): a
 rescued checkout moved into a closing stage stays unsubmitted and fires
 nothing; if the customer then submits it, it is submitted afresh at Pending
 (SIM order) or the first stage (other types).

@@ -37,6 +37,34 @@ describe('Resend send correlation', () => {
   });
 });
 
+describe('the unsubscribe headers', () => {
+  it('go with a mail that has an unsubscribe link, and with no other', async () => {
+    const send = vi.fn<typeof fetch>(async () => Response.json({ id: 'provider-email-id' }));
+    vi.stubGlobal('fetch', send);
+    const adapter = new ResendEmailAdapter({
+      apiKey: 'synthetic-key',
+      sender: { fromAddress: 'sender@example.test', fromName: 'Test' },
+    });
+    const message = {
+      workspaceId: '11111111-1111-4111-8111-111111111111',
+      messageId: '22222222-2222-4222-8222-222222222222',
+      template: 'order_status' as const,
+      toAddress: 'customer@example.test',
+    };
+    const url = 'https://api.example.test/api/v1/email/unsubscribe?token=abc';
+    await adapter.send({ ...message, unsubscribeUrl: url });
+    await adapter.send(message);
+    const bodies = send.mock.calls.map((call): unknown => JSON.parse(String(call[1]!.body)));
+    expect(bodies[0]).toMatchObject({
+      headers: {
+        'List-Unsubscribe': `<${url}>`,
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      },
+    });
+    expect(bodies[1]).not.toHaveProperty('headers');
+  });
+});
+
 describe('the template list', () => {
   it('no longer knows the old tracking_otp copy; the code mail is the site’s tracking_code', () => {
     expect(emailTemplates).not.toContain('tracking_otp');

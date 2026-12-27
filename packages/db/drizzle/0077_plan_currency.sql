@@ -1,0 +1,2 @@
+ALTER TABLE "app"."plans" DROP CONSTRAINT "plans_currency_check";--> statement-breakpoint
+ALTER TABLE "app"."plans" ADD CONSTRAINT "plans_currency_check" CHECK ("app"."plans"."currency" in ('CAD', 'USD'));

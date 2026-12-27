@@ -145,5 +145,5 @@ it('the installed AI SDK can serialize all automation tool schemas for a provide
   }))
     expect(event.type).not.toBe('error');
   expect(model.doStreamCalls[0]?.tools).toHaveLength(6);
-  expect(model.doStreamCalls[0]?.maxOutputTokens).toBe(4800);
+  expect(model.doStreamCalls[0]?.maxOutputTokens).toBe(6000);
 });

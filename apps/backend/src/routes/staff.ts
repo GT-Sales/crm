@@ -28,9 +28,12 @@ import {
 import { isConnectionLevelError, logRequestError } from '../http/logger.js';
 import { sendStaffAuthError } from '../http/staff-errors.js';
 import { sensitiveFieldsKey } from '../crypto/cipher.js';
+import { DatabaseConnectedAppStore, type ConnectedAppStore } from '../apps/keys.js';
 import { DatabaseConnectionStore, type ConnectionStore } from '../automations/connection-store.js';
 import { staffNotificationEnvironmentFromEnv } from '../automations/staff-notification.js';
 import { createAutomationConnectionRoutes } from './automation-connections.js';
+import { createConnectedAppRoutes } from './connected-apps.js';
+import { DatabaseCampaignStore, type CampaignStore } from '../automations/campaign-store.js';
 import { DatabaseFlowStore, type FlowStore } from '../automations/flow-store.js';
 import {
   customerEmailEnvironmentFromEnv,
@@ -65,6 +68,7 @@ import { DatabaseEmailStore, type DeliverySummary } from '../email/store.js';
 import { loadReplyAddressing, type ReplyAddressing } from '../email/reply-address.js';
 import { loadWebAnalyticsReader, type WebAnalyticsReader } from '../analytics/web-analytics.js';
 import { createAutomationRoutes } from './automations.js';
+import { createCampaignRoutes } from './campaigns.js';
 import { createAiAssistantRoutes } from './ai-assistant.js';
 import { DatabaseAiCardStore, type AiCardStore } from '../ai/card-store.js';
 import { createEmailSettingsRoutes } from './email-settings.js';
@@ -133,8 +137,12 @@ export interface StaffRouteDependencies {
   analyticsStore?: AnalyticsStore;
   /** The site's automation flows, their versions and runs; omitted in route tests that do not reach them. */
   flowStore?: FlowStore;
+  /** Who is in which campaign; the database store when absent. */
+  campaignStore?: CampaignStore;
   /** The apps automations send leads to; the database store when absent. */
   connectionStore?: ConnectionStore;
+  /** What connected apps are told, and their keys; by default the database's. */
+  connectedAppStore?: ConnectedAppStore;
   /** Documents → review queue; the database store when absent. */
   documentReviewQueue?: DocumentReviewQueueStore;
   mailbox?: MailboxStore;
@@ -291,8 +299,10 @@ const unconfiguredFlowStore: FlowStore = {
   create: () => notConfigured('flow store'),
   updateDetails: () => notConfigured('flow store'),
   setEnabled: () => notConfigured('flow store'),
+  turnOn: () => notConfigured('flow store'),
   archive: () => notConfigured('flow store'),
   restore: () => notConfigured('flow store'),
+  getStats: () => notConfigured('flow store'),
   listRuns: () => notConfigured('flow store'),
   getRun: () => notConfigured('flow store'),
   saveDraft: () => notConfigured('flow store'),
@@ -589,6 +599,23 @@ export function createStaffRouter(dependencies: StaffRouteDependencies): Router 
       decide,
       reportFailure,
       ...(dependencies.rateLimit === undefined ? {} : { rateLimit: dependencies.rateLimit }),
+    }),
+  );
+
+  router.use(
+    createConnectedAppRoutes({
+      store: dependencies.connectedAppStore ?? new DatabaseConnectedAppStore(),
+      decide,
+      reportFailure,
+    }),
+  );
+
+  router.use(
+    createCampaignRoutes({
+      store: dependencies.campaignStore ?? new DatabaseCampaignStore(),
+      decide,
+      canSeeContacts,
+      reportFailure,
     }),
   );
 

@@ -1,4 +1,3 @@
-import { PageHeader } from '../../../../components/page-header';
 import { WebAnalytics } from '../../../../components/web-analytics/web-analytics';
 
 export default async function AnalyticsPage({
@@ -8,12 +7,9 @@ export default async function AnalyticsPage({
 }) {
   const { workspace } = await params;
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        title="Analytics"
-        description="Visitors to this site's website, from Umami: how many came, where from and what they looked at."
-      />
+    <>
+      <h1 className="sr-only">Analytics</h1>
       <WebAnalytics workspaceSlug={workspace} />
-    </div>
+    </>
   );
 }

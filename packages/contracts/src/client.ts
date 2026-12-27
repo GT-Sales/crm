@@ -1,4 +1,23 @@
 import {
+  campaignAudienceRequestSchema,
+  campaignAudienceResponseSchema,
+  campaignLeadsResponseSchema,
+  campaignListResponseSchema,
+  campaignSettingsResponseSchema,
+  campaignSettingsSchema,
+  leadCampaignResponseSchema,
+  pickCampaignRequestSchema,
+  type CampaignAudienceRequest,
+  type CampaignAudienceResponse,
+  type CampaignLeadsQuery,
+  type CampaignLeadsResponse,
+  type CampaignListResponse,
+  type CampaignSettings,
+  type CampaignSettingsResponse,
+  type LeadCampaignResponse,
+  type PickCampaignRequest,
+} from './campaigns';
+import {
   centralActivityQuerySchema,
   centralActivityResponseSchema,
   type CentralActivityQuery,
@@ -133,6 +152,8 @@ import {
   flowListResponseSchema,
   flowToggleResponseSchema,
   listFlowRunsResponseSchema,
+  flowStatsResponseSchema,
+  type FlowStatsResponse,
   toggleFlowRequestSchema,
   type FlowListQuery,
   type FlowListResponse,
@@ -195,6 +216,24 @@ import {
   type SaveConnectionRequest,
   type TestConnectionResponse,
 } from './automation-connections';
+import {
+  appKeyResponseSchema,
+  appSubscriptionResponseSchema,
+  connectedAppOptionsResponseSchema,
+  connectedAppsResponseSchema,
+  listAppMessagesResponseSchema,
+  createAppKeyRequestSchema,
+  createAppKeyResponseSchema,
+  saveAppSubscriptionRequestSchema,
+  type AppKeyResponse,
+  type AppSubscriptionResponse,
+  type ConnectedAppOptionsResponse,
+  type ConnectedAppsResponse,
+  type ListAppMessagesResponse,
+  type CreateAppKeyRequest,
+  type CreateAppKeyResponse,
+  type SaveAppSubscriptionRequest,
+} from './connected-apps';
 import {
   siteBrandingResponseSchema,
   updateSiteBrandingRequestSchema,
@@ -920,8 +959,40 @@ export interface BackendClient {
       key: AutomationKey,
       query?: ListFlowRunsQuery,
     ): Promise<ListFlowRunsResponse>;
+    getAutomationStats(workspaceId: string, key: AutomationKey): Promise<FlowStatsResponse>;
     createAutomation(workspaceId: string, body: CreateFlowRequest): Promise<FlowDetailResponse>;
+    listCampaigns(workspaceId: string): Promise<CampaignListResponse>;
+    saveCampaignSettings(
+      workspaceId: string,
+      body: CampaignSettings,
+    ): Promise<CampaignSettingsResponse>;
+    listCampaignLeads(
+      workspaceId: string,
+      key: string,
+      query?: CampaignLeadsQuery,
+    ): Promise<CampaignLeadsResponse>;
+    addCampaignAudience(
+      workspaceId: string,
+      key: string,
+      body: CampaignAudienceRequest,
+    ): Promise<CampaignAudienceResponse>;
+    getLeadCampaign(workspaceId: string, leadId: string): Promise<LeadCampaignResponse>;
+    pickLeadCampaign(
+      workspaceId: string,
+      leadId: string,
+      body: PickCampaignRequest,
+    ): Promise<LeadCampaignResponse>;
     getAutomationCatalog(workspaceId: string): Promise<FlowCatalogResponse>;
+    getConnectedApps(workspaceId: string): Promise<ConnectedAppsResponse>;
+    getConnectedAppOptions(workspaceId: string): Promise<ConnectedAppOptionsResponse>;
+    listAppMessages(workspaceId: string): Promise<ListAppMessagesResponse>;
+    saveAppSubscription(
+      workspaceId: string,
+      connectionId: string,
+      body: SaveAppSubscriptionRequest,
+    ): Promise<AppSubscriptionResponse>;
+    createAppKey(workspaceId: string, body: CreateAppKeyRequest): Promise<CreateAppKeyResponse>;
+    revokeAppKey(workspaceId: string, keyId: string): Promise<AppKeyResponse>;
     listAutomationConnections(workspaceId: string): Promise<ListConnectionsResponse>;
     createAutomationConnection(
       workspaceId: string,
@@ -2126,6 +2197,12 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           query: { before: query?.before },
           responseSchema: listFlowRunsResponseSchema,
         }),
+      getAutomationStats: (workspaceId, key) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/automations/${encode(key)}/stats`,
+          responseSchema: flowStatsResponseSchema,
+        }),
       createAutomation: (workspaceId, body) =>
         call({
           method: 'POST',
@@ -2133,11 +2210,89 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           body: createFlowRequestSchema.parse(body),
           responseSchema: flowDetailResponseSchema,
         }),
+      listCampaigns: (workspaceId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/campaigns`,
+          responseSchema: campaignListResponseSchema,
+        }),
+      saveCampaignSettings: (workspaceId, body) =>
+        call({
+          method: 'PUT',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/campaigns/settings`,
+          body: campaignSettingsSchema.parse(body),
+          responseSchema: campaignSettingsResponseSchema,
+        }),
+      listCampaignLeads: (workspaceId, key, query) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/campaigns/${encode(key)}/leads`,
+          query: { status: query?.status, offset: query?.offset },
+          responseSchema: campaignLeadsResponseSchema,
+        }),
+      addCampaignAudience: (workspaceId, key, body) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/campaigns/${encode(key)}/audience`,
+          body: campaignAudienceRequestSchema.parse(body),
+          responseSchema: campaignAudienceResponseSchema,
+        }),
+      getLeadCampaign: (workspaceId, leadId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/leads/${encode(leadId)}/campaign`,
+          responseSchema: leadCampaignResponseSchema,
+        }),
+      pickLeadCampaign: (workspaceId, leadId, body) =>
+        call({
+          method: 'PUT',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/leads/${encode(leadId)}/campaign`,
+          body: pickCampaignRequestSchema.parse(body),
+          responseSchema: leadCampaignResponseSchema,
+        }),
       getAutomationCatalog: (workspaceId) =>
         call({
           method: 'GET',
           path: `/api/v1/staff/workspaces/${encode(workspaceId)}/automations/catalog`,
           responseSchema: flowCatalogResponseSchema,
+        }),
+      getConnectedApps: (workspaceId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/connected-apps`,
+          responseSchema: connectedAppsResponseSchema,
+        }),
+      getConnectedAppOptions: (workspaceId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/connected-apps/options`,
+          responseSchema: connectedAppOptionsResponseSchema,
+        }),
+      listAppMessages: (workspaceId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/connected-apps/messages`,
+          responseSchema: listAppMessagesResponseSchema,
+        }),
+      saveAppSubscription: (workspaceId, connectionId, body) =>
+        call({
+          method: 'PUT',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/connected-apps/subscriptions/${encode(connectionId)}`,
+          body: saveAppSubscriptionRequestSchema.parse(body),
+          responseSchema: appSubscriptionResponseSchema,
+        }),
+      createAppKey: (workspaceId, body) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/connected-apps/keys`,
+          body: createAppKeyRequestSchema.parse(body),
+          responseSchema: createAppKeyResponseSchema,
+        }),
+      revokeAppKey: (workspaceId, keyId) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/connected-apps/keys/${encode(keyId)}/revoke`,
+          responseSchema: appKeyResponseSchema,
         }),
       listAutomationConnections: (workspaceId) =>
         call({

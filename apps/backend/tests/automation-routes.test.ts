@@ -201,6 +201,7 @@ function memoryFlowStore() {
       status: 'ok',
       value: storedFlow(key, { enabled }),
     })),
+    turnOn: vi.fn<FlowStore['turnOn']>(ok),
     archive: vi.fn<FlowStore['archive']>(ok),
     restore: vi.fn<FlowStore['restore']>(ok),
     listRuns: vi.fn<FlowStore['listRuns']>(async (_ctx, _key, options) => ({
@@ -240,6 +241,9 @@ function memoryFlowStore() {
     })),
     detail: vi.fn<FlowStore['detail']>(async (_ctx, key) =>
       key === 'flow_zzzzzzzzzzzzzzzz' ? undefined : detailOf(storedFlow(key)),
+    ),
+    getStats: vi.fn<FlowStore['getStats']>(async (_ctx, key) =>
+      key === 'flow_zzzzzzzzzzzzzzzz' ? undefined : { started: 3, steps: [] },
     ),
   } satisfies FlowStore;
 }

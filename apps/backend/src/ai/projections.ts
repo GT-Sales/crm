@@ -3,6 +3,7 @@ import {
   leadStageLabel,
   leadTypeLabel,
   planCommissionSchema,
+  planCurrencySchema,
   type AiSource,
 } from '@gt-sales/contracts';
 import { z } from 'zod';
@@ -83,7 +84,7 @@ export interface TaskProjection {
   readonly leadReference: string | null;
   readonly leadName: string | null;
   readonly title: string;
-  /** Its stage: `open` (To do), `in_progress`, `done` or `cancelled`. */
+  /** Its saved task status. */
   readonly status: string;
   readonly assignee: string | null;
   readonly dueAt: string | null;
@@ -171,7 +172,7 @@ export const orderProjectionSchema = z
     dispatchedAt: z.string().nullable().optional(),
     activatedAt: z.string().nullable().optional(),
     priceMinor: z.int().nonnegative().nullable().optional(),
-    currency: z.literal('CAD').optional(),
+    currency: planCurrencySchema.optional(),
     paymentStatus: z.enum(['not_needed', 'pending', 'paid']).optional(),
     carrierCommission: z.enum(['not_yet', 'invoiced', 'received', 'clawback']).optional(),
     /** Who carries the order, as staff typed it. */

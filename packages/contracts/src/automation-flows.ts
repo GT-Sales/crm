@@ -9,7 +9,11 @@ import {
 } from './automation-keys';
 import {
   NON_LEAD_TEMPLATES,
+  PROPERTY_FILL_IN_PREFIX,
+  emailBodySchema,
+  emailSubjectSchema,
   emailTemplateKeySchema,
+  normalizeFillInName,
   type EmailTemplateKey,
 } from './customer-email';
 import {
@@ -47,6 +51,11 @@ export const FLOW_TRIGGER_KINDS = [
   'time_in_stage',
   'task_overdue',
   'after_submitted',
+  // The four below came with campaigns (docs/ARCHITECTURE.md §6.8).
+  'campaign_picked',
+  'property_changed',
+  'date_near',
+  'customer_replied',
 ] as const;
 export const flowTriggerKindSchema = z.enum(FLOW_TRIGGER_KINDS);
 export type FlowTriggerKind = z.infer<typeof flowTriggerKindSchema>;
@@ -60,6 +69,10 @@ export const FLOW_STEP_KINDS = [
   'send_data',
   'if_else',
   'wait',
+  'write_email',
+  'wait_until',
+  'wait_for',
+  'move_campaign',
 ] as const;
 export const flowStepKindSchema = z.enum(FLOW_STEP_KINDS);
 export type FlowStepKind = z.infer<typeof flowStepKindSchema>;
@@ -96,7 +109,12 @@ export const automationTimerStatusSchema = z.enum(AUTOMATION_TIMER_STATUSES);
 export type AutomationTimerStatus = z.infer<typeof automationTimerStatusSchema>;
 
 /** The time-based triggers, each of which waits as a row of `app.automation_timers`. */
-export const AUTOMATION_TIMER_KINDS = ['time_in_stage', 'task_overdue', 'after_submitted'] as const;
+export const AUTOMATION_TIMER_KINDS = [
+  'time_in_stage',
+  'task_overdue',
+  'after_submitted',
+  'date_near',
+] as const;
 export const automationTimerKindSchema = z.enum(AUTOMATION_TIMER_KINDS);
 export type AutomationTimerKind = z.infer<typeof automationTimerKindSchema>;
 
@@ -145,6 +163,21 @@ export const AUTOMATION_REASONS = [
   'work_overdue',
   // The app a `send_data` step names was removed from the site.
   'connection_unavailable',
+  // Why a campaign ended early for a lead, or never began.
+  'customer_replied',
+  'status_changed',
+  'goal_reached',
+  'unsubscribed',
+  'address_blocked',
+  'removed_by_staff',
+  'switched_campaign',
+  'in_other_campaign',
+  'already_in_campaign',
+  'campaign_unavailable',
+  'no_unsubscribe_link',
+  // The moment a date step waits for was already gone, or the date never came.
+  'date_passed',
+  'date_missing',
 ] as const;
 export const automationReasonSchema = z.enum(AUTOMATION_REASONS);
 export type AutomationReason = z.infer<typeof automationReasonSchema>;
@@ -162,7 +195,7 @@ export const BUILT_IN_STEP_ID = 'main';
 
 export const AUTOMATION_MAX_STEPS = 30;
 export const AUTOMATION_MAX_BRANCH_DEPTH = 3;
-export const AUTOMATION_MAX_WAITS = 5;
+export const AUTOMATION_MAX_WAITS = 12;
 export const AUTOMATION_MAX_CONDITIONS = 30;
 export const AUTOMATION_MAX_GROUP_ITEMS = 10;
 export const AUTOMATION_MAX_CHAIN_DEPTH = 3;
@@ -180,6 +213,17 @@ export const AUTOMATION_MAX_PATH_WAIT_DAYS = 90;
 export const AUTOMATION_MAX_HOURS = 720;
 export const AUTOMATION_MAX_WAIT_DAYS = 60;
 export const AUTOMATION_MAX_TRIGGER_DAYS = 90;
+/** How far from its date a date step or trigger may sit, either side. */
+export const AUTOMATION_MAX_DATE_OFFSET_DAYS = 60;
+/** How long a run waits for a date or a detail nobody has filled in. */
+export const AUTOMATION_MAX_DETAIL_WAIT_DAYS = 90;
+/**
+ * How late the moment of a date step may be and still count: a delivery date
+ * typed in at noon still gets that morning's mail, yesterday's does not.
+ */
+export const AUTOMATION_DATE_GRACE_MS = 12 * 3_600_000;
+export const CAMPAIGN_MAX_GOAL_STAGES = 10;
+const MAX_WAIT_DETAILS = 5;
 const MAX_CONDITION_VALUES = 20;
 const MAX_TRIGGER_TYPES = 5;
 const MAX_NOTIFY_MEMBERS = 10;
@@ -269,6 +313,36 @@ const triggerLeadTypesSchema = (min: number) =>
 
 const whenSchema = conditionGroupSchema.nullable();
 
+const changeValueSchema = z.union([z.string().max(200), z.number().finite(), z.boolean()]);
+const dateOffsetSchema = z
+  .int()
+  .min(-AUTOMATION_MAX_DATE_OFFSET_DAYS)
+  .max(AUTOMATION_MAX_DATE_OFFSET_DAYS);
+const hourSchema = z.int().min(0).max(23);
+
+/**
+ * What makes a flow a campaign: an email series a lead is *in*, one campaign
+ * at a time. Unsubscribing always ends it; these say what else does.
+ */
+export const campaignRulesSchema = z
+  .object({
+    stopOnReply: z.boolean(),
+    /** Ends when the lead leaves the status it joined in. */
+    stopOnStatusChange: z.boolean(),
+    /** Entering one of these ends it as a success. */
+    goalStages: z.array(leadStageSchema).max(CAMPAIGN_MAX_GOAL_STAGES),
+    /** Whether a lead that was in it before may join again. */
+    allowAgain: z.boolean(),
+  })
+  .strict();
+export type CampaignRules = z.infer<typeof campaignRulesSchema>;
+export const DEFAULT_CAMPAIGN_RULES: CampaignRules = {
+  stopOnReply: true,
+  stopOnStatusChange: true,
+  goalStages: [],
+  allowAgain: false,
+};
+
 export const flowTriggerSchema = z.discriminatedUnion('kind', [
   z
     .object({
@@ -314,6 +388,42 @@ export const flowTriggerSchema = z.discriminatedUnion('kind', [
       when: whenSchema,
     })
     .strict(),
+  z
+    .object({
+      /** Staff (or Ask AI, or another flow) put the lead in; needs `campaign`. */
+      kind: z.literal('campaign_picked'),
+      leadTypes: triggerLeadTypesSchema(1),
+      when: whenSchema,
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('property_changed'),
+      leadTypes: triggerLeadTypesSchema(1),
+      key: propertyKeySchema,
+      /** Null: any new value. Clearing a detail never fires. */
+      value: changeValueSchema.nullable(),
+      when: whenSchema,
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('date_near'),
+      leadTypes: triggerLeadTypesSchema(1),
+      key: propertyKeySchema,
+      /** Days from the date: -1 the day before, 0 the day itself. */
+      days: dateOffsetSchema,
+      hour: hourSchema,
+      when: whenSchema,
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('customer_replied'),
+      leadTypes: triggerLeadTypesSchema(1),
+      when: whenSchema,
+    })
+    .strict(),
 ]);
 export type FlowTrigger = z.infer<typeof flowTriggerSchema>;
 
@@ -356,6 +466,42 @@ const flowDraftTriggerSchema = z.discriminatedUnion('kind', [
       kind: z.literal('after_submitted'),
       leadTypes: triggerLeadTypesSchema(0),
       after: durationSchema.nullable(),
+      when: whenSchema,
+    })
+    .strict(),
+  z
+    .object({
+      /** Staff (or Ask AI, or another flow) put the lead in; needs `campaign`. */
+      kind: z.literal('campaign_picked'),
+      leadTypes: triggerLeadTypesSchema(0),
+      when: whenSchema,
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('property_changed'),
+      leadTypes: triggerLeadTypesSchema(0),
+      key: propertyKeySchema.nullable(),
+      /** Null: any new value. Clearing a detail never fires. */
+      value: changeValueSchema.nullable(),
+      when: whenSchema,
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('date_near'),
+      leadTypes: triggerLeadTypesSchema(0),
+      key: propertyKeySchema.nullable(),
+      /** Days from the date: -1 the day before, 0 the day itself. */
+      days: dateOffsetSchema,
+      hour: hourSchema,
+      when: whenSchema,
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('customer_replied'),
+      leadTypes: triggerLeadTypesSchema(0),
       when: whenSchema,
     })
     .strict(),
@@ -423,7 +569,36 @@ export interface SendDataStep {
   note: string;
 }
 
+/** A mail written inside the flow, with the same fill-ins and formatting as a saved template. */
+export interface WriteEmailStep {
+  id: string;
+  kind: 'write_email';
+  subject: string;
+  body: string;
+}
+
+/** Waits for a moment `days` from a date on the lead, at `hour` in the site's time zone. */
+export interface WaitUntilStep {
+  id: string;
+  kind: 'wait_until';
+  key: string;
+  days: number;
+  hour: number;
+}
+
+/** Waits until one of these details is filled in; the run ends after `maxDays` without any. */
+export interface WaitForStep {
+  id: string;
+  kind: 'wait_for';
+  keys: string[];
+  maxDays: number;
+}
+
 export type FlowStep =
+  | WriteEmailStep
+  | WaitUntilStep
+  | WaitForStep
+  | { id: string; kind: 'move_campaign'; flowKey: string }
   | { id: string; kind: 'send_email'; template: EmailTemplateKey }
   | {
       id: string;
@@ -441,6 +616,10 @@ export type FlowStep =
 
 /** A step as a draft may hold it: the settings it still needs may be null. */
 export type FlowDraftStep =
+  | (Omit<WriteEmailStep, 'subject' | 'body'> & { subject: string | null; body: string | null })
+  | (Omit<WaitUntilStep, 'key'> & { key: string | null })
+  | WaitForStep
+  | { id: string; kind: 'move_campaign'; flowKey: string | null }
   | { id: string; kind: 'send_email'; template: EmailTemplateKey | null }
   | {
       id: string;
@@ -506,6 +685,38 @@ export const flowStepSchema: z.ZodType<FlowStep> = z.lazy(() =>
       })
       .strict(),
     z.object({ id: stepIdSchema, kind: z.literal('wait'), for: durationSchema }).strict(),
+    z
+      .object({
+        id: stepIdSchema,
+        kind: z.literal('write_email'),
+        subject: emailSubjectSchema,
+        body: emailBodySchema,
+      })
+      .strict(),
+    z
+      .object({
+        id: stepIdSchema,
+        kind: z.literal('wait_until'),
+        key: propertyKeySchema,
+        days: dateOffsetSchema,
+        hour: hourSchema,
+      })
+      .strict(),
+    z
+      .object({
+        id: stepIdSchema,
+        kind: z.literal('wait_for'),
+        keys: z.array(propertyKeySchema).min(1).max(MAX_WAIT_DETAILS),
+        maxDays: z.int().min(1).max(AUTOMATION_MAX_DETAIL_WAIT_DAYS),
+      })
+      .strict(),
+    z
+      .object({
+        id: stepIdSchema,
+        kind: z.literal('move_campaign'),
+        flowKey: automationKeySchema,
+      })
+      .strict(),
   ]),
 );
 
@@ -563,6 +774,38 @@ export const flowDraftStepSchema: z.ZodType<FlowDraftStep> = z.lazy(() =>
     z
       .object({ id: stepIdSchema, kind: z.literal('wait'), for: durationSchema.nullable() })
       .strict(),
+    z
+      .object({
+        id: stepIdSchema,
+        kind: z.literal('write_email'),
+        subject: emailSubjectSchema.nullable(),
+        body: emailBodySchema.nullable(),
+      })
+      .strict(),
+    z
+      .object({
+        id: stepIdSchema,
+        kind: z.literal('wait_until'),
+        key: propertyKeySchema.nullable(),
+        days: dateOffsetSchema,
+        hour: hourSchema,
+      })
+      .strict(),
+    z
+      .object({
+        id: stepIdSchema,
+        kind: z.literal('wait_for'),
+        keys: z.array(propertyKeySchema).min(0).max(MAX_WAIT_DETAILS),
+        maxDays: z.int().min(1).max(AUTOMATION_MAX_DETAIL_WAIT_DAYS),
+      })
+      .strict(),
+    z
+      .object({
+        id: stepIdSchema,
+        kind: z.literal('move_campaign'),
+        flowKey: automationKeySchema.nullable(),
+      })
+      .strict(),
   ]),
 );
 
@@ -570,6 +813,8 @@ const flowDefinitionObjectSchema = z
   .object({
     schemaVersion: z.literal(1),
     trigger: flowTriggerSchema,
+    /** Present: the flow is a campaign. Absent on every flow saved before campaigns. */
+    campaign: campaignRulesSchema.optional(),
     steps: z.array(flowStepSchema).min(1).max(AUTOMATION_MAX_STEPS),
   })
   .strict();
@@ -579,6 +824,7 @@ const flowDraftObjectSchema = z
   .object({
     schemaVersion: z.literal(1),
     trigger: flowDraftTriggerSchema.nullable(),
+    campaign: campaignRulesSchema.optional(),
     steps: z.array(flowDraftStepSchema).max(AUTOMATION_MAX_STEPS),
   })
   .strict();
@@ -636,6 +882,7 @@ export const FLOW_ISSUE_CODES = [
   'activator_unavailable',
   'work_overdue',
   'connection_unavailable',
+  'campaign_unavailable',
 ] as const;
 export const flowIssueCodeSchema = z.enum(FLOW_ISSUE_CODES);
 export type FlowIssueCode = z.infer<typeof flowIssueCodeSchema>;
@@ -738,12 +985,16 @@ export function triggerLeadTypes(trigger: FlowTrigger): readonly LeadType[] {
       return trigger.leadTypes.length === 0 ? ALL_LEAD_TYPES : trigger.leadTypes;
     case 'lead_submitted':
     case 'after_submitted':
+    case 'campaign_picked':
+    case 'property_changed':
+    case 'date_near':
+    case 'customer_replied':
       return trigger.leadTypes;
   }
 }
 
 /** The types a draft trigger names so far: null while it has none to check against. */
-function draftTriggerTypes(trigger: FlowDraftTrigger | null): readonly string[] | null {
+export function draftTriggerTypes(trigger: FlowDraftTrigger | null): readonly string[] | null {
   if (trigger === null) return null;
   switch (trigger.kind) {
     case 'stage_entered':
@@ -753,6 +1004,10 @@ function draftTriggerTypes(trigger: FlowDraftTrigger | null): readonly string[] 
       return trigger.leadTypes.length === 0 ? ALL_LEAD_TYPES : trigger.leadTypes;
     case 'lead_submitted':
     case 'after_submitted':
+    case 'campaign_picked':
+    case 'property_changed':
+    case 'date_near':
+    case 'customer_replied':
       return trigger.leadTypes.length === 0 ? null : trigger.leadTypes;
   }
 }
@@ -775,14 +1030,23 @@ export function statusDestinations(type: string, from: string): string[] {
   return entry.stages.map((s) => s.key).filter((k) => targets.has(k));
 }
 
+/** Whether a stored detail holds something. */
+export function isFilled(value: unknown): boolean {
+  return (
+    value !== undefined && value !== null && (typeof value !== 'string' || value.trim() !== '')
+  );
+}
+
 /** Whether an event set off in a write (a submission or a stage entry) is this trigger's. */
 export function triggerMatchesEvent(
   trigger: FlowTrigger,
   event: {
-    kind: 'lead_submitted' | 'stage_entered';
+    kind: 'lead_submitted' | 'stage_entered' | 'property_changed' | 'customer_replied';
     leadType: string;
     stage: string;
     previousStage?: string;
+    /** For `property_changed`: the details this write set, by key, with their new values. */
+    changed?: Readonly<Record<string, unknown>>;
   },
 ): boolean {
   if (trigger.kind === 'lead_submitted') {
@@ -798,6 +1062,17 @@ export function triggerMatchesEvent(
       (trigger.fromStage === 'any' || trigger.fromStage === from) &&
       (trigger.stage === 'any' || trigger.stage === event.stage)
     );
+  }
+  if (trigger.kind === 'customer_replied') {
+    return event.kind === 'customer_replied' && trigger.leadTypes.includes(event.leadType);
+  }
+  if (trigger.kind === 'property_changed') {
+    if (event.kind !== 'property_changed' || !trigger.leadTypes.includes(event.leadType)) {
+      return false;
+    }
+    const changed = event.changed ?? {};
+    if (!Object.hasOwn(changed, trigger.key) || !isFilled(changed[trigger.key])) return false;
+    return trigger.value === null || changed[trigger.key] === trigger.value;
   }
   return false;
 }
@@ -816,7 +1091,12 @@ export function hasNotifyRecipient(
 export function flowNeedsLeadManage(steps: readonly FlowStep[]): boolean {
   let found = false;
   walkSteps(steps, (step) => {
-    if (step.kind === 'assign_lead' || step.kind === 'update_lead' || step.kind === 'create_task') {
+    if (
+      step.kind === 'assign_lead' ||
+      step.kind === 'update_lead' ||
+      step.kind === 'create_task' ||
+      step.kind === 'move_campaign'
+    ) {
       found = true;
     }
     if (step.kind === 'notify_staff' && step.includeDetails) found = true;
@@ -825,12 +1105,89 @@ export function flowNeedsLeadManage(steps: readonly FlowStep[]): boolean {
   return found;
 }
 
+/** The zone sending hours and date steps read in until a site picks one. */
+export const DEFAULT_CAMPAIGN_TIME_ZONE = 'America/Toronto';
+
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
 /** A duration in milliseconds; a day is 24 hours. */
 export function durationMs(duration: Duration): number {
   return duration.amount * (duration.unit === 'hours' ? HOUR_MS : DAY_MS);
+}
+
+const zoneFormats = new Map<string, Intl.DateTimeFormat>();
+function zoneFormat(timeZone: string): Intl.DateTimeFormat {
+  let format = zoneFormats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    zoneFormats.set(timeZone, format);
+  }
+  return format;
+}
+
+/** The wall clock in `timeZone` at `at`. */
+export function zonedClock(
+  at: Date | number,
+  timeZone: string,
+): { year: number; month: number; day: number; hour: number; minute: number; second: number } {
+  const parts = new Map(
+    zoneFormat(timeZone)
+      .formatToParts(at)
+      .map((p) => [p.type, p.value]),
+  );
+  const field = (type: Intl.DateTimeFormatPartTypes) => Number(parts.get(type) ?? '0');
+  return {
+    year: field('year'),
+    month: field('month'),
+    day: field('day'),
+    hour: field('hour'),
+    minute: field('minute'),
+    second: field('second'),
+  };
+}
+
+/** The instant it is `hour` o'clock on a calendar day in `timeZone`; an hour a clock change skips is the next one. */
+export function zonedInstant(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  timeZone: string,
+): Date {
+  const wall = Date.UTC(year, month - 1, day, hour);
+  const offset = (at: number) => {
+    const c = zonedClock(at, timeZone);
+    return Date.UTC(c.year, c.month - 1, c.day, c.hour, c.minute, c.second) - (at - (at % 1000));
+  };
+  return new Date(wall - offset(wall - offset(wall)));
+}
+
+/** The moment `days` from a stored date, at `hour` in `timeZone`; null when it is not a date. */
+export function dateMoment(
+  value: unknown,
+  input: { days: number; hour: number; timeZone: string },
+): Date | null {
+  if (typeof value !== 'string') return null;
+  let year: number, month: number, day: number;
+  const plain = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (plain) {
+    [year, month, day] = [Number(plain[1]), Number(plain[2]), Number(plain[3])];
+  } else {
+    const at = Date.parse(value);
+    if (Number.isNaN(at)) return null;
+    ({ year, month, day } = zonedClock(at, input.timeZone));
+  }
+  return zonedInstant(year, month, day + input.days, input.hour, input.timeZone);
 }
 
 const torontoParts = new Intl.DateTimeFormat('en-US', {
@@ -868,10 +1225,10 @@ function torontoStartOfDay(year: number, monthIndex: number, day: number): numbe
 
 const CALENDAR_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-/** When a time trigger's timer is due; null for a trigger that is not time-based. `dueDay` (YYYY-MM-DD) only for task_overdue. */
+/** When a time trigger's timer is due; null for a trigger that is not time-based. `dueDay` (YYYY-MM-DD) is a task's due day, or a `date_near` trigger's date. */
 export function timerDueAt(
   trigger: FlowTrigger,
-  input: { eventAt: Date; dueDay?: string },
+  input: { eventAt: Date; dueDay?: string; timeZone?: string },
 ): Date | null {
   switch (trigger.kind) {
     case 'time_in_stage':
@@ -883,8 +1240,17 @@ export function timerDueAt(
       const start = torontoStartOfDay(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + 1);
       return new Date(start + (trigger.after ? durationMs(trigger.after) : 0));
     }
+    case 'date_near':
+      return dateMoment(input.dueDay, {
+        days: trigger.days,
+        hour: trigger.hour,
+        timeZone: input.timeZone ?? DEFAULT_CAMPAIGN_TIME_ZONE,
+      });
     case 'lead_submitted':
     case 'stage_entered':
+    case 'campaign_picked':
+    case 'property_changed':
+    case 'customer_replied':
       return null;
   }
 }
@@ -951,6 +1317,32 @@ function titlePropertyKeys(title: string): string[] {
   if (!parsed.ok) return [];
   return parsed.names.filter((name) => name.startsWith('prop:')).map((name) => name.slice(5));
 }
+
+/** The property keys a written mail names, or the first name in braces that is no fill-in. */
+export function writtenEmailFillIns(
+  text: string,
+): { ok: true; propertyKeys: string[] } | { ok: false; name: string } {
+  const keys = new Set<string>();
+  for (const match of text.matchAll(BRACED)) {
+    const typed = (match[1] ?? '').trim();
+    const property = PROPERTY_VARIABLE.exec(typed);
+    if (property) {
+      const key = (property[1] ?? '').trim();
+      if (!propertyKeySchema.safeParse(key).success) return { ok: false, name: typed };
+      keys.add(key);
+      continue;
+    }
+    const name = normalizeFillInName(typed);
+    // The tracking code and an applicant's job never belong in a lead's mail.
+    if (name === undefined || name === 'code' || name === 'job title') {
+      return { ok: false, name: typed };
+    }
+  }
+  return { ok: true, propertyKeys: [...keys] };
+}
+
+/** `{prop:<key>}` as a written mail spells it. */
+export const propertyFillIn = (key: string): string => `{${PROPERTY_FILL_IN_PREFIX}${key}}`;
 
 // ---------------------------------------------------------------------------
 // Size
@@ -1081,6 +1473,16 @@ function checkStructure(
       issue('a trigger waits 1 to 720 hours or 1 to 90 days', ['trigger', 'after']);
     }
     if (trigger.when) visitGroup(trigger.when, ['trigger', 'when']);
+    if (activatable && trigger.kind === 'campaign_picked' && !flow.campaign) {
+      issue('only a campaign can be picked for a lead', ['trigger']);
+    }
+  }
+  if (flow.campaign && types) {
+    for (const stage of flow.campaign.goalStages) {
+      if (isStageOfAnotherType(stage, types, 'some')) {
+        issue('stage_unavailable', ['campaign', 'goalStages']);
+      }
+    }
   }
 
   const ids = new Set<string>();
@@ -1154,7 +1556,20 @@ function checkStructure(
           visitSequence(step.then, [...at, 'then'], depth + 1);
           visitSequence(step.else, [...at, 'else'], depth + 1);
           break;
+        case 'write_email':
+          for (const field of ['subject', 'body'] as const) {
+            const text = step[field];
+            if (text !== null && !writtenEmailFillIns(text).ok) {
+              issue('invalid_variable', [...at, field]);
+            }
+          }
+          break;
+        case 'wait_until':
+        case 'wait_for':
+          waits += 1;
+          break;
         case 'assign_lead':
+        case 'move_campaign':
           break;
       }
     });
@@ -1197,6 +1612,8 @@ export interface FlowSite {
   readonly catalog: PropertyCatalog;
   /** The ids of the apps it can send to; absent, it has none. */
   readonly connectionIds?: ReadonlySet<string>;
+  /** The keys of its campaigns that are not archived; absent, not checked. */
+  readonly campaignKeys?: ReadonlySet<string>;
 }
 
 /**
@@ -1296,6 +1713,30 @@ export function checkFlowAgainstSite(
   };
   if (trigger?.when) visitGroup(trigger.when, 'trigger.when');
 
+  /** A detail staff can read here, on some type the trigger names; `date`, one that holds a day. */
+  const detail = (path: string, key: string, date: boolean) => {
+    const found =
+      checkable === null
+        ? site.catalog.get(key)
+        : checkable
+            .map((leadType) => site.catalog.forType(leadType).find((entry) => entry.key === key))
+            .find((entry) => entry !== undefined);
+    if (!found || found.sensitive || (date && found.kind !== 'date' && found.kind !== 'dateTime')) {
+      add(path, 'property_unavailable', key);
+    }
+  };
+  if (trigger?.kind === 'property_changed' && trigger.key !== null) {
+    detail('trigger.key', trigger.key, false);
+  }
+  if (trigger?.kind === 'date_near' && trigger.key !== null) {
+    detail('trigger.key', trigger.key, true);
+  }
+  definition.campaign?.goalStages.forEach((stage, index) => {
+    if (checkable !== null && !checkable.some((leadType) => isLeadStage(leadType, stage))) {
+      add(`campaign.goalStages.${index}`, 'stage_unavailable', stage);
+    }
+  });
+
   /** A property a customer email may show for every trigger type: visible, not sensitive, not staff-only. */
   const customerVisible = (key: string) =>
     checkable === null ||
@@ -1367,6 +1808,31 @@ export function checkFlowAgainstSite(
       case 'if_else':
         if (step.condition) visitGroup(step.condition, `${path}.condition`);
         break;
+      case 'write_email':
+        for (const field of ['subject', 'body'] as const) {
+          const text = step[field];
+          if (text === null) continue;
+          const named = writtenEmailFillIns(text);
+          if (!named.ok) {
+            add(`${path}.${field}`, 'invalid_variable', named.name.slice(0, 200));
+            continue;
+          }
+          for (const key of named.propertyKeys) {
+            if (!customerVisible(key)) add(`${path}.${field}`, 'property_unavailable', key);
+          }
+        }
+        break;
+      case 'wait_until':
+        if (step.key !== null) detail(`${path}.key`, step.key, true);
+        break;
+      case 'wait_for':
+        step.keys.forEach((key, index) => detail(`${path}.keys.${index}`, key, false));
+        break;
+      case 'move_campaign':
+        if (step.flowKey !== null && site.campaignKeys && !site.campaignKeys.has(step.flowKey)) {
+          add(`${path}.flowKey`, 'campaign_unavailable', step.flowKey);
+        }
+        break;
       case 'wait':
         break;
     }
@@ -1404,8 +1870,9 @@ export type FlowOverlapWarning = z.infer<typeof flowOverlapWarningSchema>;
 /** Whether the flow mails the customer before its first wait (either branch of an if/else may run). */
 function mailsBeforeWait(steps: readonly FlowStep[]): boolean {
   for (const step of steps) {
-    if (step.kind === 'wait') return false;
-    if (step.kind === 'send_email') return true;
+    if (step.kind === 'wait' || step.kind === 'wait_until' || step.kind === 'wait_for')
+      return false;
+    if (step.kind === 'send_email' || step.kind === 'write_email') return true;
     if (step.kind === 'if_else') return mailsBeforeWait(step.then) || mailsBeforeWait(step.else);
   }
   return false;

@@ -15,6 +15,7 @@ import {
 } from '@gt-sales/contracts';
 
 import { toLeadActivity } from '../leads/lead-work-queries.js';
+import { auditActorLabel, entryApp } from '../tenant-scope.js';
 import { keptMailText } from './kept-text.js';
 import { loadReplyAddressing, type ReplyAddressing } from './reply-address.js';
 
@@ -68,6 +69,8 @@ export async function queueComposedEmail(
     aiCardId?: string;
     /** A mail the CRM sends by itself, not a flow and not staff (leads/receipt-confirmation.ts). */
     system?: 'receipt_confirmation';
+    /** The connected app that asked for it, by its key's name. */
+    app?: { name: string };
   },
 ): Promise<{ queued: boolean; jobId: string | null; activity: LeadActivity | null }> {
   if ((input.payload.leadId ?? null) !== input.leadId) {
@@ -99,7 +102,7 @@ export async function queueComposedEmail(
     ? 'automation'
     : input.system === 'receipt_confirmation'
       ? 'receipt confirmation'
-      : 'staff actor';
+      : auditActorLabel(input);
   if (input.leadId === null) {
     await tx.insert(auditEvents).values({
       workspaceId: input.workspaceId,
@@ -138,7 +141,7 @@ export async function queueComposedEmail(
         templateVersion: payload.templateVersion,
         ...(input.automation
           ? { automation: input.automation.key, automationName: input.automation.name }
-          : {}),
+          : entryApp(input)),
         ...(isSiteTemplateKey(payload.template) && input.templateName
           ? { templateName: input.templateName }
           : {}),
@@ -153,7 +156,7 @@ export async function queueComposedEmail(
       createdAt: leadActivities.createdAt,
     });
   if (!entry) throw new Error('activity insert did not return a row');
-  if (input.automation === null && input.system === undefined) {
+  if (input.automation === null && input.system === undefined && !input.app) {
     // Writing to the customer by hand is work on the lead: it moves up the inbox.
     await tx
       .update(leads)

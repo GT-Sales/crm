@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, asc, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import {
   auditEvents,
   plans,
@@ -27,10 +27,11 @@ import {
 import { loadPropertyCatalog } from '../properties/catalog.js';
 import { PLAN_ORDER, loadPlanOptions } from './options.js';
 import type { PropertyContext } from '../properties/store.js';
+import { credentialLeadTypes } from '../website/credential-schema.js';
 
 /**
  * The plans a site sells (spec §5.3): one order lead type each, a price in
- * integer cents CAD, and values for the site's custom plan properties
+ * integer cents of its currency, and values for the site's custom plan properties
  * (`object = 'plan'`). Plans are never deleted; one no longer sold is made
  * inactive, and every order that named it keeps its own frozen copy, so no
  * write here ever touches a lead. Every write runs in one tenant transaction
@@ -38,6 +39,9 @@ import type { PropertyContext } from '../properties/store.js';
  * are read with no concurrent write in between. Plan data is not personal,
  * so audit rows carry the whole plan.
  */
+
+/** The plan property that links a CRM plan to the website's own plan (contracts `site-plans.ts`). */
+const WEBSITE_SLUG_KEY = 'custom_website_slug';
 
 export type CreatePlanOutcome =
   | { kind: 'created'; plan: Plan }
@@ -50,6 +54,13 @@ export type UpdatePlanOutcome =
   | { kind: 'name_taken' }
   | { kind: 'version_conflict' }
   | { kind: 'invalid_custom_value'; field: string };
+
+export interface WebsitePlans {
+  /** The active plans. */
+  plans: WebsitePlan[];
+  /** Whether any plan the key may sell, active or not, names a website plan: see the contract. */
+  configured: boolean;
+}
 
 export interface PlanStore {
   /** Ordered by lead type, position, then name ignoring case; inactive plans only when asked. */
@@ -65,8 +76,13 @@ export interface PlanStore {
     planId: string,
     input: UpdatePlanRequest,
   ): Promise<UpdatePlanOutcome>;
-  /** For the website: active plans (of one type), with only website-visible custom values (`loadPlanForFreeze` freezes the same). */
-  listForWebsite(ctx: TenantContext, leadType?: string): Promise<WebsitePlan[]>;
+  /**
+   * For the website: active plans (of one type), with only website-visible
+   * custom values (`loadPlanForFreeze` freezes the same). `ctx.actorId` is the
+   * website key: only plans of the lead types it may send are listed, so a
+   * website never offers a plan whose order would be refused.
+   */
+  listForWebsite(ctx: TenantContext, leadType?: string): Promise<WebsitePlans>;
   /** Every plan, inactive ones included, for the catalogue. */
   options(ctx: TenantContext): Promise<PlanOption[]>;
 }
@@ -311,6 +327,7 @@ export class DatabasePlanStore implements PlanStore {
             leadType: input.leadType,
             name: input.name,
             priceMinor: input.priceMinor,
+            currency: input.currency ?? 'CAD',
             billingPeriod: input.billingPeriod,
             paymentRequired: input.paymentRequired,
             active: input.active,
@@ -363,6 +380,7 @@ export class DatabasePlanStore implements PlanStore {
         }
         if (input.name !== undefined) set.name = input.name;
         if (input.priceMinor !== undefined) set.priceMinor = input.priceMinor;
+        if (input.currency !== undefined) set.currency = input.currency;
         if (input.billingPeriod !== undefined) set.billingPeriod = input.billingPeriod;
         if (input.paymentRequired !== undefined) set.paymentRequired = input.paymentRequired;
         if (input.active !== undefined) set.active = input.active;
@@ -397,36 +415,47 @@ export class DatabasePlanStore implements PlanStore {
     }
   }
 
-  listForWebsite(ctx: TenantContext, leadType?: string): Promise<WebsitePlan[]> {
+  listForWebsite(ctx: TenantContext, leadType?: string): Promise<WebsitePlans> {
     return this.database.withTenantTx(ctx, async (tx) => {
+      const permitted = await credentialLeadTypes(tx, {
+        workspaceId: ctx.workspaceId,
+        credentialId: ctx.actorId,
+      });
       const visible = await websiteVisibleProperties(tx, ctx.workspaceId);
       const records = await selectPlans(
         tx,
         and(
           eq(plans.workspaceId, ctx.workspaceId),
-          eq(plans.active, true),
+          permitted === null ? undefined : inArray(plans.leadType, [...permitted]),
           leadType === undefined ? undefined : eq(plans.leadType, leadType),
         ),
       );
-      return records.map((record) => {
+      let configured = false;
+      const shown = records.flatMap((record): WebsitePlan[] => {
         const plan = toPlan(record);
         const values: Record<string, PropertyValue> = {};
         for (const key of visibleKeysFor(visible, plan.leadType)) {
           const value = Object.hasOwn(plan.customValues, key) ? plan.customValues[key] : undefined;
           if (value !== undefined) values[key] = value;
         }
-        return {
-          id: plan.id,
-          leadType: plan.leadType,
-          name: plan.name,
-          priceMinor: plan.priceMinor,
-          currency: plan.currency,
-          billingPeriod: plan.billingPeriod,
-          paymentRequired: plan.paymentRequired,
-          requiredDocuments: plan.requiredDocuments,
-          properties: values,
-        };
+        const slug = values[WEBSITE_SLUG_KEY];
+        if (typeof slug === 'string' && slug.trim()) configured = true;
+        if (!plan.active) return [];
+        return [
+          {
+            id: plan.id,
+            leadType: plan.leadType,
+            name: plan.name,
+            priceMinor: plan.priceMinor,
+            currency: plan.currency,
+            billingPeriod: plan.billingPeriod,
+            paymentRequired: plan.paymentRequired,
+            requiredDocuments: plan.requiredDocuments,
+            properties: values,
+          },
+        ];
       });
+      return { plans: shown, configured };
     });
   }
 

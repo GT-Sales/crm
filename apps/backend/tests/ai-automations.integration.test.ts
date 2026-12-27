@@ -8,6 +8,7 @@ import {
   type FlowDraft,
 } from '@gt-sales/contracts';
 import { AutomationAuthoringStore } from '../src/ai/automation-authoring.js';
+import { normalizeAutomationProposal } from '../src/ai/automation-input.js';
 import { simulateAutomation } from '../src/ai/automation-simulation.js';
 import { DatabaseFlowStore } from '../src/automations/flow-store.js';
 import { disposableTestDatabaseUrl } from './support/flows.js';
@@ -121,6 +122,41 @@ suite('AI automation proposals and atomic draft saves', () => {
         .length,
     ).toBe(before.length);
   });
+  it('prepares and saves a campaign with its emails written, dates and moves between campaigns', async () => {
+    const proposal = normalizeAutomationProposal(
+      {
+        draft: {
+          name: 'Did not answer',
+          definition: {
+            trigger: { kind: 'campaign_picked', leadTypes: ['internet'] },
+            campaign: {
+              stopOnReply: true,
+              stopOnStatusChange: true,
+              goalStages: [],
+              allowAgain: false,
+            },
+            steps: [
+              { kind: 'write_email', subject: 'Hello', body: 'Hi {full name}' },
+              { kind: 'wait', for: { amount: 2, unit: 'days' } },
+              { kind: 'write_email', subject: 'Again', body: 'Still there?' },
+            ],
+          },
+        },
+      },
+      ACTOR,
+      [{ actorId: ACTOR, displayName: 'Casey' }],
+    );
+    const prepared = await prepare(proposal);
+    expect(prepared.issues).toEqual([]);
+    const saved = await store.save(scope, prepared.token, key, now);
+    const flow = await flows.get(scope, saved.key);
+    expect(flow).toMatchObject({ enabled: false, activeVersion: null });
+    expect(flow?.draft?.definition).toMatchObject({
+      campaign: { stopOnReply: true },
+      steps: [{ kind: 'write_email', subject: 'Hello' }, { kind: 'wait' }, { subject: 'Again' }],
+    });
+  });
+
   it('saves exactly once across concurrent retries and starts Off with no active version', async () => {
     const p = await prepare();
     const [a, b] = await Promise.all([

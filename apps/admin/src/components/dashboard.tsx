@@ -52,6 +52,8 @@ import {
   analyticsQueryOf,
   dashboardSearch,
   hasFilters,
+  filtersLeadsCannotHold,
+  leadsFiltersOf,
   leadsHref,
   parseDashboardState,
   type DashboardState,
@@ -228,50 +230,59 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
   }
 
   return (
-    <div className="crm-dashboard flex flex-col gap-6">
-      <header className="flex flex-col gap-1">
-        <h2 className="text-2xl font-semibold tracking-tight">
-          {firstName ? `Welcome back, ${firstName}!` : 'Welcome back!'}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {followUps.data ? (
-            <>
-              You have{' '}
-              <strong className="font-medium text-foreground">
-                {numberFormat.format(followUps.data.page.total)}{' '}
-                {followUps.data.page.total === 1 ? 'follow-up' : 'follow-ups'} due
-              </strong>{' '}
-              across the team.
-            </>
-          ) : (
-            'Track leads, orders, and follow-ups.'
-          )}
-        </p>
+    <div className="crm-dashboard @container/dashboard flex flex-col gap-6">
+      <header
+        className={cn(
+          'grid min-w-0 items-center gap-4',
+          types.length > 2
+            ? '@[100rem]/dashboard:grid-cols-[minmax(0,1fr)_78rem]'
+            : '@[72rem]/dashboard:grid-cols-[minmax(0,1fr)_54rem]',
+        )}
+      >
+        <div className="flex min-w-0 flex-col gap-1">
+          <h2 className="text-2xl font-semibold tracking-tight">
+            {firstName ? `Welcome back, ${firstName}!` : 'Welcome back!'}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {followUps.data ? (
+              <>
+                You have{' '}
+                <strong className="font-medium text-foreground">
+                  {numberFormat.format(followUps.data.page.total)}{' '}
+                  {followUps.data.page.total === 1 ? 'follow-up' : 'follow-ups'} due
+                </strong>{' '}
+                across the team.
+              </>
+            ) : (
+              'Track leads, orders, and follow-ups.'
+            )}
+          </p>
+        </div>
+        <FilterBar
+          state={state}
+          leadType={leadType}
+          onChange={update}
+          catalog={properties.catalog}
+          summaryTypes={summary.data?.types}
+          options={{
+            types,
+            sources: (offered?.sources ?? [])
+              .map((entry) => entry.key)
+              .filter((key) => key !== '(none)'),
+            partners: (offered ?? data)?.partners ?? [],
+            members: members.map((member) => ({
+              actorId: member.actorId,
+              name: member.isSelf ? 'You' : memberName(member),
+            })),
+            plans: plans
+              .filter((plan) => leadType === undefined || plan.leadType === leadType)
+              .map((plan) => ({ id: plan.id, name: plan.name })),
+            // Nothing assigned, or no payment recorded: the filter could only empty the page.
+            assignees: (offered?.team ?? []).some((entry) => entry.actorId !== null),
+            payments: hasRecorded(offered?.statuses.payment ?? []),
+          }}
+        />
       </header>
-      <FilterBar
-        state={state}
-        leadType={leadType}
-        onChange={update}
-        catalog={properties.catalog}
-        summaryTypes={summary.data?.types}
-        options={{
-          types,
-          sources: (offered?.sources ?? [])
-            .map((entry) => entry.key)
-            .filter((key) => key !== '(none)'),
-          partners: (offered ?? data)?.partners ?? [],
-          members: members.map((member) => ({
-            actorId: member.actorId,
-            name: member.isSelf ? 'You' : memberName(member),
-          })),
-          plans: plans
-            .filter((plan) => leadType === undefined || plan.leadType === leadType)
-            .map((plan) => ({ id: plan.id, name: plan.name })),
-          // Nothing assigned, or no payment recorded: the filter could only empty the page.
-          assignees: (offered?.team ?? []).some((entry) => entry.actorId !== null),
-          payments: hasRecorded(offered?.statuses.payment ?? []),
-        }}
-      />
 
       {summary.error || analytics.error ? (
         <div
@@ -302,11 +313,18 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
         >
           <Kpis
             data={data}
+            state={state}
             leadType={leadType}
             workspaceSlug={workspaceSlug}
             compare={compareWords(state.compare)}
           />
-          <Charts data={data} leadType={leadType} workspaceSlug={workspaceSlug} members={members} />
+          <Charts
+            data={data}
+            state={state}
+            leadType={leadType}
+            workspaceSlug={workspaceSlug}
+            members={members}
+          />
           <OperationalKpis data={data} compare={compareWords(state.compare)} />
         </div>
       ) : null}
@@ -430,11 +448,13 @@ function Kpi({
 
 function Kpis({
   data,
+  state,
   leadType,
   workspaceSlug,
   compare,
 }: {
   data: AnalyticsResponse;
+  state: DashboardState;
   leadType: string | undefined;
   workspaceSlug: string;
   compare: CompareWords;
@@ -451,7 +471,9 @@ function Kpis({
         ? null
         : Math.round(rate(kpis.won.previous, kpis.newLeads.previous) * 1000),
   };
-  const typeHref = leadType ? leadsHref(workspaceSlug, { type: leadType }) : undefined;
+  const typeHref = leadType
+    ? leadsHref(workspaceSlug, { type: leadType, ...leadsFiltersOf(state, leadType) })
+    : undefined;
 
   return (
     <section aria-label="Key figures" className="flex flex-col gap-4">
@@ -533,11 +555,13 @@ function OperationalKpis({ data, compare }: { data: AnalyticsResponse; compare: 
 
 function Charts({
   data,
+  state,
   leadType,
   workspaceSlug,
   members,
 }: {
   data: AnalyticsResponse;
+  state: DashboardState;
   leadType: string | undefined;
   workspaceSlug: string;
   members: readonly Parameters<typeof memberName>[0][];
@@ -560,6 +584,8 @@ function Charts({
             total: entry.total,
           }))
         : [];
+  const carried = leadsFiltersOf(state, leadType);
+  const dropped = filtersLeadsCannotHold(state, leadType);
   const outcomes = outcomesOf(data.stages);
   const arrivals = arrivalsOf(data.arrivals);
   const rates = winRatesOf(data.sourceSales);
@@ -661,12 +687,18 @@ function Charts({
         id="chart-flow"
         drawingIsAccessible
         title="Where leads end up"
-        description="Leads that arrived in the period and where they stand now. Click a stage to open its leads."
+        description={
+          dropped.length === 0
+            ? 'Leads that arrived in the period and where they stand now. Click a stage to open its leads.'
+            : `Leads that arrived in the period and where they stand now. Click a stage to open its leads, without the ${dropped.join(' and ')} filter, which the Leads page does not have.`
+        }
         empty={outcomes.length === 0 ? 'No leads in this period.' : undefined}
       >
         <LeadFlow
           outcomes={outcomes}
-          hrefOf={(entry) => leadsHref(workspaceSlug, { type: entry.leadType, stage: entry.stage })}
+          hrefOf={(entry) =>
+            leadsHref(workspaceSlug, { ...carried, type: entry.leadType, stage: entry.stage })
+          }
         />
       </ChartCard>
       <div className="grid gap-6 xl:grid-cols-2 xl:[&>:last-child:nth-child(odd)]:col-span-2">
@@ -822,6 +854,7 @@ function Charts({
                         <th scope="row" className="py-2 pr-3 text-left font-medium">
                           <Link
                             href={leadsHref(workspaceSlug, {
+                              where: carried.where,
                               ...(leadType ? { type: leadType } : {}),
                               assignee: row.actorId ?? 'none',
                             })}

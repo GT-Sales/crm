@@ -62,6 +62,7 @@ import {
   type FlowOrigin,
   type FlowOverlapWarning,
   type FlowRun,
+  type FlowStatsResponse,
   type FlowSite,
   type FlowStepRun,
   type UpdateFlowDetailsRequest,
@@ -72,10 +73,12 @@ import { templatePropertyKeys } from '../email/markup.js';
 import { loadPlanOptions } from '../plans/options.js';
 import { loadPropertyCatalog } from '../properties/catalog.js';
 import type { Scope, WriteScope } from '../tenant-scope.js';
+import { readCampaignSettings } from './campaigns.js';
+import { occurrenceDate } from './occurrences.js';
 import { connectionChoices, connectionsReady } from './connection-store.js';
 import { cancelFlowWork, takeFlowSwitch } from './records.js';
 import { AUTOMATION_OVERDUE_AFTER_MS } from './schedule.js';
-import { loadFlowSite } from './site.js';
+import { campaignChoices, loadFlowSite } from './site.js';
 
 /**
  * A site's automation flows (phase 8 spec §4, §6, §8): the six built-ins,
@@ -165,6 +168,11 @@ export interface FlowStore {
   ): Promise<FlowStoreOutcome<StoredFlow>>;
   archive(ctx: WriteScope, key: AutomationKey): Promise<FlowStoreOutcome<StoredFlow>>;
   restore(ctx: WriteScope, key: AutomationKey): Promise<FlowStoreOutcome<StoredFlow>>;
+  /** How many leads reached each step; undefined without such a flow. */
+  getStats(
+    ctx: Scope,
+    key: AutomationKey,
+  ): Promise<Omit<FlowStatsResponse, 'requestId'> | undefined>;
   listRuns(
     ctx: Scope,
     key: AutomationKey,
@@ -197,6 +205,18 @@ export interface FlowStore {
     ctx: WriteScope,
     key: AutomationKey,
     input: ActivateFlowRequest & { mayChangeLeads: boolean },
+  ): Promise<FlowStoreOutcome<StoredFlow>>;
+  /**
+   * Ask AI's switch-on card, in one transaction: the draft (if any) is made
+   * live and the flow switched on, against the revision the card showed.
+   * Unlike `setEnabled`, a flow already on with nothing to publish is refused
+   * (`revision_conflict`): someone else did it.
+   */
+  turnOn(
+    ctx: WriteScope,
+    key: AutomationKey,
+    input: { expectedRevision: number; mayChangeLeads: boolean },
+    ai: { aiActionId: string; aiCardId?: string },
   ): Promise<FlowStoreOutcome<StoredFlow>>;
   /** Built-ins only: the draft becomes the default definition and the name the label. */
   reset(ctx: WriteScope, key: AutomationKey): Promise<FlowStoreOutcome<StoredFlow>>;
@@ -342,6 +362,15 @@ function selectFlows(tx: TenantTransaction, workspaceId: string, where: SQL | un
       ),
     )
     .where(and(eq(automations.workspaceId, workspaceId), where));
+}
+
+/** The site's flows `where` picks, parsed. */
+export async function selectFlowsOf(
+  tx: TenantTransaction,
+  workspaceId: string,
+  where: SQL | undefined,
+): Promise<StoredFlow[]> {
+  return (await selectFlows(tx, workspaceId, where)).map(toStoredFlow);
 }
 
 export async function readFlow(
@@ -977,10 +1006,13 @@ const TASK_OCCURRENCE = /^task:[^:]+:(\d{4}-\d{2}-\d{2})$/;
 /** Whether a pending timer still belongs to `trigger` for a lead of `leadType`. */
 function timerStillMatches(
   trigger: FlowTrigger,
-  timer: { triggerKind: string; stage: string | null },
+  timer: { triggerKind: string; stage: string | null; occurrence: string },
   leadType: string,
 ): boolean {
   if (trigger.kind !== timer.triggerKind) return false;
+  if (trigger.kind === 'date_near' && occurrenceDate(timer.occurrence)?.key !== trigger.key) {
+    return false;
+  }
   if (trigger.kind === 'time_in_stage') {
     return trigger.leadType === leadType && trigger.stage === timer.stage;
   }
@@ -1015,19 +1047,22 @@ async function recomputeTimers(
       and t.status = 'pending'
     for update of t skip locked
   `);
+  const { timeZone } = await readCampaignSettings(tx, workspaceId);
   const moved: { id: string; due: string }[] = [];
   const voided: string[] = [];
   for (const row of rows) {
     const due = timerStillMatches(
       trigger,
-      { triggerKind: row.trigger_kind, stage: row.stage },
+      { triggerKind: row.trigger_kind, stage: row.stage, occurrence: row.occurrence },
       row.lead_type,
     )
       ? timerDueAt(trigger, {
           eventAt: new Date(row.event_at),
           ...(trigger.kind === 'task_overdue'
             ? { dueDay: TASK_OCCURRENCE.exec(row.occurrence)?.[1] ?? '' }
-            : {}),
+            : trigger.kind === 'date_near'
+              ? { dueDay: occurrenceDate(row.occurrence)?.value ?? '', timeZone }
+              : {}),
         })
       : null;
     if (due) moved.push({ id: row.id, due: due.toISOString() });
@@ -1349,6 +1384,52 @@ export class DatabaseFlowStore implements FlowStore {
     });
   }
 
+  getStats(
+    ctx: Scope,
+    key: AutomationKey,
+  ): Promise<Omit<FlowStatsResponse, 'requestId'> | undefined> {
+    return this.database.withTenantTx(ctx, async (tx) => {
+      const flow = await readFlow(tx, ctx.workspaceId, key);
+      if (!flow) return undefined;
+      const steps = await tx.execute<{
+        step_id: string;
+        done: string;
+        waiting: string;
+        missed: string;
+      }>(sql`
+        select s.step_id,
+          count(distinct s.run_id) filter (where s.outcome = 'done')::text as done,
+          count(distinct w.run_id)::text as waiting,
+          count(distinct s.run_id) filter (where s.outcome in ('skipped', 'failed'))::text as missed
+        from app.automation_runs r
+        join app.automation_step_runs s
+          on s.workspace_id = r.workspace_id and s.run_id = r.id
+        left join app.automation_waits w
+          on w.workspace_id = s.workspace_id and w.run_id = s.run_id
+            and w.step_id = s.step_id and w.status = 'pending'
+        where r.workspace_id = ${ctx.workspaceId} and r.automation_id = ${flow.id}
+        group by s.step_id
+        limit 2000
+      `);
+      const [started] = await tx.execute<{ count: string }>(sql`
+        select count(distinct s.run_id)::text as count
+        from app.automation_runs r
+        join app.automation_step_runs s
+          on s.workspace_id = r.workspace_id and s.run_id = r.id
+        where r.workspace_id = ${ctx.workspaceId} and r.automation_id = ${flow.id}
+      `);
+      return {
+        started: Number(started?.count ?? 0),
+        steps: steps.map((row) => ({
+          stepId: row.step_id,
+          done: Number(row.done),
+          waiting: Number(row.waiting),
+          missed: Number(row.missed),
+        })),
+      };
+    });
+  }
+
   listRuns(
     ctx: Scope,
     key: AutomationKey,
@@ -1511,6 +1592,43 @@ export class DatabaseFlowStore implements FlowStore {
         after: { key, version: draft.version },
       });
       return this.okFlow(tx, ctx.workspaceId, key);
+    });
+  }
+
+  turnOn(
+    ctx: WriteScope,
+    key: AutomationKey,
+    input: { expectedRevision: number; mayChangeLeads: boolean },
+    ai: { aiActionId: string; aiCardId?: string },
+  ): Promise<FlowStoreOutcome<StoredFlow>> {
+    return this.database.withTenantTx(ctx, async (tx): Promise<FlowStoreOutcome<StoredFlow>> => {
+      const inside = new DatabaseFlowStore({ withTenantTx: async (_scope, work) => work(tx) });
+      await ensureBuiltInFlows(tx, ctx);
+      // The lock order of the switch (P7), then the row, then what each part checks.
+      await takeFlowSwitchByKey(tx, ctx.workspaceId, key);
+      const locked = await lockFlow(tx, ctx.workspaceId, key);
+      if (!locked) return { status: 'not_found' };
+      if (locked.revision !== input.expectedRevision) return { status: 'revision_conflict' };
+      const draft = await readDraftRow(tx, ctx.workspaceId, locked.id);
+      if (locked.enabled && !draft) return { status: 'revision_conflict' };
+      let revision = locked.revision;
+      if (draft) {
+        // A refusal here has written nothing; from here on every check has passed.
+        const published = await inside.activate(ctx, key, input);
+        if (published.status !== 'ok') return published;
+        revision = published.value.revision;
+      }
+      const switched = await inside.setEnabled(ctx, key, true, revision, ai);
+      if (switched.status === 'ok' && locked.enabled) {
+        // Only published: the switch wrote no audit, so the card's receipt is written here.
+        await audit(tx, ctx, {
+          action: 'automation.toggled',
+          entityId: locked.id,
+          before: { key, enabled: true },
+          after: { key, enabled: true, published: true, ...ai },
+        });
+      }
+      return switched;
     });
   }
 
@@ -1727,6 +1845,7 @@ export class DatabaseFlowStore implements FlowStore {
           sensitiveFieldsKey() !== undefined && (await connectionsReady(tx))
             ? await connectionChoices(tx, ctx.workspaceId)
             : null,
+        campaigns: await campaignChoices(tx, ctx.workspaceId),
       };
     });
   }

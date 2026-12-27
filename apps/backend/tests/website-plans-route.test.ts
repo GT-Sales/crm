@@ -81,7 +81,12 @@ let plans: { listForWebsite: ReturnType<typeof vi.fn<PlanStore['listForWebsite']
 beforeEach(async () => {
   scopes = ['leads:write'];
   botChecks = 0;
-  plans = { listForWebsite: vi.fn<PlanStore['listForWebsite']>(async () => [websitePlan]) };
+  plans = {
+    listForWebsite: vi.fn<PlanStore['listForWebsite']>(async () => ({
+      plans: [websitePlan],
+      configured: true,
+    })),
+  };
   const planStore: PlanStore = {
     list: async () => [],
     get: async () => undefined,
@@ -134,12 +139,17 @@ describe('GET /api/v1/website/plans', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
     const body = listWebsitePlansResponseSchema.parse(await response.json());
-    expect(body.plans).toEqual([websitePlan]);
+    expect(body).toMatchObject({ plans: [websitePlan], configured: true });
     expect(plans.listForWebsite).toHaveBeenCalledWith(
       { workspaceId: WORKSPACE, actorId: CREDENTIAL },
       undefined,
     );
     expect(botChecks).toBe(0);
+  });
+
+  it('says when there are no plans because staff switched them all off', async () => {
+    plans.listForWebsite.mockResolvedValueOnce({ plans: [], configured: true });
+    expect(await (await get()).json()).toMatchObject({ plans: [], configured: true });
   });
 
   it('passes the leadType filter and refuses a type that takes no plans', async () => {

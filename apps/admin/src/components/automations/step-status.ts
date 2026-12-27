@@ -35,12 +35,24 @@ export function triggerGap(trigger: FlowTrigger | FlowDraftTrigger | null): stri
     case 'after_submitted':
       if (trigger.leadTypes.length === 0) return 'Choose which leads';
       return trigger.after === null ? 'Choose how long' : null;
+    case 'campaign_picked':
+    case 'customer_replied':
+      return trigger.leadTypes.length === 0 ? 'Choose which leads' : null;
+    case 'property_changed':
+      if (trigger.leadTypes.length === 0) return 'Choose which leads';
+      return trigger.key === null ? 'Choose a detail' : null;
+    case 'date_near':
+      if (trigger.leadTypes.length === 0) return 'Choose which leads';
+      return trigger.key === null ? 'Choose a date' : null;
   }
 }
 
 /** A step's missing choice, in words; null when it is complete. */
 export function stepGap(step: AnyStep): string | null {
   switch (step.kind) {
+    case 'write_email':
+      if (step.subject === null || step.subject.trim() === '') return 'Write a subject';
+      return step.body === null || step.body.trim() === '' ? 'Write the email' : null;
     case 'send_email':
       return step.template === null ? 'Choose an email' : null;
     case 'create_task':
@@ -57,6 +69,12 @@ export function stepGap(step: AnyStep): string | null {
       return step.condition === null ? 'Choose what to check' : null;
     case 'wait':
       return step.for === null ? 'Choose how long' : null;
+    case 'wait_until':
+      return step.key === null ? 'Choose a date' : null;
+    case 'wait_for':
+      return step.keys.length === 0 ? 'Choose what to wait for' : null;
+    case 'move_campaign':
+      return step.flowKey === null ? 'Choose a campaign' : null;
   }
 }
 
@@ -174,6 +192,9 @@ function splitDepth(steps: readonly AnyStep[]): number {
 export function canSplitAt(steps: readonly AnyStep[], index: number, depth: number): boolean {
   return depth + 1 + splitDepth(steps.slice(index)) <= AUTOMATION_MAX_BRANCH_DEPTH;
 }
+
+/** The steps that email the customer. */
+export const CUSTOMER_EMAIL_STEPS = ['send_email', 'write_email'] as const;
 
 /** Whether any step here (either side of a check included) is of one of these kinds. */
 export function hasStep(steps: readonly AnyStep[], kinds: readonly AnyStep['kind'][]): boolean {

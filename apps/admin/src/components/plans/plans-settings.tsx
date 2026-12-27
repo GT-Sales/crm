@@ -3,6 +3,7 @@
 import { useState, type JSX } from 'react';
 import {
   PLAN_LIMIT,
+  formatPlanMoney,
   leadTypeLabel,
   type CreatePlanRequest,
   type Plan,
@@ -29,8 +30,6 @@ import { PLAN_DOCUMENT_TYPES } from './document-types';
 import { BILLING_PERIOD_LABELS, PlanEditor } from './plan-editor';
 import { usePlans } from './use-plans';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
-
-const price = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' });
 
 /** Roles whose members hold `plan.manage`; the backend checks it again on every write. */
 const PLAN_MANAGER_ROLES = ['owner', 'manager'];
@@ -244,7 +243,7 @@ export function PlansSettings({ workspaceSlug }: { workspaceSlug: string }): JSX
                         )}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {price.format(plan.priceMinor / 100)} ·{' '}
+                        {formatPlanMoney(plan.priceMinor, plan.currency)} ·{' '}
                         {BILLING_PERIOD_LABELS[plan.billingPeriod]}
                         {plan.paymentRequired ? ' · Payment required' : ''}
                       </p>
@@ -385,6 +384,7 @@ export function PlansSettings({ workspaceSlug }: { workspaceSlug: string }): JSX
               {...(editing ? { initial: editing } : {})}
               catalog={catalog}
               documentTypes={PLAN_DOCUMENT_TYPES}
+              defaultCurrency={(plans ?? [])[0]?.currency ?? 'CAD'}
               onSave={saveEditor}
             />
           ) : null}

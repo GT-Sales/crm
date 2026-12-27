@@ -167,7 +167,7 @@ test('Ask AI makes a plain task and moves it to Done, each confirmed on its card
   page,
 }) => {
   await page.goto('/w/canadawide/tasks');
-  await expect(page.getByRole('heading', { level: 1, name: 'My tasks' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Whose tasks' })).toBeVisible();
   await page.getByRole('button', { name: 'Board', exact: true }).click();
   const byStatus = page.getByRole('region', { name: 'Tasks board by status' });
   const statusColumn = (name: string) =>
