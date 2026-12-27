@@ -59,12 +59,12 @@ export const ANALYTICS_LOST_STAGES: Readonly<Record<string, readonly string[]>> 
 /**
  * Every stage where a lead's story ended without a sale, per type: the lost
  * stages plus the ones that are nobody's loss (an internet customer already
- * on Shaw or with an old balance, a contact message that was closed). A lead
- * at neither a won stage nor one of these is still open.
+ * on Shaw, with an old balance or with an old dealer, a contact message that
+ * was closed). A lead at neither a won stage nor one of these is still open.
  */
 export const ANALYTICS_NOT_SOLD_STAGES: Readonly<Record<string, readonly string[]>> = {
   ...ANALYTICS_LOST_STAGES,
-  internet: ['lost', 'non_serviceable_address', 'existing_shaw', 'old_due'],
+  internet: ['lost', 'non_serviceable_address', 'existing_shaw', 'old_due', 'old_dealer'],
   contact_message: ['closed'],
 };
 

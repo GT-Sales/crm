@@ -402,13 +402,13 @@ are working it. Labels, stages, allowed moves and gates per type live in
 `leadTypeCatalog` (`packages/contracts/src/lead-types.ts`); the backend
 registry adds payload schemas and intake rules.
 
-| Type                  | Site           | Stages                                                                                                             |
-| --------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `internet`            | CanadaWide     | `new`, `contacted`, `qualified`, `existing_shaw`, `non_serviceable_address`, `old_due`, `installed`, `won`, `lost` |
-| `mobility`            | CanadaWide     | `new`, `contacted`, `qualified`, `activated`, `won`, `lost`                                                        |
-| `sim_order`           | Get Canada Sim | `incomplete`, `pending`, `verified`, `on_hold`, `delivered`, `activated`, `completed`, `cancelled`                 |
-| `partner_application` | Get Canada Sim | `new`, `contacted`, `approved`, `declined`                                                                         |
-| `contact_message`     | Get Canada Sim | `new`, `replied`, `closed`                                                                                         |
+| Type                  | Site           | Stages                                                                                                                           |
+| --------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `internet`            | CanadaWide     | `new`, `contacted`, `qualified`, `existing_shaw`, `non_serviceable_address`, `old_due`, `old_dealer`, `installed`, `won`, `lost` |
+| `mobility`            | CanadaWide     | `new`, `contacted`, `qualified`, `activated`, `won`, `lost`                                                                      |
+| `sim_order`           | Get Canada Sim | `incomplete`, `pending`, `verified`, `on_hold`, `delivered`, `activated`, `completed`, `cancelled`                               |
+| `partner_application` | Get Canada Sim | `new`, `contacted`, `approved`, `declined`                                                                                       |
+| `contact_message`     | Get Canada Sim | `new`, `replied`, `closed`                                                                                                       |
 
 To **archive** a lead is to soft-delete it (`deleted_at`); it can be
 restored. Contacts are merged by normalized email across sites; the backend
