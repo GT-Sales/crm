@@ -1,5 +1,5 @@
 # Copies the live database and files into the new, empty Supabase project in
-# Virginia (docs/RUNBOOKS/database-move.md). Started by hand. It reads the live
+# Singapore (docs/RUNBOOKS/database-move.md). Started by hand. It reads the live
 # project with the backup's read-only login and changes only the new one.
 # Delete this workflow and its three TARGET_* secrets once the move is over.
 name: Database move
@@ -45,8 +45,8 @@ jobs:
           SOURCE_STORAGE_REGION: ${{ secrets.SOURCE_STORAGE_REGION }}
           SOURCE_STORAGE_ACCESS_KEY_ID: ${{ secrets.SOURCE_STORAGE_ACCESS_KEY_ID }}
           SOURCE_STORAGE_SECRET_ACCESS_KEY: ${{ secrets.SOURCE_STORAGE_SECRET_ACCESS_KEY }}
-          TARGET_PROJECT_REF: lemugxqjscwguwoiblnp
-          TARGET_REGION: us-east-1
+          TARGET_PROJECT_REF: jituvmyewayfmbyuyhwx
+          TARGET_REGION: ap-southeast-1
           TARGET_DATABASE_PASSWORD: ${{ secrets.TARGET_DATABASE_PASSWORD }}
           TARGET_STORAGE_ACCESS_KEY_ID: ${{ secrets.TARGET_STORAGE_ACCESS_KEY_ID }}
           TARGET_STORAGE_SECRET_ACCESS_KEY: ${{ secrets.TARGET_STORAGE_SECRET_ACCESS_KEY }}

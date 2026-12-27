@@ -1,12 +1,14 @@
-# Moving the database to Virginia
+# Moving the database to Singapore
 
 Owner decision of 27 December 2026: the database moves from Mumbai to
-Virginia (`us-east-1`), and the backend on Railway moves with it from
-Singapore to US East. Moving only one of them would make the CRM slower. This
-replaces decision 5 in [PLAN.md](../PLAN.md) once the switch is made.
+Singapore (`ap-southeast-1`), beside the backend on Railway, which stays where
+it is. Most staff work from Bangladesh. This replaces decision 5 in
+[PLAN.md](../PLAN.md) once the switch is made. Virginia was chosen first the
+same day and dropped before anything was copied; its empty project
+`lemugxqjscwguwoiblnp` (`gtsales-crm-virginia`) is to be deleted by the owner.
 
 - Live today: `xykrphbgpwisqacpyeiv`, Mumbai.
-- New: `lemugxqjscwguwoiblnp` (`gtsales-crm-virginia`).
+- New: `jituvmyewayfmbyuyhwx` (`gtsales-crm-singapore`).
 
 ## The test copy
 

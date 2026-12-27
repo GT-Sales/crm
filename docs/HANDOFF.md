@@ -46,7 +46,7 @@ live) → this file → [ARCHITECTURE.md](ARCHITECTURE.md) (how it works) →
   `aws-1-ap-south-1.pooler.supabase.com:6543` as
   `app_runtime.xykrphbgpwisqacpyeiv` (the `aws-0` host does not know this
   tenant).
-  A move to Virginia is being tested, nothing switched yet:
+  A move to Singapore is being tested, nothing switched yet:
   [RUNBOOKS/database-move.md](RUNBOOKS/database-move.md).
 - **Storage**: Supabase Storage on the same project through its S3 endpoint
   (`/storage/v1/s3`); the backend's `R2_*` variables hold the Storage S3 keys.
