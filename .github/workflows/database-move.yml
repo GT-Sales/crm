@@ -1,0 +1,53 @@
+# Copies the live database and files into the new, empty Supabase project in
+# Virginia (docs/RUNBOOKS/database-move.md). Started by hand. It reads the live
+# project with the backup's read-only login and changes only the new one.
+# Delete this workflow and its three TARGET_* secrets once the move is over.
+name: Database move
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  copy:
+    environment: backup-gt-sales
+    concurrency:
+      group: database-move
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 9.15.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.19.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install PostgreSQL 17 client tools (pg_dump, pg_dumpall, psql)
+        # As in backup.yml: the client must be at least the server's major version.
+        run: |
+          # The runner's Ubuntu mirror sometimes fails to resolve for a moment
+          # (2026-11-11 backup lost); apt retries instead of failing the job.
+          echo 'Acquire::Retries "5";' | sudo tee /etc/apt/apt.conf.d/80-retries
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Copy the database and files
+        env:
+          SOURCE_DATABASE_URL: ${{ secrets.SOURCE_DATABASE_URL }}
+          SOURCE_STORAGE_ENDPOINT: ${{ secrets.SOURCE_STORAGE_ENDPOINT }}
+          SOURCE_STORAGE_REGION: ${{ secrets.SOURCE_STORAGE_REGION }}
+          SOURCE_STORAGE_ACCESS_KEY_ID: ${{ secrets.SOURCE_STORAGE_ACCESS_KEY_ID }}
+          SOURCE_STORAGE_SECRET_ACCESS_KEY: ${{ secrets.SOURCE_STORAGE_SECRET_ACCESS_KEY }}
+          TARGET_PROJECT_REF: lemugxqjscwguwoiblnp
+          TARGET_REGION: us-east-1
+          TARGET_DATABASE_PASSWORD: ${{ secrets.TARGET_DATABASE_PASSWORD }}
+          TARGET_STORAGE_ACCESS_KEY_ID: ${{ secrets.TARGET_STORAGE_ACCESS_KEY_ID }}
+          TARGET_STORAGE_SECRET_ACCESS_KEY: ${{ secrets.TARGET_STORAGE_SECRET_ACCESS_KEY }}
+        run: pnpm --filter @gt-sales/jobs run move
