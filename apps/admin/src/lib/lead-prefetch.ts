@@ -1,6 +1,7 @@
 import type { GetWorkspaceLeadResponse } from '@gt-sales/contracts';
 
 import { beginActivity } from './activity';
+import { slowConnection } from './slow-connection';
 
 /** How long a lead read ahead of its click may still be shown. */
 const FRESH_MS = 5_000;
@@ -22,9 +23,10 @@ function usable(entry: Prefetched, key: string): boolean {
 /**
  * Reads a lead the pointer is resting on, so its panel opens filled in. Only
  * the last one is kept, in memory, and one read runs at a time: moving down
- * the list never queues a read per row.
+ * the list never queues a read per row. A slow connection reads nothing ahead.
  */
 export function prefetchLead(key: string, load: () => Promise<GetWorkspaceLeadResponse>): void {
+  if (slowConnection()) return;
   if (latest && (!latest.settled || usable(latest, key))) return;
   const entry: Prefetched = {
     key,

@@ -207,8 +207,10 @@ interface LeadRecordProps {
   workspaceSlug: string;
   leadId: string;
   variant?: 'page' | 'panel';
-  /** After any change saved here (stage, owner, properties, notes, tasks, archive, opened). */
+  /** After any change saved here (stage, owner, properties, notes, tasks, archive). */
   onChange?(): void;
+  /** After the first open cleared the lead's "New" badge. */
+  onOpened?(leadId: string): void;
 }
 
 export function LeadRecord(props: LeadRecordProps) {
@@ -223,6 +225,7 @@ export function LeadRecordContent({
   leadId,
   variant = 'page',
   onChange,
+  onOpened,
   workspace,
   properties,
 }: LeadRecordProps & {
@@ -253,6 +256,10 @@ export function LeadRecordContent({
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
+  const onOpenedRef = useRef(onOpened);
+  useEffect(() => {
+    onOpenedRef.current = onOpened;
+  }, [onOpened]);
 
   const { reload } = record;
   useEffect(() => {
@@ -286,7 +293,7 @@ export function LeadRecordContent({
             ? [result.activity, ...current.activities]
             : current.activities,
         }));
-        onChangeRef.current?.();
+        onOpenedRef.current?.(leadId);
       })
       .catch(() => undefined);
   }, [shouldMarkOpened, accessToken, workspaceId, leadId, mutate]);

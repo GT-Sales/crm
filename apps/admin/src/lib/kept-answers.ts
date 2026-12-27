@@ -1,3 +1,5 @@
+import { slowConnection } from './slow-connection';
+
 /** How long an answer may stand in for the next one while that is on its way. */
 const KEEP_MS = 10 * 60_000;
 /** How long an answer read ahead of its click counts as the click's own read. */
@@ -60,9 +62,11 @@ export class KeptAnswers<T> {
 
   /**
    * Reads what the pointer is resting on. Only the last one is kept and one
-   * runs at a time: moving down a list never queues a read per row.
+   * runs at a time: moving down a list never queues a read per row. A slow
+   * connection reads nothing ahead.
    */
   readAhead(key: string, load: () => Promise<T>): void {
+    if (slowConnection()) return;
     const latest = this.ahead;
     if (latest && (!latest.settled || this.usable(latest, key))) return;
     const entry: ReadAhead<T> = {

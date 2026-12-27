@@ -39,6 +39,7 @@ import { useRowPress } from '../leads/use-row-press';
 import { useStaffSession } from '../staff-session-provider';
 import { ApplicationDetail } from './application-detail';
 import { oneOf } from './job-editor';
+import { RejectDialog } from './reject-dialog';
 import { saveStage } from './stage-moves';
 
 import type { ApplicationFilters, ApplicationView } from './hiring-toolbar';
@@ -93,6 +94,8 @@ export function ApplicationsView({
   }
   const [openId, setOpenId] = useState<string>();
   const [moveError, setMoveError] = useState<string>();
+  // The application a move to Rejected is being asked about.
+  const [askRejectId, setAskRejectId] = useState<string>();
 
   const query = useMemo<ListJobApplicationsQuery>(
     () => ({
@@ -193,6 +196,12 @@ export function ApplicationsView({
     [accessToken, workspaceId, patchRows, reloadAll],
   );
 
+  /** Rejecting is asked about first: it can mail the applicant. */
+  function pickStage(application: JobApplicationSummary, next: JobApplicationStage) {
+    if (next === 'rejected' && application.stage !== 'rejected') setAskRejectId(application.id);
+    else void moveTo(application, next);
+  }
+
   /** Reads the application the pointer rests on, so its panel opens filled in. */
   const press = useRowPress((id) => {
     const key = keptKey(workspaceId, id);
@@ -217,8 +226,19 @@ export function ApplicationsView({
     [patchRows],
   );
 
+  // Read from the list when answered: a save may have ended while the question stood.
+  const askReject = rows.find((row) => row.id === askRejectId);
+
   return (
     <div className="flex flex-col gap-4">
+      <RejectDialog
+        name={askReject?.fullName}
+        onCancel={() => setAskRejectId(undefined)}
+        onConfirm={() => {
+          setAskRejectId(undefined);
+          if (askReject) void moveTo(askReject, 'rejected');
+        }}
+      />
       {moveError ? (
         <p role="alert" className="text-sm text-destructive">
           {moveError}
@@ -256,7 +276,7 @@ export function ApplicationsView({
             <ApplicationsBoard
               rows={rows}
               onOpen={openRecord}
-              onMove={moveTo}
+              onMove={pickStage}
               rowProps={press.rowProps}
             />
           )}

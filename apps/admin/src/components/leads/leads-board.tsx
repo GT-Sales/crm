@@ -191,6 +191,7 @@ export function LeadsBoard({
   query,
   waiting,
   reloadToken,
+  openedLead,
   panel,
   onReady,
   onLoaded,
@@ -205,6 +206,8 @@ export function LeadsBoard({
   waiting?: boolean;
   /** Refresh the current columns in place after a save elsewhere in the inbox. */
   reloadToken?: number;
+  /** A lead just opened for the first time: its "New" badge goes, nothing is read again. */
+  openedLead?: string | undefined;
   /** A freshly loaded board can restore focus to the card that opened a panel. */
   onReady?(): void;
   /** Told which leads the board shows, column by column, whenever that changes. */
@@ -241,6 +244,19 @@ export function LeadsBoard({
     store: keptLeadBoards,
     key: keptKey(workspaceId, query.type, query.assignee, query.q, query.where),
   });
+  const { mutate: mutateBoard } = board;
+  useEffect(() => {
+    if (openedLead === undefined) return;
+    mutateBoard((current) => ({
+      ...current,
+      columns: current.columns.map((column) => ({
+        ...column,
+        leads: column.leads.map((lead) =>
+          lead.id === openedLead ? { ...lead, isNew: false } : lead,
+        ),
+      })),
+    }));
+  }, [openedLead, mutateBoard]);
   const seenToken = useRef(reloadToken);
   const { reload } = board;
   useEffect(() => {

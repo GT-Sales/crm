@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JobApplicationDetail, JobApplicationSummary, JobPosting } from '@gt-sales/contracts';
 
@@ -197,6 +197,146 @@ describe('HiringPage', () => {
     expect(screen.getByText('Call on Sunday').closest('li')).toBeTruthy();
     expect(screen.getByText('Saving…')).toBeTruthy();
     refuse(new mocks.FakeBackendError('internal_error'));
+    await waitFor(() => expect(screen.getByDisplayValue('Call on Sunday')).toBeTruthy());
+    expect(screen.queryByText('Saving…')).toBeNull();
+  });
+
+  it('asks before rejecting from the panel, and sends nothing on Cancel', async () => {
+    mocks.updateJobApplicationStage.mockResolvedValue({
+      application: { ...detail, stage: 'rejected', version: 2 },
+      requestId: 'r',
+    });
+    render(<HiringPage workspaceSlug="getcanadasim" />);
+    fireEvent.click(await screen.findByRole('button', { name: summary.fullName }));
+    await screen.findByText('Two years of telesales.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rejected' }));
+    const asked = await screen.findByRole('dialog', { name: 'Reject Rahim Uddin?' });
+    fireEvent.click(within(asked).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Reject/ })).toBeNull());
+    expect(mocks.updateJobApplicationStage).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'New' }).getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rejected' }));
+    const again = await screen.findByRole('dialog', { name: 'Reject Rahim Uddin?' });
+    fireEvent.click(within(again).getByRole('button', { name: 'Reject' }));
+    await waitFor(() =>
+      expect(mocks.updateJobApplicationStage).toHaveBeenCalledWith('staff-token', WORKSPACE, APP, {
+        stage: 'rejected',
+        version: 1,
+      }),
+    );
+    expect(mocks.updateJobApplicationStage).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks before rejecting on the board, and rejects with the version saved meanwhile', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    mocks.updateJobApplicationStage.mockReturnValueOnce(
+      new Promise((resolve) => (answer = resolve)),
+    );
+    render(<HiringPage workspaceSlug="getcanadasim" />);
+    await screen.findByRole('button', { name: summary.fullName });
+    fireEvent.click(screen.getByRole('button', { name: 'Board' }));
+    const pick = async (value: string) =>
+      fireEvent.change(await screen.findByRole('combobox', { name: 'Stage for Rahim Uddin' }), {
+        target: { value },
+      });
+
+    await pick('rejected');
+    const asked = await screen.findByRole('dialog', { name: 'Reject Rahim Uddin?' });
+    fireEvent.click(within(asked).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Reject/ })).toBeNull());
+    expect(mocks.updateJobApplicationStage).not.toHaveBeenCalled();
+
+    await pick('shortlisted');
+    await pick('rejected');
+    const again = await screen.findByRole('dialog', { name: 'Reject Rahim Uddin?' });
+    await act(async () =>
+      answer({ application: { ...detail, stage: 'shortlisted', version: 2 }, requestId: 'r' }),
+    );
+    mocks.updateJobApplicationStage.mockResolvedValue({
+      application: { ...detail, stage: 'rejected', version: 3 },
+      requestId: 'r',
+    });
+    fireEvent.click(within(again).getByRole('button', { name: 'Reject' }));
+    await waitFor(() =>
+      expect(mocks.updateJobApplicationStage).toHaveBeenLastCalledWith(
+        'staff-token',
+        WORKSPACE,
+        APP,
+        { stage: 'rejected', version: 2 },
+      ),
+    );
+    expect(
+      within(screen.getByRole('region', { name: 'Rejected' })).getByText('Rahim Uddin'),
+    ).toBeTruthy();
+  });
+
+  it('never shows a late answer under the applicant opened after it', async () => {
+    const people = ['Asha Ali', 'Bilal Bose', 'Chandra Das'].map((fullName, index) => ({
+      ...summary,
+      id: `30000000-0000-4000-8000-00000000001${index}`,
+      fullName,
+    }));
+    mocks.listJobApplications.mockResolvedValue({
+      applications: people,
+      nextCursor: null,
+      requestId: 'r',
+    });
+    const answers = new Map<string, () => void>();
+    mocks.getJobApplication.mockImplementation(
+      (_token: string, _workspace: string, id: string) =>
+        new Promise((resolve) => {
+          const person = people.find((row) => row.id === id)!;
+          answers.set(id, () =>
+            resolve({
+              application: {
+                ...detail,
+                ...person,
+                answers: { ...detail.answers, skills: `Skills of ${person.fullName}` },
+              },
+              requestId: 'r',
+            }),
+          );
+        }),
+    );
+    render(<HiringPage workspaceSlug="getcanadasim" />);
+    for (const person of people) {
+      fireEvent.click(await screen.findByRole('button', { name: person.fullName }));
+      expect(screen.getByRole('heading', { name: person.fullName })).toBeTruthy();
+    }
+    await waitFor(() => expect(answers.has(people[2]!.id)).toBe(true));
+
+    // The last one opened answers first, the earlier ones after it.
+    await act(async () => answers.get(people[2]!.id)?.());
+    expect(await screen.findByText('Skills of Chandra Das')).toBeTruthy();
+    await act(async () => {
+      answers.get(people[1]!.id)?.();
+      answers.get(people[0]!.id)?.();
+    });
+    expect(screen.getByRole('heading', { name: 'Chandra Das' })).toBeTruthy();
+    expect(screen.getByText('Skills of Chandra Das')).toBeTruthy();
+    expect(screen.queryByText('Skills of Asha Ali')).toBeNull();
+    expect(screen.queryByText('Skills of Bilal Bose')).toBeNull();
+  });
+
+  it('puts a stage and a note back when the connection is lost', async () => {
+    render(<HiringPage workspaceSlug="getcanadasim" />);
+    fireEvent.click(await screen.findByRole('button', { name: summary.fullName }));
+    await screen.findByText('Two years of telesales.');
+
+    mocks.updateJobApplicationStage.mockRejectedValue(new TypeError('Failed to fetch'));
+    fireEvent.click(screen.getByRole('button', { name: 'Shortlisted' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'New' }).getAttribute('aria-pressed')).toBe('true'),
+    );
+    expect(screen.getByRole('alert').textContent).not.toBe('');
+
+    mocks.addJobApplicationNote.mockRejectedValue(new TypeError('Failed to fetch'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'New note' }), {
+      target: { value: 'Call on Sunday' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
     await waitFor(() => expect(screen.getByDisplayValue('Call on Sunday')).toBeTruthy());
     expect(screen.queryByText('Saving…')).toBeNull();
   });

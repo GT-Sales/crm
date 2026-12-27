@@ -315,6 +315,17 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     void reloadSummary();
   }, [reloadSummary]);
 
+  // Opening a new lead takes its badge off the row and changes the counts; the
+  // list itself is as it was, so it is not read again.
+  const [openedLead, setOpenedLead] = useState<string>();
+  const leadOpened = useCallback(
+    (lead: string) => {
+      setOpenedLead(lead);
+      void reloadSummary();
+    },
+    [reloadSummary],
+  );
+
   useEffect(() => {
     const saved = (event: Event) => {
       if (event instanceof CustomEvent && event.detail?.workspaceId === workspaceId) {
@@ -1763,6 +1774,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
           ) : onBoard && query.type ? (
             <LeadsBoard
               reloadToken={listVersion}
+              openedLead={openedLead}
               workspaceSlug={workspaceSlug}
               workspaceId={workspaceId}
               accessToken={accessToken}
@@ -1797,6 +1809,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
               onSort={(next) => update({ sort: next })}
               onClearFilters={clearAllFilters}
               reloadToken={listVersion}
+              openedLead={openedLead}
               {...(canSelect
                 ? { selection, onSelectionChange: setSelection, selectionBar: false }
                 : {})}
@@ -1846,6 +1859,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
             leadId={query.lead}
             variant="panel"
             onChange={refreshInbox}
+            onOpened={leadOpened}
           />
         ) : null}
       </SidePanel>

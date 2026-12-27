@@ -59,3 +59,19 @@ it('runs one read at a time while the pointer moves down the list', async () => 
   prefetchLead('b', second);
   expect(second).toHaveBeenCalledOnce();
 });
+
+it('reads nothing ahead on a slow connection', async () => {
+  const ahead = vi.fn(async () => record('ahead'));
+  Object.defineProperty(navigator, 'connection', {
+    configurable: true,
+    value: { effectiveType: '3g' },
+  });
+  try {
+    prefetchLead('a', ahead);
+  } finally {
+    Reflect.deleteProperty(navigator, 'connection');
+  }
+  expect(ahead).not.toHaveBeenCalled();
+  prefetchLead('a', ahead);
+  expect(ahead).toHaveBeenCalledTimes(1);
+});

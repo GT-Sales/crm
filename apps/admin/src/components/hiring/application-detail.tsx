@@ -49,6 +49,7 @@ import { useResource } from '../../lib/use-resource';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
 import { useStaffSession } from '../staff-session-provider';
 import { stageVariant } from './applications-view';
+import { RejectDialog } from './reject-dialog';
 import { saveStage } from './stage-moves';
 
 const dateFormat = new Intl.DateTimeFormat('en-CA', { dateStyle: 'medium', timeStyle: 'short' });
@@ -97,6 +98,7 @@ export function ApplicationDetail({
   });
   const [actionError, setActionError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [askReject, setAskReject] = useState(false);
   const [confirmErase, setConfirmErase] = useState(false);
 
   const [note, setNote] = useState('');
@@ -150,6 +152,12 @@ export function ApplicationDetail({
       );
       await resource.reload();
     }
+  };
+
+  /** Rejecting is asked about first: it can mail the applicant. */
+  const pickStage = (stage: JobApplicationStage) => {
+    if (stage === 'rejected' && shownStage !== 'rejected') setAskReject(true);
+    else void setStage(stage);
   };
 
   const saveNote = async () => {
@@ -248,12 +256,20 @@ export function ApplicationDetail({
               size="sm"
               variant={shownStage === stage ? 'default' : 'outline'}
               aria-pressed={shownStage === stage}
-              onClick={() => void setStage(stage)}
+              onClick={() => pickStage(stage)}
             >
               {JOB_APPLICATION_STAGE_LABELS[stage]}
             </Button>
           ))}
         </div>
+        <RejectDialog
+          name={askReject ? head.fullName : undefined}
+          onCancel={() => setAskReject(false)}
+          onConfirm={() => {
+            setAskReject(false);
+            void setStage('rejected');
+          }}
+        />
       </section>
 
       {actionError ? (

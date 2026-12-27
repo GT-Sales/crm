@@ -268,6 +268,7 @@ export function LeadsTable({
   onClearFilters,
   panel,
   reloadToken,
+  openedLead,
   selection,
   onSelectionChange,
   selectionActions,
@@ -300,6 +301,8 @@ export function LeadsTable({
   };
   /** A new value asks for the same page again (a lead changed in the side panel). */
   reloadToken?: number;
+  /** A lead just opened for the first time: its "New" badge goes, nothing is read again. */
+  openedLead?: string | undefined;
   /**
    * With a selection the table grows a checkbox column: a box per row, one in
    * the header for the page, and, once the whole page is ticked, the offer to
@@ -371,6 +374,16 @@ export function LeadsTable({
     key: keptKey(workspaceId, request),
   });
   // Asked again in place, keeping the rows on screen while it loads.
+  const { mutate: mutateList } = leads;
+  useEffect(() => {
+    if (openedLead === undefined) return;
+    mutateList((current) => ({
+      ...current,
+      leads: current.leads.map((lead) =>
+        lead.id === openedLead ? { ...lead, isNew: false } : lead,
+      ),
+    }));
+  }, [openedLead, mutateList]);
   const seenToken = useRef(reloadToken);
   const { reload } = leads;
   useEffect(() => {
@@ -454,8 +467,8 @@ export function LeadsTable({
     try {
       await updateStaffLead(accessToken, workspaceId, lead.id, body);
       notifyLeadWorkSaved(workspaceId, lead.id);
-      // The inbox asks the list to load again itself, unless a lead is open.
-      if (reloadToken === undefined || panel?.openId !== undefined) void leads.reload();
+      // The inbox asks the list to load again itself.
+      if (reloadToken === undefined) void leads.reload();
     } catch (error) {
       show('stage' in body ? { stage: lead.stage } : { assignedActorId: lead.assignedActorId });
       const refusal =
