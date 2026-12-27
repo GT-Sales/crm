@@ -32,7 +32,7 @@ describe('allowed stage moves', () => {
     expect(allowedStageMoves('internet', 'new')).toEqual(
       stageKeys('internet').filter((key) => key !== 'new'),
     );
-    expect(allowedStageMoves('internet', 'new')).toHaveLength(8);
+    expect(allowedStageMoves('internet', 'new')).toHaveLength(9);
     expect(isStageMoveAllowed('internet', 'new', 'new')).toBe(false);
     expect(isStageMoveAllowed('contact_message', 'closed', 'new')).toBe(true);
   });
