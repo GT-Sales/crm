@@ -96,14 +96,18 @@ accounts can be created on the new project from the copied memberships, with
 the **same user ids** (memberships and central grants refer to them) and a
 confirmed address. Supabase then links Google by address on the first sign-in.
 One person signs in with a password only and must use "Forgot password". The
-seventh login has no membership and is left out. Test one account first:
+seventh login has no membership and is left out. **The six accounts were created
+on 28 December 2026** (ids and addresses match the live ones). Staff added
+before the switch need the same. Test one account first:
 the same id after a Google sign-in, and the right site opens.
 
-**Backups.** Run **Database move** with the step `backup-login`: it gives
+**Backups.** Done on 28 December 2026: the step `backup-login` gave
 `backup_reader` on the new project the password already in
-`SOURCE_DATABASE_URL`, so the owner has nothing to enter. **To build:** a
-`backup.yml` that reads the new project with that login and the
-`TARGET_STORAGE_*` key; merge it at the switch, not before.
+`SOURCE_DATABASE_URL`, so the owner has nothing to enter. The pull request that
+points `backup.yml` at the new project uses that login and the
+`TARGET_STORAGE_*` key. Merge it at the switch, right after step 6, not before:
+until then the live data is in Mumbai. A fresh copy keeps the login, because it
+does not remove roles; if a backup cannot sign in, run the step again.
 
 ### 2. The switch
 
@@ -151,5 +155,6 @@ Pick a quiet hour for the websites. Staff cannot use the CRM during it.
 ### 4. Afterwards
 
 Update decision 5 in PLAN.md, HANDOFF.md, ENV.md and google-sign-in.md, delete
-the **Database move** workflow and the secrets it alone uses, and start the
+the **Database move** workflow and `TARGET_DATABASE_PASSWORD` (the backup keeps
+using `TARGET_STORAGE_*`), and start the
 owner's key rotation.
