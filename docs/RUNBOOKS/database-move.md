@@ -60,7 +60,9 @@ revoke execute on function
   `dispatch_email`, its Vault secret and the three `pg_cron` jobs. Leave the
   jobs out until the switch, or customers' leads are emailed twice.
 - The passwords of `app_runtime` and `backup_reader`, the Auth settings
-  (Google, SMTP, URLs) and the edge function `cleanup-orphan-docs`.
+  (Google, SMTP, URLs).
+- The edge function `cleanup-orphan-docs`: a one-off that deletes two fixed
+  files. Leave it behind.
 - `SENSITIVE_FIELDS_KEY` and `EMAIL_CONTACT_HASH_SECRET` are backend settings:
   they must stay exactly as they are.
 
@@ -80,10 +82,15 @@ The owner enters every secret; nobody else types, reads or is sent one.
 | Site URL, redirect URLs, sign-ups, confirmation and TOTP as in HANDOFF §1                                                                                | Session, owner watching |
 | `app_runtime` password, then `NEXT_DATABASE_URL` on Railway `crm` (transaction pooler, port 6543; confirm the cluster in the dashboard)                  | Owner                   |
 | Storage S3 key for the backend: `NEXT_R2_ACCESS_KEY_ID`, `NEXT_R2_SECRET_ACCESS_KEY` on Railway `crm`                                                    | Owner                   |
-| Secret key for `getcanadasim-web`, as a Coolify shared variable                                                                                          | Owner                   |
 | Vault secret `n8n_email_lead_webhook_token_v1`                                                                                                           | Owner                   |
 | `alter role app_runtime set idle_in_transaction_session_timeout = '30s'` ([database.md](database.md))                                                    | Session                 |
-| `dispatch_email`, edge function `cleanup-orphan-docs`                                                                                                    | Session                 |
+| `dispatch_email`                                                                                                                                         | Session                 |
+
+**State, 28 December 2026:** the owner's rows are entered; compare the sign-up,
+confirmation and TOTP settings with HANDOFF §1 before the day. The Vault secret's
+fingerprint and `dispatch_email` equal the live ones; no `pg_cron` job exists
+on the new project yet. Get Canada Sim runs without a database key since then
+(`SITE_DATABASE=off`), so it needs no secret key here.
 
 The `NEXT_*` names are unused by the code, so adding them changes nothing. At
 the switch the real variables are set to refer to them (`${{NEXT_DATABASE_URL}}`)
@@ -118,8 +125,7 @@ Pick a quiet hour for the websites. Staff cannot use the CRM during it.
    there, so a lead saved during the pause is not imported into the old CRM.
 3. Stop the Railway `crm` service. Get Canada Sim and USA Wide now keep orders
    on their own server and resend them; CanadaWide saves its leads in Mumbai's
-   `public` tables. Get Canada Sim's blog, partner and admin pages still write
-   to Mumbai directly: nobody edits them until step 7.
+   `public` tables. Get Canada Sim no longer writes to the database.
 4. Empty `app`, `public`, `drizzle` and `supabase_migrations` on the **new**
    project only (check the ref twice) and recreate what the test copy needed.
    Lift the bucket lists, run **Database move**, then restore the lists and
@@ -129,8 +135,8 @@ Pick a quiet hour for the websites. Staff cannot use the CRM during it.
      `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `R2_REGION`.
    - Coolify `crm-admin`: `NEXT_PUBLIC_SUPABASE_URL`,
      `NEXT_PUBLIC_SUPABASE_ANON_KEY`; rebuild.
-   - Coolify `getcanadasim-web`: `NEXT_PUBLIC_SUPABASE_URL`,
-     `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`; rebuild.
+   - Coolify `getcanadasim-web`: `NEXT_PUBLIC_SUPABASE_URL` (its blog
+     pictures follow it) and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; rebuild.
    - Railway CanadaWide site: `SUPABASE_URL`, `SUPABASE_ANON_KEY`.
      `SENSITIVE_FIELDS_KEY` and `EMAIL_CONTACT_HASH_SECRET` stay as they are.
 6. With CanadaWide already on the new project, run **Database move** with the
