@@ -43,7 +43,7 @@ async function openSection(section: Locator) {
 }
 
 /** Icon menus retain their contents while a setting changes. */
-async function openInboxMenu(page: Page, name: 'Filters' | 'View options' | 'Saved views') {
+async function openInboxMenu(page: Page, name: 'Filters' | 'Display') {
   // The Filters button says how many filters are applied: "Filters, 2 applied".
   const button = page.getByRole('button', {
     name: name === 'Filters' ? /^Filters(, \d+ applied)?$/ : name,
@@ -522,7 +522,7 @@ test('the archive hides a lead and restores it', async ({ page }) => {
   await page.goto('/w/canadawide/leads');
   await expect(page.getByRole('tab', { name: /All leads\s*4/ })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Blake Sample' })).toHaveCount(0);
-  await page.getByRole('tab', { name: /Archive\s*1/ }).click();
+  await page.goto('/w/canadawide/leads?archived=1');
   await page.getByRole('link', { name: 'Blake Sample' }).click();
   await page.getByRole('button', { name: 'Restore' }).click();
   await expect(page.getByLabel('Stage')).toBeVisible();
@@ -555,7 +555,7 @@ test('SIM orders filter by permit type, sort by arrival ascending, add the Arriv
   await expect(page.getByRole('link', { name: 'Arjun Patel' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Priya Sharma' })).toBeVisible();
 
-  await openInboxMenu(page, 'View options');
+  await openInboxMenu(page, 'Display');
   // The box mirrors the URL, which router.replace updates a moment after the
   // click, so check() (which reads the box straight after clicking) cannot be used.
   const arrivalColumn = page.getByRole('checkbox', { name: 'Arrival in Canada' });
@@ -699,7 +699,7 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
 
   // City is still offered as a column before it is hidden: the address's, since no lead
   // here has a landing city (named City too), and menus offer only what leads hold.
-  await openInboxMenu(page, 'View options');
+  await openInboxMenu(page, 'Display');
   await expect(page.getByRole('checkbox', { name: 'City', exact: true })).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'Referral code', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -723,20 +723,20 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
   await expect(leadHeader).toHaveAttribute('aria-sort', 'ascending');
 
   // Save as new view, then reload: the view is selected with its chip and row.
-  await openInboxMenu(page, 'Saved views');
+  await openInboxMenu(page, 'Display');
   await page.getByRole('button', { name: 'Save as new view' }).click();
   const saveDialog = page.getByRole('dialog', { name: 'Save as new view' });
   await saveDialog.getByLabel('View name').fill('Referrals');
   await saveDialog.getByRole('button', { name: 'Save view' }).click();
   await expect(saveDialog).toHaveCount(0);
   await expect(page).toHaveURL(/view=/);
-  await expect(page.getByRole('button', { name: 'Saved views' })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Display' })).toHaveAttribute(
     'title',
-    'Saved views: Referrals',
+    'Display · Referrals',
   );
 
   await page.reload();
-  const switcher = page.getByRole('button', { name: 'Saved views', exact: true });
+  const switcher = page.getByRole('button', { name: 'Display', exact: true });
   await expect(switcher).toBeVisible();
   await expect(page.getByRole('button', { name: 'Save as new view' })).toHaveCount(0);
   await expect(page.getByText('contains R-1')).toBeVisible();
@@ -761,14 +761,14 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
   await builtins.getByRole('button', { name: 'Hide City' }).first().click();
   await expect(builtins.getByRole('button', { name: 'Show City' })).toBeVisible();
   await page.goto('/w/canadawide/leads?type=internet');
-  await openInboxMenu(page, 'View options');
+  await openInboxMenu(page, 'Display');
   await expect(page.getByRole('checkbox', { name: 'Referral code', exact: true })).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'City', exact: true })).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   // Clean up: the view, the value, the property and City's visibility as they were.
   // Off a saved view the switcher reads "All leads", with the unsaved-changes dot.
-  await openInboxMenu(page, 'Saved views');
+  await openInboxMenu(page, 'Display');
   await page.getByRole('dialog').getByRole('button', { name: 'Delete Referrals' }).click();
   await page
     .getByRole('dialog', { name: 'Delete view' })
@@ -864,7 +864,7 @@ test('a plan is added, an order is marked paid, filtered on, archived and restor
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('Nadia Khan');
 
-  // Archived from the side panel, it leaves the list for the Archive tab.
+  // Archived from the side panel, it leaves the active list.
   await page.getByRole('link', { name: 'Nadia Khan' }).click();
   await panel.getByRole('button', { name: 'Archive' }).click();
   await expect(panel.getByText(/This lead is archived \(since /)).toBeVisible();
@@ -872,7 +872,7 @@ test('a plan is added, an order is marked paid, filtered on, archived and restor
   await panel.getByRole('button', { name: 'Close panel' }).click();
   await expect(page.getByRole('link', { name: 'Nadia Khan' })).toHaveCount(0);
 
-  await page.getByRole('tab', { name: /Archive\s*1/ }).click();
+  await page.goto(new URL('?archived=1', page.url()).href);
   await expect(page).toHaveURL(
     (url) => url.searchParams.get('archived') === '1' && !url.searchParams.has('lead'),
   );
@@ -1492,8 +1492,8 @@ test('lead panel tabs preserve drafts and work on desktop and mobile', async ({
   }
   await page.goto('/w/canadawide/leads?type=internet');
   await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Saved views', exact: true })).toBeVisible();
-  for (const name of ['Filters', 'View options', 'Saved views']) {
+  await expect(page.getByRole('button', { name: 'Display', exact: true })).toBeVisible();
+  for (const name of ['Filters', 'Display']) {
     const dimensions = await page.getByRole('button', { name, exact: true }).evaluate((button) => ({
       width: button.getBoundingClientRect().width,
       height: button.getBoundingClientRect().height,
@@ -1517,25 +1517,23 @@ test('lead panel tabs preserve drafts and work on desktop and mobile', async ({
     .getByRole('dialog', { name: 'Filters', exact: true })
     .screenshot({ path: testInfo.outputPath('design-inbox-filters.png'), animations: 'disabled' });
   await page.keyboard.press('Escape');
-  await openInboxMenu(page, 'View options');
-  const displayMenu = page.getByRole('dialog', { name: 'View options', exact: true });
+  await openInboxMenu(page, 'Display');
+  const displayMenu = page.getByRole('dialog', { name: 'Display', exact: true });
   await displayMenu.screenshot({
     path: testInfo.outputPath('design-inbox-table-options.png'),
     animations: 'disabled',
   });
-  await page.keyboard.press('Escape');
-  // Table and Board sit in the toolbar itself, not in the menu.
-  const layout = page.getByRole('radiogroup', { name: 'Layout', exact: true });
+  const layout = displayMenu.getByRole('radiogroup', { name: 'Layout', exact: true });
   await layout.getByRole('radio', { name: 'Board', exact: true }).click();
   await expect(page).toHaveURL(/layout=board/);
-  await openInboxMenu(page, 'View options');
+  await openInboxMenu(page, 'Display');
   await expect(displayMenu.getByText('Board columns', { exact: true })).toBeVisible();
   await displayMenu.screenshot({
     path: testInfo.outputPath('design-inbox-board-options.png'),
     animations: 'disabled',
   });
-  await page.keyboard.press('Escape');
   await layout.getByRole('radio', { name: 'Table', exact: true }).click();
+  await page.keyboard.press('Escape');
   await expect(page).not.toHaveURL(/layout=board/);
   await changeAppearance(page, 'Light');
   await expect(page.locator('html')).not.toHaveClass(/dark/);

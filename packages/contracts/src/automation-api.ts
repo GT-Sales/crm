@@ -44,6 +44,8 @@ export const flowSummarySchema = z.object({
   description: descriptionSchema.nullable(),
   enabled: z.boolean(),
   archived: z.boolean(),
+  /** A campaign that is on, with its leads held where they are. */
+  paused: z.boolean().default(false),
   /** The active version's trigger; null before the first activation. */
   trigger: flowTriggerSchema.nullable(),
   activeVersion: z.int().positive().nullable(),
@@ -163,7 +165,12 @@ export type UpdateFlowDetailsRequest = z.infer<typeof updateFlowDetailsRequestSc
  * version nobody looked at. Switching off never checks it.
  */
 export const toggleFlowRequestSchema = z
-  .object({ enabled: z.boolean(), expectedRevision: z.int().nonnegative().optional() })
+  .object({
+    enabled: z.boolean(),
+    /** With `enabled: true` on a campaign that is on: hold it, or let it go on. */
+    paused: z.boolean().optional(),
+    expectedRevision: z.int().nonnegative().optional(),
+  })
   .strict();
 export type ToggleFlowRequest = z.infer<typeof toggleFlowRequestSchema>;
 

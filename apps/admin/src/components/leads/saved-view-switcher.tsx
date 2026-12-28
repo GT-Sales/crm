@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import type { SavedView } from '@gt-sales/contracts';
 import {
   Button,
+  cn,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -14,9 +15,16 @@ import {
   Popover,
   PopoverTrigger,
 } from '@gt-sales/ui';
-import { BookmarkIcon, ChevronDownIcon, PencilIcon, Trash2Icon } from 'lucide-react';
+import {
+  BookmarkIcon,
+  ChevronDownIcon,
+  PencilIcon,
+  SlidersHorizontalIcon,
+  Trash2Icon,
+} from 'lucide-react';
 
 import { BarButton, MenuItem, MenuLabel, MenuPanel, MenuSeparator } from '../crm/menu';
+import { TOOLBAR_BUTTON, TOOLBAR_ICON, TOOLBAR_LABEL } from './inbox-controls';
 
 /**
  * Every callback that can fail resolves to the message to show (the inbox
@@ -25,13 +33,14 @@ import { BarButton, MenuItem, MenuLabel, MenuPanel, MenuSeparator } from '../crm
 export interface SavedViewSwitcherProps {
   /** Icon trigger with saving actions inside its menu, for the compact inbox header. */
   compact?: boolean;
+  display?: { layout: ReactNode; settings: ReactNode };
   views: readonly SavedView[];
   /** The view the list was opened from; `undefined` is "All leads", the unsaved default. */
   activeViewId: string | undefined;
   /** The list differs from the saved view (or, on All leads, from the default). */
   dirty: boolean;
   /** How many leads the view matches, when that is known. */
-  total: number | undefined;
+  total?: number | undefined;
   onSelect(viewId: string | undefined): void;
   onSave(): Promise<string | undefined>;
   onSaveAs(name: string): Promise<string | undefined>;
@@ -160,12 +169,14 @@ function DeleteDialog({
 }
 
 /**
- * At the right end of the type tabs: the active saved view (or "All leads") as a menu
+ * The active saved view (or "All leads") as a menu
  * of the viewer's own views, and, while the list differs from the saved view,
- * a dirty dot with "Save" (the view itself) and "Save as new view".
+ * a dirty dot with "Save" (the view itself) and "Save as new view". The inbox
+ * also supplies layout and display settings for the same popover.
  */
 export function SavedViewSwitcher({
   compact = false,
+  display,
   views,
   activeViewId,
   dirty,
@@ -176,6 +187,7 @@ export function SavedViewSwitcher({
   onRename,
   onDelete,
 }: SavedViewSwitcherProps) {
+  const unsavedId = useId();
   const [menuOpen, setMenuOpen] = useState(false);
   const [dialog, setDialog] = useState<DialogState>();
   const [saving, setSaving] = useState(false);
@@ -216,51 +228,95 @@ export function SavedViewSwitcher({
     <div className="flex items-center gap-1">
       <Popover open={menuOpen} onOpenChange={setMenuOpen}>
         <PopoverTrigger asChild>
-          <BarButton
-            aria-label={compact ? 'Saved views' : undefined}
-            title={compact ? `Saved views: ${active?.name ?? 'All leads'}` : undefined}
-            className={
-              compact
-                ? 'relative h-8 w-8 justify-center gap-1.5 rounded-(--aui-radius) border p-0 text-muted-foreground xl:w-auto xl:px-2.5'
-                : 'text-foreground'
-            }
-          >
-            {compact ? (
-              <>
-                <BookmarkIcon aria-hidden="true" />
-                <span aria-hidden="true" className="hidden text-[13px] font-medium xl:inline">
-                  Views
-                </span>
-              </>
-            ) : (
-              <span className="max-w-48 truncate">{active?.name ?? 'All leads'}</span>
-            )}
-            {dirty ? (
-              <>
-                <span
-                  aria-hidden="true"
-                  className={
-                    compact
-                      ? 'absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary ring-2 ring-background'
-                      : 'size-1.5 rounded-full bg-primary'
-                  }
-                />
-                <span className="sr-only">Unsaved changes</span>
-              </>
-            ) : null}
-            {!compact && total !== undefined ? (
-              <span className="rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums">
-                {total}
+          {display ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Display"
+              aria-describedby={dirty ? unsavedId : undefined}
+              title={`Display · ${active?.name ?? 'All leads'}`}
+              className={TOOLBAR_BUTTON}
+            >
+              <SlidersHorizontalIcon aria-hidden="true" className={TOOLBAR_ICON} />
+              <span aria-hidden="true" className={TOOLBAR_LABEL}>
+                Display
               </span>
-            ) : null}
-            {compact ? null : <ChevronDownIcon aria-hidden="true" />}
-          </BarButton>
+              {dirty ? (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary ring-2 ring-background"
+                  />
+                  <span id={unsavedId} className="sr-only">
+                    Unsaved changes
+                  </span>
+                </>
+              ) : null}
+            </Button>
+          ) : (
+            <BarButton
+              aria-label={compact ? 'Saved views' : undefined}
+              title={compact ? `Saved views: ${active?.name ?? 'All leads'}` : undefined}
+              className={
+                compact
+                  ? 'relative h-8 w-8 justify-center gap-1.5 rounded-(--aui-radius) border p-0 text-muted-foreground xl:w-auto xl:px-2.5'
+                  : 'text-foreground'
+              }
+            >
+              {compact ? (
+                <>
+                  <BookmarkIcon aria-hidden="true" />
+                  <span aria-hidden="true" className="hidden text-[13px] font-medium xl:inline">
+                    Views
+                  </span>
+                </>
+              ) : (
+                <span className="max-w-48 truncate">{active?.name ?? 'All leads'}</span>
+              )}
+              {dirty ? (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className={
+                      compact
+                        ? 'absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary ring-2 ring-background'
+                        : 'size-1.5 rounded-full bg-primary'
+                    }
+                  />
+                  <span className="sr-only">Unsaved changes</span>
+                </>
+              ) : null}
+              {!compact && total !== undefined ? (
+                <span className="rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums">
+                  {total}
+                </span>
+              ) : null}
+              {compact ? null : <ChevronDownIcon aria-hidden="true" />}
+            </BarButton>
+          )}
         </PopoverTrigger>
-        <MenuPanel align="end" aria-label="Saved views" className="max-h-96 w-64 overflow-y-auto">
+        <MenuPanel
+          align="end"
+          aria-label={display ? 'Display' : 'Saved views'}
+          className={cn(
+            'overflow-y-auto',
+            display
+              ? 'max-h-[min(70svh,var(--radix-popover-content-available-height))] w-80 max-w-[calc(100vw-2rem)] rounded-xl p-3'
+              : 'max-h-96 w-64',
+          )}
+        >
+          {display ? (
+            <>
+              {display.layout}
+              <MenuSeparator />
+              <MenuLabel>Saved views</MenuLabel>
+            </>
+          ) : null}
           <MenuItem selected={active === undefined} onClick={() => choose(undefined)}>
             All leads
           </MenuItem>
-          {views.length > 0 ? (
+          {!display && views.length > 0 ? (
             <>
               <MenuSeparator />
               <MenuLabel>Saved views</MenuLabel>
@@ -293,19 +349,20 @@ export function SavedViewSwitcher({
               </button>
             </div>
           ))}
-          {compact && saveControls ? (
+          {(compact || display) && saveControls ? (
             <div className="mt-1 flex flex-col items-start gap-1 border-t pt-1">{saveControls}</div>
           ) : null}
-          {compact && message ? (
+          {(compact || display) && message ? (
             <p role="alert" className="px-2 py-1 text-xs text-destructive">
               {message}
             </p>
           ) : null}
+          {display ? <div className="mt-3 space-y-3 border-t pt-3">{display.settings}</div> : null}
         </MenuPanel>
       </Popover>
 
-      {compact ? null : saveControls}
-      {!compact && message ? (
+      {compact || display ? null : saveControls}
+      {!compact && !display && message ? (
         <span role="alert" className="text-[12px] text-destructive">
           {message}
         </span>

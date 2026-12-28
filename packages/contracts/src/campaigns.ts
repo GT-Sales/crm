@@ -90,6 +90,8 @@ export const campaignSummarySchema = z.object({
   name: z.string().min(1).max(80),
   description: z.string().max(500).nullable(),
   enabled: z.boolean(),
+  /** On, with its leads held where they are. */
+  paused: z.boolean().default(false),
   /** Null before its first activation: nobody can be put in yet. */
   activeVersion: z.int().positive().nullable(),
   hasDraft: z.boolean(),
@@ -140,6 +142,8 @@ export const campaignLeadSchema = z.object({
   runStatus: z.enum(AUTOMATION_RUN_STATUSES).nullable(),
   /** When the next step is due: its group's start, or the end of the wait it is at. */
   nextAt: isoDateTimeSchema.nullable(),
+  /** Its campaign is paused: nothing more happens until it goes on. */
+  paused: z.boolean().default(false),
   startedAt: isoDateTimeSchema,
   endedAt: isoDateTimeSchema.nullable(),
 });

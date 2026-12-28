@@ -181,6 +181,7 @@ be at a computer: Supabase asks them to confirm destructive SQL within a minute.
   the new project, so nothing is lost. Reschedule the fallback job.
 - **After step 6:** new leads exist only in Singapore. Going back means
   carrying them to Mumbai first, so decide on the checks of step 7 at once.
+  Mumbai also lacks every migration from 0080 on: apply those there first.
 - Keep the Mumbai project, unused, for at least two weeks. Both projects are
   billed until the owner deletes it.
 

@@ -410,9 +410,14 @@ registry adds payload schemas and intake rules.
 | `partner_application` | Get Canada Sim | `new`, `contacted`, `approved`, `declined`                                                                                       |
 | `contact_message`     | Get Canada Sim | `new`, `replied`, `closed`                                                                                                       |
 
-To **archive** a lead is to soft-delete it (`deleted_at`); it can be
-restored. Contacts are merged by normalized email across sites; the backend
-exposes a contact only through a lead of the current site.
+The inbox toolbar groups search, Filter and Display beside the active lead
+types. Display contains Table, Board, saved views and the current layout’s
+settings. Export is available from the table’s selected-lead actions.
+
+To **archive** a lead is to soft-delete it (`deleted_at`). Staff can restore
+it from its record or the archived list at `/w/<workspace>/leads?archived=1`.
+Contacts are merged by normalized email across sites. The backend exposes a
+contact only through a lead of the current site.
 
 ### 6.2 Properties, plans, order details
 
@@ -701,6 +706,13 @@ module has five pages: Campaigns, Automations, Templates, History, Settings.
   `List-Unsubscribe` headers, so it needs an https `BACKEND_PUBLIC_URL` (or
   the Railway domain) and `EMAIL_CONTACT_HASH_SECRET`; without them it is
   skipped with `no_unsubscribe_link`.
+- **Pause** (`automations.paused_at`, migration 0080) holds a campaign that is
+  on: its waits, timers and scheduled groups stay as they are and the scheduler
+  leaves them alone, so they count as neither backlog nor overdue. New leads
+  come in and wait at the start. Replies, unsubscribes and status changes still
+  end a lead's place. When it goes on, what fell due runs at the next tick; a
+  reminder whose day passed is left out. Turning a campaign off still takes
+  every lead out, and the page asks first when there are any.
 - Turning a campaign on puts nobody in it. Publishing a change affects leads
   that enter later; those inside finish on their version.
 - Ask AI writes campaigns as drafts and prepares the `automation_on` and

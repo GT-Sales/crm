@@ -74,7 +74,7 @@ import { templatePropertyKeys } from '../email/markup.js';
 import { loadPlanOptions } from '../plans/options.js';
 import { loadPropertyCatalog } from '../properties/catalog.js';
 import type { Scope, WriteScope } from '../tenant-scope.js';
-import { readCampaignSettings } from './campaigns.js';
+import { notPaused, readCampaignSettings } from './campaigns.js';
 import { occurrenceDate } from './occurrences.js';
 import { connectionChoices, connectionsReady } from './connection-store.js';
 import { readLeadCounts } from './lead-counts.js';
@@ -100,6 +100,8 @@ export interface StoredFlow {
   description: string | null;
   enabled: boolean;
   archived: boolean;
+  /** A campaign that is on and holds its leads where they are. */
+  paused: boolean;
   revision: number;
   activeVersion: {
     id: string;
@@ -167,6 +169,16 @@ export interface FlowStore {
     enabled: boolean,
     expectedRevision?: number,
     ai?: { aiActionId: string; aiCardId?: string },
+  ): Promise<FlowStoreOutcome<StoredFlow>>;
+  /**
+   * Holds a campaign that is on, or lets it go on. Nobody loses their place:
+   * what is due meanwhile, new leads included, runs once it goes on. Anything
+   * but a campaign that is on is refused (`revision_conflict`).
+   */
+  setPaused(
+    ctx: WriteScope,
+    key: AutomationKey,
+    paused: boolean,
   ): Promise<FlowStoreOutcome<StoredFlow>>;
   archive(ctx: WriteScope, key: AutomationKey): Promise<FlowStoreOutcome<StoredFlow>>;
   restore(ctx: WriteScope, key: AutomationKey): Promise<FlowStoreOutcome<StoredFlow>>;
@@ -276,6 +288,7 @@ const flowColumns = {
   description: automations.description,
   enabled: automations.enabled,
   archivedAt: automations.archivedAt,
+  pausedAt: automations.pausedAt,
   revision: automations.revision,
   lastRunAt: automations.lastRunAt,
   runCount: automations.runCount,
@@ -298,6 +311,7 @@ type FlowRow = {
   description: string | null;
   enabled: boolean;
   archivedAt: Date | null;
+  pausedAt: Date | null;
   revision: number;
   lastRunAt: Date | null;
   runCount: number;
@@ -324,6 +338,7 @@ function toStoredFlow(row: FlowRow): StoredFlow {
     description: row.description,
     enabled: row.enabled,
     archived: row.archivedAt !== null,
+    paused: row.pausedAt !== null,
     revision: row.revision,
     activeVersion:
       row.activeId !== null && row.activeNumber !== null && row.activeAt !== null
@@ -397,6 +412,7 @@ async function lockFlow(
       origin: FlowOrigin;
       enabled: boolean;
       archived: boolean;
+      paused: boolean;
       revision: number;
       activeVersionId: string | null;
     }
@@ -408,6 +424,7 @@ async function lockFlow(
       origin: automations.origin,
       enabled: automations.enabled,
       archivedAt: automations.archivedAt,
+      pausedAt: automations.pausedAt,
       revision: automations.revision,
       activeVersionId: automations.activeVersionId,
     })
@@ -422,6 +439,7 @@ async function lockFlow(
     origin: originOf(row.origin),
     enabled: row.enabled,
     archived: row.archivedAt !== null,
+    paused: row.pausedAt !== null,
     revision: row.revision,
     activeVersionId: row.activeVersionId,
   };
@@ -663,9 +681,11 @@ async function overdueFlowIds(tx: TenantTransaction, workspaceId: string): Promi
   const rows = await tx.execute<{ id: string }>(sql`
     select automation_id as id from app.automation_waits
     where workspace_id = ${workspaceId} and status = 'pending' and resume_at < ${before}::timestamptz
+      and ${notPaused(workspaceId)}
     union
     select automation_id from app.automation_timers
     where workspace_id = ${workspaceId} and status = 'pending' and due_at < ${before}::timestamptz
+      and ${notPaused(workspaceId)}
   `);
   return new Set(rows.map((row) => row.id));
 }
@@ -721,6 +741,7 @@ export async function flowsSendingTemplates(
         description: null,
         enabled: false,
         archived: false,
+        paused: false,
         revision: 0,
         activeVersion: null,
         draft: null,
@@ -1313,7 +1334,12 @@ export class DatabaseFlowStore implements FlowStore {
       if (enabled && locked.activeVersionId === null) return { status: 'no_active_version' };
       await tx
         .update(automations)
-        .set({ enabled, updatedBy: ctx.actorId, updatedAt: new Date() })
+        .set({
+          enabled,
+          ...(enabled ? {} : { pausedAt: null }),
+          updatedBy: ctx.actorId,
+          updatedAt: new Date(),
+        })
         .where(and(eq(automations.workspaceId, ctx.workspaceId), eq(automations.id, locked.id)));
       if (!enabled) await cancelFlowWork(tx, ctx.workspaceId, locked.id, 'flow_switched_off');
       await audit(tx, ctx, {
@@ -1326,6 +1352,40 @@ export class DatabaseFlowStore implements FlowStore {
           ...(ai ? { aiActionId: ai.aiActionId } : {}),
           ...(ai?.aiCardId ? { aiCardId: ai.aiCardId } : {}),
         },
+      });
+      return this.okFlow(tx, ctx.workspaceId, key);
+    });
+  }
+
+  setPaused(
+    ctx: WriteScope,
+    key: AutomationKey,
+    paused: boolean,
+  ): Promise<FlowStoreOutcome<StoredFlow>> {
+    return this.database.withTenantTx(ctx, async (tx): Promise<FlowStoreOutcome<StoredFlow>> => {
+      // As the switch (P7): a tick that claimed one of its items waits, then sees it paused.
+      await takeFlowSwitchByKey(tx, ctx.workspaceId, key);
+      const locked = await lockFlow(tx, ctx.workspaceId, key);
+      if (!locked) return { status: 'not_found' };
+      if (locked.archived) return { status: 'archived' };
+      const current = await readFlow(tx, ctx.workspaceId, key);
+      if (!current) return { status: 'not_found' };
+      if (locked.enabled && locked.paused === paused) return { status: 'ok', value: current };
+      const campaign = flowOutline({ ...current, draft: null })?.campaign;
+      if (!locked.enabled || (paused && !campaign)) return { status: 'revision_conflict' };
+      await tx
+        .update(automations)
+        .set({
+          pausedAt: paused ? new Date() : null,
+          updatedBy: ctx.actorId,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(automations.workspaceId, ctx.workspaceId), eq(automations.id, locked.id)));
+      await audit(tx, ctx, {
+        action: paused ? 'automation.paused' : 'automation.resumed',
+        entityId: locked.id,
+        before: { key, paused: locked.paused },
+        after: { key, paused },
       });
       return this.okFlow(tx, ctx.workspaceId, key);
     });
@@ -1347,6 +1407,7 @@ export class DatabaseFlowStore implements FlowStore {
         .update(automations)
         .set({
           enabled: false,
+          pausedAt: null,
           archivedAt: new Date(),
           updatedBy: ctx.actorId,
           updatedAt: new Date(),

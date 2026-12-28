@@ -125,6 +125,7 @@ function storedFlow(): StoredFlow {
     description: null,
     enabled: false,
     archived: false,
+    paused: false,
     revision: 2,
     activeVersion: {
       id: '70000000-0000-4000-8000-000000000f71',
@@ -157,6 +158,7 @@ const flowStore: FlowStore = {
   create: unused,
   updateDetails: unused,
   setEnabled: unused,
+  setPaused: unused,
   turnOn: unused,
   archive: unused,
   restore: unused,

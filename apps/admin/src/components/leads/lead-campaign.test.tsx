@@ -40,6 +40,7 @@ const active: CampaignLead = {
   emailsSent: 2,
   runStatus: 'waiting',
   nextAt: '2026-12-30T17:00:00.000Z',
+  paused: false,
   startedAt: '2026-12-26T17:00:00.000Z',
   endedAt: null,
 };
