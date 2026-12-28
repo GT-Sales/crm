@@ -3,7 +3,7 @@
 # Build context is the repository root: the backend depends on workspace
 # packages (`@gt-sales/*`) whose package.json `exports` point directly at
 # TypeScript source, so a root-relative install and build are required.
-FROM node:22.19.0-alpine AS base
+FROM node:22.24.0-alpine AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 WORKDIR /repo

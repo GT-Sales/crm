@@ -305,7 +305,7 @@ databaseTest('the automations scheduler task', () => {
     ]);
   });
 
-  it('a resume whose template was archived cancels with template_unavailable', async () => {
+  it('a resume whose template was archived leaves that mail out with template_unavailable', async () => {
     await admin`
       insert into app.email_templates (workspace_id, key, name, subject, body, version, updated_by)
       values (${WAIT_SITE}, ${ARCHIVED_TEMPLATE}, 'A note', 'A note', 'Hello.', 1, ${STAFF})
@@ -327,9 +327,19 @@ databaseTest('the automations scheduler task', () => {
       update app.email_templates set archived_at = now()
       where workspace_id = ${WAIT_SITE} and key = ${ARCHIVED_TEMPLATE}
     `;
-    expect(await tick(WAIT_SITE, Date.now() + DAY + 60_000)).toMatchObject({ cancelled: 1 });
+    expect(await tick(WAIT_SITE, Date.now() + DAY + 60_000)).toMatchObject({ resumed: 1 });
     const [run] = await runs(leadId);
-    expect(run).toMatchObject({ status: 'cancelled', reason: 'template_unavailable' });
+    expect(run).toMatchObject({ status: 'completed' });
+    const [step] = await admin`
+      select s.outcome, s.reason, s.detail from app.automation_step_runs s
+      join app.automation_runs r on r.id = s.run_id
+      where r.lead_id = ${leadId} and s.step_id = 's_note'
+    `;
+    expect(step).toMatchObject({
+      outcome: 'skipped',
+      reason: 'template_unavailable',
+      detail: ARCHIVED_TEMPLATE,
+    });
     expect(await jobs(leadId)).toEqual([]);
   });
 

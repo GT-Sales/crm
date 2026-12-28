@@ -70,5 +70,8 @@ export function leftOutText({ leftOut }: CampaignAudienceResponse): string[] {
     leftOut.unsubscribed > 0 ? `${leftOut.unsubscribed} asked for no more emails` : '',
     leftOut.inCampaign > 0 ? `${leftOut.inCampaign} are in another campaign now` : '',
     leftOut.alreadyIn > 0 ? `${leftOut.alreadyIn} were in this one before` : '',
+    leftOut.sameCustomer > 0
+      ? `${leftOut.sameCustomer} are another order of a customer who gets it already`
+      : '',
   ].filter(Boolean);
 }

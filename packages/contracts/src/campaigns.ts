@@ -207,6 +207,8 @@ export const campaignAudienceResponseSchema = z.object({
     unsubscribed: z.int().min(0),
     inCampaign: z.int().min(0),
     alreadyIn: z.int().min(0),
+    /** Another lead of the same customer (one email address) is in it, or goes in now. */
+    sameCustomer: z.int().min(0).default(0),
   }),
   days: z.int().min(0),
   requestId: requestIdSchema,

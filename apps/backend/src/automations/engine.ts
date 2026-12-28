@@ -556,7 +556,13 @@ export async function startFlowRun(
       return refuse('run_limit_reached', flow.key);
     }
   }
-  const issue = firstIssue(issues, false);
+  // One member of a team email who left keeps it from nobody else: that step names them.
+  const issue = firstIssue(
+    issues.filter(
+      ({ code, path }) => code !== 'member_unavailable' || !/\.actorIds\.\d+$/.test(path),
+    ),
+    false,
+  );
   if (issue) {
     return refuse(issue.code, issue.ref);
   }
@@ -666,8 +672,27 @@ export async function runSteps(
   const { steps } = run.definition;
   const held = await weighHeldMail(tx, context, run, startAt);
   if (held === 'waiting' || 'stopped' in held) return { ...result, ended: held };
-  const ended = await runSequence(tx, context, run, steps, held.from, result, held.passed);
+  const from = held.passed ? held.from : await branchStillHolds(tx, context, run, held.from);
+  const ended = await runSequence(tx, context, run, steps, from, result, held.passed);
   return { ...result, ended };
+}
+
+/**
+ * What this one step names that the site can no longer use. A member who left
+ * or a campaign that is gone is the step's own to weigh: a team email still
+ * reaches the others.
+ */
+function stepIssue(
+  definition: FlowDefinition,
+  step: FlowStep,
+  site: FlowSite,
+): FlowIssue | undefined {
+  const alone = step.kind === 'if_else' ? { ...step, then: [], else: [] } : step;
+  const own = (issue: FlowIssue) =>
+    issue.path.startsWith('steps.') &&
+    (step.kind === 'if_else' ||
+      (issue.code !== 'member_unavailable' && issue.code !== 'campaign_unavailable'));
+  return checkFlowAgainstSite({ ...definition, steps: [alone] }, site).find(own);
 }
 
 async function runSequence(
@@ -691,8 +716,24 @@ async function runSequence(
   for (let index = first; ; index += 1) {
     const step = sequence[index];
     if (!step) break;
+    const site = await siteOf(tx, context);
+    const issue = stepIssue(run.definition, step, site);
+    if (issue) {
+      await insertStepRun(tx, context.workspaceId, {
+        runId: run.id,
+        stepId: step.id,
+        stepKind: step.kind,
+        outcome: 'skipped',
+        reason: issue.code,
+        detail: detailOf([issue.ref]),
+      });
+      // Without its check or its date there is no telling what comes next.
+      if (step.kind === 'if_else' || step.kind === 'wait_until' || step.kind === 'wait_for') {
+        return { stopped: issue.code };
+      }
+      continue;
+    }
     if (step.kind === 'if_else') {
-      const site = await siteOf(tx, context);
       const holds = await evaluateConditionGroup(tx, {
         workspaceId: context.workspaceId,
         leadId: run.leadId,
@@ -873,6 +914,40 @@ async function weighHeldMail(
   }
   await parkRun(tx, context, run, mail, arrival.at);
   return 'waiting';
+}
+
+/**
+ * A run waiting for a date the lead no longer has: the branch that date is in
+ * is chosen anew when it has done nothing yet and its check now says the other
+ * one (a technician visit that became a self-installation). Otherwise the run
+ * stays where it is, waiting for the date to come back.
+ */
+async function branchStillHolds(
+  tx: TenantTransaction,
+  context: FireFlowsContext,
+  run: RunState,
+  startAt: StepPosition,
+): Promise<StepPosition> {
+  const { steps } = run.definition;
+  const step = stepAt(steps, startAt);
+  if (step?.kind !== 'wait_until' || step.id !== run.parkedAt || startAt.length < 3) return startAt;
+  if ((await detailOfLead(tx, context, run, step.key)) !== undefined) return startAt;
+  const check = startAt.slice(0, -2);
+  const parent = stepAt(steps, check);
+  if (parent?.kind !== 'if_else') return startAt;
+  const [side = 0, index = 0] = startAt.slice(-2);
+  const before = (side === 0 ? parent.then : parent.else).slice(0, index);
+  const acted = before.some(({ kind }) => !['wait', 'wait_until', 'wait_for'].includes(kind));
+  const site = await siteOf(tx, context);
+  if (acted || stepIssue(run.definition, parent, site)) return startAt;
+  const holds = await evaluateConditionGroup(tx, {
+    workspaceId: context.workspaceId,
+    leadId: run.leadId,
+    leadType: run.leadType,
+    group: parent.condition,
+    catalog: site.catalog,
+  });
+  return holds === (side === 0) ? startAt : check;
 }
 
 /**
@@ -1515,7 +1590,7 @@ function asTriggerKind(value: string | null): FlowTrigger['kind'] {
 /**
  * Resumes a run whose wait is due, on its own version (R2): a lead archived
  * or restricted cancels it `lead_archived`, a flow off or archived
- * `flow_switched_off`, a version the site can no longer run its first issue;
+ * `flow_switched_off`; a step the site can no longer run is weighed on its own;
  * else the wait's step is done and the steps after it run with the lead as
  * it is now, the run's depth and chain. A resume that throws is rolled back,
  * counts an attempt and, at the fifth, fails the run `resume_failed`.
@@ -1579,9 +1654,9 @@ export async function resumeRun(
     now: () => now,
     siteHolder: context.siteHolder ?? flowSiteHolder(workspaceId, context.catalog),
   };
-  const site = await siteOf(tx, fire);
-  const [issue] = checkFlowAgainstSite(parsed.data, site);
-  if (issue) return cancel(issue.code, issue.ref);
+  // What the site can no longer do is weighed step by step (`stepIssue`): one
+  // broken step late in a flow does not end it for everyone on the way there.
+  await siteOf(tx, fire);
   const starting = wait.stepId === START_STEP_ID;
   const after = starting ? [] : positionAfter(parsed.data.steps, wait.stepId);
   if (!after) return cancel('definition_invalid', wait.stepId);
