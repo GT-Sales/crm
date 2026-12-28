@@ -178,21 +178,21 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
   // source must not take the others off the list. Asked for only while one is on.
   const filtered = hasFilters(state);
   const { from, to } = state;
+  const choicesQuery = useMemo<Parameters<typeof getAnalytics>[2]>(
+    () => ({ from, to, compare: 'none', group: 'month', ...(leadType ? { leadType } : {}) }),
+    [from, to, leadType],
+  );
   const loadChoices = useMemo(
     () =>
       accessToken && workspaceId && typeReady && filtered
-        ? () =>
-            getAnalytics(accessToken, workspaceId, {
-              from,
-              to,
-              compare: 'none',
-              group: 'month',
-              ...(leadType ? { leadType } : {}),
-            })
+        ? () => getAnalytics(accessToken, workspaceId, choicesQuery)
         : undefined,
-    [accessToken, workspaceId, typeReady, filtered, from, to, leadType],
+    [accessToken, workspaceId, typeReady, filtered, choicesQuery],
   );
-  const choices = useResource(loadChoices).data;
+  const choices = useResource(loadChoices, undefined, {
+    store: keptAnalytics,
+    key: keptKey(workspaceId, choicesQuery),
+  }).data;
   const loadAnalytics = useMemo(
     () =>
       accessToken && workspaceId && typeReady
