@@ -49,7 +49,7 @@ jobs:
           version: 9.15.0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22.19.0
+          node-version: 22.24.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Install PostgreSQL 17 client tools (pg_dump, pg_dumpall, psql)

@@ -5,7 +5,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 
 import { emitAppEvent } from '../apps/emit.js';
-import { stopLeadCampaign } from '../automations/campaigns.js';
+import { stopLeadCampaign, stopSameCustomerCampaigns } from '../automations/campaigns.js';
 import { fireFlows } from '../automations/engine.js';
 import { verifyResendSignature } from '../machines/registry.js';
 import { keptMailText } from './kept-text.js';
@@ -121,6 +121,7 @@ export class DatabaseInboundReplyStore implements InboundReplyStore {
           where workspace_id = ${input.workspaceId} and id = ${input.leadId}
         `);
         await stopLeadCampaign(tx, input.workspaceId, input.leadId, { kind: 'replied' });
+        await stopSameCustomerCampaigns(tx, input.workspaceId, input.leadId);
         if (lead.submitted && !lead.archived) {
           // Queued: the automations tick runs them, out of the provider's request.
           await fireFlows(

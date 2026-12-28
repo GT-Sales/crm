@@ -579,7 +579,7 @@ databaseTest('campaigns', () => {
     const expected = {
       matched: 7,
       added: 5,
-      leftOut: { noEmail: 1, unsubscribed: 0, inCampaign: 1, alreadyIn: 0 },
+      leftOut: { noEmail: 1, unsubscribed: 0, inCampaign: 1, alreadyIn: 0, sameCustomer: 0 },
       days: 3,
     };
     expect(await add(true)).toEqual({ status: 'ok', value: expected });

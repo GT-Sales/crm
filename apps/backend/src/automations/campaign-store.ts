@@ -372,7 +372,19 @@ export class DatabaseCampaignStore implements CampaignStore {
         order by l.created_at, l.id
       `);
       const blocked = await this.blockedAddresses(tx, ctx.workspaceId);
-      const leftOut = { noEmail: 0, unsubscribed: 0, inCampaign: 0, alreadyIn: 0 };
+      const leftOut = { noEmail: 0, unsubscribed: 0, inCampaign: 0, alreadyIn: 0, sameCustomer: 0 };
+      // A customer with two orders is two leads and one inbox: the campaign goes to one of them.
+      const reached = new Set(
+        (
+          await tx.execute<{ email: string }>(sql`
+            select distinct lower(btrim(l.email)) as email from app.campaign_leads c
+            join app.leads l on l.workspace_id = c.workspace_id and l.id = c.lead_id
+            where c.workspace_id = ${ctx.workspaceId} and c.automation_id = ${flow.id}
+              and l.email is not null
+              ${allowAgain ? sql`and c.status in ('scheduled', 'active')` : sql``}
+          `)
+        ).map((row) => row.email),
+      );
       const chosen: string[] = [];
       const most = input.limit ?? CAMPAIGN_AUDIENCE_MAX;
       for (const row of rows) {
@@ -382,7 +394,11 @@ export class DatabaseCampaignStore implements CampaignStore {
           leftOut.unsubscribed += 1;
         } else if (row.inCampaign) leftOut.inCampaign += 1;
         else if (row.alreadyIn && !allowAgain) leftOut.alreadyIn += 1;
-        else if (chosen.length < most) chosen.push(row.id);
+        else if (reached.has(address.toLowerCase())) leftOut.sameCustomer += 1;
+        else if (chosen.length < most) {
+          chosen.push(row.id);
+          reached.add(address.toLowerCase());
+        }
       }
       const perDay = input.perDay ?? Math.max(chosen.length, 1);
       const answer = {

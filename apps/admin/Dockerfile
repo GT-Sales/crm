@@ -9,7 +9,7 @@
 # from the repository root) and its static files. The previous Railpack build
 # shipped the whole monorepo install, which put several gigabytes on the VPS
 # for every deploy.
-FROM node:22.19.0-alpine AS base
+FROM node:22.24.0-alpine AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 WORKDIR /repo
@@ -46,7 +46,7 @@ ENV ADMIN_STANDALONE=1 NEXT_TELEMETRY_DISABLED=1
 # RUN sh scripts/disk-guard.sh 330000000
 RUN pnpm --filter admin build
 
-FROM node:22.19.0-alpine AS runtime
+FROM node:22.24.0-alpine AS runtime
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 WORKDIR /app
 COPY --from=build --chown=root:root /repo/apps/admin/.next/standalone ./
