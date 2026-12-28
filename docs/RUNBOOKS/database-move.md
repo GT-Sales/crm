@@ -86,8 +86,11 @@ The owner enters every secret; nobody else types, reads or is sent one.
 | `alter role app_runtime set idle_in_transaction_session_timeout = '30s'` ([database.md](database.md))                                                    | Session                 |
 | `dispatch_email`                                                                                                                                         | Session                 |
 
-**State, 28 December 2026:** the owner's rows are entered; compare the sign-up,
-confirmation and TOTP settings with HANDOFF §1 before the day. The Vault secret's
+**State, 28 December 2026:** the owner's rows are entered. Sign-up,
+confirmation, TOTP, rate limit and URL settings, the code length (6) and the
+Confirm sign up, Magic link and Reset password templates equal the live
+project. A Google sign-in kept the owner's user id, and a recovery email was
+delivered. Not tested: opening the CRM itself on the new project. The Vault secret's
 fingerprint and `dispatch_email` equal the live ones; no `pg_cron` job exists
 on the new project yet. Get Canada Sim runs without a database key since then
 (`SITE_DATABASE=off`), so it needs no secret key here.
@@ -119,6 +122,8 @@ does not remove roles; if a backup cannot sign in, run the step again.
 ### 2. The switch
 
 Pick a quiet hour for the websites. Staff cannot use the CRM during it.
+The quietest staff hour is 5 PM in Dhaka, and 6 PM is busy again. The owner must
+be at a computer: Supabase asks them to confirm destructive SQL within a minute.
 
 1. Take a manual backup and wait for its success. Get the owner's yes.
 2. Note the Mumbai job commands, then unschedule `cw-intake-fallback-sync`
