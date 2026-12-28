@@ -180,7 +180,9 @@ export class DatabaseCampaignStore implements CampaignStore {
         scheduled: number;
         active: number;
         finished: number;
+        finishedNoEmail: number;
         stopped: number;
+        switchedOff: number;
         replied: number;
         emailsSent: number;
       }>(sql`
@@ -188,7 +190,11 @@ export class DatabaseCampaignStore implements CampaignStore {
           count(*) filter (where status = 'scheduled')::int as scheduled,
           count(*) filter (where status = 'active')::int as active,
           count(*) filter (where status = 'finished')::int as finished,
+          count(*) filter (where status = 'finished' and emails_sent = 0)::int
+            as "finishedNoEmail",
           count(*) filter (where status = 'stopped')::int as stopped,
+          count(*) filter (where status = 'stopped' and reason = 'flow_switched_off')::int
+            as "switchedOff",
           count(*) filter (where reason = 'customer_replied')::int as replied,
           coalesce(sum(emails_sent), 0)::int as "emailsSent"
         from app.campaign_leads where workspace_id = ${ctx.workspaceId}
@@ -217,7 +223,9 @@ export class DatabaseCampaignStore implements CampaignStore {
             scheduled: 0,
             active: 0,
             finished: 0,
+            finishedNoEmail: 0,
             stopped: 0,
+            switchedOff: 0,
             replied: 0,
             emailsSent: 0,
           },

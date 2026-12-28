@@ -18,6 +18,7 @@ import {
   type AutomationKey,
   type FlowDetailResponse,
   type FlowIssue,
+  type FlowLeadCountsResponse,
   type FlowListResponse,
   type FlowSummary,
 } from '@gt-sales/contracts';
@@ -302,7 +303,7 @@ export function createAutomationRoutes(dependencies: AutomationRouteDependencies
     }
   });
 
-  // Before `/:key`, so the catalogue is never read as a flow key.
+  // Before `/:key`, so neither the catalogue nor the counts are read as a flow key.
   router.get(`${base}/catalog`, async (req, res) => {
     const workspaceId = workspaceIdOf(req);
     if (!workspaceId) {
@@ -313,6 +314,25 @@ export function createAutomationRoutes(dependencies: AutomationRouteDependencies
       const caller = await allowed(req, res, workspaceId, 'workspace.read');
       if (!caller) return;
       res.json({ ...(await store.catalog(caller.scope)), requestId: req.id });
+    } catch (error) {
+      failed(req, res, error);
+    }
+  });
+
+  router.get(`${base}/lead-counts`, async (req, res) => {
+    const workspaceId = workspaceIdOf(req);
+    if (!workspaceId) {
+      sendStaffAuthError(res, req.id, 'invalid_request', 400);
+      return;
+    }
+    try {
+      const caller = await allowed(req, res, workspaceId, 'workspace.read');
+      if (!caller) return;
+      const body: FlowLeadCountsResponse = {
+        ...(await store.leadCounts(caller.scope)),
+        requestId: req.id,
+      };
+      res.json(body);
     } catch (error) {
       failed(req, res, error);
     }

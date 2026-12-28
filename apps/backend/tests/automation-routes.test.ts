@@ -7,6 +7,7 @@ import {
   builtInFlowName,
   flowCatalogResponseSchema,
   flowDetailResponseSchema,
+  flowLeadCountsResponseSchema,
   flowListResponseSchema,
   flowRunResponseSchema,
   flowToggleResponseSchema,
@@ -34,6 +35,7 @@ const MEMBERSHIP = '30000000-0000-4000-8000-000000000e61';
 const LEAD = '40000000-0000-4000-8000-000000000e61';
 const RUN = '50000000-0000-4000-8000-000000000e61';
 const NOW = new Date('2026-10-30T12:00:00.000Z');
+const LEAD_COUNT_DAYS = Array.from({ length: 14 }, (_, index) => `2026-10-${index + 17}`);
 
 const workspace: StaffWorkspace = {
   id: WORKSPACE,
@@ -247,6 +249,27 @@ function memoryFlowStore() {
     detail: vi.fn<FlowStore['detail']>(async (_ctx, key) =>
       key === 'flow_zzzzzzzzzzzzzzzz' ? undefined : detailOf(storedFlow(key)),
     ),
+    leadCounts: vi.fn<FlowStore['leadCounts']>(async () => ({
+      timeZone: 'America/Toronto',
+      days: LEAD_COUNT_DAYS,
+      flows: [
+        {
+          key: FLOW,
+          inside: 5,
+          startingLater: 0,
+          cameIn: LEAD_COUNT_DAYS.map((_, index) => (index === 13 ? 5 : 0)),
+          total: 5,
+          outcomes: {
+            inside: 5,
+            finished: 0,
+            nothingDone: 0,
+            switchedOff: 0,
+            leftEarly: 0,
+            failed: 0,
+          },
+        },
+      ],
+    })),
     getStats: vi.fn<FlowStore['getStats']>(async (_ctx, key) =>
       key === 'flow_zzzzzzzzzzzzzzzz' ? undefined : { started: 3, steps: [] },
     ),
@@ -693,6 +716,14 @@ describe('staff automation flow routes', () => {
       trigger: null,
       needsAttention: { code: 'definition_invalid' },
     });
+  });
+
+  it('the lead counts are read as a page of their own, not as a flow', async () => {
+    const response = await call(automationsUrl('/lead-counts'));
+    expect(response.status).toBe(200);
+    const body = flowLeadCountsResponseSchema.parse(await response.json());
+    expect(body.flows).toMatchObject([{ key: FLOW, inside: 5, total: 5 }]);
+    expect(flows.detail).not.toHaveBeenCalled();
   });
 
   it('a store failure is a 500 internal_error without detail', async () => {

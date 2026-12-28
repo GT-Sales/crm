@@ -19,6 +19,14 @@ This idea waits 2 days after a lead comes in and then emails it only if its stat
 
 It trusts the status in the CRM. Do not turn it on for a website whose staff still work leads somewhere else: every lead there still looks New, so all of them would be emailed.
 
+## See how many leads are in an automation
+
+- **Campaigns** compares them: in it now, came in today, and the last 14 days with a small bar for each day. Every bar on the page has the same scale.
+- **Automations** says the same under each one that had leads.
+- Open one to see each day with its number, and what became of those leads: still in it, finished, finished but nothing was sent or done, left early, or taken out when it was turned off. The steps say how many leads wait at each, on a phone too.
+
+A lead that came in on two days counts on both, and once in the total. Days end at midnight in the website's time zone (**Automations › Settings**).
+
 ## Send a lead to Claude or another app
 
 The step **Send to another app** posts a lead to any address that takes JSON over https (Zapier, Make, n8n, your own API), or starts a Claude routine. Like every step it runs when the automation's start and checks say so.

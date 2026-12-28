@@ -106,7 +106,11 @@ export const campaignSummarySchema = z.object({
     scheduled: z.int().min(0),
     active: z.int().min(0),
     finished: z.int().min(0),
+    /** Of the finished ones, those who got no email of it; absent from an older backend. */
+    finishedNoEmail: z.int().min(0).optional(),
     stopped: z.int().min(0),
+    /** Of the stopped ones, those the campaign's switch took out; absent from an older backend. */
+    switchedOff: z.int().min(0).optional(),
     replied: z.int().min(0),
     emailsSent: z.int().min(0),
   }),

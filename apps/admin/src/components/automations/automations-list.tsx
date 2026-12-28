@@ -8,6 +8,7 @@ import {
   type AutomationKey,
   type FlowCatalogResponse,
   type FlowDraft,
+  type FlowLeadCountsResponse,
   type FlowListItem,
   type FlowListResponse,
   type FlowSummary,
@@ -30,6 +31,7 @@ import { LoadingSkeleton } from '../crm/loading-skeleton';
 import { PageHeader } from '../page-header';
 import { useStaffSession } from '../staff-session-provider';
 import { NEEDS_INTEGRATIONS, SIGNED_OUT, changeError } from './change-error';
+import { LeadCountsLine, busiestDay, useLeadCounts } from './flow-leads';
 import {
   customerEmails,
   describeSteps,
@@ -77,12 +79,16 @@ function AutomationRow({
   workspaceSlug,
   flow,
   names,
+  counts,
+  most,
   canManage,
   onToggle,
 }: {
   workspaceSlug: string;
   flow: FlowListItem;
   names: FlowNames;
+  counts: FlowLeadCountsResponse | undefined;
+  most: number;
   canManage: boolean;
   onToggle(key: AutomationKey, enabled: boolean): Promise<string | undefined>;
 }): JSX.Element {
@@ -159,6 +165,7 @@ function AutomationRow({
             , {flow.runCount} {flow.runCount === 1 ? 'time' : 'times'} so far
           </p>
         )}
+        <LeadCountsLine counts={counts} flowKey={flow.key} most={most} />
         {error && !asking ? (
           <p role="alert" className="mt-1 text-sm text-destructive">
             {error}
@@ -461,6 +468,7 @@ export function AutomationsList({
   workspaceSlug,
   data,
   catalog,
+  counts,
   showHiringEmails,
   onToggle,
   onCreate,
@@ -470,6 +478,8 @@ export function AutomationsList({
   workspaceSlug: string;
   data: FlowListResponse;
   catalog: FlowCatalogResponse | undefined;
+  /** How many leads are in each; the list reads without it. */
+  counts?: FlowLeadCountsResponse | undefined;
   showHiringEmails: boolean;
   onToggle(key: AutomationKey, enabled: boolean): Promise<string | undefined>;
   onCreate(name: string, draft: FlowDraft | null): Promise<string | undefined>;
@@ -502,6 +512,7 @@ export function AutomationsList({
   const otherShown = other.filter(matches);
   const nothing = builtIn.length + custom.length + (filtering ? otherShown.length : 0) === 0;
 
+  const most = busiestDay(counts);
   const rows = (shown: readonly FlowListItem[]) => (
     <ul className={ROWS}>
       {shown.map((flow) => (
@@ -510,6 +521,8 @@ export function AutomationsList({
           workspaceSlug={workspaceSlug}
           flow={flow}
           names={names}
+          counts={counts}
+          most={most}
           canManage={data.canManage}
           onToggle={onToggle}
         />
@@ -670,6 +683,7 @@ export function SiteAutomations({ workspaceSlug }: { workspaceSlug: string }): J
     [accessToken, workspaceId],
   );
   const catalog = useResource(loadCatalog);
+  const counts = useLeadCounts(workspaceSlug);
 
   async function onToggle(key: AutomationKey, enabled: boolean): Promise<string | undefined> {
     if (!accessToken || !workspaceId) return SIGNED_OUT;
@@ -678,6 +692,7 @@ export function SiteAutomations({ workspaceSlug }: { workspaceSlug: string }): J
       replace(automation);
       // The overlap warnings follow what is on.
       void reload();
+      void counts.reload();
       return undefined;
     } catch (caught) {
       return changeError(caught);
@@ -734,6 +749,7 @@ export function SiteAutomations({ workspaceSlug }: { workspaceSlug: string }): J
       workspaceSlug={workspaceSlug}
       data={data}
       catalog={catalog.data}
+      counts={counts.data}
       showHiringEmails={workspace?.roles.includes('owner') ?? false}
       onToggle={onToggle}
       onCreate={onCreate}

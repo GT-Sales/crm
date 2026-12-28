@@ -45,6 +45,7 @@ import {
   type CampaignListResponse,
   type CampaignSettings,
   type CampaignSettingsResponse,
+  type FlowLeadCountsResponse,
   type FlowStatsResponse,
   type LeadCampaignResponse,
   type AutomationKey,
@@ -868,6 +869,13 @@ export async function updateAutomation(
   body: ToggleFlowRequest,
 ): Promise<FlowToggleResponse> {
   return client(accessToken).staff.updateAutomation(workspaceId, key, body);
+}
+
+export async function getAutomationLeadCounts(
+  accessToken: string,
+  workspaceId: string,
+): Promise<FlowLeadCountsResponse> {
+  return client(accessToken).staff.getAutomationLeadCounts(workspaceId);
 }
 
 export async function getAutomationStats(

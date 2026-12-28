@@ -77,6 +77,7 @@ import { useStaffSession } from '../staff-session-provider';
 import { AutomationRuns } from './automation-runs';
 import { NEEDS_INTEGRATIONS, SIGNED_OUT, changeError } from './change-error';
 import { definitionToDraft, findStepById } from './draft-mutations';
+import { FlowLeadsPanel, useLeadCounts } from './flow-leads';
 import { FlowStatusBar, type FlowState } from './flow-status-bar';
 import { FlowCanvas } from './flow-canvas';
 import { FlowSteps, type FlowStepsEditor } from './flow-steps';
@@ -195,15 +196,16 @@ function FlowPageEditor({
   );
   const { data, error, failure, reload, mutate } = useResource(load);
   const wide = useWideScreen();
-  // Only the picture shows the counts; without them it shows the steps alone.
+  // Without the counts the page shows the steps alone.
   const loadStats = useMemo(
     () =>
-      wide && accessToken && workspaceId && key
+      accessToken && workspaceId && key
         ? () => getAutomationStats(accessToken, workspaceId, key)
         : undefined,
-    [wide, accessToken, workspaceId, key],
+    [accessToken, workspaceId, key],
   );
   const stats = useResource(loadStats);
+  const leadCounts = useLeadCounts(workspaceSlug);
   const names: FlowNames = useMemo(
     () => (data?.catalog ? namesFromCatalog(data.catalog) : namesFromCode()),
     [data?.catalog],
@@ -433,6 +435,9 @@ function FlowPageEditor({
       });
       mutate((current) => ({ ...current, detail: { ...current.detail, automation } }));
       await refreshWarnings();
+      // Turning it off takes out everyone inside.
+      void leadCounts.reload();
+      void stats.reload();
       return undefined;
     } catch (caught) {
       return changeError(caught);
@@ -1002,6 +1007,10 @@ function FlowPageEditor({
         </Notice>
       ))}
 
+      {flow.activeVersion === null || viewingVersion ? null : (
+        <FlowLeadsPanel counts={leadCounts.data} flowKey={key} />
+      )}
+
       <Tabs value={tab} onValueChange={(next) => setTab(next === 'history' ? 'history' : 'steps')}>
         <TabsList>
           <TabsTrigger value="steps">Steps</TabsTrigger>
@@ -1033,7 +1042,13 @@ function FlowPageEditor({
                     hasStep(shown.steps, ['if_else']) ? 'mx-auto max-w-5xl' : 'mx-auto max-w-2xl'
                   }
                 >
-                  <FlowSteps definition={shown} names={names} issues={issues} editor={editor} />
+                  <FlowSteps
+                    definition={shown}
+                    names={names}
+                    issues={issues}
+                    stats={stats.data}
+                    editor={editor}
+                  />
                 </div>
               )}
             </section>

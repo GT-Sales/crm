@@ -651,6 +651,15 @@ Developers section (`components/developers`), one site at a time; they call the
 site's own routes, which need `integration.manage`. The Message log is the
 `app_event` jobs, so it holds no customer value.
 
+**Lead counts** (`automations/lead-counts.ts`, `GET …/automations/lead-counts`):
+for every flow, the leads inside now (pending waits), those that came in on
+each of the last 14 days, and how those ended. Read from the runs, so plain
+automations and campaigns count alike and no table was added. A lead counts
+once a day; a `skipped` run never took its lead in. A run that reached its end
+with nothing sent or done is told apart from one that finished, and a lead the
+switch took out from one that left by itself. Days follow the site's campaign
+time zone.
+
 ### 6.8b Campaigns
 
 A **campaign** is a flow whose definition has `campaign` rules: an email
