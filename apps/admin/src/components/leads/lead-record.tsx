@@ -702,8 +702,10 @@ export function LeadRecordContent({
     countdownField && typeof payload[countdownField.key] === 'string'
       ? String(payload[countdownField.key])
       : undefined;
-  const planName =
-    lead.order?.plan?.name ?? (typeof payload.plan === 'string' ? payload.plan : undefined);
+  const essentials = leadEssentials(lead.leadType, payload, catalog);
+  // The order's plan, else the site's plan the form matches (as the leads table names it),
+  // else the plan as the form sent it.
+  const planName = lead.order?.plan?.name ?? lead.planName ?? essentials.plan?.value;
   const nextTask = tasks
     .filter((task) => isActiveTaskStatus(task.status) && task.dueAt !== null)
     .sort((a, b) => (a.dueAt ?? '').localeCompare(b.dueAt ?? ''))[0];
@@ -711,7 +713,8 @@ export function LeadRecordContent({
   const unreviewed = documents.filter((document) => document.review === null).length;
   const keyFacts: KeyFact[] = access.contacts
     ? [
-        ...(planName ? [{ icon: PackageIcon, label: 'Plan', value: planName }] : []),
+        // The panel names the plan under Service details.
+        ...(planName ? [{ pageOnly: true, label: 'Plan', value: planName }] : []),
         ...(countdownField && countdownDay
           ? [
               {
@@ -1075,7 +1078,6 @@ export function LeadRecordContent({
     </div>
   );
 
-  const essentials = leadEssentials(lead.leadType, payload, catalog);
   const contactSection = access.contacts ? (
     <RecordSection
       title="Contact & customer"
@@ -1128,10 +1130,15 @@ export function LeadRecordContent({
   ) : null;
 
   const { serviceAddress, places } = essentials;
-  const addressSection =
-    access.contacts && (serviceAddress || places.length > 0) ? (
-      <RecordSection title={serviceAddress ? 'Service address' : 'Address'}>
+  const serviceSection =
+    access.contacts && (planName || serviceAddress || places.length > 0) ? (
+      <RecordSection title="Service details">
         <dl>
+          {planName ? (
+            <RecordRow icon={PackageIcon} label="Plan">
+              {planName}
+            </RecordRow>
+          ) : null}
           {serviceAddress ? (
             <RecordRow
               icon={MapPinIcon}
@@ -1448,7 +1455,7 @@ export function LeadRecordContent({
             ? anchored('change-request', changeRequestSection)
             : null}
           {contactSection}
-          {addressSection}
+          {serviceSection}
           {identitySection}
           {relatedSection}
           {simEmailSection}
@@ -1544,7 +1551,7 @@ export function LeadRecordContent({
         ) : null}
         <div className={DETAILS_SIDEBAR}>
           {contactSection}
-          {addressSection}
+          {serviceSection}
           {identitySection}
           {anchored('documents', documentsSection)}
           {relatedSection}

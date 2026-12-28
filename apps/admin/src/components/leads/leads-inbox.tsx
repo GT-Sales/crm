@@ -1608,7 +1608,14 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     query.lead,
   );
   return (
-    <div className={cn('flex min-w-0 items-start', !onBoard && 'crm-leads-table-layout')}>
+    // The table's layout fills the page down to its bottom padding; every box from here to
+    // the table's rows passes that height on. The board is as tall as its columns.
+    <div
+      className={cn(
+        'flex min-w-0',
+        onBoard ? 'items-start' : 'crm-leads-table-layout grow items-stretch',
+      )}
+    >
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="flex min-w-0 flex-col gap-2.5">
           <div
@@ -1765,7 +1772,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
         ) : null}
 
         {selectedActions}
-        <div data-slot="lead-list" className="min-w-0">
+        <div data-slot="lead-list" className={cn('min-w-0', !onBoard && 'flex grow flex-col')}>
           {!accessToken || !workspaceId ? null : decidingType ? (
             <div role="status" aria-busy="true" aria-label="Loading leads…">
               <span className="sr-only">Loading leads…</span>
