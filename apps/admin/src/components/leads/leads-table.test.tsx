@@ -674,6 +674,32 @@ describe('LeadsTable', () => {
       expect(onOpen).not.toHaveBeenCalled();
     });
 
+    it('opens the lead from the space around the stage and the assignee, not from their menus', async () => {
+      render(<Selectable />);
+      const stage = await screen.findByRole('button', {
+        name: 'Change stage of Avery Example, now New',
+      });
+      const assignee = screen.getByRole('button', {
+        name: 'Change assignee of Blake Example, now unassigned',
+      });
+      for (const [control, lead] of [
+        [stage, LEAD_1],
+        [assignee, LEAD_2],
+      ] as const) {
+        onOpen.mockReset();
+        fireEvent.click(control.firstElementChild ?? control);
+        expect(onOpen).not.toHaveBeenCalled();
+        fireEvent.click(control.closest('td') ?? control);
+        expect(onOpen).toHaveBeenCalledExactlyOnceWith(lead);
+      }
+    });
+
+    it('never drags the name, so a click whose pointer moves still opens the lead', async () => {
+      render(<Selectable />);
+      const name = await screen.findByRole('link', { name: 'Avery Example' });
+      expect(name.getAttribute('draggable')).toBe('false');
+    });
+
     it('shows a picked stage before the save answers, and puts it back when refused', async () => {
       mocks.updateStaffLead.mockReset();
       let refuse: (error: unknown) => void = () => undefined;

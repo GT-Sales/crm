@@ -25,16 +25,20 @@ export function useLeadCampaign(
   workspaceId: string | undefined,
   leadId: string,
   stamp: string,
+  /** Leave the top loading bar alone. */
+  quiet = false,
 ): Resource<LeadCampaignResponse> {
   const load = useMemo(
     () =>
       accessToken && workspaceId
         ? () => {
             void stamp;
-            return getLeadCampaign(accessToken, workspaceId, leadId);
+            return quiet
+              ? getLeadCampaign(accessToken, workspaceId, leadId, { quiet })
+              : getLeadCampaign(accessToken, workspaceId, leadId);
           }
         : undefined,
-    [accessToken, workspaceId, leadId, stamp],
+    [accessToken, workspaceId, leadId, stamp, quiet],
   );
   return useResource(load);
 }

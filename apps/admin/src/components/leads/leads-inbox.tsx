@@ -181,6 +181,24 @@ const countFormat = new Intl.NumberFormat('en-CA');
 const BULK_ARCHIVE_MAX = 100;
 
 /**
+ * Reads the inbox's lead counts. Only the first read runs the top loading bar:
+ * the counts are read again when a lead is opened, which nobody waits for.
+ */
+function countedLeads(accessToken: string, workspaceId: string, dueBy: string) {
+  let asked = false;
+  return () => {
+    const quiet = asked;
+    asked = true;
+    return getLeadsSummary(
+      accessToken,
+      workspaceId,
+      { dueBy, usedProperties: '1' },
+      ...(quiet ? [{ quiet }] : []),
+    );
+  };
+}
+
+/**
  * The leads inbox: a tab per lead type, the archive, and a toolbar for search,
  * filters and saved views. A table or (for one lead type) a board follows.
  * The URL holds the view and filters. Search text stays in page state (#83).
@@ -200,10 +218,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   // Follow-ups count as due by the viewer's own today.
   const today = todayDay();
   const loadSummary = useMemo(
-    () =>
-      accessToken && workspaceId
-        ? () => getLeadsSummary(accessToken, workspaceId, { dueBy: today, usedProperties: '1' })
-        : undefined,
+    () => (accessToken && workspaceId ? countedLeads(accessToken, workspaceId, today) : undefined),
     [accessToken, workspaceId, today],
   );
   const summary = useResource(loadSummary, undefined, {
@@ -301,6 +316,12 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
         : inboxSearch(next),
     );
   }
+  // A lead clicked again while its panel slides out: the address already names it.
+  const [openRequest, setOpenRequest] = useState(0);
+  function openPanelLead(lead: string) {
+    if (lead === latestQuery.current.lead) setOpenRequest((request) => request + 1);
+    setPanelLead(lead);
+  }
   /** Reads the lead the pointer rests on, so the panel opens filled in. */
   function prefetchPanelLead(lead: string) {
     if (accessToken && workspaceId && lead !== latestQuery.current.lead) {
@@ -336,8 +357,10 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     return () => window.removeEventListener(LEAD_WORK_SAVED, saved);
   }, [workspaceId, refreshInbox]);
 
-  function closePanel() {
-    closedLead.current = latestQuery.current.lead;
+  function closePanel(record: string | undefined) {
+    // Another lead was clicked while this one slid out, and is about to show.
+    if (record !== latestQuery.current.lead) return;
+    closedLead.current = record;
     setPanelLead(undefined);
   }
   const restorePanelFocus = useCallback(() => {
@@ -1791,7 +1814,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
               panel={{
                 openId: query.lead,
                 href: (leadId) => `${pathname}${inboxSearch({ ...query, lead: leadId })}`,
-                onOpen: setPanelLead,
+                onOpen: openPanelLead,
                 onHover: prefetchPanelLead,
               }}
             />
@@ -1818,7 +1841,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
               panel={{
                 openId: query.lead,
                 href: (leadId) => `${pathname}${inboxSearch({ ...query, lead: leadId })}`,
-                onOpen: setPanelLead,
+                onOpen: openPanelLead,
                 onHover: prefetchPanelLead,
               }}
             />
@@ -1829,7 +1852,8 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
           window, fixed while the list scrolls. A phone gets a sheet. */}
       <SidePanel
         docked
-        recordKey={query.lead ?? workspaceSlug}
+        recordKey={query.lead}
+        openRequest={openRequest}
         padded={false}
         open={panelOpen}
         // A stable title: the panel keeps focus while one lead replaces another.

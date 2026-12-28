@@ -711,9 +711,11 @@ export function LeadsBoard({
                                 : current,
                             );
                           }}
-                          onDragEnd={() => {
+                          onDragEnd={(event) => {
                             setActiveDragLead(undefined);
                             setDropTarget(undefined);
+                            // The browser takes a click whose pointer slips for a drag.
+                            if (panel && press.slipped(event)) panel.onOpen(lead.id);
                           }}
                           style={
                             isDraggingThis ? { minHeight: `${activeDragLead.height}px` } : undefined
@@ -733,6 +735,7 @@ export function LeadsBoard({
                             <Link
                               href={panel?.href(lead.id) ?? `/w/${workspaceSlug}/leads/${lead.id}`}
                               data-lead-id={lead.id}
+                              data-opens-in-place={panel ? true : undefined}
                               prefetch={panel ? false : undefined}
                               draggable={false}
                               onClick={(event) => {

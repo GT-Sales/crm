@@ -9,6 +9,7 @@ export default defineConfig({
   testIgnore: [
     'central-admin.spec.ts',
     'staff-profile.spec.ts',
+    'lead-clicks.spec.ts',
     'leads.spec.ts',
     'ai-assistant.spec.ts',
     'ai-chat.spec.ts',

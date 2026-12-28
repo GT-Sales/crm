@@ -19,7 +19,8 @@ type Phase = 'idle' | 'loading' | 'finishing' | 'fading';
 
 /**
  * A thin bar across the top of every page while the CRM is loading: a page
- * change, or any request to the backend. It creeps towards the right while
+ * change, or any request to the backend, except what opening a lead beside the
+ * list asks for. It creeps towards the right while
  * work is running and fills up and fades out when it is done.
  */
 export function TopLoadingBar() {
@@ -37,6 +38,8 @@ export function TopLoadingBar() {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const target = event.target;
       const anchor = target instanceof Element ? target.closest('a') : null;
+      // A lead's name opens the panel beside the list, not a page.
+      if (anchor?.hasAttribute('data-opens-in-place')) return;
       if (!anchor || anchor.target === '_blank' || anchor.hasAttribute('download')) return;
       const href = anchor.getAttribute('href');
       if (!href || href.startsWith('#')) return;

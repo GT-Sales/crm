@@ -52,7 +52,7 @@ async function openInboxMenu(page: Page, name: 'Filters' | 'View options' | 'Sav
   if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
 }
 
-test('a click opens the panel at once, with one loading bar, whatever the page server does', async ({
+test('a click opens the panel at once, without the loading bar, whatever the page server does', async ({
   page,
 }) => {
   await page.goto('/w/canadawide/leads?type=internet');
@@ -106,11 +106,10 @@ test('a click opens the panel at once, with one loading bar, whatever the page s
     panel.getByRole('heading', { name: 'Contact & customer', exact: true }),
   ).toBeVisible();
   await opened;
-  await expect(bar).toHaveAttribute('data-phase', 'idle');
-  // Long enough for a second bar to have shown itself.
+  // Long enough for a bar to have shown itself.
   await page.waitForTimeout(400);
   const phases = await page.evaluate((): unknown => Reflect.get(window, 'barPhases'));
-  expect(phases).toEqual(['loading', 'finishing', 'fading', 'idle']);
+  expect(phases).toEqual([]);
   expect(inboxRequests).toBe(0);
 });
 
