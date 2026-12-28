@@ -698,10 +698,10 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
   await expect(panel).toHaveCount(0);
   await expect(page).not.toHaveURL(/lead=/);
 
-  // City is still offered as a column before it is hidden: the address's, and the landing
-  // city, which is named City too and comes after it.
+  // City is still offered as a column before it is hidden: the address's, since no lead
+  // here has a landing city (named City too), and menus offer only what leads hold.
   await openInboxMenu(page, 'View options');
-  await expect(page.getByRole('checkbox', { name: 'City', exact: true })).toHaveCount(2);
+  await expect(page.getByRole('checkbox', { name: 'City', exact: true })).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'Referral code', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
 
@@ -756,7 +756,7 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
   ).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
 
-  // Settings → hide the address's City: the inbox columns menu offers only the landing city.
+  // Settings → hide the address's City, listed first: the inbox columns menu no longer offers it.
   await page.goto('/w/canadawide/settings/properties');
   const builtins = page.getByRole('list', { name: 'Built-in properties' });
   await builtins.getByRole('button', { name: 'Hide City' }).first().click();
@@ -764,7 +764,7 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
   await page.goto('/w/canadawide/leads?type=internet');
   await openInboxMenu(page, 'View options');
   await expect(page.getByRole('checkbox', { name: 'Referral code', exact: true })).toBeVisible();
-  await expect(page.getByRole('checkbox', { name: 'City', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('checkbox', { name: 'City', exact: true })).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   // Clean up: the view, the value, the property and City's visibility as they were.
@@ -1838,9 +1838,17 @@ test('the leads table reaches the bottom of the page at every window size', asyn
   const pageScrolls = () =>
     page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight + 1);
   const rowsHeight = async () => (await table.boundingBox())?.height ?? 0;
+  /** The page's frame itself ends at the window's bottom, less its thin margin and border. */
+  const frameGap = () =>
+    page.evaluate(
+      () =>
+        window.innerHeight -
+        (document.querySelector('#main-content')?.getBoundingClientRect().bottom ?? 0),
+    );
   const expectFilled = async (fits = true) => {
     await expect.poll(async () => Math.abs(await gap())).toBeLessThanOrEqual(1);
     await expect.poll(pageScrolls).toBe(!fits);
+    if (fits) await expect.poll(async () => Math.abs(await frameGap())).toBeLessThanOrEqual(10);
     expect(await rowsHeight()).toBeGreaterThanOrEqual(255);
   };
 
@@ -1894,7 +1902,7 @@ test('the leads table reaches the bottom of the page at every window size', asyn
   await expect(table).toBeVisible();
   await expectFilled();
   await page.getByRole('searchbox', { name: 'Search leads' }).fill('nobody by this name');
-  await expect(page.getByRole('link', { name: 'Avery Example', exact: true })).toHaveCount(0);
+  await expect(page.getByText('No leads match these filters.')).toBeVisible();
   await expectFilled();
   expect(errors).toEqual([]);
 });
