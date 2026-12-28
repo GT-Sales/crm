@@ -588,7 +588,9 @@ export function LeadsTable({
         tabIndex={0}
         // The rows ask for 16rem and grow into what the window has left, whatever is above
         // and below them. The page scrolls only when a short window has less than that.
-        className="min-h-64 grow basis-0 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        // `relative` keeps each row's screen-reader text ("New") inside: placed from the page,
+        // it made the page itself scroll as far as the last such row.
+        className="relative min-h-64 grow basis-0 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         <table
           className="w-full border-separate border-spacing-0 text-[13px] md:min-w-[760px]"
