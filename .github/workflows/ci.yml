@@ -101,9 +101,13 @@ jobs:
           sha256sum pnpm-lock.yaml
       - name: Apply migrations to an empty disposable Postgres
         run: pnpm --filter @gt-sales/db db:migrate
+      # A few unit tests reach the runtime login too, and may run before the
+      # first database suite sets this password (packages/db/src/test-helpers.ts).
+      - name: Set the runtime login's test password
+        run: |
+          psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 \
+            -c "alter role app_runtime password 'local_ci_runtime_password'"
       - run: pnpm run typecheck
-      - run: pnpm run lint
-      - run: pnpm run format
       - run: pnpm run test:tooling
       - name: Prove no Supabase service-role key appears in application code
         run: |
@@ -125,7 +129,8 @@ jobs:
           git diff --exit-code -- docs/api/openapi.json
 
   browser:
-    # The app builds and the browser tests. Same runner choice as `tests`.
+    # The app builds and the browser tests. Lint and format are here only so the
+    # two jobs take about as long. Same runner choice as `tests`.
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 60
     env:
@@ -158,6 +163,8 @@ jobs:
           node-version: 22.24.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm run lint
+      - run: pnpm run format
       - name: Build affected applications and their shared dependencies
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -178,7 +185,9 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-ubuntu24.04-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: playwright-ubuntu24.04-
-      - run: pnpm --filter admin exec playwright install --with-deps chromium
+      # No --with-deps: the runner image already has Chrome, and so the system
+      # libraries Chromium needs.
+      - run: pnpm --filter admin exec playwright install chromium
       - run: pnpm run test:e2e
       # The lead journeys: the admin's e2e build against the real backend and
       # the disposable e2e database (apps/admin/playwright.leads.config.ts).
