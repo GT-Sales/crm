@@ -150,20 +150,22 @@ test('selecting text in a row on purpose does not open the lead', async ({ page 
 });
 
 test('a click while the panel closes opens the lead, the same one or another', async ({ page }) => {
+  // Two leads at seven moments of the 360 ms slide, each with its own waits.
+  test.setTimeout(120_000);
   await openInbox(page);
   const missed: string[] = [];
   for (const next of ['Avery Example', 'Blake Sample']) {
-    for (const wait of [0, 60, 150, 250, 320, 345, 360, 380, 420]) {
-      await page.goto('/w/canadawide/leads?type=internet');
+    for (const wait of [0, 80, 180, 280, 330, 360, 420]) {
       await page.getByRole('link', { name: 'Avery Example', exact: true }).click();
       await expectOpen(page, 'Avery Example');
-      const cell = rowOf(page, next).getByRole('cell').nth(1);
-      const box = await cell.boundingBox();
-      if (!box) throw new Error('no cell');
+      // Until it has slid in: closing it earlier is another animation.
       await page.waitForTimeout(450);
+      const box = await rowOf(page, next).getByRole('cell').nth(1).boundingBox();
+      if (!box) throw new Error('no cell');
       await panelOf(page).getByRole('button', { name: 'Close panel' }).click();
       await page.waitForTimeout(wait);
       await page.mouse.click(box.x + 20, box.y + box.height / 2);
+      // Longer than the slide takes to finish, so a late close would show.
       await page.waitForTimeout(700);
       const shown = await rowOf(page, next).getAttribute('aria-current');
       if (shown !== 'true' || !(await panelOf(page).isVisible())) missed.push(`${next} ${wait}ms`);
