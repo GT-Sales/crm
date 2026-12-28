@@ -402,13 +402,13 @@ are working it. Labels, stages, allowed moves and gates per type live in
 `leadTypeCatalog` (`packages/contracts/src/lead-types.ts`); the backend
 registry adds payload schemas and intake rules.
 
-| Type                  | Site           | Stages                                                                                                             |
-| --------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `internet`            | CanadaWide     | `new`, `contacted`, `qualified`, `existing_shaw`, `non_serviceable_address`, `old_due`, `installed`, `won`, `lost` |
-| `mobility`            | CanadaWide     | `new`, `contacted`, `qualified`, `activated`, `won`, `lost`                                                        |
-| `sim_order`           | Get Canada Sim | `incomplete`, `pending`, `verified`, `on_hold`, `delivered`, `activated`, `completed`, `cancelled`                 |
-| `partner_application` | Get Canada Sim | `new`, `contacted`, `approved`, `declined`                                                                         |
-| `contact_message`     | Get Canada Sim | `new`, `replied`, `closed`                                                                                         |
+| Type                  | Site           | Stages                                                                                                                           |
+| --------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `internet`            | CanadaWide     | `new`, `contacted`, `qualified`, `existing_shaw`, `non_serviceable_address`, `old_due`, `old_dealer`, `installed`, `won`, `lost` |
+| `mobility`            | CanadaWide     | `new`, `contacted`, `qualified`, `activated`, `won`, `lost`                                                                      |
+| `sim_order`           | Get Canada Sim | `incomplete`, `pending`, `verified`, `on_hold`, `delivered`, `activated`, `completed`, `cancelled`                               |
+| `partner_application` | Get Canada Sim | `new`, `contacted`, `approved`, `declined`                                                                                       |
+| `contact_message`     | Get Canada Sim | `new`, `replied`, `closed`                                                                                                       |
 
 To **archive** a lead is to soft-delete it (`deleted_at`); it can be
 restored. Contacts are merged by normalized email across sites; the backend
@@ -619,7 +619,8 @@ sequence) and `wait`. The campaign triggers and steps are in 6.8b.
   flows, at most 3 deep (`chain_too_deep`) and never the same flow twice in
   one chain (`loop_prevented`).
 - A flow naming a stage, template, property, plan or member that is no
-  longer usable is skipped whole and marked "Needs attention".
+  longer usable is skipped whole and marked "Needs attention"; a run already
+  on its way only loses the step at fault (6.8b).
 - A `notify_staff` step mails the member's verified sign-in address
   (`memberships.notification_email`), which is never shown.
   It may also mail up to five addresses with no account here (`emails`), and
@@ -650,6 +651,15 @@ Developers section (`components/developers`), one site at a time; they call the
 site's own routes, which need `integration.manage`. The Message log is the
 `app_event` jobs, so it holds no customer value.
 
+**Lead counts** (`automations/lead-counts.ts`, `GET …/automations/lead-counts`):
+for every flow, the leads inside now (pending waits), those that came in on
+each of the last 14 days, and how those ended. Read from the runs, so plain
+automations and campaigns count alike and no table was added. A lead counts
+once a day; a `skipped` run never took its lead in. A run that reached its end
+with nothing sent or done is told apart from one that finished, and a lead the
+switch took out from one that left by itself. Days follow the site's campaign
+time zone.
+
 ### 6.8b Campaigns
 
 A **campaign** is a flow whose definition has `campaign` rules: an email
@@ -679,6 +689,14 @@ module has five pages: Campaigns, Automations, Templates, History, Settings.
 - Mail with an unsubscribe link is checked again at delivery: one still
   queued when the customer unsubscribes, replies, or leaves the campaign
   another way is not sent (`campaignMailWithdrawn`).
+- **A customer is an email address.** One with two orders is two leads: a bulk
+  add takes one of them, the day's limit counts both, and a reply to one stops
+  the campaigns of the others by their own rules.
+- **A step the site can no longer run** (a saved email archived, a detail made
+  staff-only) is left out with its reason when a lead on the way reaches it,
+  and the rest goes on; a check or a date the run cannot weigh ends it there.
+  A new run of such a flow is still refused whole, except for a team email
+  that names a member who left.
 - Every campaign email carries the unsubscribe link and the
   `List-Unsubscribe` headers, so it needs an https `BACKEND_PUBLIC_URL` (or
   the Railway domain) and `EMAIL_CONTACT_HASH_SECRET`; without them it is

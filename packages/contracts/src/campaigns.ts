@@ -104,7 +104,11 @@ export const campaignSummarySchema = z.object({
     scheduled: z.int().min(0),
     active: z.int().min(0),
     finished: z.int().min(0),
+    /** Of the finished ones, those who got no email of it; absent from an older backend. */
+    finishedNoEmail: z.int().min(0).optional(),
     stopped: z.int().min(0),
+    /** Of the stopped ones, those the campaign's switch took out; absent from an older backend. */
+    switchedOff: z.int().min(0).optional(),
     replied: z.int().min(0),
     emailsSent: z.int().min(0),
   }),
@@ -207,6 +211,8 @@ export const campaignAudienceResponseSchema = z.object({
     unsubscribed: z.int().min(0),
     inCampaign: z.int().min(0),
     alreadyIn: z.int().min(0),
+    /** Another lead of the same customer (one email address) is in it, or goes in now. */
+    sameCustomer: z.int().min(0).default(0),
   }),
   days: z.int().min(0),
   requestId: requestIdSchema,

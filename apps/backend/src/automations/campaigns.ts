@@ -194,6 +194,35 @@ export async function stopLeadCampaign(
   return stopped;
 }
 
+/**
+ * A customer who answered about one order has answered: the campaigns of their
+ * other leads (the same email address) stop by their own rules too. The caller
+ * holds the first lead's lock; the others are locked in id order.
+ */
+export async function stopSameCustomerCampaigns(
+  tx: TenantTransaction,
+  workspaceId: string,
+  leadId: string,
+): Promise<void> {
+  const others = await tx.execute<{ id: string }>(sql`
+    select l.id from app.leads l
+    where l.workspace_id = ${workspaceId} and l.id <> ${leadId}
+      and lower(l.email) = (
+        select lower(e.email) from app.leads e
+        where e.workspace_id = ${workspaceId} and e.id = ${leadId}
+      )
+      and exists (
+        select 1 from app.campaign_leads c
+        where c.workspace_id = l.workspace_id and c.lead_id = l.id
+      )
+    order by l.id
+    for update of l
+  `);
+  for (const other of others) {
+    await stopLeadCampaign(tx, workspaceId, other.id, { kind: 'replied' });
+  }
+}
+
 /** The ends of a campaign after which the customer should get nothing more of it. */
 const WITHDRAWING_REASONS: readonly AutomationReason[] = [
   'customer_replied',
@@ -207,7 +236,8 @@ const WITHDRAWING_REASONS: readonly AutomationReason[] = [
 
 /**
  * Asked right before a queued mail leaves: whether the campaign it belongs to
- * ended for the lead since. A campaign that only ran to its end, or failed at
+ * ended for the lead since, was switched off, or lost its lead to the archive.
+ * A campaign that only ran to its end, or failed at
  * a later step, still sends what it queued, and so does one whose own move
  * reached its goal.
  */
@@ -220,18 +250,23 @@ export async function campaignMailWithdrawn(
     status: string;
     reason: AutomationReason | null;
     ownMove: boolean;
+    closed: boolean;
   }>(sql`
     select c.status, c.reason, coalesce((
       select l.data ->> 'automation' = a.key from app.lead_activities l
       where l.workspace_id = c.workspace_id and l.lead_id = c.lead_id and l.kind = 'status_change'
       order by l.created_at desc, l.id desc limit 1
-    ), false) as "ownMove"
+    ), false) as "ownMove",
+      (not a.enabled or a.archived_at is not null or l.deleted_at is not null) as closed
     from app.automation_step_runs s
     join app.campaign_leads c on c.workspace_id = s.workspace_id and c.run_id = s.run_id
     join app.automations a on a.workspace_id = c.workspace_id and a.id = c.automation_id
+    join app.leads l on l.workspace_id = c.workspace_id and l.id = c.lead_id
     where s.workspace_id = ${workspaceId} and s.job_id = ${jobId}
     limit 1
   `);
+  // Switched off or archived since, a campaign whose last mail was still queued too.
+  if (place?.closed) return true;
   if (!place?.reason) return false;
   if (place.reason === 'goal_reached') return !place.ownMove;
   return place.status === 'stopped' && WITHDRAWING_REASONS.includes(place.reason);
@@ -297,7 +332,8 @@ export function nextSendingMoment(settings: CampaignSettings, now: Date, tomorro
 
 /**
  * Asked right before every campaign email: the customer still wants mail, it
- * is inside the site's sending hours, and the day's limit is not used up.
+ * is inside the site's sending hours, and the day's limit is not used up. The
+ * limit is the customer's: one with two orders has two leads and one inbox.
  */
 export async function campaignMailGate(
   tx: TenantTransaction,
@@ -330,8 +366,14 @@ export async function campaignMailGate(
     join app.automation_step_runs s
       on s.workspace_id = a.workspace_id and s.job_id::text = a.data ->> 'jobId'
     join app.campaign_leads c on c.workspace_id = s.workspace_id and c.run_id = s.run_id
-    where a.workspace_id = ${workspaceId} and a.lead_id = ${lead.id} and a.kind = 'system'
-      and a.data ->> 'event' = 'customer_emailed' and c.lead_id = ${lead.id}
+    where a.workspace_id = ${workspaceId} and a.kind = 'system'
+      and a.lead_id in (
+        select ${lead.id}::uuid
+        union
+        select l.id from app.leads l
+        where l.workspace_id = ${workspaceId} and lower(l.email) = lower(${address ?? null}::text)
+      )
+      and a.data ->> 'event' = 'customer_emailed' and c.lead_id = a.lead_id
       and a.created_at >= ${today.toISOString()}::timestamptz
   `);
   return (sent?.count ?? 0) >= settings.maxEmailsPerDay

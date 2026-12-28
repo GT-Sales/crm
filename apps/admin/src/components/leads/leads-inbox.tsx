@@ -65,6 +65,7 @@ import { todayDay } from '../../lib/dates';
 import { replaceAddress } from '../../lib/shallow-url';
 import { memberName } from '../../lib/people';
 import { describeError } from '../../lib/error-text';
+import { keptKey, keptLeadSummaries } from '../../lib/kept-screens';
 import { useResource } from '../../lib/use-resource';
 import { MenuItem, MenuPanel } from '../crm/menu';
 import { SidePanel } from '../crm/side-panel';
@@ -205,7 +206,10 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
         : undefined,
     [accessToken, workspaceId, today],
   );
-  const summary = useResource(loadSummary);
+  const summary = useResource(loadSummary, undefined, {
+    store: keptLeadSummaries,
+    key: keptKey(workspaceId, 'inbox', today),
+  });
   const types = summary.data?.types ?? [];
   const tabTypes = [...types].sort(
     (a, b) => Number(b.leadType === 'sim_order') - Number(a.leadType === 'sim_order'),
@@ -310,6 +314,17 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     setListVersion((version) => version + 1);
     void reloadSummary();
   }, [reloadSummary]);
+
+  // Opening a new lead takes its badge off the row and changes the counts; the
+  // list itself is as it was, so it is not read again.
+  const [openedLead, setOpenedLead] = useState<string>();
+  const leadOpened = useCallback(
+    (lead: string) => {
+      setOpenedLead(lead);
+      void reloadSummary();
+    },
+    [reloadSummary],
+  );
 
   useEffect(() => {
     const saved = (event: Event) => {
@@ -1759,6 +1774,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
           ) : onBoard && query.type ? (
             <LeadsBoard
               reloadToken={listVersion}
+              openedLead={openedLead}
               workspaceSlug={workspaceSlug}
               workspaceId={workspaceId}
               accessToken={accessToken}
@@ -1793,6 +1809,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
               onSort={(next) => update({ sort: next })}
               onClearFilters={clearAllFilters}
               reloadToken={listVersion}
+              openedLead={openedLead}
               {...(canSelect
                 ? { selection, onSelectionChange: setSelection, selectionBar: false }
                 : {})}
@@ -1842,6 +1859,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
             leadId={query.lead}
             variant="panel"
             onChange={refreshInbox}
+            onOpened={leadOpened}
           />
         ) : null}
       </SidePanel>

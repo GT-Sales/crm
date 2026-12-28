@@ -1969,6 +1969,55 @@ describe('LeadsInbox side panel', () => {
     expect(mocks.getStaffLeads).toHaveBeenCalledTimes(2);
   });
 
+  it.each(['table', 'board'])(
+    'opening a new lead clears its badge in the %s and the counts, without reading the list again',
+    async (layout) => {
+      const fresh = { ...row, isNew: true };
+      mocks.getStaffLeads.mockResolvedValue({
+        leads: [fresh],
+        page: { page: 1, pageSize: 50, total: 1 },
+        access: { contacts: true, manage: true },
+      });
+      mocks.getLeadBoard.mockResolvedValue({
+        leadType: 'internet',
+        columns: [{ stage: 'new', total: 1, leads: [fresh] }],
+        access: { contacts: true, manage: true },
+      });
+      const detail = await mocks.getStaffLead();
+      mocks.getStaffLead.mockResolvedValue({ ...detail, lead: { ...detail.lead, isNew: true } });
+      mocks.markLeadOpened.mockResolvedValue({ activity: null, requestId: 'req_test' });
+      const read = layout === 'board' ? mocks.getLeadBoard : mocks.getStaffLeads;
+      const base = `type=internet${layout === 'board' ? '&layout=board' : ''}`;
+      navigation.search = base;
+      const view = render(<LeadsInbox workspaceSlug="canadawide" />);
+      expect(await screen.findByText('New', { selector: '.sr-only' })).toBeTruthy();
+      await waitFor(() => expect(mocks.getLeadsSummary).toHaveBeenCalledTimes(1));
+
+      navigation.search = `${base}&lead=${LEAD_ID}`;
+      view.rerender(<LeadsInbox workspaceSlug="canadawide" />);
+      await waitFor(() => expect(mocks.markLeadOpened).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(mocks.getLeadsSummary).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(screen.queryByText('New', { selector: '.sr-only' })).toBeNull());
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Close panel' }));
+      finishPanelMotion();
+      navigation.search = base;
+      view.rerender(<LeadsInbox workspaceSlug="canadawide" />);
+      await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Lead' })).toBeNull());
+      expect(read).toHaveBeenCalledTimes(1);
+
+      // The other layout asks once too, not again for the lead opened before.
+      const otherRead = layout === 'board' ? mocks.getStaffLeads : mocks.getLeadBoard;
+      navigation.search = `type=internet${layout === 'board' ? '' : '&layout=board'}`;
+      view.rerender(<LeadsInbox workspaceSlug="canadawide" />);
+      await waitFor(() => expect(otherRead).toHaveBeenCalled());
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(otherRead).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('opening and closing a panel keeps the table with a property filter and column', async () => {
     const where = encodeURIComponent(
       JSON.stringify([{ key: 'permitType', op: 'eq', value: 'student' }]),

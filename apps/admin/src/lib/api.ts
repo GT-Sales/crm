@@ -45,6 +45,7 @@ import {
   type CampaignListResponse,
   type CampaignSettings,
   type CampaignSettingsResponse,
+  type FlowLeadCountsResponse,
   type FlowStatsResponse,
   type LeadCampaignResponse,
   type AutomationKey,
@@ -797,6 +798,15 @@ export async function getJobApplication(
   return client(accessToken).staff.getJobApplication(workspaceId, applicationId);
 }
 
+/** The same read ahead of a click: it leaves the loading bar alone. */
+export async function readJobApplicationAhead(
+  accessToken: string,
+  workspaceId: string,
+  applicationId: string,
+): Promise<JobApplicationResponse> {
+  return client(accessToken, { quiet: true }).staff.getJobApplication(workspaceId, applicationId);
+}
+
 export async function updateJobApplicationStage(
   accessToken: string,
   workspaceId: string,
@@ -859,6 +869,13 @@ export async function updateAutomation(
   body: ToggleFlowRequest,
 ): Promise<FlowToggleResponse> {
   return client(accessToken).staff.updateAutomation(workspaceId, key, body);
+}
+
+export async function getAutomationLeadCounts(
+  accessToken: string,
+  workspaceId: string,
+): Promise<FlowLeadCountsResponse> {
+  return client(accessToken).staff.getAutomationLeadCounts(workspaceId);
 }
 
 export async function getAutomationStats(

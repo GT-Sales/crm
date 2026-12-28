@@ -579,7 +579,7 @@ databaseTest('campaigns', () => {
     const expected = {
       matched: 7,
       added: 5,
-      leftOut: { noEmail: 1, unsubscribed: 0, inCampaign: 1, alreadyIn: 0 },
+      leftOut: { noEmail: 1, unsubscribed: 0, inCampaign: 1, alreadyIn: 0, sameCustomer: 0 },
       days: 3,
     };
     expect(await add(true)).toEqual({ status: 'ok', value: expected });
@@ -1156,7 +1156,13 @@ databaseTest('campaigns', () => {
     await setHours(9, 20, 1);
     const leadId = await insertLead();
     await details(leadId, { custom_delivery_date: siteDay(0).day });
-    await pick(leadId, key);
+    // Picked before the date's hour, whatever the time is when the test runs.
+    const early = new DatabaseCampaignStore(
+      database,
+      environment,
+      () => new Date(siteDay(0, 8).at),
+    );
+    await early.pick(scope(), leadId, automationKeySchema.parse(key));
     await tick(siteDay(0, 10).at);
     expect(await subjects(leadId)).toEqual(['Delivery today']);
     await tick(siteDay(1, 9).at + 60_000);

@@ -23,17 +23,29 @@ import {
   TableRow,
 } from '@gt-sales/ui';
 
-import { BackendError, listJobApplications, updateJobApplicationStage } from '../../lib/api';
+import {
+  BackendError,
+  listJobApplications,
+  readJobApplicationAhead,
+  updateJobApplicationStage,
+} from '../../lib/api';
 import { describeError } from '../../lib/error-text';
+import { keptApplicationLists, keptApplications, keptKey } from '../../lib/kept-screens';
 import { useResource } from '../../lib/use-resource';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
 import { EmptyState } from '../affect/empty-state-clean';
 import { Count } from '../leads/inbox-controls';
+import { useRowPress } from '../leads/use-row-press';
 import { useStaffSession } from '../staff-session-provider';
 import { ApplicationDetail } from './application-detail';
 import { oneOf } from './job-editor';
+import { RejectDialog } from './reject-dialog';
+import { saveStage } from './stage-moves';
 
 import type { ApplicationFilters, ApplicationView } from './hiring-toolbar';
+
+/** The pointer handlers of one row (`useRowPress`). */
+type RowProps = ReturnType<typeof useRowPress>['rowProps'];
 
 interface OlderPages {
   query: ListJobApplicationsQuery;
@@ -82,6 +94,8 @@ export function ApplicationsView({
   }
   const [openId, setOpenId] = useState<string>();
   const [moveError, setMoveError] = useState<string>();
+  // The application a move to Rejected is being asked about.
+  const [askRejectId, setAskRejectId] = useState<string>();
 
   const query = useMemo<ListJobApplicationsQuery>(
     () => ({
@@ -97,7 +111,10 @@ export function ApplicationsView({
     () => (accessToken ? () => listJobApplications(accessToken, workspaceId, query) : undefined),
     [accessToken, workspaceId, query],
   );
-  const applications = useResource(loadApplications);
+  const applications = useResource(loadApplications, undefined, {
+    store: keptApplicationLists,
+    key: keptKey(workspaceId, query),
+  });
   // Older pages fetched with "Load more", kept only for the query they belong to.
   const [older, setOlder] = useState<OlderPages>();
   const olderNow = older?.query === query ? older : undefined;
@@ -150,21 +167,24 @@ export function ApplicationsView({
     await applications.reload();
   }, [applications]);
 
+  /** The card moves at once; the save follows, and a refusal reads the list again. */
   const moveTo = useCallback(
     async (application: JobApplicationSummary, next: JobApplicationStage) => {
       if (!accessToken || application.stage === next) return;
       setMoveError(undefined);
+      patchRows((row) => (row.id === application.id ? { ...row, stage: next } : row));
       try {
-        const answer = await updateJobApplicationStage(accessToken, workspaceId, application.id, {
-          stage: next,
-          version: application.version,
-        });
+        const saved = await saveStage(application, next, (body) =>
+          updateJobApplicationStage(accessToken, workspaceId, application.id, body),
+        );
+        if (!saved) return;
         patchRows((row) =>
-          row.id === application.id
-            ? { ...row, stage: answer.application.stage, version: answer.application.version }
-            : row,
+          row.id === application.id ? { ...row, stage: saved.stage, version: saved.version } : row,
         );
       } catch (error) {
+        patchRows((row) =>
+          row.id === application.id ? { ...row, stage: application.stage } : row,
+        );
         setMoveError(
           error instanceof BackendError && error.code === 'version_conflict'
             ? 'Someone else changed this application. The list is reloaded; try again.'
@@ -175,6 +195,19 @@ export function ApplicationsView({
     },
     [accessToken, workspaceId, patchRows, reloadAll],
   );
+
+  /** Rejecting is asked about first: it can mail the applicant. */
+  function pickStage(application: JobApplicationSummary, next: JobApplicationStage) {
+    if (next === 'rejected' && application.stage !== 'rejected') setAskRejectId(application.id);
+    else void moveTo(application, next);
+  }
+
+  /** Reads the application the pointer rests on, so its panel opens filled in. */
+  const press = useRowPress((id) => {
+    const key = keptKey(workspaceId, id);
+    if (!accessToken || key === undefined || id === openId) return;
+    keptApplications.readAhead(key, () => readJobApplicationAhead(accessToken, workspaceId, id));
+  });
 
   const onDetailChange = useCallback(
     (summary: JobApplicationSummary) => {
@@ -193,8 +226,19 @@ export function ApplicationsView({
     [patchRows],
   );
 
+  // Read from the list when answered: a save may have ended while the question stood.
+  const askReject = rows.find((row) => row.id === askRejectId);
+
   return (
     <div className="flex flex-col gap-4">
+      <RejectDialog
+        name={askReject?.fullName}
+        onCancel={() => setAskRejectId(undefined)}
+        onConfirm={() => {
+          setAskRejectId(undefined);
+          if (askReject) void moveTo(askReject, 'rejected');
+        }}
+      />
       {moveError ? (
         <p role="alert" className="text-sm text-destructive">
           {moveError}
@@ -227,9 +271,14 @@ export function ApplicationsView({
               }
             />
           ) : view === 'table' ? (
-            <ApplicationsTable rows={rows} onOpen={openRecord} />
+            <ApplicationsTable rows={rows} onOpen={openRecord} rowProps={press.rowProps} />
           ) : (
-            <ApplicationsBoard rows={rows} onOpen={openRecord} onMove={moveTo} />
+            <ApplicationsBoard
+              rows={rows}
+              onOpen={openRecord}
+              onMove={pickStage}
+              rowProps={press.rowProps}
+            />
           )}
 
           {applications.data && nextCursor ? (
@@ -278,6 +327,7 @@ export function ApplicationsView({
                 key={openId}
                 workspaceId={workspaceId}
                 applicationId={openId}
+                summary={rows.find((row) => row.id === openId)}
                 onChange={onDetailChange}
                 onOpen={setOpenId}
                 onErased={onErased}
@@ -309,9 +359,11 @@ function Markers({ row }: { row: JobApplicationSummary }): JSX.Element {
 function ApplicationsTable({
   rows,
   onOpen,
+  rowProps,
 }: {
   rows: readonly JobApplicationSummary[];
   onOpen(id: string, trigger: HTMLElement): void;
+  rowProps: RowProps;
 }): JSX.Element {
   return (
     <div className="overflow-hidden rounded-xl border bg-card [&_[data-slot=table-container]]:max-h-[max(16rem,calc(100dvh-17rem-var(--crm-preview-height,0px)))] [&_[data-slot=table-container]]:overflow-auto [&_[data-slot=table-container]]:rounded-none [&_[data-slot=table-container]]:border-0">
@@ -331,6 +383,7 @@ function ApplicationsTable({
           {rows.map((row) => (
             <TableRow
               key={row.id}
+              {...rowProps(row.id)}
               className="cursor-pointer hover:bg-muted/50"
               onClick={(event) => {
                 if (event.target instanceof Element && event.target.closest('button')) return;
@@ -390,10 +443,12 @@ function ApplicationsBoard({
   rows,
   onOpen,
   onMove,
+  rowProps,
 }: {
   rows: readonly JobApplicationSummary[];
   onOpen(id: string, trigger: HTMLElement): void;
   onMove(row: JobApplicationSummary, stage: JobApplicationStage): void;
+  rowProps: RowProps;
 }): JSX.Element {
   const [over, setOver] = useState<JobApplicationStage>();
   const byId = useMemo(() => new Map(rows.map((row) => [row.id, row])), [rows]);
@@ -435,6 +490,7 @@ function ApplicationsBoard({
             {cards.map((row) => (
               <article
                 key={row.id}
+                {...rowProps(row.id)}
                 onClick={(event) => {
                   if (
                     event.target instanceof Element &&

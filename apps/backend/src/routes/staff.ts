@@ -302,6 +302,7 @@ const unconfiguredFlowStore: FlowStore = {
   turnOn: () => notConfigured('flow store'),
   archive: () => notConfigured('flow store'),
   restore: () => notConfigured('flow store'),
+  leadCounts: () => notConfigured('flow store'),
   getStats: () => notConfigured('flow store'),
   listRuns: () => notConfigured('flow store'),
   getRun: () => notConfigured('flow store'),

@@ -6,6 +6,7 @@ import {
   type CampaignLeadStatus,
   type CampaignSummary,
   type FlowCatalogResponse,
+  type FlowLeadCountsResponse,
 } from '@gt-sales/contracts';
 import {
   Button,
@@ -37,6 +38,7 @@ import { AddLeadsDialog } from './add-leads-dialog';
 import { AskAiButton } from './ask-ai-button';
 import { campaignStartText, nextText, plural, progressText } from './campaign-words';
 import { NEEDS_INTEGRATIONS, SIGNED_OUT, changeError } from './change-error';
+import { DayBars, busiestDay, leadCountsOf, useLeadCounts, zoneCity } from './flow-leads';
 import { namesFromCatalog, namesFromCode } from './flow-words';
 import { ModuleTabs } from './module-tabs';
 import { TurnOnDialog } from './turn-on-dialog';
@@ -46,14 +48,30 @@ import './automation-ui.css';
 const DESCRIPTION = 'Email series for your leads. A lead is in one campaign at a time.';
 const FRAME = 'crm-automation-list overflow-x-auto rounded-xl border bg-card';
 
+/** A count's second line, when it says something: "3 got no email". */
+const noted = (count: number | undefined, text: string): string | undefined =>
+  count ? `${count.toLocaleString()} ${text}` : undefined;
+
+function CountCell({ value, note }: { value: number; note?: string | undefined }): JSX.Element {
+  return (
+    <TableCell className="text-right tabular-nums">
+      {value.toLocaleString()}
+      {note ? <span className="block text-xs text-muted-foreground">{note}</span> : null}
+    </TableCell>
+  );
+}
+
 function CampaignRow({
   workspaceSlug,
   campaign,
+  leadCounts,
   canManage,
   onToggle,
 }: {
   workspaceSlug: string;
   campaign: CampaignSummary;
+  /** Undefined while they are not known: the columns by day are left out. */
+  leadCounts: FlowLeadCountsResponse | undefined;
   canManage: boolean;
   onToggle(enabled: boolean): Promise<string | undefined>;
 }): JSX.Element {
@@ -62,6 +80,7 @@ function CampaignRow({
   const [error, setError] = useState<string>();
   const href = `/w/${workspaceSlug}/automations/${campaign.key}`;
   const { counts } = campaign;
+  const byDay = leadCountsOf(leadCounts, campaign.key);
 
   async function change(enabled: boolean) {
     setSaving(true);
@@ -88,9 +107,24 @@ function CampaignRow({
           </span>
         ) : null}
       </TableCell>
-      <TableCell className="text-right tabular-nums">{counts.active + counts.scheduled}</TableCell>
-      <TableCell className="text-right tabular-nums">{counts.finished}</TableCell>
-      <TableCell className="text-right tabular-nums">{counts.stopped}</TableCell>
+      <CountCell value={counts.active} note={noted(counts.scheduled, 'starting later')} />
+      {leadCounts ? (
+        <>
+          <CountCell value={byDay?.cameIn.at(-1) ?? 0} />
+          <TableCell className="text-right tabular-nums">
+            <span className="inline-flex items-center justify-end gap-2.5">
+              {(byDay?.total ?? 0).toLocaleString()}
+              <DayBars
+                days={leadCounts.days}
+                cameIn={byDay?.cameIn ?? leadCounts.days.map(() => 0)}
+                most={busiestDay(leadCounts)}
+              />
+            </span>
+          </TableCell>
+        </>
+      ) : null}
+      <CountCell value={counts.finished} note={noted(counts.finishedNoEmail, 'got no email')} />
+      <CountCell value={counts.stopped} note={noted(counts.switchedOff, 'by turning it off')} />
       <TableCell className="text-right tabular-nums">{counts.replied}</TableCell>
       <TableCell className="text-right tabular-nums">{counts.emailsSent}</TableCell>
       <TableCell className="text-right">
@@ -360,12 +394,14 @@ export function CampaignsPage({ workspaceSlug }: { workspaceSlug: string }): JSX
   );
   const { data, error, failure, reload } = useResource(load);
   const catalog = useCatalog(workspaceSlug);
+  const leadCounts = useLeadCounts(workspaceSlug);
 
   async function toggle(campaign: CampaignSummary, enabled: boolean): Promise<string | undefined> {
     if (!accessToken || !workspaceId) return SIGNED_OUT;
     try {
       await updateAutomation(accessToken, workspaceId, campaign.key, { enabled });
       await reload();
+      void leadCounts.reload();
       return undefined;
     } catch (caught) {
       return changeError(caught);
@@ -429,7 +465,15 @@ export function CampaignsPage({ workspaceSlug }: { workspaceSlug: string }): JSX
                   <TableHeader>
                     <TableRow>
                       <TableHead>Campaign</TableHead>
-                      <TableHead className="text-right">Active now</TableHead>
+                      <TableHead className="text-right">In it now</TableHead>
+                      {leadCounts.data ? (
+                        <>
+                          <TableHead className="text-right">Came in today</TableHead>
+                          <TableHead className="text-right">
+                            Last {leadCounts.data.days.length} days
+                          </TableHead>
+                        </>
+                      ) : null}
                       <TableHead className="text-right">Finished</TableHead>
                       <TableHead className="text-right">Stopped</TableHead>
                       <TableHead className="text-right">Replied</TableHead>
@@ -443,6 +487,7 @@ export function CampaignsPage({ workspaceSlug }: { workspaceSlug: string }): JSX
                         key={campaign.key}
                         workspaceSlug={workspaceSlug}
                         campaign={campaign}
+                        leadCounts={leadCounts.data}
                         canManage={data.canManage}
                         onToggle={(enabled) => toggle(campaign, enabled)}
                       />
@@ -450,13 +495,22 @@ export function CampaignsPage({ workspaceSlug }: { workspaceSlug: string }): JSX
                   </TableBody>
                 </Table>
               </div>
+              {leadCounts.data ? (
+                <p className="-mt-3 text-xs text-muted-foreground">
+                  Each small bar is the leads that came in on one day, today last. Days follow{' '}
+                  {zoneCity(leadCounts.data.timeZone)} time.
+                </p>
+              ) : null}
               <CampaignPeople
                 workspaceSlug={workspaceSlug}
                 campaigns={data.campaigns}
                 catalog={catalog.data}
                 canPick={data.canPick}
                 canManage={data.canManage}
-                onChanged={() => void reload()}
+                onChanged={() => {
+                  void reload();
+                  void leadCounts.reload();
+                }}
               />
             </>
           )}

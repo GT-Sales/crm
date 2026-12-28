@@ -160,6 +160,7 @@ const flowStore: FlowStore = {
   turnOn: unused,
   archive: unused,
   restore: unused,
+  leadCounts: unused,
   getStats: unused,
   listRuns: unused,
   getRun: unused,
