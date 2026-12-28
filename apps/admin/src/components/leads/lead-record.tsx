@@ -234,10 +234,18 @@ export function LeadRecordContent({
 }) {
   const { workspaceId, accessToken, members } = workspace;
   const catalog = properties.catalog;
+  // The panel opens at once and fills in: the top loading bar would only
+  // flash on every lead clicked. The full page is a page change and shows it.
+  const quiet = variant === 'panel';
   const load = useMemo(
     () =>
-      accessToken && workspaceId ? () => getStaffLead(accessToken, workspaceId, leadId) : undefined,
-    [accessToken, workspaceId, leadId],
+      accessToken && workspaceId
+        ? () =>
+            quiet
+              ? getStaffLead(accessToken, workspaceId, leadId, { quiet })
+              : getStaffLead(accessToken, workspaceId, leadId)
+        : undefined,
+    [accessToken, workspaceId, leadId, quiet],
   );
   const record = useResource(load, undefined, {
     store: keptLeads,
@@ -248,6 +256,7 @@ export function LeadRecordContent({
     record.data ? workspaceId : undefined,
     leadId,
     record.data?.lead.updatedAt ?? '',
+    quiet,
   );
   const [saving, setSaving] = useState(false);
   const opening = useRef<string>(undefined);

@@ -199,7 +199,8 @@ export { BackendError };
 function client(accessToken: string, options: { quiet?: boolean } = {}) {
   // trackedFetch drives the top loading bar (components/top-loading-bar.tsx).
   // A quiet client leaves the bar alone: Ask AI shows its own "thinking" line,
-  // and nobody waits for a read ahead of a click or for a lead marked opened.
+  // a lead opened in the inbox's side panel fills in there, and nobody waits
+  // for a read ahead of a click or for a lead marked opened.
   return createBackendClient({
     baseUrl: API_BASE_URL,
     credential: accessToken,
@@ -337,8 +338,9 @@ export async function getLeadsSummary(
   accessToken: string,
   workspaceId: string,
   query?: LeadsSummaryQuery,
+  options?: { quiet?: boolean },
 ): Promise<LeadsSummaryResponse> {
-  return client(accessToken).staff.leadsSummary(workspaceId, query);
+  return client(accessToken, options).staff.leadsSummary(workspaceId, query);
 }
 
 /** The analytics dashboard: one range against a comparison, with filters (money for the owner only). */
@@ -506,9 +508,12 @@ export async function getStaffLead(
   accessToken: string,
   workspaceId: string,
   leadId: string,
+  options?: { quiet?: boolean },
 ): Promise<GetWorkspaceLeadResponse> {
-  return takePrefetchedLead(leadKey(accessToken, workspaceId, leadId), () =>
-    client(accessToken).staff.getLead(workspaceId, leadId),
+  return takePrefetchedLead(
+    leadKey(accessToken, workspaceId, leadId),
+    () => client(accessToken, options).staff.getLead(workspaceId, leadId),
+    options,
   );
 }
 
@@ -925,8 +930,9 @@ export async function getLeadCampaign(
   accessToken: string,
   workspaceId: string,
   leadId: string,
+  options?: { quiet?: boolean },
 ): Promise<LeadCampaignResponse> {
-  return client(accessToken).staff.getLeadCampaign(workspaceId, leadId);
+  return client(accessToken, options).staff.getLeadCampaign(workspaceId, leadId);
 }
 
 /** A key starts or switches the lead's campaign; null takes it out. */

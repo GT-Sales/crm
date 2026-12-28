@@ -1834,7 +1834,9 @@ describe('LeadsInbox side panel', () => {
       await within(panel).findByRole('heading', { level: 2, name: 'Avery Example' }),
     ).toBeTruthy();
     expect(within(panel).getAllByText('12 Example Street').length).toBeGreaterThan(0);
-    expect(mocks.getStaffLead).toHaveBeenCalledWith('staff-token', WORKSPACE, LEAD_ID);
+    expect(mocks.getStaffLead).toHaveBeenCalledWith('staff-token', WORKSPACE, LEAD_ID, {
+      quiet: true,
+    });
     expect(within(panel).getByRole('link', { name: 'Open full page' }).getAttribute('href')).toBe(
       `/w/canadawide/leads/${LEAD_ID}`,
     );
@@ -1935,6 +1937,41 @@ describe('LeadsInbox side panel', () => {
     finishPanelMotion();
     expect(navigation.replace).toHaveBeenLastCalledWith('/w/canadawide/leads?type=internet');
   });
+
+  it('opens a lead clicked while the panel closes, whether another or the same one', async () => {
+    const second = {
+      ...row,
+      id: '90000000-0000-4000-8000-0000000000b2',
+      contact: { ...row.contact, fullName: 'Blake Example' },
+    };
+    mocks.getStaffLeads.mockResolvedValue({
+      leads: [row, second],
+      page: { page: 1, pageSize: 50, total: 2 },
+      access: { contacts: true, manage: true },
+    });
+    navigation.search = `type=internet&lead=${LEAD_ID}`;
+    const view = render(<LeadsInbox workspaceSlug="canadawide" />);
+    const open = () => new URLSearchParams(navigation.search).get('lead');
+    const close = () => fireEvent.click(screen.getByRole('button', { name: 'Close panel' }));
+    await screen.findByRole('link', { name: 'Blake Example' });
+
+    // The same lead: its panel comes back.
+    close();
+    fireEvent.click(screen.getByRole('link', { name: 'Avery Example' }));
+    expect(screen.getByRole('complementary').getAttribute('data-state')).toBe('open');
+    finishPanelMotion();
+    expect(open()).toBe(LEAD_ID);
+
+    // Another: the first one finishes closing before the new address has drawn.
+    close();
+    fireEvent.click(screen.getByRole('link', { name: 'Blake Example' }));
+    expect(open()).toBe(second.id);
+    finishPanelMotion();
+    expect(open()).toBe(second.id);
+    view.rerender(<LeadsInbox workspaceSlug="canadawide" />);
+    expect(screen.getByRole('complementary').getAttribute('data-state')).toBe('open');
+  });
+
   it('refreshes the list once when the panel saves and keeps its query', async () => {
     mocks.updateStaffLead.mockResolvedValue({
       lead: { ...row, stage: 'contacted', form: null, customValues: {} },

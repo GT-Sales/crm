@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LeadBoardResponse, LeadListItem } from '@gt-sales/contracts';
 
@@ -194,6 +194,42 @@ describe('LeadsBoard', () => {
     fireEvent.click(link, { ctrlKey: true });
     fireEvent.click(screen.getByRole('button', { name: 'Move Avery Example to another stage' }));
     expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it('opens a card whose pointer slipped, which the browser takes for a drag, not one dragged', async () => {
+    mocks.getLeadBoard.mockResolvedValue(board(true));
+    const onOpen = vi.fn();
+    render(
+      <LeadsBoard
+        workspaceSlug="canadawide"
+        workspaceId={WORKSPACE}
+        accessToken="staff-token"
+        members={[]}
+        query={{
+          type: 'internet',
+          archived: false,
+          due: false,
+          layout: 'board',
+          hide: [],
+          page: 1,
+        }}
+        panel={{ href: (id) => `/w/canadawide/leads?lead=${id}`, onOpen }}
+      />,
+    );
+    const item = (await screen.findByText('Avery Example')).closest('li');
+    if (!item) throw new Error('no card');
+    // jsdom's drag events carry no pointer position of their own.
+    const dragEndAt = (clientX: number) => {
+      const event = createEvent.dragEnd(item);
+      Object.defineProperties(event, { clientX: { value: clientX }, clientY: { value: 10 } });
+      fireEvent(item, event);
+    };
+    fireEvent.mouseDown(item, { clientX: 10, clientY: 10 });
+    dragEndAt(300);
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.mouseDown(item, { clientX: 10, clientY: 10 });
+    dragEndAt(24);
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(card.id);
   });
 
   it('moves a card at once and keeps it there when the backend agrees', async () => {

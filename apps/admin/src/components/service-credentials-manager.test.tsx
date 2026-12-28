@@ -52,7 +52,8 @@ describe('ServiceCredentialsManager scopes', () => {
       fireEvent.click(await screen.findByRole('checkbox', { name: 'SIM order' }));
       fireEvent.click(screen.getByRole('button', { name: 'Issue credential' }));
       const copy = await screen.findByRole('button', { name: 'Copy credential' });
-      expect(document.activeElement).toBe(copy);
+      // Focus moves just after the button is drawn.
+      await waitFor(() => expect(document.activeElement).toBe(copy));
       expect(writeText).not.toHaveBeenCalled();
       fireEvent.click(copy);
       expect(writeText).toHaveBeenCalledExactlyOnceWith('gtsk_example');
