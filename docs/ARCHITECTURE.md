@@ -410,9 +410,14 @@ registry adds payload schemas and intake rules.
 | `partner_application` | Get Canada Sim | `new`, `contacted`, `approved`, `declined`                                                                                       |
 | `contact_message`     | Get Canada Sim | `new`, `replied`, `closed`                                                                                                       |
 
-To **archive** a lead is to soft-delete it (`deleted_at`); it can be
-restored. Contacts are merged by normalized email across sites; the backend
-exposes a contact only through a lead of the current site.
+The inbox toolbar groups search, Filter and Display beside the active lead
+types. Display contains Table, Board, saved views and the current layout’s
+settings. Export is available from the table’s selected-lead actions.
+
+To **archive** a lead is to soft-delete it (`deleted_at`). Staff can restore
+it from its record or the archived list at `/w/<workspace>/leads?archived=1`.
+Contacts are merged by normalized email across sites. The backend exposes a
+contact only through a lead of the current site.
 
 ### 6.2 Properties, plans, order details
 

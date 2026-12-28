@@ -40,10 +40,10 @@ export function TabButton({
       aria-selected={active}
       onClick={onClick}
       className={cn(
-        'inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-[13px] whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+        'inline-flex shrink-0 items-center gap-2 rounded-md border px-2.5 py-1.5 text-[13px] whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
         active
-          ? 'border-primary font-medium text-foreground'
-          : 'border-transparent text-muted-foreground hover:text-foreground',
+          ? 'border-primary/30 bg-primary/10 font-medium text-foreground'
+          : 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground',
       )}
     >
       {children}
