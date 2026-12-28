@@ -42,6 +42,7 @@ import {
 import { getStaffLeads, updateStaffLead } from '../../lib/api';
 import { notifyLeadWorkSaved } from '../../lib/lead-work-events';
 import { toast } from '../../lib/toast';
+import { keptKey, keptLeadLists } from '../../lib/kept-screens';
 import { errorReason, useResource } from '../../lib/use-resource';
 import { stageMoveRefusal } from './stage-move-dialog';
 import {
@@ -267,6 +268,7 @@ export function LeadsTable({
   onClearFilters,
   panel,
   reloadToken,
+  openedLead,
   selection,
   onSelectionChange,
   selectionActions,
@@ -299,6 +301,8 @@ export function LeadsTable({
   };
   /** A new value asks for the same page again (a lead changed in the side panel). */
   reloadToken?: number;
+  /** A lead just opened for the first time: its "New" badge goes, nothing is read again. */
+  openedLead?: string | undefined;
   /**
    * With a selection the table grows a checkbox column: a box per row, one in
    * the header for the page, and, once the whole page is ticked, the offer to
@@ -330,35 +334,29 @@ export function LeadsTable({
     '20',
   );
   const pageSize = Number(pageSizeChoice);
-  const load = useMemo(
-    () =>
-      waiting
-        ? undefined
-        : () =>
-            getStaffLeads(accessToken, workspaceId, {
-              type: query.type,
-              stage: query.stage,
-              assignee: query.assignee,
-              q: query.q,
-              view: query.archived ? 'archived' : 'active',
-              // Due by the viewer's own today: due dates are calendar days.
-              dueBy: query.due ? todayDay() : undefined,
-              ...(query.where && query.where.length > 0 ? { where: query.where } : {}),
-              ...(query.sort ? { sort: query.sort } : {}),
-              ...(query.columns && query.columns.length > 0 ? { columns: query.columns } : {}),
-              page: query.page,
-              pageSize,
-            }),
+  // Due by the viewer's own today: due dates are calendar days.
+  const dueBy = query.due ? todayDay() : undefined;
+  const request = useMemo<Parameters<typeof getStaffLeads>[2]>(
+    () => ({
+      type: query.type,
+      stage: query.stage,
+      assignee: query.assignee,
+      q: query.q,
+      view: query.archived ? 'archived' : 'active',
+      dueBy,
+      ...(query.where && query.where.length > 0 ? { where: query.where } : {}),
+      ...(query.sort ? { sort: query.sort } : {}),
+      ...(query.columns && query.columns.length > 0 ? { columns: query.columns } : {}),
+      page: query.page,
+      pageSize,
+    }),
     [
-      waiting,
-      accessToken,
-      workspaceId,
       query.type,
       query.stage,
       query.assignee,
       query.q,
       query.archived,
-      query.due,
+      dueBy,
       query.where,
       query.sort,
       query.columns,
@@ -366,8 +364,29 @@ export function LeadsTable({
       pageSize,
     ],
   );
-  const leads = useResource(load);
+  const load = useMemo(
+    () => (waiting ? undefined : () => getStaffLeads(accessToken, workspaceId, request)),
+    [waiting, accessToken, workspaceId, request],
+  );
+  // A page, tab or filter seen before is back at once, and read again behind it.
+  const leads = useResource(load, undefined, {
+    store: keptLeadLists,
+    key: keptKey(workspaceId, request),
+  });
   // Asked again in place, keeping the rows on screen while it loads.
+  const { mutate: mutateList } = leads;
+  // Only a lead opened while this is on screen: a fresh list already knows.
+  const seenOpened = useRef(openedLead);
+  useEffect(() => {
+    if (openedLead === undefined || seenOpened.current === openedLead) return;
+    seenOpened.current = openedLead;
+    mutateList((current) => ({
+      ...current,
+      leads: current.leads.map((lead) =>
+        lead.id === openedLead ? { ...lead, isNew: false } : lead,
+      ),
+    }));
+  }, [openedLead, mutateList]);
   const seenToken = useRef(reloadToken);
   const { reload } = leads;
   useEffect(() => {
@@ -438,11 +457,23 @@ export function LeadsTable({
     body: { stage: string } | { assignedActorId: string | null },
   ) {
     setQuickBusy(lead.id);
+    // The row answers the click; the saved list replaces it, and a refused
+    // change springs back.
+    const show = (change: Partial<Pick<LeadListItem, 'stage' | 'assignedActorId'>>) =>
+      leads.mutate((current) => ({
+        ...current,
+        leads: current.leads.map((entry) =>
+          entry.id === lead.id ? { ...entry, ...change } : entry,
+        ),
+      }));
+    show(body);
     try {
       await updateStaffLead(accessToken, workspaceId, lead.id, body);
       notifyLeadWorkSaved(workspaceId, lead.id);
-      await leads.reload();
+      // The inbox asks the list to load again itself.
+      if (reloadToken === undefined) void leads.reload();
     } catch (error) {
+      show('stage' in body ? { stage: lead.stage } : { assignedActorId: lead.assignedActorId });
       const refusal =
         'stage' in body
           ? stageMoveRefusal(errorReason(error), lead.leadType, lead.stage)

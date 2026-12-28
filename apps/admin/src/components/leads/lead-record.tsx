@@ -78,6 +78,7 @@ import { dateTimeLabel, dayLabel, followUpLabel, relativeTime } from '../../lib/
 import { downloadNavigation } from '../../lib/file-links';
 import { memberName } from '../../lib/people';
 import { describeError } from '../../lib/error-text';
+import { keptKey, keptLeads } from '../../lib/kept-screens';
 import { errorDetailList, errorReason, useResource } from '../../lib/use-resource';
 import { PropertySections } from '../properties/property-sections';
 import { usePropertyModel } from '../properties/use-property-model';
@@ -206,8 +207,10 @@ interface LeadRecordProps {
   workspaceSlug: string;
   leadId: string;
   variant?: 'page' | 'panel';
-  /** After any change saved here (stage, owner, properties, notes, tasks, archive, opened). */
+  /** After any change saved here (stage, owner, properties, notes, tasks, archive). */
   onChange?(): void;
+  /** After the first open cleared the lead's "New" badge. */
+  onOpened?(leadId: string): void;
 }
 
 export function LeadRecord(props: LeadRecordProps) {
@@ -222,6 +225,7 @@ export function LeadRecordContent({
   leadId,
   variant = 'page',
   onChange,
+  onOpened,
   workspace,
   properties,
 }: LeadRecordProps & {
@@ -235,7 +239,10 @@ export function LeadRecordContent({
       accessToken && workspaceId ? () => getStaffLead(accessToken, workspaceId, leadId) : undefined,
     [accessToken, workspaceId, leadId],
   );
-  const record = useResource(load);
+  const record = useResource(load, undefined, {
+    store: keptLeads,
+    key: keptKey(workspaceId, leadId),
+  });
   const campaign = useLeadCampaign(
     accessToken,
     record.data ? workspaceId : undefined,
@@ -249,6 +256,10 @@ export function LeadRecordContent({
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
+  const onOpenedRef = useRef(onOpened);
+  useEffect(() => {
+    onOpenedRef.current = onOpened;
+  }, [onOpened]);
 
   const { reload } = record;
   useEffect(() => {
@@ -282,7 +293,7 @@ export function LeadRecordContent({
             ? [result.activity, ...current.activities]
             : current.activities,
         }));
-        onChangeRef.current?.();
+        onOpenedRef.current?.(leadId);
       })
       .catch(() => undefined);
   }, [shouldMarkOpened, accessToken, workspaceId, leadId, mutate]);
@@ -419,12 +430,23 @@ export function LeadRecordContent({
     if (!accessToken || !workspaceId) return undefined;
     setSaving(true);
     setMessage(undefined);
+    // Stage and assignee answer the click; the saved lead replaces them, and a
+    // refused change springs back.
+    const show = (change: Partial<Pick<typeof lead, 'stage' | 'assignedActorId'>>) =>
+      record.mutate((current) => ({ ...current, lead: { ...current.lead, ...change } }));
+    const quick = {
+      ...(body.stage !== undefined ? { stage: body.stage } : {}),
+      ...(body.assignedActorId !== undefined ? { assignedActorId: body.assignedActorId } : {}),
+    };
+    const isQuick = Object.keys(quick).length > 0;
+    if (isQuick) show(quick);
     try {
       const result = await updateStaffLead(accessToken, workspaceId, leadId, body);
       applyUpdate(result);
       setEditingContact(false);
       return result;
     } catch (error) {
+      if (isQuick) show({ stage: lead.stage, assignedActorId: lead.assignedActorId });
       const code = errorReason(error);
       if (code === 'version_conflict' && body.contact) {
         // #89: the editor stays open with the typing; the reload shows what is saved now.

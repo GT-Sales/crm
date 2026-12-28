@@ -18,6 +18,7 @@ import {
 
 import { getWebAnalytics } from '../../lib/api';
 import { describeError } from '../../lib/error-text';
+import { keptKey, keptWebAnalytics } from '../../lib/kept-screens';
 import { useResource } from '../../lib/use-resource';
 import { EmptyState } from '../affect/empty-state-clean';
 import { StatCard } from '../affect/stat-card-clean';
@@ -300,7 +301,10 @@ export function WebAnalytics({ workspaceSlug }: { workspaceSlug: string }) {
         : undefined,
     [accessToken, workspaceId, days],
   );
-  const analytics = useResource(load);
+  const analytics = useResource(load, undefined, {
+    store: keptWebAnalytics,
+    key: keptKey(workspaceId, days),
+  });
   // A report for another period is not this period's: show the skeleton, not stale figures.
   const data =
     analytics.data?.report?.days === days || analytics.data?.report === null

@@ -58,6 +58,14 @@ in both themes, with the navigation expanded and collapsed.
 - Dashboard: Follow-ups due comes first, above the figures. Board cards name
   the plan, which Display properties can hide.
 
+## Answering a click at once
+
+- A stage, assignee or note shows on the click and saves behind it; a refused or lost save puts it back with a message.
+- Moving an applicant to Rejected asks first, in the panel and on the board, because it can email them.
+- The first open of a new lead clears its badge and refreshes the counts. It does not read the list again.
+- Leads, dashboard, tasks and hiring draw what they last showed and ask the backend again behind it. Kept answers live in memory and go when the signed-in person changes.
+- Resting the pointer on a row reads that record ahead, except on a slow connection.
+
 ## Preview boundaries
 
 The separate Railway project **GT Sales CRM UI Preview** uses the

@@ -46,6 +46,7 @@ import { getLeadBoard, updateStaffLead } from '../../lib/api';
 import { dueLabel, dueTone, relativeTime } from '../../lib/dates';
 import { assigneeName } from '../../lib/people';
 import { describeError } from '../../lib/error-text';
+import { keptKey, keptLeadBoards } from '../../lib/kept-screens';
 import { errorReason, useResource } from '../../lib/use-resource';
 import type { InboxQuery } from './inbox-query';
 import {
@@ -190,6 +191,7 @@ export function LeadsBoard({
   query,
   waiting,
   reloadToken,
+  openedLead,
   panel,
   onReady,
   onLoaded,
@@ -204,6 +206,8 @@ export function LeadsBoard({
   waiting?: boolean;
   /** Refresh the current columns in place after a save elsewhere in the inbox. */
   reloadToken?: number;
+  /** A lead just opened for the first time: its "New" badge goes, nothing is read again. */
+  openedLead?: string | undefined;
   /** A freshly loaded board can restore focus to the card that opened a panel. */
   onReady?(): void;
   /** Told which leads the board shows, column by column, whenever that changes. */
@@ -235,7 +239,27 @@ export function LeadsBoard({
             }),
     [waiting, accessToken, workspaceId, query.type, query.assignee, query.q, query.where],
   );
-  const board = useResource(load);
+  // A board seen before is back at once, and read again behind it.
+  const board = useResource(load, undefined, {
+    store: keptLeadBoards,
+    key: keptKey(workspaceId, query.type, query.assignee, query.q, query.where),
+  });
+  const { mutate: mutateBoard } = board;
+  // Only a lead opened while this is on screen: a fresh list already knows.
+  const seenOpened = useRef(openedLead);
+  useEffect(() => {
+    if (openedLead === undefined || seenOpened.current === openedLead) return;
+    seenOpened.current = openedLead;
+    mutateBoard((current) => ({
+      ...current,
+      columns: current.columns.map((column) => ({
+        ...column,
+        leads: column.leads.map((lead) =>
+          lead.id === openedLead ? { ...lead, isNew: false } : lead,
+        ),
+      })),
+    }));
+  }, [openedLead, mutateBoard]);
   const seenToken = useRef(reloadToken);
   const { reload } = board;
   useEffect(() => {
