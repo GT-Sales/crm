@@ -62,6 +62,7 @@ import {
   type FlowOrigin,
   type FlowOverlapWarning,
   type FlowRun,
+  type FlowLeadCountsResponse,
   type FlowStatsResponse,
   type FlowSite,
   type FlowStepRun,
@@ -76,6 +77,7 @@ import type { Scope, WriteScope } from '../tenant-scope.js';
 import { readCampaignSettings } from './campaigns.js';
 import { occurrenceDate } from './occurrences.js';
 import { connectionChoices, connectionsReady } from './connection-store.js';
+import { readLeadCounts } from './lead-counts.js';
 import { cancelFlowWork, takeFlowSwitch } from './records.js';
 import { AUTOMATION_OVERDUE_AFTER_MS } from './schedule.js';
 import { campaignChoices, loadFlowSite } from './site.js';
@@ -168,6 +170,8 @@ export interface FlowStore {
   ): Promise<FlowStoreOutcome<StoredFlow>>;
   archive(ctx: WriteScope, key: AutomationKey): Promise<FlowStoreOutcome<StoredFlow>>;
   restore(ctx: WriteScope, key: AutomationKey): Promise<FlowStoreOutcome<StoredFlow>>;
+  /** How many leads each flow holds now, and how many came in each day. */
+  leadCounts(ctx: Scope): Promise<Omit<FlowLeadCountsResponse, 'requestId'>>;
   /** How many leads reached each step; undefined without such a flow. */
   getStats(
     ctx: Scope,
@@ -1382,6 +1386,10 @@ export class DatabaseFlowStore implements FlowStore {
       });
       return this.okFlow(tx, ctx.workspaceId, key);
     });
+  }
+
+  leadCounts(ctx: Scope) {
+    return this.database.withTenantTx(ctx, (tx) => readLeadCounts(tx, ctx.workspaceId));
   }
 
   getStats(

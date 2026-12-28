@@ -50,6 +50,7 @@ import {
   countSteps,
   issuesForStep,
   issuesForTrigger,
+  stepCountsText,
   stepGap,
   triggerGap,
   type CardIssue,
@@ -87,23 +88,6 @@ const GROUPS: readonly { title: string; tones: readonly Tone[] }[] = [
 const ZOOMS = [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3] as const;
 const MIN_ZOOM = ZOOMS[0];
 const DRAG_TYPE = 'application/x-crm-step';
-
-/** What happened at a step so far, in a few words; empty when nobody got there. */
-function countsText(step: FlowNode['step'], stats: FlowStatsResponse | undefined): string {
-  if (!stats) return '';
-  if (step === null) return stats.started === 0 ? 'No leads yet' : `${stats.started} started`;
-  const count = stats.steps.find((entry) => entry.stepId === step.id);
-  if (!count) return 'No leads yet';
-  const tone = TONES[step.kind];
-  const parts = [
-    ...(count.waiting > 0 ? [`${count.waiting} waiting now`] : []),
-    ...(count.done > 0
-      ? [`${count.done} ${tone === 'email' ? 'sent' : tone === 'timing' ? 'passed' : 'done'}`]
-      : []),
-    ...(count.missed > 0 ? [`${count.missed} skipped`] : []),
-  ];
-  return parts.length > 0 ? parts.join(' · ') : 'No leads yet';
-}
 
 function NodeCard({
   node,
@@ -559,7 +543,7 @@ export function FlowCanvas({
                             : ''
                     }
                     problem={problems[0]}
-                    counts={countsText(own, stats)}
+                    counts={stepCountsText(own, stats) || (stats ? 'No leads yet' : '')}
                     selected={openId === node.id}
                     onSelect={editor ? () => editor.onOpen(node.id) : undefined}
                   />

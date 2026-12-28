@@ -72,6 +72,7 @@ import {
   flowVersionResponseSchema,
   listFlowRunsQuerySchema,
   listFlowRunsResponseSchema,
+  flowLeadCountsResponseSchema,
   flowStatsResponseSchema,
   saveFlowDraftRequestSchema,
   testFlowRequestSchema,
@@ -1294,6 +1295,15 @@ export const endpoints: readonly EndpointDef[] = [
     successStatus: 200,
     query: listFlowRunsQuerySchema,
     response: listFlowRunsResponseSchema,
+  },
+  {
+    operationId: 'getAutomationLeadCounts',
+    method: 'GET',
+    path: '/api/v1/staff/workspaces/{workspaceId}/automations/lead-counts',
+    summary: 'How many leads are inside each flow now, and how many came in on each day.',
+    auth: 'staff',
+    successStatus: 200,
+    response: flowLeadCountsResponseSchema,
   },
   {
     operationId: 'getAutomationStats',

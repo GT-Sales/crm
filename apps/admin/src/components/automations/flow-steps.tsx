@@ -6,6 +6,7 @@ import {
   type FlowDefinition,
   type FlowDraft,
   type FlowDraftStep,
+  type FlowStatsResponse,
   type FlowStep,
   type FlowStepKind,
 } from '@gt-sales/contracts';
@@ -48,6 +49,7 @@ import {
   countSteps,
   issuesForStep,
   issuesForTrigger,
+  stepCountsText,
   stepGap,
   triggerGap,
   type CardIssue,
@@ -187,6 +189,7 @@ function StepCard({
   sentence,
   details,
   problems,
+  counts,
   editor,
   children,
   footer,
@@ -198,6 +201,8 @@ function StepCard({
   sentence: string;
   details: readonly string[];
   problems: readonly string[];
+  /** How many leads got here, when somebody did. */
+  counts: string;
   editor: FlowStepsEditor | undefined;
   children: ReactNode;
   footer?: ReactNode;
@@ -250,6 +255,11 @@ function StepCard({
             {problem}
           </span>
         ))}
+        {counts ? (
+          <span className="mt-1.5 block w-fit rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+            {counts}
+          </span>
+        ) : null}
       </span>
     </>
   );
@@ -396,6 +406,7 @@ function Sequence({
   depth,
   names,
   issues,
+  stats,
   leadTypes,
   editor,
 }: {
@@ -404,6 +415,7 @@ function Sequence({
   depth: number;
   names: FlowNames;
   issues: readonly CardIssue[];
+  stats: FlowStatsResponse | undefined;
   leadTypes: readonly string[];
   editor: FlowStepsEditor | undefined;
 }): JSX.Element {
@@ -441,6 +453,7 @@ function Sequence({
                   : []
               }
               problems={cardProblems(gap, issuesForStep(issues, stepPath))}
+              counts={stepCountsText(step, stats)}
               editor={editor}
               footer={editor ? <StepFooter key={step.id} step={step} editor={editor} /> : null}
             >
@@ -479,6 +492,7 @@ function Sequence({
                         depth={depth + 1}
                         names={names}
                         issues={issues}
+                        stats={stats}
                         leadTypes={leadTypes}
                         editor={editor}
                       />
@@ -509,11 +523,14 @@ export function FlowSteps({
   definition,
   names,
   issues = [],
+  stats,
   editor,
 }: {
   definition: FlowDefinition | FlowDraft;
   names: FlowNames;
   issues?: readonly CardIssue[];
+  /** How many leads got where; absent while it is not known. */
+  stats?: FlowStatsResponse | undefined;
   editor?: FlowStepsEditor | undefined;
 }): JSX.Element {
   const { trigger, steps } = definition;
@@ -535,6 +552,7 @@ export function FlowSteps({
                 : []),
             ]}
             problems={cardProblems(triggerGap(trigger), issuesForTrigger(issues))}
+            counts={stepCountsText(null, stats)}
             editor={editor}
           >
             {editor ? (
@@ -553,6 +571,7 @@ export function FlowSteps({
           depth={0}
           names={names}
           issues={issues}
+          stats={stats}
           leadTypes={triggerLeadTypes(trigger)}
           editor={editor}
         />

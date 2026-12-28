@@ -10,6 +10,7 @@ import {
   type FlowListItem,
 } from '@gt-sales/contracts';
 
+import { leadCounts, leadCountsAnswer } from './lead-counts.fixture';
 import { SiteAutomations } from './automations-list';
 
 const WORKSPACE = '10000000-0000-4000-8000-000000000001';
@@ -31,6 +32,7 @@ const mocks = vi.hoisted(() => {
     createAutomation: vi.fn(),
     restoreAutomation: vi.fn(),
     getAutomationCatalog: vi.fn(),
+    getAutomationLeadCounts: vi.fn(),
     saveAutomationDraft: vi.fn(),
     push: vi.fn(),
   };
@@ -148,9 +150,39 @@ beforeEach(() => {
   mocks.roles = ['owner'];
   mocks.listAutomations.mockResolvedValue(answer());
   mocks.getAutomationCatalog.mockResolvedValue(catalog);
+  mocks.getAutomationLeadCounts.mockRejectedValue(new mocks.FakeBackendError('not_found'));
 });
 
 describe('SiteAutomations', () => {
+  it('says how many leads are in each automation, and how many came in each day', async () => {
+    mocks.getAutomationLeadCounts.mockResolvedValue(
+      leadCountsAnswer([leadCounts(CUSTOM, { inside: 35, lately: [10, 20, 5] })]),
+    );
+    open();
+    await page();
+    await waitFor(() =>
+      expect(row('Verified follow-up').textContent).toContain('35 leads in it now'),
+    );
+    const text = row('Verified follow-up').textContent ?? '';
+    expect(text).toContain('5 came in today');
+    expect(text).toContain('35 in 14 days');
+    expect(
+      within(row('Verified follow-up'))
+        .getByRole('img', { name: /^Leads that came in each day/ })
+        .getAttribute('aria-label'),
+    ).toContain('0, 10, 20, 5');
+    // One nobody came into says nothing.
+    expect(screen.getAllByText(/in it now/)).toHaveLength(1);
+  });
+
+  it('lists the automations without the counts when they cannot be read', async () => {
+    open();
+    await page();
+    expect(screen.getByRole('link', { name: 'Verified follow-up' })).toBeTruthy();
+    expect(screen.queryByText(/came in today/)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('lists each automation as a sentence, the team’s own apart from the ready-made', async () => {
     open();
     await page();
