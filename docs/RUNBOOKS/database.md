@@ -111,7 +111,7 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0076         | Backlog and In review task statuses; apply before the UI and backend release                                                                                    | 2026-12-25              |
 | 0077         | `plans.currency` may be CAD or USD; apply before the backend that uses it                                                                                       | 2026-12-26              |
 | 0078, 0079   | `campaign_leads` and `campaign_settings`, the new triggers and steps, their runtime privileges and FORCE RLS; before the backend that uses them                 | 2026-12-26              |
-| 0080         | `automations.paused_at`: a paused campaign; before the backend that uses it                                                                                     | **Not applied**         |
+| 0080         | `automations.paused_at`: a paused campaign; before the backend that uses it                                                                                     | 2026-12-28 (Singapore)  |
 
 "By 2026-11-19" means the migration was found applied when the whole
 database was checked that day. What each migration contains is its SQL file
