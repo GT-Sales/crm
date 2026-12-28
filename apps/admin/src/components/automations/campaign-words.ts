@@ -47,6 +47,7 @@ export function progressText(lead: CampaignLead): string {
 
 export function nextText(lead: CampaignLead): string {
   if (lead.status !== 'active' && lead.status !== 'scheduled') return '';
+  if (lead.paused) return 'when the campaign goes on (it is paused)';
   return lead.nextAt ? dateTimeLabel(lead.nextAt) : 'Any moment now';
 }
 

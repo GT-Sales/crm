@@ -24,6 +24,7 @@ function flowActivatedBy(activatedBy: string | null): StoredFlow {
     description: null,
     enabled: true,
     archived: false,
+    paused: false,
     revision: 1,
     activeVersion: {
       id: '70000000-0000-4000-8000-00000000a001',

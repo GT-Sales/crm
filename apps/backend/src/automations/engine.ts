@@ -157,6 +157,8 @@ export interface LiveFlow {
   version: number;
   activatedBy: string | null;
   definition: unknown;
+  /** A paused campaign: leads still come in and keep their place, and nothing runs. */
+  paused: boolean;
 }
 
 export interface RunState {
@@ -211,6 +213,7 @@ interface LiveFlowRow {
   version: number;
   activatedBy: string | null;
   definition: unknown;
+  paused: boolean;
 }
 
 /**
@@ -224,7 +227,8 @@ export async function readLiveFlows(
 ): Promise<LiveFlow[]> {
   const rows = await tx.execute<LiveFlowRow>(sql`
     select a.id, a.key, a.name, a.origin, a.created_at as "createdAt",
-      v.id as "versionId", v.version, v.activated_by as "activatedBy", v.definition
+      v.id as "versionId", v.version, v.activated_by as "activatedBy", v.definition,
+      a.paused_at is not null as paused
     from app.automations a
     join app.automation_versions v
       on v.workspace_id = a.workspace_id and v.id = a.active_version_id
@@ -248,6 +252,7 @@ export async function readLiveFlows(
       version: Number(row.version),
       activatedBy: row.activatedBy,
       definition: row.definition,
+      paused: row.paused,
       createdAt: new Date(row.createdAt).getTime(),
     });
   }
@@ -493,7 +498,7 @@ export async function startFlowRun(
       flow,
       event: start,
       triggerKind: start.triggerKind,
-      ...(skipped ? { skipped } : { queued: fire.queued !== undefined }),
+      ...(skipped ? { skipped } : { queued: fire.queued !== undefined || flow.paused }),
     });
 
   const parsed = flowDefinitionSchemaFor(flow.origin).safeParse(flow.definition);
@@ -584,9 +589,10 @@ export async function startFlowRun(
     }
   }
   fire.startedRuns?.push(runId);
-  if (fire.queued) {
+  if (fire.queued || flow.paused) {
     await queueStart(tx, fire, { runId, automationId: flow.id, leadId: start.leadId });
-    fire.queued.push(runId);
+    // A paused campaign's start waits for it to go on; the scheduler runs it then.
+    if (!flow.paused) fire.queued?.push(runId);
     return { ...emptyResult(), runId };
   }
   const run: RunState = {
@@ -1224,6 +1230,7 @@ export async function startScheduledCampaign(
     (live) => live.id === place.automationId,
   );
   if (!flow) return stop('flow_switched_off');
+  if (flow.paused) return 'skipped';
   const parsed = flowDefinitionSchemaFor(flow.origin).safeParse(flow.definition);
   if (!parsed.success || !parsed.data.campaign) return stop('campaign_unavailable');
   // The version live now may be for other leads than the one the group was added to.
@@ -1484,6 +1491,7 @@ interface VersionedFlow {
   origin: string;
   enabled: boolean;
   archived: boolean;
+  paused: boolean;
   versionId: string;
   version: number;
   activatedBy: string | null;
@@ -1540,7 +1548,7 @@ async function readVersionedFlow(
 ): Promise<(LiveFlow & { enabled: boolean; archived: boolean }) | undefined> {
   const [row] = await tx.execute<VersionedFlow>(sql`
     select a.id, a.key, a.name, a.origin, a.enabled, a.archived_at is not null as archived,
-      v.id as "versionId", v.version, v.activated_by as "activatedBy", v.definition
+      a.paused_at is not null as paused, v.id as "versionId", v.version, v.activated_by as "activatedBy", v.definition
     from app.automations a
     join app.automation_versions v on v.workspace_id = a.workspace_id and v.automation_id = a.id
     where a.workspace_id = ${workspaceId} and a.id = ${automationId} and v.id = ${versionId}
@@ -1559,6 +1567,7 @@ async function readVersionedFlow(
     definition: row.definition,
     enabled: row.enabled,
     archived: row.archived,
+    paused: row.paused,
   };
 }
 
@@ -1639,6 +1648,8 @@ export async function resumeRun(
   await holdFlowSwitch(tx, workspaceId, wait.automationId);
   const flow = await readVersionedFlow(tx, workspaceId, wait.automationId, run.versionId);
   if (!flow || !flow.enabled || flow.archived) return cancel('flow_switched_off');
+  // Paused while a tick held this wait: it stays pending and runs when the campaign goes on.
+  if (flow.paused) return 'skipped';
   // A reply or a move may have ended the campaign while a tick held this wait.
   const over = await campaignEnded(tx, workspaceId, wait.runId);
   if (over) return cancel(over);
@@ -1889,6 +1900,7 @@ export async function fireTimer(
     (live) => live.id === timer.automationId,
   );
   if (!flow) return settle('void');
+  if (flow.paused) return 'skipped';
   const trigger = storedTrigger(flow.definition);
   if (!trigger || trigger.kind !== timer.triggerKind) return settle('void');
   if (trigger.kind === 'time_in_stage') {

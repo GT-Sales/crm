@@ -836,6 +836,16 @@ test('a campaign made from a template is turned on, given to a lead, seen on Cam
     await expect(picker.locator('option:checked')).toHaveText('Didn’t answer');
 
     await page.goto('/w/canadawide/automations/campaigns');
+    // Paused, the lead stays in it; turning it off asks first.
+    await page.getByRole('button', { name: 'Pause Didn’t answer' }).click();
+    const again = page.getByRole('button', { name: 'Start Didn’t answer again' });
+    await expect(again).toBeVisible();
+    await page.getByRole('switch', { name: 'Didn’t answer' }).click();
+    const off = page.getByRole('dialog', { name: 'Turn off “Didn’t answer”?' });
+    await expect(off).toContainText('out for good');
+    await off.getByRole('button', { name: 'Cancel' }).click();
+    await again.click();
+    await expect(page.getByRole('button', { name: 'Pause Didn’t answer' })).toBeVisible();
     const people = page.getByRole('region', { name: 'Who is in a campaign' });
     await people.getByRole('combobox', { name: 'Campaign' }).selectOption('Didn’t answer');
     await expect(people.getByRole('link', { name })).toBeVisible();

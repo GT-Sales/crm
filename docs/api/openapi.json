@@ -36554,6 +36554,7 @@
                           },
                           "enabled": { "type": "boolean" },
                           "archived": { "type": "boolean" },
+                          "paused": { "default": false, "type": "boolean" },
                           "trigger": {
                             "anyOf": [
                               {
@@ -43892,6 +43893,7 @@
                           "description",
                           "enabled",
                           "archived",
+                          "paused",
                           "trigger",
                           "activeVersion",
                           "hasDraft",
@@ -44939,6 +44941,7 @@
                         },
                         "enabled": { "type": "boolean" },
                         "archived": { "type": "boolean" },
+                        "paused": { "default": false, "type": "boolean" },
                         "trigger": {
                           "anyOf": [
                             {
@@ -48390,6 +48393,7 @@
                         "description",
                         "enabled",
                         "archived",
+                        "paused",
                         "trigger",
                         "activeVersion",
                         "hasDraft",
@@ -57731,6 +57735,7 @@
                         },
                         "enabled": { "type": "boolean" },
                         "archived": { "type": "boolean" },
+                        "paused": { "default": false, "type": "boolean" },
                         "trigger": {
                           "anyOf": [
                             {
@@ -61182,6 +61187,7 @@
                         "description",
                         "enabled",
                         "archived",
+                        "paused",
                         "trigger",
                         "activeVersion",
                         "hasDraft",
@@ -61404,6 +61410,7 @@
                 "type": "object",
                 "properties": {
                   "enabled": { "type": "boolean" },
+                  "paused": { "type": "boolean" },
                   "expectedRevision": {
                     "type": "integer",
                     "minimum": 0,
@@ -61460,6 +61467,7 @@
                         },
                         "enabled": { "type": "boolean" },
                         "archived": { "type": "boolean" },
+                        "paused": { "default": false, "type": "boolean" },
                         "trigger": {
                           "anyOf": [
                             {
@@ -64911,6 +64919,7 @@
                         "description",
                         "enabled",
                         "archived",
+                        "paused",
                         "trigger",
                         "activeVersion",
                         "hasDraft",
@@ -74234,6 +74243,7 @@
                         },
                         "enabled": { "type": "boolean" },
                         "archived": { "type": "boolean" },
+                        "paused": { "default": false, "type": "boolean" },
                         "trigger": {
                           "anyOf": [
                             {
@@ -77685,6 +77695,7 @@
                         "description",
                         "enabled",
                         "archived",
+                        "paused",
                         "trigger",
                         "activeVersion",
                         "hasDraft",
@@ -89649,6 +89660,7 @@
                             "anyOf": [{ "type": "string", "maxLength": 500 }, { "type": "null" }]
                           },
                           "enabled": { "type": "boolean" },
+                          "paused": { "default": false, "type": "boolean" },
                           "activeVersion": {
                             "anyOf": [
                               {
@@ -89774,6 +89786,7 @@
                           "name",
                           "description",
                           "enabled",
+                          "paused",
                           "activeVersion",
                           "hasDraft",
                           "leadTypes",
@@ -90419,6 +90432,7 @@
                               { "type": "null" }
                             ]
                           },
+                          "paused": { "default": false, "type": "boolean" },
                           "startedAt": {
                             "type": "string",
                             "format": "date-time",
@@ -90449,6 +90463,7 @@
                           "emailsSent",
                           "runStatus",
                           "nextAt",
+                          "paused",
                           "startedAt",
                           "endedAt"
                         ],
@@ -91110,6 +91125,7 @@
                                 { "type": "null" }
                               ]
                             },
+                            "paused": { "default": false, "type": "boolean" },
                             "startedAt": {
                               "type": "string",
                               "format": "date-time",
@@ -91140,6 +91156,7 @@
                             "emailsSent",
                             "runStatus",
                             "nextAt",
+                            "paused",
                             "startedAt",
                             "endedAt"
                           ],
@@ -91278,6 +91295,7 @@
                               { "type": "null" }
                             ]
                           },
+                          "paused": { "default": false, "type": "boolean" },
                           "startedAt": {
                             "type": "string",
                             "format": "date-time",
@@ -91308,6 +91326,7 @@
                           "emailsSent",
                           "runStatus",
                           "nextAt",
+                          "paused",
                           "startedAt",
                           "endedAt"
                         ],
@@ -91697,6 +91716,7 @@
                                 { "type": "null" }
                               ]
                             },
+                            "paused": { "default": false, "type": "boolean" },
                             "startedAt": {
                               "type": "string",
                               "format": "date-time",
@@ -91727,6 +91747,7 @@
                             "emailsSent",
                             "runStatus",
                             "nextAt",
+                            "paused",
                             "startedAt",
                             "endedAt"
                           ],
@@ -91865,6 +91886,7 @@
                               { "type": "null" }
                             ]
                           },
+                          "paused": { "default": false, "type": "boolean" },
                           "startedAt": {
                             "type": "string",
                             "format": "date-time",
@@ -91895,6 +91917,7 @@
                           "emailsSent",
                           "runStatus",
                           "nextAt",
+                          "paused",
                           "startedAt",
                           "endedAt"
                         ],
@@ -95974,6 +95997,7 @@
                         },
                         "enabled": { "type": "boolean" },
                         "archived": { "type": "boolean" },
+                        "paused": { "default": false, "type": "boolean" },
                         "trigger": {
                           "anyOf": [
                             {
@@ -99425,6 +99449,7 @@
                         "description",
                         "enabled",
                         "archived",
+                        "paused",
                         "trigger",
                         "activeVersion",
                         "hasDraft",
@@ -112899,6 +112924,7 @@
                         },
                         "enabled": { "type": "boolean" },
                         "archived": { "type": "boolean" },
+                        "paused": { "default": false, "type": "boolean" },
                         "trigger": {
                           "anyOf": [
                             {
@@ -116350,6 +116376,7 @@
                         "description",
                         "enabled",
                         "archived",
+                        "paused",
                         "trigger",
                         "activeVersion",
                         "hasDraft",
@@ -125675,6 +125702,7 @@
                         },
                         "enabled": { "type": "boolean" },
                         "archived": { "type": "boolean" },
+                        "paused": { "default": false, "type": "boolean" },
                         "trigger": {
                           "anyOf": [
                             {
@@ -129126,6 +129154,7 @@
                         "description",
                         "enabled",
                         "archived",
+                        "paused",
                         "trigger",
                         "activeVersion",
                         "hasDraft",
@@ -138470,6 +138499,7 @@
                         },
                         "enabled": { "type": "boolean" },
                         "archived": { "type": "boolean" },
+                        "paused": { "default": false, "type": "boolean" },
                         "trigger": {
                           "anyOf": [
                             {
@@ -141921,6 +141951,7 @@
                         "description",
                         "enabled",
                         "archived",
+                        "paused",
                         "trigger",
                         "activeVersion",
                         "hasDraft",
@@ -151246,6 +151277,7 @@
                         },
                         "enabled": { "type": "boolean" },
                         "archived": { "type": "boolean" },
+                        "paused": { "default": false, "type": "boolean" },
                         "trigger": {
                           "anyOf": [
                             {
@@ -154697,6 +154729,7 @@
                         "description",
                         "enabled",
                         "archived",
+                        "paused",
                         "trigger",
                         "activeVersion",
                         "hasDraft",
@@ -164022,6 +164055,7 @@
                         },
                         "enabled": { "type": "boolean" },
                         "archived": { "type": "boolean" },
+                        "paused": { "default": false, "type": "boolean" },
                         "trigger": {
                           "anyOf": [
                             {
@@ -167473,6 +167507,7 @@
                         "description",
                         "enabled",
                         "archived",
+                        "paused",
                         "trigger",
                         "activeVersion",
                         "hasDraft",

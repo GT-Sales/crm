@@ -159,6 +159,7 @@ export function createAutomationTools(input: {
                 campaign: flowOutline(f)?.campaign !== undefined,
                 name: f.name,
                 enabled: f.enabled,
+                ...(f.paused ? { paused: true } : {}),
                 revision: f.revision,
                 hasDraft: !!f.draft,
                 href: `/w/${encodeURIComponent(input.site.slug)}/automations/${f.key}`,
@@ -175,6 +176,7 @@ export function createAutomationTools(input: {
                 name: current.name,
                 description: current.description,
                 enabled: current.enabled,
+                ...(current.paused ? { paused: true } : {}),
                 revision: current.revision,
                 archived: current.archived,
                 draft: current.draft

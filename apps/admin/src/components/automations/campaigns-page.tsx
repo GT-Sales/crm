@@ -39,6 +39,7 @@ import { campaignStartText, nextText, plural, progressText } from './campaign-wo
 import { NEEDS_INTEGRATIONS, SIGNED_OUT, changeError } from './change-error';
 import { namesFromCatalog, namesFromCode } from './flow-words';
 import { ModuleTabs } from './module-tabs';
+import { TurnOffDialog } from './turn-off-dialog';
 import { TurnOnDialog } from './turn-on-dialog';
 import { useAutomationSite, useCatalog } from './use-site';
 import './automation-ui.css';
@@ -55,21 +56,26 @@ function CampaignRow({
   workspaceSlug: string;
   campaign: CampaignSummary;
   canManage: boolean;
-  onToggle(enabled: boolean): Promise<string | undefined>;
+  onToggle(enabled: boolean, paused?: boolean): Promise<string | undefined>;
 }): JSX.Element {
   const [asking, setAsking] = useState(false);
+  const [askingOff, setAskingOff] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
   const href = `/w/${workspaceSlug}/automations/${campaign.key}`;
   const { counts } = campaign;
+  const inside = counts.active + counts.scheduled;
 
-  async function change(enabled: boolean) {
+  async function change(enabled: boolean, paused?: boolean) {
     setSaving(true);
     setError(undefined);
-    const refusal = await onToggle(enabled);
+    const refusal = await onToggle(enabled, paused);
     setSaving(false);
     setError(refusal);
-    if (refusal === undefined) setAsking(false);
+    if (refusal === undefined) {
+      setAsking(false);
+      setAskingOff(false);
+    }
   }
 
   return (
@@ -82,13 +88,13 @@ function CampaignRow({
           {campaignStartText(campaign)}
           {campaign.emails > 0 ? `, up to ${plural(campaign.emails, 'email')}` : ''}
         </span>
-        {error && !asking ? (
+        {error && !asking && !askingOff ? (
           <span role="alert" className="block text-destructive">
             {error}
           </span>
         ) : null}
       </TableCell>
-      <TableCell className="text-right tabular-nums">{counts.active + counts.scheduled}</TableCell>
+      <TableCell className="text-right tabular-nums">{inside}</TableCell>
       <TableCell className="text-right tabular-nums">{counts.finished}</TableCell>
       <TableCell className="text-right tabular-nums">{counts.stopped}</TableCell>
       <TableCell className="text-right tabular-nums">{counts.replied}</TableCell>
@@ -100,8 +106,26 @@ function CampaignRow({
           </Button>
         ) : (
           <div className="flex items-center justify-end gap-2">
-            <span aria-hidden="true" className="text-muted-foreground">
-              {campaign.enabled ? 'On' : 'Off'}
+            {canManage && campaign.enabled ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={saving}
+                aria-label={
+                  campaign.paused ? `Start ${campaign.name} again` : `Pause ${campaign.name}`
+                }
+                onClick={() => void change(true, !campaign.paused)}
+              >
+                {campaign.paused ? 'Start again' : 'Pause'}
+              </Button>
+            ) : null}
+            <span className="text-muted-foreground">
+              {campaign.paused ? (
+                'Paused'
+              ) : (
+                <span aria-hidden="true">{campaign.enabled ? 'On' : 'Off'}</span>
+              )}
             </span>
             <Switch
               aria-label={campaign.name}
@@ -110,6 +134,7 @@ function CampaignRow({
               onCheckedChange={(enabled) => {
                 setError(undefined);
                 if (enabled) setAsking(true);
+                else if (inside > 0) setAskingOff(true);
                 else void change(false);
               }}
             />
@@ -125,6 +150,20 @@ function CampaignRow({
           onConfirm={() => void change(true)}
           onClose={() => {
             setAsking(false);
+            setError(undefined);
+          }}
+        />
+        <TurnOffDialog
+          open={askingOff}
+          title={campaign.name}
+          leads={inside}
+          paused={campaign.paused}
+          busy={saving}
+          error={error}
+          onPause={() => void change(true, true)}
+          onTurnOff={() => void change(false)}
+          onClose={() => {
+            setAskingOff(false);
             setError(undefined);
           }}
         />
@@ -361,10 +400,17 @@ export function CampaignsPage({ workspaceSlug }: { workspaceSlug: string }): JSX
   const { data, error, failure, reload } = useResource(load);
   const catalog = useCatalog(workspaceSlug);
 
-  async function toggle(campaign: CampaignSummary, enabled: boolean): Promise<string | undefined> {
+  async function toggle(
+    campaign: CampaignSummary,
+    enabled: boolean,
+    paused?: boolean,
+  ): Promise<string | undefined> {
     if (!accessToken || !workspaceId) return SIGNED_OUT;
     try {
-      await updateAutomation(accessToken, workspaceId, campaign.key, { enabled });
+      await updateAutomation(accessToken, workspaceId, campaign.key, {
+        enabled,
+        ...(paused === undefined ? {} : { paused }),
+      });
       await reload();
       return undefined;
     } catch (caught) {
@@ -444,7 +490,7 @@ export function CampaignsPage({ workspaceSlug }: { workspaceSlug: string }): JSX
                         workspaceSlug={workspaceSlug}
                         campaign={campaign}
                         canManage={data.canManage}
-                        onToggle={(enabled) => toggle(campaign, enabled)}
+                        onToggle={(enabled, paused) => toggle(campaign, enabled, paused)}
                       />
                     ))}
                   </TableBody>

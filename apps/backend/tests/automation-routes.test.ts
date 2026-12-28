@@ -124,6 +124,7 @@ function storedFlow(key: AutomationKey, overrides: Partial<StoredFlow> = {}): St
     description: null,
     enabled: false,
     archived: false,
+    paused: false,
     revision: 2,
     activeVersion: {
       id: '70000000-0000-4000-8000-000000000e61',
@@ -197,6 +198,10 @@ function memoryFlowStore() {
     get: vi.fn<FlowStore['get']>(async (_ctx, key) => storedFlow(key)),
     create: vi.fn<FlowStore['create']>(async () => ({ status: 'ok', value: storedFlow(FLOW) })),
     updateDetails: vi.fn<FlowStore['updateDetails']>(ok),
+    setPaused: vi.fn<FlowStore['setPaused']>(async (_ctx, key, paused) => ({
+      status: 'ok',
+      value: storedFlow(key, { enabled: true, paused }),
+    })),
     setEnabled: vi.fn<FlowStore['setEnabled']>(async (_ctx, key, enabled) => ({
       status: 'ok',
       value: storedFlow(key, { enabled }),
@@ -531,6 +536,28 @@ describe('staff automation flow routes', () => {
     });
     // No expectedRevision was sent, so none is checked (ENG-L4).
     expect(flows.setEnabled).toHaveBeenCalledWith(writeScope, FLOW, true, undefined);
+  });
+
+  it('pauses a campaign and lets it go on, and switching off never reads as a pause', async () => {
+    const put = async (body: Record<string, unknown>) => {
+      flows.detail.mockResolvedValueOnce(
+        detailOf(
+          storedFlow(FLOW, { enabled: body.enabled === true, paused: body.paused === true }),
+        ),
+      );
+      const response = await call(automationsUrl(`/${FLOW}`), { method: 'PUT', body });
+      expect(response.status).toBe(200);
+      return flowToggleResponseSchema.parse(await response.json()).automation;
+    };
+    expect(await put({ enabled: true, paused: true })).toMatchObject({
+      enabled: true,
+      paused: true,
+    });
+    expect(await put({ enabled: true, paused: false })).toMatchObject({ paused: false });
+    expect(flows.setPaused.mock.calls.map((args) => args[2])).toEqual([true, false]);
+    expect(flows.setEnabled).not.toHaveBeenCalled();
+    await put({ enabled: false, paused: true });
+    expect(flows.setEnabled).toHaveBeenCalledWith(writeScope, FLOW, false, undefined);
   });
 
   it('integration management without lead.manage activates an email-only flow, not a lead-changing one', async () => {

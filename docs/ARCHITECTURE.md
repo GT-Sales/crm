@@ -692,6 +692,13 @@ module has five pages: Campaigns, Automations, Templates, History, Settings.
   `List-Unsubscribe` headers, so it needs an https `BACKEND_PUBLIC_URL` (or
   the Railway domain) and `EMAIL_CONTACT_HASH_SECRET`; without them it is
   skipped with `no_unsubscribe_link`.
+- **Pause** (`automations.paused_at`, migration 0080) holds a campaign that is
+  on: its waits, timers and scheduled groups stay as they are and the scheduler
+  leaves them alone, so they count as neither backlog nor overdue. New leads
+  come in and wait at the start. Replies, unsubscribes and status changes still
+  end a lead's place. When it goes on, what fell due runs at the next tick; a
+  reminder whose day passed is left out. Turning a campaign off still takes
+  every lead out, and the page asks first when there are any.
 - Turning a campaign on puts nobody in it. Publishing a change affects leads
   that enter later; those inside finish on their version.
 - Ask AI writes campaigns as drafts and prepares the `automation_on` and

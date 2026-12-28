@@ -106,6 +106,7 @@ const summary = (overrides: Partial<FlowSummary> = {}): FlowSummary => ({
   description: null,
   enabled: false,
   archived: false,
+  paused: false,
   trigger: definition.trigger,
   activeVersion: 1,
   hasDraft: true,
@@ -396,6 +397,36 @@ describe('turning it on', () => {
     expect(mocks.updateAutomation.mock.calls[0]?.[3]).toMatchObject({ enabled: true });
     expect(mocks.activateAutomation).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('offers a pause before a campaign with leads in it is turned off', async () => {
+    const series: FlowDefinition = {
+      ...definition,
+      campaign: { stopOnReply: true, stopOnStatusChange: true, goalStages: [], allowAgain: false },
+    };
+    const on = { enabled: true, hasDraft: false };
+    mocks.getAutomation.mockResolvedValue(
+      detail({ automation: summary(on), draft: null, active: { version: 1, definition: series } }),
+    );
+    mocks.updateAutomation.mockResolvedValueOnce({ automation: summary({ ...on, paused: true }) });
+    open();
+    fireEvent.click(within(await status()).getByRole('button', { name: 'Turn off' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Pause it, or turn it off?' });
+    expect(dialog.textContent).toContain('takes every lead in it out for good');
+    expect(mocks.updateAutomation).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Pause' }));
+    expect(await within(await status()).findByText('Paused')).toBeTruthy();
+    expect(mocks.updateAutomation.mock.calls[0]?.[3]).toMatchObject({
+      enabled: true,
+      paused: true,
+    });
+    mocks.updateAutomation.mockResolvedValueOnce({ automation: summary(on) });
+    fireEvent.click(within(await status()).getByRole('button', { name: 'Start again' }));
+    expect(await within(await status()).findByText('It runs by itself.')).toBeTruthy();
+    expect(mocks.updateAutomation.mock.calls[1]?.[3]).toMatchObject({
+      enabled: true,
+      paused: false,
+    });
   });
 
   it('makes a never-live automation live and turns it on with one press', async () => {

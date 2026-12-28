@@ -33,6 +33,8 @@ export function FlowStatusBar({
   onShowMissing,
   onTurnOn,
   onTurnOff,
+  paused,
+  onPause,
   onPublish,
   onDiscard,
   onUseVersion,
@@ -57,6 +59,9 @@ export function FlowStatusBar({
   onShowMissing(): void;
   onTurnOn(): void;
   onTurnOff(): void;
+  /** A campaign that is on: whether it is paused now. Undefined for what cannot be paused. */
+  paused?: boolean | undefined;
+  onPause?: ((paused: boolean) => void) | undefined;
   onPublish(): void;
   onDiscard(): void;
   onUseVersion(): void;
@@ -93,7 +98,13 @@ export function FlowStatusBar({
           (neverLive ? 'Everything is filled in.' : 'Turning it on also makes your changes live.')),
     },
   };
-  const { title, text } = words[state];
+  const { title, text } =
+    on && paused
+      ? {
+          title: 'Paused',
+          text: 'It sends nothing. Its leads keep their place, and new ones wait at the start.',
+        }
+      : words[state];
 
   const button = (
     label: string,
@@ -125,6 +136,15 @@ export function FlowStatusBar({
     const blocked = blockedReason !== undefined;
     if (changed && canDiscard) actions.push(button('Discard changes', onDiscard, 'ghost'));
     if (on) actions.push(button('Turn off', onTurnOff, 'outline'));
+    if (on && onPause && paused !== undefined) {
+      actions.push(
+        button(
+          paused ? 'Start again' : 'Pause',
+          () => onPause(!paused),
+          paused ? 'default' : 'outline',
+        ),
+      );
+    }
     if (unfinished)
       actions.push(button(needsStep ? 'Add a step' : 'Show me', onShowMissing, 'default'));
     else if (state === 'on-changed') {
@@ -144,14 +164,18 @@ export function FlowStatusBar({
       aria-label="Status"
       className={cn(
         'crm-automation-list flex flex-wrap items-center gap-x-3 gap-y-3 rounded-xl border bg-card p-4',
-        on && 'border-(--crm-success)/25',
+        on && !paused && 'border-(--crm-success)/25',
       )}
     >
       <span
         aria-hidden="true"
         className={cn(
           'size-2.5 shrink-0 rounded-full',
-          on ? 'bg-(--crm-success)' : unfinished ? 'bg-(--crm-warning)' : 'bg-muted-foreground/40',
+          on && !paused
+            ? 'bg-(--crm-success)'
+            : unfinished || paused
+              ? 'bg-(--crm-warning)'
+              : 'bg-muted-foreground/40',
         )}
       />
       <div className="min-w-0 flex-1 basis-60 text-[13px]">

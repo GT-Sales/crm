@@ -73,6 +73,7 @@ export function flowSummary(flow: StoredFlow, needsAttention: FlowIssue | null):
     description: flow.description,
     enabled: flow.enabled,
     archived: flow.archived,
+    paused: flow.paused,
     trigger: parsedActiveDefinition(flow)?.trigger ?? null,
     activeVersion: flow.activeVersion?.version ?? null,
     hasDraft: flow.draft !== null,
@@ -356,12 +357,11 @@ export function createAutomationRoutes(dependencies: AutomationRouteDependencies
       if (!caller) return;
       const key = keyOf(req, res);
       if (!key) return;
-      const outcome = await store.setEnabled(
-        caller.scope,
-        key,
-        body.data.enabled,
-        body.data.expectedRevision,
-      );
+      const { enabled, paused, expectedRevision } = body.data;
+      const outcome =
+        enabled && paused !== undefined
+          ? await store.setPaused(caller.scope, key, paused)
+          : await store.setEnabled(caller.scope, key, enabled, expectedRevision);
       if (outcome.status !== 'ok') {
         await answer(req, res, caller.scope, caller.access, outcome);
         return;
