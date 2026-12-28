@@ -302,7 +302,10 @@ describe('LeadsInbox', () => {
       expect(screen.queryByRole('button', { name: 'Reset view' })).toBeNull();
       fireEvent.click(await screen.findByRole('checkbox', { name: 'Next task' }));
       first.rerender(<LeadsInbox workspaceSlug="canadawide" />);
-      fireEvent.click(await screen.findByRole('checkbox', { name: 'City' }));
+      // The address's City; the landing city, also named City, comes after it.
+      const [city] = await screen.findAllByRole('checkbox', { name: 'City' });
+      if (!city) throw new Error('expected the City column');
+      fireEvent.click(city);
       expect(navigation.search).toBe('type=internet');
       first.unmount();
 
@@ -1223,7 +1226,9 @@ describe('LeadsInbox', () => {
     const labels = Array.from(propertySelect.querySelectorAll('option')).map(
       (opt) => opt.textContent,
     );
-    expect(labels).not.toContain('City');
+    // The address's City is hidden; the landing city, also named City, is not.
+    expect(labels.filter((label) => label === 'City')).toHaveLength(1);
+    expect(propertySelect.querySelector('option[value="city"]')).toBeNull();
     expect(labels).toContain('Street address');
 
     // A retired option still reads, marked, so old leads can be found.

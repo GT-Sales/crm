@@ -698,9 +698,10 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
   await expect(panel).toHaveCount(0);
   await expect(page).not.toHaveURL(/lead=/);
 
-  // City is still offered as a column before it is hidden.
+  // City is still offered as a column before it is hidden: the address's, and the landing
+  // city, which is named City too and comes after it.
   await openInboxMenu(page, 'View options');
-  await expect(page.getByRole('checkbox', { name: 'City', exact: true })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'City', exact: true })).toHaveCount(2);
   await expect(page.getByRole('checkbox', { name: 'Referral code', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
 
@@ -755,15 +756,15 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
   ).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
 
-  // Settings → hide the built-in City: the inbox columns menu no longer offers it.
+  // Settings → hide the address's City: the inbox columns menu offers only the landing city.
   await page.goto('/w/canadawide/settings/properties');
   const builtins = page.getByRole('list', { name: 'Built-in properties' });
-  await builtins.getByRole('button', { name: 'Hide City' }).click();
+  await builtins.getByRole('button', { name: 'Hide City' }).first().click();
   await expect(builtins.getByRole('button', { name: 'Show City' })).toBeVisible();
   await page.goto('/w/canadawide/leads?type=internet');
   await openInboxMenu(page, 'View options');
   await expect(page.getByRole('checkbox', { name: 'Referral code', exact: true })).toBeVisible();
-  await expect(page.getByRole('checkbox', { name: 'City', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'City', exact: true })).toHaveCount(1);
   await page.keyboard.press('Escape');
 
   // Clean up: the view, the value, the property and City's visibility as they were.
@@ -788,7 +789,7 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
 
   await page.goto('/w/canadawide/settings/properties');
   await builtins.getByRole('button', { name: 'Show City' }).click();
-  await expect(builtins.getByRole('button', { name: 'Hide City' })).toBeVisible();
+  await expect(builtins.getByRole('button', { name: 'Hide City' })).toHaveCount(2);
   await page.getByRole('button', { name: 'Delete Referral code' }).click();
   await page.getByRole('button', { name: 'Delete property' }).click();
   await expect(page.getByText('No custom properties yet.')).toBeVisible();
@@ -1862,9 +1863,9 @@ test('the leads table reaches the bottom of the page at every window size', asyn
   for (const size of windows) {
     await page.setViewportSize(size);
     await expectFilled();
-    expect(
-      await table.evaluate((element) => element.scrollHeight > element.clientHeight),
-    ).toBe(true);
+    expect(await table.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
+      true,
+    );
   }
   // Too short for a useful table: the rows keep their least height and the page scrolls.
   await page.setViewportSize({ width: 1024, height: 420 });
