@@ -41,6 +41,15 @@ export async function readCampaignSettings(
   return parsed.success ? parsed.data : DEFAULT_CAMPAIGN_SETTINGS;
 }
 
+/**
+ * For a row with an `automation_id`: its campaign is not paused. What is due in
+ * a paused one stays as it is until it goes on, so it is no backlog either.
+ */
+export const notPaused = (workspaceId: string) => sql`automation_id not in (
+  select p.id from app.automations p
+  where p.workspace_id = ${workspaceId} and p.paused_at is not null
+)`;
+
 /** The lead's row in the run's campaign, and nothing else, becomes this run's. */
 export interface CampaignJoin {
   source: CampaignSource;
@@ -465,7 +474,7 @@ export async function spaceOutGroups(
     select distinct automation_id as "automationId", created_at::text as "createdAt"
     from app.campaign_leads
     where workspace_id = ${workspaceId} and status = 'scheduled'
-      and starts_at <= ${now.toISOString()}::timestamptz
+      and starts_at <= ${now.toISOString()}::timestamptz and ${notPaused(workspaceId)}
   `);
   if (adds.length === 0) return;
   const settings = await readCampaignSettings(tx, workspaceId);

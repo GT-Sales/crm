@@ -2414,7 +2414,8 @@ export const emailTemplateVersions = appSchema
  * a `revision` every draft save, discard, reset and activation bumps (the
  * editor's `expectedRevision`), and when it last ran and how many times. A
  * built-in's `name` may be null (it reads as its label; the conversion and the
- * seeding fill it). An archived flow is custom and off.
+ * seeding fill it). An archived flow is custom and off. A paused campaign is on
+ * with `paused_at` set: its leads keep their place and nothing runs.
  */
 export const automations = appSchema
   .table(
@@ -2438,6 +2439,7 @@ export const automations = appSchema
       updatedBy: uuid('updated_by').notNull(),
       updatedAt: updatedAt(),
       archivedAt: timestamp('archived_at', { withTimezone: true, mode: 'date' }),
+      pausedAt: timestamp('paused_at', { withTimezone: true, mode: 'date' }),
     },
     (table) => [
       unique('automations_workspace_key_unique').on(table.workspaceId, table.key),
@@ -2454,6 +2456,7 @@ export const automations = appSchema
         'automations_archived_check',
         sql`${table.archivedAt} is null or (${table.origin} = 'custom' and not ${table.enabled})`,
       ),
+      check('automations_paused_check', sql`${table.pausedAt} is null or ${table.enabled}`),
       check(
         'automations_name_check',
         sql`(${table.name} is null and ${table.origin} = 'builtin') or (${table.name} is not null and char_length(btrim(${table.name})) between 1 and 80)`,

@@ -114,6 +114,7 @@ type LeadRow = {
   createdAt: string;
   endedAt: string | null;
   resumeAt: string | null;
+  paused: boolean;
 };
 
 const iso = (value: string) => new Date(value).toISOString();
@@ -135,7 +136,8 @@ function toCampaignLead(row: LeadRow, includeLeadNames: boolean): CampaignLead {
     reason: reason.success ? reason.data : null,
     emailsSent: row.emailsSent,
     runStatus: AUTOMATION_RUN_STATUSES.find((entry) => entry === row.runStatus) ?? null,
-    nextAt: next ? iso(next) : null,
+    nextAt: next && !row.paused ? iso(next) : null,
+    paused: row.paused,
     startedAt: iso(row.startsAt),
     endedAt: row.endedAt ? iso(row.endedAt) : null,
   };
@@ -146,7 +148,7 @@ const placeColumns = sql`
   l.full_name as "leadName", l.stage as "leadStage", l.lead_type as "leadType", c.status,
   c.source, c.reason, c.emails_sent as "emailsSent", r.status as "runStatus",
   c.starts_at as "startsAt", c.created_at as "createdAt", c.ended_at as "endedAt",
-  w.resume_at as "resumeAt"
+  w.resume_at as "resumeAt", a.paused_at is not null as paused
   from app.campaign_leads c
   join app.automations a on a.workspace_id = c.workspace_id and a.id = c.automation_id
   join app.leads l on l.workspace_id = c.workspace_id and l.id = c.lead_id
@@ -209,6 +211,7 @@ export class DatabaseCampaignStore implements CampaignStore {
           name: flow.name,
           description: flow.description,
           enabled: flow.enabled,
+          paused: flow.paused,
           activeVersion: flow.activeVersion?.version ?? null,
           hasDraft: flow.draft !== null,
           leadTypes: [...(types ?? [])],

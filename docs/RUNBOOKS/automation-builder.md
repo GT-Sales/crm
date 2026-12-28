@@ -67,6 +67,12 @@ An app that wants a body of its own shape (the Claude Messages API, for one) nee
 - Connecting an app needs `integration.manage`. Turning on an automation with this step also needs `lead.manage`, and the step stops when the person who turned it on loses it.
 - Ask AI may add the step but never chooses the app, and leaves an existing one as it is.
 
+## Pause a campaign
+
+**Pause** on Campaigns, or on the campaign's page, stops it sending and keeps every lead in place. New leads still come in and wait at the start. A reply, an unsubscribe or a status change still ends a lead's place, as the campaign's rules say. **Start again** runs what fell due at the next scheduler tick, within about five minutes. It leaves out reminders whose day has passed.
+
+Turning a campaign off takes every lead in it out for good, so the page asks first and offers Pause. An email already handed to the sender when you pause may still go out. A wait for a detail with a day limit keeps counting while paused.
+
 ## Audit findings and design choices
 
 - **Event semantics**. Existing stage entry flows can run on initial submission. They keep that behavior. The new trigger requires two distinct stages in a CRM update. Initial submissions, unrelated edits and replaying the same event do not qualify. A later genuine repeat move can qualify. Direct database edits bypass the CRM event path.
@@ -79,4 +85,4 @@ An app that wants a body of its own shape (the Claude Messages API, for one) nee
 
 The **Send to another app** step needs migrations 0070 and 0071, applied to production on 2026-12-24. On a database without them the step says it is not set up, and everything else works.
 
-Campaigns need migrations 0078 and 0079, applied before the backend that uses them. Nothing else here needs a migration. Update backend and worker readers before exposing the new builder. A stage entry definition without `fromStage` retains the original semantics. New change definitions use `fromStage` with an exact stage or `any`. Older readers may reject these definitions. Before rolling back, check for new definitions in saved drafts and versions and retain compatible readers. Do not remove the source constraint as a workaround because that changes who enters the flow.
+Campaigns need migrations 0078 and 0079, and pausing one needs 0080, applied before the backend that uses them. Nothing else here needs a migration. Update backend and worker readers before exposing the new builder. A stage entry definition without `fromStage` retains the original semantics. New change definitions use `fromStage` with an exact stage or `any`. Older readers may reject these definitions. Before rolling back, check for new definitions in saved drafts and versions and retain compatible readers. Do not remove the source constraint as a workaround because that changes who enters the flow.

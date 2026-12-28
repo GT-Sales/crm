@@ -102,6 +102,7 @@ import {
   siteIssue,
   type CardIssue,
 } from './step-status';
+import { TurnOffDialog } from './turn-off-dialog';
 import { TurnOnDialog } from './turn-on-dialog';
 import { useWideScreen } from './use-wide-screen';
 import './automation-ui.css';
@@ -235,6 +236,7 @@ function FlowPageEditor({
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [saveErrorText, setSaveErrorText] = useState<string>();
   const [confirmingTurnOn, setConfirmingTurnOn] = useState(false);
+  const [confirmingTurnOff, setConfirmingTurnOff] = useState(false);
   const [dialog, setDialog] = useState<'rename' | 'archive' | 'versions' | 'test'>();
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string>();
@@ -419,7 +421,7 @@ function FlowPageEditor({
     }
   }
 
-  async function toggle(enabled: boolean): Promise<string | undefined> {
+  async function toggle(enabled: boolean, paused?: boolean): Promise<string | undefined> {
     if (!accessToken || !workspaceId || !key) return SIGNED_OUT;
     if (!beginAction()) return BUSY;
     try {
@@ -428,6 +430,7 @@ function FlowPageEditor({
       // switching off is always allowed, conflict or not.
       const { automation } = await updateAutomation(accessToken, workspaceId, key, {
         enabled,
+        ...(paused === undefined ? {} : { paused }),
         ...(enabled && !saveConflictRef.current ? { expectedRevision: revisionRef.current } : {}),
       });
       mutate((current) => ({ ...current, detail: { ...current.detail, automation } }));
@@ -533,7 +536,19 @@ function FlowPageEditor({
   async function turnOff(): Promise<void> {
     const refusal = await toggle(false);
     setActionError(refusal);
-    if (refusal === undefined) toast('It’s off.');
+    if (refusal === undefined) {
+      setConfirmingTurnOff(false);
+      toast('It’s off.');
+    }
+  }
+
+  async function pause(paused: boolean): Promise<void> {
+    const refusal = await toggle(true, paused);
+    setActionError(refusal);
+    if (refusal === undefined) {
+      setConfirmingTurnOff(false);
+      toast(paused ? 'It’s paused.' : 'It’s on again. Leads go on within a few minutes.');
+    }
   }
 
   async function rename(name: string, description: string | null): Promise<string | undefined> {
@@ -706,6 +721,8 @@ function FlowPageEditor({
 
   const { detail } = data;
   const flow = detail.automation;
+  // What is running now decides, not the draft.
+  const liveCampaign = flow.enabled && Boolean(detail.active?.definition?.campaign);
   const title = flowTitle(flow);
   const viewingVersion = viewingHistoryVersion !== undefined;
   const canEdit = detail.canManage && !flow.archived && !viewingVersion;
@@ -961,7 +978,9 @@ function FlowPageEditor({
         canUseVersion={viewingHistoryVersion?.definition != null}
         onShowMissing={showMissing}
         onTurnOn={startOrAsk}
-        onTurnOff={() => void turnOff()}
+        onTurnOff={() => (liveCampaign ? setConfirmingTurnOff(true) : void turnOff())}
+        paused={liveCampaign || flow.paused ? flow.paused : undefined}
+        onPause={(paused) => void pause(paused)}
         onPublish={() => void publish(false)}
         onDiscard={() => void handleDiscardDraft()}
         onUseVersion={applyVersion}
@@ -973,7 +992,7 @@ function FlowPageEditor({
         }
       />
 
-      {actionError && !confirmingTurnOn ? (
+      {actionError && !confirmingTurnOn && !confirmingTurnOff ? (
         <p role="alert" className="text-sm text-destructive">
           {actionError}
         </p>
@@ -1067,6 +1086,19 @@ function FlowPageEditor({
         onConfirm={() => void (state === 'off' ? turnOn() : publish(true))}
         onClose={() => {
           setConfirmingTurnOn(false);
+          setActionError(undefined);
+        }}
+      />
+      <TurnOffDialog
+        open={confirmingTurnOff}
+        title={title}
+        paused={flow.paused}
+        busy={actionBusy}
+        error={actionError}
+        onPause={() => void pause(true)}
+        onTurnOff={() => void turnOff()}
+        onClose={() => {
+          setConfirmingTurnOff(false);
           setActionError(undefined);
         }}
       />

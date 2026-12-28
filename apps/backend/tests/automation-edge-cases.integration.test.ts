@@ -812,6 +812,195 @@ databaseTest('automation edge cases', () => {
     });
   });
 
+  describe('a paused campaign', () => {
+    const hold = (key: string, paused: boolean) => flows().setPaused(scope(), parse(key), paused);
+    const live = async (key: string) => {
+      const flow = await flows().get(scope(), parse(key));
+      return { enabled: flow?.enabled, paused: flow?.paused };
+    };
+
+    it('sends nothing, keeps every lead in place, and goes on from there', async () => {
+      const key = await flow('Pause 1', series());
+      const lead = await insertLead();
+      await pick(lead, key);
+      expect((await hold(key, true)).status).toBe('ok');
+      await tick(Date.now() + 5 * DAY);
+      expect(await subjects(lead)).toEqual(['First']);
+      expect(await place(lead)).toEqual([{ key, status: 'active', reason: null }]);
+      expect((await hold(key, false)).status).toBe('ok');
+      await tick(Date.now() + 5 * DAY);
+      // One email, not all that were due meanwhile.
+      expect(await subjects(lead)).toEqual(['First', 'Second']);
+      await tick(Date.now() + 9 * DAY);
+      expect(await subjects(lead)).toEqual(['First', 'Second', 'Third']);
+      expect((await place(lead))[0]).toMatchObject({ status: 'finished' });
+    });
+
+    it('takes new leads in without a word, and starts them when it goes on', async () => {
+      const key = await flow(
+        'Pause 2',
+        series({
+          trigger: {
+            kind: 'stage_entered',
+            leadType: 'internet',
+            stage: 'non_serviceable_address',
+            fromStage: 'any',
+            when: null,
+          },
+        }),
+      );
+      await hold(key, true);
+      const lead = await insertLead('contacted');
+      await update(lead, { stage: 'non_serviceable_address' });
+      const picked = await insertLead('non_serviceable_address');
+      expect(await pick(picked, key)).toEqual({ status: 'ok' });
+      await tick(Date.now() + 60_000);
+      expect([...(await subjects(lead)), ...(await subjects(picked))]).toEqual([]);
+      expect((await place(lead))[0]).toMatchObject({ key, status: 'active' });
+      await hold(key, false);
+      await tick(Date.now() + 120_000);
+      expect(await subjects(lead)).toEqual(['First']);
+      expect(await subjects(picked)).toEqual(['First']);
+      await turn(key, false);
+    });
+
+    it('still lets go of a lead that replies, unsubscribes or changes status', async () => {
+      const key = await flow('Pause 3', series());
+      const [replied, moved] = [await insertLead(), await insertLead()];
+      await pick(replied, key);
+      await pick(moved, key);
+      await hold(key, true);
+      await reply(replied);
+      await update(moved, { stage: 'contacted' });
+      await hold(key, false);
+      await tick(Date.now() + 9 * DAY);
+      expect((await place(replied))[0]).toMatchObject({ reason: 'customer_replied' });
+      expect((await place(moved))[0]).toMatchObject({ reason: 'status_changed' });
+      expect(await subjects(replied)).toEqual(['First']);
+      expect(await subjects(moved)).toEqual(['First']);
+    });
+
+    it('holds the daily groups of a group add, still one a day afterwards', async () => {
+      await admin`update app.leads set deleted_at = now() where workspace_id = ${SITE} and stage = 'lost'`;
+      const key = await flow(
+        'Pause 4',
+        series({ trigger: pickedIn('lost') }, [written('s_offer', 'Offer')]),
+      );
+      const leads = [await insertLead('lost'), await insertLead('lost'), await insertLead('lost')];
+      await hold(key, true);
+      const added = await campaigns.addMany(scope(), parse(key), {
+        leadType: 'internet',
+        stage: leadStageSchema.parse('lost'),
+        perDay: 1,
+        preview: false,
+      });
+      expect(added).toMatchObject({ value: { added: 3 } });
+      const sent = async () => (await Promise.all(leads.map(subjects))).flat().length;
+      await tick(siteDay(5, 12).at);
+      expect(await sent()).toBe(0);
+      await hold(key, false);
+      await tick(siteDay(5, 12).at);
+      expect(await sent()).toBe(1);
+      await tick(siteDay(6, 12).at);
+      expect(await sent()).toBe(2);
+    });
+
+    it('leaves out a reminder whose day passed while it was paused', async () => {
+      const key = await flow(
+        'Pause 5',
+        series({}, [
+          { id: 's_at', kind: 'wait_until', key: 'custom_delivery_date', days: -1, hour: 9 },
+          written('s_one', 'Tomorrow'),
+          { id: 's_after', kind: 'wait_until', key: 'custom_delivery_date', days: 3, hour: 9 },
+          written('s_two', 'How is it going?'),
+        ]),
+      );
+      const lead = await insertLead();
+      await details(lead, { custom_delivery_date: siteDay(3).day });
+      await pick(lead, key);
+      await hold(key, true);
+      await tick(siteDay(4).at);
+      await hold(key, false);
+      await tick(siteDay(4).at + 60_000);
+      await tick(siteDay(6).at + 60_000);
+      expect(await subjects(lead)).toEqual(['How is it going?']);
+    });
+
+    it('is not a backlog and needs no attention', async () => {
+      const key = await flow('Pause 6', series());
+      const lead = await insertLead();
+      await pick(lead, key);
+      await hold(key, true);
+      await admin`
+        update app.automation_waits set resume_at = now() - interval '2 days'
+        where workspace_id = ${SITE} and lead_id = ${lead} and status = 'pending'
+      `;
+      const list = await flows().list(scope(), { archived: false });
+      expect(list.needsAttention.has(parse(key))).toBe(false);
+      const shown = await campaigns.leads(scope(), parse(key), {}, { includeLeadNames: false });
+      expect(shown?.leads[0]).toMatchObject({ status: 'active', paused: true, nextAt: null });
+      await hold(key, false);
+      const after = await flows().list(scope(), { archived: false });
+      expect(after.needsAttention.get(parse(key))).toMatchObject({ code: 'work_overdue' });
+    });
+
+    it('paused while a tick holds a lead: that lead is left as it is', async () => {
+      const key = await flow('Pause 7', series());
+      const lead = await insertLead();
+      await pick(lead, key);
+      let paused: Promise<unknown> | undefined;
+      const at = Date.now() + 2 * DAY + 60_000;
+      const during = (hooks: AutomationTickDependencies['hooks']) =>
+        runAutomationTick(
+          { database, environment, now: () => new Date(at), ...(hooks ? { hooks } : {}) },
+          { authorizedWorkspaceIds: [SITE], actorId: RUNNER },
+        );
+      await during({
+        afterClaim: async () => {
+          paused ??= hold(key, true);
+          await new Promise((done) => setTimeout(done, 150));
+        },
+      });
+      await paused;
+      expect(await subjects(lead)).toEqual(['First']);
+      expect((await place(lead))[0]).toMatchObject({ status: 'active' });
+      await hold(key, false);
+      await during(undefined);
+      expect(await subjects(lead)).toEqual(['First', 'Second']);
+    });
+
+    it('stays paused when changes go live, and ends when it is turned off or archived', async () => {
+      const key = await flow('Pause 8', series());
+      const lead = await insertLead();
+      await pick(lead, key);
+      await hold(key, true);
+      expect((await publish(key, series({}, [written('s_one', 'New first')]))).status).toBe('ok');
+      expect(await live(key)).toEqual({ enabled: true, paused: true });
+      await turn(key, false);
+      expect(await live(key)).toEqual({ enabled: false, paused: false });
+      expect((await place(lead))[0]).toMatchObject({ reason: 'flow_switched_off' });
+      await turn(key, true);
+      await hold(key, true);
+      expect((await flows().archive(scope(), parse(key))).status).toBe('ok');
+      expect(await live(key)).toEqual({ enabled: false, paused: false });
+    });
+
+    it('is only for a campaign that is on, on this site', async () => {
+      const off = await flow('Pause 9', series());
+      await turn(off, false);
+      expect((await hold(off, true)).status).toBe('revision_conflict');
+      const plain = await flow('Pause 10', {
+        schemaVersion: 1,
+        trigger: { kind: 'customer_replied', leadTypes: ['internet'], when: onlyIn('lost') },
+        steps: [written('s_one', 'Thanks')],
+      });
+      expect((await hold(plain, true)).status).toBe('revision_conflict');
+      const elsewhere = { ...scope(), workspaceId: randomUUID() };
+      expect((await flows().setPaused(elsewhere, parse(plain), true)).status).toBe('not_found');
+      await turn(plain, false);
+    });
+  });
+
   describe('errors, retries and duplicates', () => {
     const tickWith = (at: number, extra: Partial<AutomationTickDependencies> = {}) =>
       runAutomationTick(

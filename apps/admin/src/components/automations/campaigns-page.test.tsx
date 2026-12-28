@@ -50,6 +50,7 @@ const campaign = (
   name,
   description: null,
   enabled: true,
+  paused: false,
   activeVersion: 1,
   hasDraft: false,
   leadTypes: ['internet'],

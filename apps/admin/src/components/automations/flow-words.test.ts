@@ -335,6 +335,7 @@ describe('reasons, runs and chips', () => {
       description: null,
       enabled: false,
       archived: false,
+      paused: false,
       trigger: null,
       activeVersion: 1,
       hasDraft: true,
