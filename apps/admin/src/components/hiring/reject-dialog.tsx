@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+
 import {
   Button,
   Dialog,
@@ -25,11 +27,14 @@ export function RejectDialog({
   onConfirm(): void;
   onCancel(): void;
 }) {
+  // The name stays in the title while the dialog fades out.
+  const [shown, setShown] = useState(name);
+  if (name !== undefined && name !== shown) setShown(name);
   return (
     <Dialog open={name !== undefined} onOpenChange={(open) => (open ? undefined : onCancel())}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Reject {name}?</DialogTitle>
+          <DialogTitle>Reject {shown}?</DialogTitle>
           <DialogDescription>
             This can email them that they were not selected. An email can’t be taken back, even if
             you move them again.

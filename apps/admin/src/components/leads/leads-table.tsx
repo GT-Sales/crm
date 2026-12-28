@@ -375,8 +375,11 @@ export function LeadsTable({
   });
   // Asked again in place, keeping the rows on screen while it loads.
   const { mutate: mutateList } = leads;
+  // Only a lead opened while this is on screen: a fresh list already knows.
+  const seenOpened = useRef(openedLead);
   useEffect(() => {
-    if (openedLead === undefined) return;
+    if (openedLead === undefined || seenOpened.current === openedLead) return;
+    seenOpened.current = openedLead;
     mutateList((current) => ({
       ...current,
       leads: current.leads.map((lead) =>

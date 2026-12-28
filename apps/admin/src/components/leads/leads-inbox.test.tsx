@@ -2005,6 +2005,16 @@ describe('LeadsInbox side panel', () => {
       view.rerender(<LeadsInbox workspaceSlug="canadawide" />);
       await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Lead' })).toBeNull());
       expect(read).toHaveBeenCalledTimes(1);
+
+      // The other layout asks once too, not again for the lead opened before.
+      const otherRead = layout === 'board' ? mocks.getStaffLeads : mocks.getLeadBoard;
+      navigation.search = `type=internet${layout === 'board' ? '' : '&layout=board'}`;
+      view.rerender(<LeadsInbox workspaceSlug="canadawide" />);
+      await waitFor(() => expect(otherRead).toHaveBeenCalled());
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(otherRead).toHaveBeenCalledTimes(1);
     },
   );
 

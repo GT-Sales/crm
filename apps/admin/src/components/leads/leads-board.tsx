@@ -245,8 +245,11 @@ export function LeadsBoard({
     key: keptKey(workspaceId, query.type, query.assignee, query.q, query.where),
   });
   const { mutate: mutateBoard } = board;
+  // Only a lead opened while this is on screen: a fresh list already knows.
+  const seenOpened = useRef(openedLead);
   useEffect(() => {
-    if (openedLead === undefined) return;
+    if (openedLead === undefined || seenOpened.current === openedLead) return;
+    seenOpened.current = openedLead;
     mutateBoard((current) => ({
       ...current,
       columns: current.columns.map((column) => ({
