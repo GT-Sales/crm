@@ -742,11 +742,12 @@ export function LeadsTable({
                     className="group/row cursor-pointer transition-colors hover:bg-muted/40 data-[selected=true]:bg-primary/5 aria-[current=true]:bg-primary/10 [&:not(:last-child)>td]:border-b"
                     {...press.rowProps(lead.id)}
                     onClick={(event) => {
-                      // Let a real link, a modifier-click or a text selection behave natively;
-                      // the checkbox cell ticks the row and opens nothing.
+                      // Let a real link or a text selection behave natively. The checkbox
+                      // cell and the row's own menus open nothing; the space around a menu
+                      // is part of the row.
                       if (
-                        event.target instanceof HTMLElement &&
-                        event.target.closest('a, [data-row-select]')
+                        event.target instanceof Element &&
+                        event.target.closest('a, button, [data-row-select]')
                       ) {
                         return;
                       }
@@ -780,7 +781,11 @@ export function LeadsTable({
                         <Link
                           href={leadHref(lead)}
                           data-lead-id={lead.id}
+                          data-opens-in-place={panel ? true : undefined}
                           title={leadDisplayName(lead.contact)}
+                          // A link is dragged by a pointer that moves while pressed, and a
+                          // drag is no click: the name must open its lead all the same.
+                          draggable={false}
                           // The panel opens in the browser: a page read ahead per row is wasted.
                           prefetch={panel ? false : undefined}
                           className={cn(
@@ -794,6 +799,7 @@ export function LeadsTable({
                               return;
                             }
                             event.preventDefault();
+                            if (press.selectedText(event)) return;
                             panel.onOpen(lead.id);
                           }}
                         >
@@ -832,10 +838,7 @@ export function LeadsTable({
                       </td>
                     )}
                     {showCol('stage') ? (
-                      <td
-                        className={cn(cell, WIDE)}
-                        {...(canQuickEdit ? { 'data-row-select': true } : {})}
-                      >
+                      <td className={cn(cell, WIDE)}>
                         {canQuickEdit && allowedStageMoves(lead.leadType, lead.stage).length > 0 ? (
                           <DropdownMenu>
                             <DropdownMenuTrigger
@@ -874,10 +877,7 @@ export function LeadsTable({
                       </td>
                     ) : null}
                     {showCol('assignee') ? (
-                      <td
-                        className={cn(cell, WIDE, 'max-w-[180px]')}
-                        {...(canQuickEdit ? { 'data-row-select': true } : {})}
-                      >
+                      <td className={cn(cell, WIDE, 'max-w-[180px]')}>
                         {canQuickEdit ? (
                           <LeadAssigneeMenu
                             lead={lead}

@@ -42,17 +42,21 @@ export function SidePanel({
   onClose,
   actions,
   recordKey,
+  openRequest,
   padded = true,
   docked = false,
   children,
 }: {
   open: boolean;
   title: string;
-  onClose(): void;
+  /** Once the panel has slid out; told the `recordKey` it closed. */
+  onClose(recordKey: string | undefined): void;
   /** Extra header buttons, e.g. "Open full page". */
   actions?: ReactNode;
   /** A newly selected record cancels a close animation still in progress. */
   recordKey?: string;
+  /** A new value asks for the same record again, which also cancels a close in progress. */
+  openRequest?: number;
   /** Tabbed records supply their own content padding beneath the fixed header. */
   padded?: boolean;
   /** Full height at the window's right edge, below the top bar. */
@@ -91,23 +95,23 @@ export function SidePanel({
   useEffect(() => {
     closingRecord.current = undefined;
     setClosing(false);
-  }, [open, identity]);
+  }, [open, identity, openRequest]);
 
   const finishClose = useCallback(() => {
     if (closingRecord.current !== identity) return;
     closingRecord.current = undefined;
-    closeCallback.current();
-  }, [identity]);
+    closeCallback.current(recordKey);
+  }, [identity, recordKey]);
 
   const requestClose = useCallback(() => {
     if (closing) return;
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      closeCallback.current();
+      closeCallback.current(recordKey);
       return;
     }
     closingRecord.current = identity;
     setClosing(true);
-  }, [closing, identity]);
+  }, [closing, identity, recordKey]);
 
   // Motion completion is the normal path; the timer also handles a browser
   // suppressing motion or an interrupted completion event.
