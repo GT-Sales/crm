@@ -39,15 +39,15 @@ live) → this file → [ARCHITECTURE.md](ARCHITECTURE.md) (how it works) →
   **`https://crm.gtsales.ca`** (Cloudflare DNS, DNS-only `A` record; Coolify
   issues the certificate), which is also the CORS origin (`ADMIN_ORIGIN`).
   Moved off Vercel on 13 Dec 2026.
-- **Database**: Supabase project `xykrphbgpwisqacpyeiv` (`gtsales-crm`),
-  region `ap-south-1` (Mumbai), shared with the Get Canada Sim website's
+- **Database**: Supabase project `jituvmyewayfmbyuyhwx` (`gtsales-crm-singapore`),
+  region `ap-southeast-1` (Singapore, since 28 December 2026), shared with the Get Canada Sim website's
   `public` schema. The CRM owns the `app` schema and the `app_runtime` role.
   The backend connects through the transaction pooler
-  `aws-1-ap-south-1.pooler.supabase.com:6543` as
-  `app_runtime.xykrphbgpwisqacpyeiv` (the `aws-0` host does not know this
+  `aws-1-ap-southeast-1.pooler.supabase.com:6543` as
+  `app_runtime.jituvmyewayfmbyuyhwx` (the `aws-0` host does not know this
   tenant).
-  A move to Singapore is being tested, nothing switched yet:
-  [RUNBOOKS/database-move.md](RUNBOOKS/database-move.md).
+  The old Mumbai project `xykrphbgpwisqacpyeiv` is read-only and kept until at
+  least 11 January 2027: [RUNBOOKS/database-move.md](RUNBOOKS/database-move.md).
 - **Storage**: Supabase Storage on the same project through its S3 endpoint
   (`/storage/v1/s3`); the backend's `R2_*` variables hold the Storage S3 keys.
   Bucket `documents` holds the CRM's files (and Get Canada Sim's originals,
@@ -284,8 +284,8 @@ submission so a retry never makes a second order.
   looked at separately).
 - **A pending change request is not voided when staff change the order's
   email.**
-- **Latency.** A warm staff read is one round trip Singapore to Mumbai
-  (~58 ms) per statement, Auth's `getUser` (~100 ms, cached 60 s) and the
+- **Latency.** A warm staff read was one round trip Singapore to Mumbai
+  (~58 ms) per statement (both are in Singapore since 28 December 2026), plus Auth's `getUser` (~100 ms, cached 60 s) and the
   data transaction. Staff HTTP logs include elapsed milliseconds for rate limiting
   (`limitMs`), verification (`authMs`), the access snapshot (`accessMs`), pool
   checkout plus BEGIN (`poolAndBeginMs`), context setup (`contextMs`) and the
