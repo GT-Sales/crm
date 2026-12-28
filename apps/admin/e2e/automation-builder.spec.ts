@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { flowLeadCountsResponseSchema } from '@gt-sales/contracts';
 
 /**
  * The automation page in a real browser against the real backend (see
@@ -53,6 +54,66 @@ test('an automation reads from top to bottom and is turned on and off in one pla
     true,
   );
   await page.screenshot({ path: testInfo.outputPath('automation-phone.png'), fullPage: true });
+});
+
+test('an automation shows how many leads are in it and how many came in each day', async ({
+  page,
+}, testInfo) => {
+  // The real answer, with made-up leads in it: the counting itself is tested on the backend.
+  await page.route('**/automations/lead-counts', async (route) => {
+    const response = await route.fetch();
+    const answer = flowLeadCountsResponseSchema.parse(await response.json());
+    const cameIn = [0, 0, 3, 8, 0, 12, 7, 0, 0, 4, 9, 10, 20, 5];
+    await route.fulfill({
+      response,
+      json: {
+        ...answer,
+        flows: answer.flows.map((flow) => ({
+          ...flow,
+          inside: 31,
+          cameIn,
+          total: 78,
+          outcomes: {
+            inside: 31,
+            finished: 40,
+            nothingDone: 2,
+            switchedOff: 0,
+            leftEarly: 5,
+            failed: 0,
+          },
+        })),
+      },
+    });
+  });
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/w/getcanadasim/automations');
+  const row = page
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('link', { name: 'Verified follow-up', exact: true }) });
+  await expect(row).toContainText('31 leads in it now');
+  await expect(row).toContainText('5 came in today');
+  await page.screenshot({ path: testInfo.outputPath('lead-counts-list.png'), fullPage: true });
+
+  await page.getByRole('link', { name: 'Verified follow-up', exact: true }).click();
+  const leads = page.getByRole('region', { name: 'Leads', exact: true });
+  await expect(leads.getByRole('listitem')).toHaveCount(14);
+  await expect(leads).toContainText('2 finished, but nothing was sent or done');
+  await page.screenshot({ path: testInfo.outputPath('lead-counts-desktop.png'), fullPage: true });
+
+  // On a phone all 14 days still fit, today included.
+  await page.setViewportSize({ width: 375, height: 900 });
+  const [box, today] = [
+    await leads.boundingBox(),
+    await leads.getByRole('listitem').last().boundingBox(),
+  ];
+  expect(box && today && today.x + today.width <= box.x + box.width).toBe(true);
+  expect(await fits()).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('lead-counts-phone.png'), fullPage: true });
+  await page.getByRole('link', { name: 'All automations' }).click();
+  await expect(row).toContainText('31 leads in it now');
+  expect(await fits()).toBe(true);
 });
 
 test('a status change email is set up from an idea, tested, turned on and found again', async ({

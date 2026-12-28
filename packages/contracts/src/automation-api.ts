@@ -258,6 +258,50 @@ export const flowStatsResponseSchema = z.object({
 });
 export type FlowStatsResponse = z.infer<typeof flowStatsResponseSchema>;
 
+/** The days `GET …/automations/lead-counts` tells apart, today included. */
+export const FLOW_LEAD_COUNT_DAYS = 14;
+
+/**
+ * How many leads one flow holds and takes in. A lead counts once however often
+ * it came in: once a day in `cameIn`, once over all the days in `total`. The
+ * outcomes are those of its newest run among these days, so with the leads
+ * still inside they add up to `total`.
+ */
+export const flowLeadCountsSchema = z.object({
+  key: automationKeySchema,
+  /** Leads inside now, on any version, whenever they came in. */
+  inside: z.int().min(0),
+  /** Added to a campaign in daily groups, and not started yet. */
+  startingLater: z.int().min(0),
+  /** Leads that came in on each of `days`; one the start turned away did not come in. */
+  cameIn: z.array(z.int().min(0)).length(FLOW_LEAD_COUNT_DAYS),
+  total: z.int().min(0),
+  outcomes: z.object({
+    inside: z.int().min(0),
+    /** To its end, or to its goal. */
+    finished: z.int().min(0),
+    /** To its end, with nothing sent and nothing done on the way. */
+    nothingDone: z.int().min(0),
+    /** Taken out because the flow was switched off or archived. */
+    switchedOff: z.int().min(0),
+    /** Taken out for the lead's own sake: a reply, a new status, a person. */
+    leftEarly: z.int().min(0),
+    failed: z.int().min(0),
+  }),
+});
+export type FlowLeadCounts = z.infer<typeof flowLeadCountsSchema>;
+
+/** `GET …/automations/lead-counts`: every flow of the site that is not archived. */
+export const flowLeadCountsResponseSchema = z.object({
+  /** The site's time zone, which decides where a day ends. */
+  timeZone: z.string().min(1).max(60),
+  /** Oldest first; the last one is today. */
+  days: z.array(z.iso.date()).length(FLOW_LEAD_COUNT_DAYS),
+  flows: z.array(flowLeadCountsSchema).max(AUTOMATION_MAX_FLOWS),
+  requestId: requestIdSchema,
+});
+export type FlowLeadCountsResponse = z.infer<typeof flowLeadCountsResponseSchema>;
+
 export const flowRunResponseSchema = z.object({ run: flowRunSchema, requestId: requestIdSchema });
 export type FlowRunResponse = z.infer<typeof flowRunResponseSchema>;
 
