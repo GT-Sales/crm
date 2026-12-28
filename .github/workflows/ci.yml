@@ -118,10 +118,7 @@ jobs:
         run: pnpm audit --prod --audit-level=high
       - name: Integration suites must not be skipped
         run: test -n "$TEST_MIGRATION_DATABASE_URL" && test "$DB_TEST_ALLOW_DESTRUCTIVE" = '1'
-      # Vitest leaves one core idle by default, which on this 2-core runner meant
-      # one test file at a time. Use every core the runner has.
-      - name: Unit and integration tests
-        run: VITEST_MAX_WORKERS="$(nproc)" pnpm run test
+      - run: pnpm run test
       - name: Verify the generated API contract is current
         run: |
           pnpm --filter @gt-sales/contracts build
