@@ -1,6 +1,6 @@
 # Database runbook
 
-Project: Supabase `gtsales-crm` (`xykrphbgpwisqacpyeiv`, Mumbai). The CRM
+Project: Supabase `gtsales-crm-singapore` (`jituvmyewayfmbyuyhwx`). The CRM
 owns the `app` schema. Get Canada Sim's and CanadaWide's old tables stay in
 `public` until the owner retires the old admins; no migration alters them,
 and only the two legacy mirrors (0002, 0041) insert rows into them.

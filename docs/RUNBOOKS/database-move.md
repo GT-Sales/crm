@@ -7,8 +7,11 @@ it is. Most staff work from Bangladesh. This replaces decision 5 in
 same day and dropped before anything was copied; the owner deleted its empty
 project.
 
-- Live today: `xykrphbgpwisqacpyeiv`, Mumbai.
-- New: `jituvmyewayfmbyuyhwx` (`gtsales-crm-singapore`).
+**Done on 28 December 2026.** The CRM was paused from 17:00:32 to 17:15:32 UTC.
+
+- Live: `jituvmyewayfmbyuyhwx` (`gtsales-crm-singapore`).
+- Old: `xykrphbgpwisqacpyeiv`, Mumbai: read-only for `app_runtime`, its `pg_cron` jobs
+  off. Keep it until at least 11 January 2027 and write nothing to it.
 
 ## The test copy
 
@@ -43,6 +46,7 @@ Two things to repeat on every fresh copy:
 ```sql
 revoke all on table public.canadawide_fallback_config,
   public.canadawide_railway_fallback_key from anon, authenticated;
+revoke all on table public.mobility_leads_status from anon, authenticated;
 revoke all on table public.mobility_id_uploads from anon;
 revoke execute on all functions in schema public from authenticated;
 revoke execute on function
@@ -66,10 +70,27 @@ revoke execute on function
 - `SENSITIVE_FIELDS_KEY` and `EMAIL_CONTACT_HASH_SECRET` are backend settings:
   they must stay exactly as they are.
 
-## The live switch (plan, not approved yet)
+## The live switch, as it went
 
-The switch needs the owner's yes on the day. Nothing in this section has been
-run; the parts marked **to build** do not exist yet.
+The plan below is kept for a next move. What differed on the day:
+
+- **Do not stop the Railway service** (step 3). Its address then answers 404,
+  which the websites read as a refusal, so they would lose leads. The CRM was
+  paused with `alter role app_runtime set default_transaction_read_only = on`
+  in Mumbai and by ending its connections. The copy carries that setting:
+  reset it on the new project.
+- **The roles already exist** on a second copy, and the job creates them.
+  Rename them first, move the password hashes to the new roles afterwards,
+  then drop the old ones (`grant … to postgres with inherit true, set true`
+  first).
+- **Railway skipped the release**, because an unrelated check on the same
+  commit had failed (the hourly backup monitor). Deploy that commit by hand.
+- The first backup of the new project succeeded at 17:31 UTC (run 52347851350).
+- 33,640 rows and 731 files matched. `late-rows` had nothing to add.
+- CanadaWide's outage path refused one lead (42501): the receipt function did
+  not know the Railway site's key. The customer sent it again and it was saved.
+  Fixed in [canadawide-receipt-fallback.sql](manual/canadawide-receipt-fallback.sql),
+  applied to Singapore on 28 December 2026.
 
 ### 1. Before the day, no effect on the live CRM
 
