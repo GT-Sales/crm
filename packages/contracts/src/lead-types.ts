@@ -267,6 +267,7 @@ export const leadTypeCatalog = {
       stage('existing_shaw', 'Existing Shaw'),
       stage('non_serviceable_address', 'Non-serviceable address'),
       stage('old_due', 'Old due'),
+      stage('old_dealer', 'Old Dealer'),
       stage('installed', 'Installed'),
       WON,
       LOST,
