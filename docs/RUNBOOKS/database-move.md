@@ -99,11 +99,11 @@ One person signs in with a password only and must use "Forgot password". The
 seventh login has no membership and is left out. Test one account first:
 the same id after a Google sign-in, and the right site opens.
 
-**To build:** a command that carries over the CanadaWide leads saved in Mumbai
-after the final copy (step 6 below), and a `backup.yml` that can read the new
-project. The copy job can give `backup_reader` the password it already has in
-`SOURCE_DATABASE_URL`, and the backup can use the `TARGET_STORAGE_*` key, so the
-owner has nothing to enter for backups.
+**Backups.** Run **Database move** with the step `backup-login`: it gives
+`backup_reader` on the new project the password already in
+`SOURCE_DATABASE_URL`, so the owner has nothing to enter. **To build:** a
+`backup.yml` that reads the new project with that login and the
+`TARGET_STORAGE_*` key; merge it at the switch, not before.
 
 ### 2. The switch
 
@@ -129,10 +129,12 @@ Pick a quiet hour for the websites. Staff cannot use the CRM during it.
      `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`; rebuild.
    - Railway CanadaWide site: `SUPABASE_URL`, `SUPABASE_ANON_KEY`.
      `SENSITIVE_FIELDS_KEY` and `EMAIL_CONTACT_HASH_SECRET` stay as they are.
-6. Start `crm`. Carry over the CanadaWide leads that Mumbai received after the
-   copy. Remove the `lead_notifications.email_outbox` rows this creates if
-   Mumbai has already emailed them. Only then install `pg_cron` and schedule the
-   three jobs on the new project, and unschedule the last two in Mumbai.
+6. With CanadaWide already on the new project, run **Database move** with the
+   step `late-rows`. It adds the leads, ID steps and receipts Mumbai received
+   after the copy, and their files, without queueing the alert emails Mumbai
+   sends for them. The run needs the bucket lists lifted if it reports a 415.
+   Then start `crm`, install `pg_cron`, schedule the three jobs on the new
+   project and unschedule the last two in Mumbai once its email queue is empty.
 7. Check: health, staff sign-in with Google, the lead lists of all four sites,
    opening a file, a sealed SIN, a test lead per website, the kept orders
    arriving, an email reply, and a manual backup of the new project.

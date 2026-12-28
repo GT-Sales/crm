@@ -15,6 +15,7 @@ import { countCopyRows } from '../backup/copy-rows.js';
 import { APP_SCHEMAS, PgDumpDatabaseExporter, pgConnectionEnv } from '../backup/pg-dump.js';
 import { PsqlSourceCompletenessGuard } from '../backup/sources.js';
 import { PsqlAndS3RestoreTarget, TARGET_SCHEMAS_QUERY } from '../restore/target.js';
+import { copyLateRows, setBackupLogin } from './late-rows.js';
 
 /**
  * Copies the live project into an empty Supabase project in another region
@@ -142,7 +143,21 @@ function log(line: Record<string, unknown>): void {
   console.info(JSON.stringify(line));
 }
 
+/**
+ * `copy` fills the new project. `late-rows` adds what the old one received
+ * after that copy, then its files. `backup-login` opens the new project to the
+ * nightly backup.
+ */
+export const MOVE_STEPS = ['copy', 'late-rows', 'backup-login'] as const;
+
+export function moveStep(env: NodeJS.ProcessEnv): (typeof MOVE_STEPS)[number] {
+  const step = MOVE_STEPS.find((name) => name === (env['MOVE_STEP'] || 'copy'));
+  if (!step) throw new Error('MOVE_STEP must be copy, late-rows or backup-login');
+  return step;
+}
+
 export async function runMove(env: NodeJS.ProcessEnv, run: RunCommand = nodeRunCommand) {
+  const step = moveStep(env);
   const sourceUrl = requiredEnv('SOURCE_DATABASE_URL', env);
   const unreadable = await new PsqlSourceCompletenessGuard(sourceUrl, run).unreadableTables();
   if (unreadable.length > 0) throw new Error(`move_source_unreadable:${unreadable.join(',')}`);
@@ -178,13 +193,21 @@ export async function runMove(env: NodeJS.ProcessEnv, run: RunCommand = nodeRunC
     const answer = await query(url, TARGET_SCHEMAS_QUERY);
     if (answer.exitCode !== 0) continue;
     targetUrl = url;
+    log({ event: 'move_target_ready', cluster });
     schemas = new TextDecoder().decode(answer.stdout).trim();
     break;
   }
   if (!targetUrl) throw new Error('move_target_not_reachable: check TARGET_DATABASE_PASSWORD');
-  log({ event: 'move_target_ready' });
 
-  if (schemas === '0') {
+  if (step !== 'copy' && schemas === '0') throw new Error('move_target_is_empty');
+  if (step === 'backup-login') {
+    await setBackupLogin(sourceUrl, targetUrl, run, env);
+    log({ event: 'move_backup_login_set' });
+    return;
+  }
+  if (step === 'late-rows') {
+    log({ event: 'move_late_rows', added: await copyLateRows(sourceUrl, targetUrl, run, env) });
+  } else if (schemas === '0') {
     const restore = new PsqlAndS3RestoreTarget({
       databaseUrl: targetUrl,
       skipRoles: false,
