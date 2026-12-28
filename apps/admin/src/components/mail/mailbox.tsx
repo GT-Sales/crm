@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
-import { leadTypeLabel, type MailboxItem } from '@gt-sales/contracts';
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { leadTypeLabel, type MailboxBox, type MailboxItem } from '@gt-sales/contracts';
 import {
   Badge,
   Button,
@@ -15,7 +15,6 @@ import {
   DialogTitle,
   Input,
   Label,
-  Textarea,
 } from '@gt-sales/ui';
 import {
   ArrowLeftIcon,
@@ -27,24 +26,25 @@ import {
   PenLineIcon,
   ReplyIcon,
   SearchIcon,
-  SendIcon,
   SparklesIcon,
   XIcon,
 } from 'lucide-react';
 
-import { emailLeadCustomer, getStaffLeads, listMailbox } from '../../lib/api';
+import { assistAiMail, getStaffLeads, listMailbox, searchMailbox } from '../../lib/api';
 import { dateTimeLabel, relativeTime } from '../../lib/dates';
 import { describeError } from '../../lib/error-text';
 import { LEAD_WORK_SAVED } from '../../lib/lead-work-events';
+import { mailDraft } from '../../lib/mail-drafts';
 import { initials } from '../../lib/people';
-import { errorReason, useResource } from '../../lib/use-resource';
+import { useResource } from '../../lib/use-resource';
 import { Badge as CleanBadge } from '../affect/badge-clean';
 import { EmptyState } from '../affect/empty-state-clean';
-import { useOptionalAssistant } from '../ai/assistant-provider';
+import { SegmentedControl } from '../affect/segmented-control-clean';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
 import { leadDisplayName } from '../leads/lead-display';
 import { MAIL_STATUS_BADGE, mailSender, mailTitle } from '../leads/lead-mail';
 import { useLeadWorkspace } from '../leads/use-lead-workspace';
+import { MailComposer, replySubject, useMailAi } from './mail-composer';
 
 const LEAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SEARCH_MIN = 2;
@@ -63,6 +63,15 @@ interface Person {
 function snippet(text: string | undefined): string {
   return (text ?? '').replace(/\s+/g, ' ').trim().slice(0, 140);
 }
+
+/** Statuses worth seeing in the list: the customer did not get the mail, or may not have. */
+const PROBLEMS: ReadonlySet<MailboxItem['mailStatus']> = new Set([
+  'bounced',
+  'complained',
+  'failed',
+  'uncertain',
+  'skipped',
+] as const);
 
 function StatusBadge({ item }: { item: MailboxItem }) {
   const status = item.mailStatus ? MAIL_STATUS_BADGE[item.mailStatus] : undefined;
@@ -173,185 +182,52 @@ function FindCustomer({
   );
 }
 
-/** The writing box under a conversation, with Ask AI to draft the mail. */
-function Reply({
+/** Ask AI's few lines on where a conversation stands, shown above it. */
+function Summary({
   accessToken,
   workspaceId,
-  person,
-  onSent,
-  open,
+  leadId,
   onClose,
 }: {
   accessToken: string;
   workspaceId: string;
-  person: Person;
-  onSent: () => void;
-  open: boolean;
+  leadId: string;
   onClose: () => void;
 }) {
-  const formId = useId();
-  const assistant = useOptionalAssistant();
-  const aiReady =
-    assistant?.capabilities.status === 'ready' && assistant.capabilities.data.available;
-  const [subject, setSubject] = useState('');
-  const [body, setBody] = useState('');
-  const [sending, setSending] = useState(false);
-  const [message, setMessage] = useState<string>();
-  const [asking, setAsking] = useState(false);
-  const [brief, setBrief] = useState('');
-  const subjectRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (open) subjectRef.current?.focus();
-  }, [open]);
-
-  async function send(event: FormEvent) {
-    event.preventDefault();
-    if (sending || !subject.trim() || !body.trim()) return;
-    setSending(true);
-    setMessage(undefined);
-    try {
-      await emailLeadCustomer(accessToken, workspaceId, person.leadId, {
-        subject: subject.trim(),
-        body: body.trim(),
-      });
-      setSubject('');
-      setBody('');
-      onSent();
-    } catch (error) {
-      const reason = errorReason(error);
-      setMessage(
-        reason === 'conflict'
-          ? 'This customer has no usable email address. Add one on the lead first.'
-          : reason === 'feature_not_ready'
-            ? 'Emailing customers is not set up for this site yet. Ask the owner to set up Settings → Email.'
-            : reason === 'permission_denied'
-              ? "Your role can't email customers. It needs the Agent role."
-              : reason === 'lead_trashed'
-                ? 'This lead is archived. Restore it to email the customer.'
-                : describeError(error, 'send the email'),
-      );
-    } finally {
-      setSending(false);
-    }
-  }
-
-  function askAi(event: FormEvent) {
-    event.preventDefault();
-    const wanted = brief.trim();
-    if (!assistant || !wanted) return;
-    // Ask AI already knows the customer: the page's address names the lead.
-    assistant.open();
-    const question = `Write an email to this customer (${person.name}). ${wanted}`;
-    let sent = assistant.send(question);
-    if (!sent && assistant.conversations.load.status !== 'idle') {
-      // The open conversation cannot take a question (still opening, or gone): a new one can.
-      assistant.newChat();
-      sent = assistant.send(question);
-    }
-    // The brief stays when nothing was sent (an answer is still coming), so it is not lost.
-    if (!sent) return;
-    setBrief('');
-    setAsking(false);
-  }
-
+  const load = useMemo(
+    () => () => assistAiMail(accessToken, workspaceId, { task: 'summary', leadId }),
+    [accessToken, workspaceId, leadId],
+  );
+  const summary = useResource(load);
   return (
-    <div hidden={!open} className="mt-5 rounded-xl border bg-card shadow-xs">
-      <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
-        <p className="truncate text-sm font-medium">To {person.name}</p>
+    <section
+      aria-label="AI summary"
+      className="mb-4 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm"
+    >
+      <div className="flex items-center gap-2">
+        <SparklesIcon aria-hidden="true" className="size-4 text-primary" />
+        <h3 className="flex-1 font-medium">Summary</h3>
         <Button
           type="button"
           size="icon"
           variant="ghost"
-          className="size-8"
-          aria-label="Close composer"
-          disabled={sending}
+          className="size-7"
+          aria-label="Close summary"
           onClick={onClose}
         >
           <XIcon aria-hidden="true" />
         </Button>
       </div>
-      <div className="p-4">
-        {asking ? (
-          <form
-            onSubmit={askAi}
-            aria-label="Write with AI"
-            className="mb-3 flex flex-col gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3"
-          >
-            <Label htmlFor={`${formId}-brief`}>What should the email say?</Label>
-            <Textarea
-              id={`${formId}-brief`}
-              value={brief}
-              rows={2}
-              autoFocus
-              maxLength={600}
-              placeholder="For example: tell them the SIM was mailed today and arrives in 3 to 5 days"
-              onChange={(event) => setBrief(event.target.value)}
-            />
-            <p className="text-xs text-muted-foreground">
-              Ask AI writes a draft in its panel. You can edit it there and press Send; nothing goes
-              out until you do.
-            </p>
-            <div className="flex items-center gap-2">
-              <Button type="submit" size="sm" disabled={!brief.trim()}>
-                <SparklesIcon aria-hidden="true" className="size-3.5" />
-                Write the draft
-              </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setAsking(false)}>
-                Cancel
-              </Button>
-            </div>
-          </form>
-        ) : null}
-        <form
-          onSubmit={(event) => void send(event)}
-          aria-label="New email"
-          className="flex flex-col gap-2"
-        >
-          <Label htmlFor={`${formId}-subject`} className="sr-only">
-            Subject
-          </Label>
-          <Input
-            ref={subjectRef}
-            id={`${formId}-subject`}
-            value={subject}
-            maxLength={150}
-            placeholder="Subject"
-            onChange={(event) => setSubject(event.target.value)}
-          />
-          <Label htmlFor={`${formId}-body`} className="sr-only">
-            Message
-          </Label>
-          <Textarea
-            id={`${formId}-body`}
-            value={body}
-            rows={4}
-            maxLength={3500}
-            placeholder={`Write to ${person.name}…`}
-            onChange={(event) => setBody(event.target.value)}
-          />
-          {message ? (
-            <p role="alert" className="text-sm text-destructive">
-              {message}
-            </p>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-2">
-            {aiReady && !asking ? (
-              <Button type="button" size="sm" variant="outline" onClick={() => setAsking(true)}>
-                <SparklesIcon aria-hidden="true" className="size-3.5 text-primary" />
-                Write with AI
-              </Button>
-            ) : null}
-            <span className="mr-auto text-xs text-muted-foreground">
-              Sent from this site’s own sender, within a minute.
-            </span>
-            <Button type="submit" size="sm" disabled={sending || !subject.trim() || !body.trim()}>
-              <SendIcon aria-hidden="true" className="size-3.5" />
-              {sending ? 'Sending…' : 'Send'}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
+      {summary.failure ? (
+        <p role="alert" className="mt-1 text-destructive">
+          {describeError(summary.failure, 'summarize the emails')}
+        </p>
+      ) : (
+        <p role="status" className="mt-1 leading-relaxed break-words whitespace-pre-line">
+          {summary.data?.summary ?? 'AI is reading the emails…'}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -365,6 +241,7 @@ function Conversation({
   onSent,
   onBack,
   composing,
+  suggestReply,
   onCompose,
   onCloseComposer,
 }: {
@@ -377,10 +254,15 @@ function Conversation({
   onSent: () => void;
   onBack: () => void;
   composing: boolean;
-  onCompose: () => void;
+  /** The composer was opened with "Reply with AI". */
+  suggestReply: boolean;
+  onCompose: (withAi: boolean) => void;
   onCloseComposer: () => void;
 }) {
   const { members } = useLeadWorkspace(workspaceSlug);
+  const ai = useMailAi();
+  /** The newest mail when the summary was asked for: a newer one makes it out of date. */
+  const [summaryOf, setSummaryOf] = useState<string>();
   const load = useMemo(
     () => () => listMailbox(accessToken, workspaceId, { leadId: person.leadId }),
     // `version` asks again without changing the request.
@@ -397,11 +279,18 @@ function Conversation({
     if (!openedForCompose.current) heading.current?.focus({ preventScroll: true });
   }, []);
   const mails = useMemo(() => [...(thread.data?.items ?? [])].reverse(), [thread.data]);
-  const newest = mails[mails.length - 1]?.id;
+  const latest = mails[mails.length - 1];
+  const newest = latest?.id;
+  const answering = latest?.direction === 'in';
   useEffect(() => {
     const pane = readingPane.current;
     if (pane) pane.scrollTop = pane.scrollHeight;
   }, [newest]);
+  // The writing box is under the last mail: bring it into view.
+  useEffect(() => {
+    const pane = readingPane.current;
+    if (composing && pane) pane.scrollTop = pane.scrollHeight;
+  }, [composing]);
   useEffect(() => {
     if (!composing && restoreReplyFocus.current) {
       replyButton.current?.focus();
@@ -412,6 +301,7 @@ function Conversation({
   // A conversation opened by its link has no row to read the name from: the mails carry it.
   const name = mails[0]?.lead.name ?? person.name;
   const total = thread.data?.page.total ?? 0;
+  const drafted = mailDraft(workspaceId, person.leadId) !== undefined;
 
   // A mail leaves within a minute: look again, so "Sending" does not sit there
   // inviting a second send. A few looks, not a poll.
@@ -428,7 +318,10 @@ function Conversation({
   }, [waiting, reloadThread, thread.data]);
 
   return (
-    <section aria-label={`Emails to ${name}`} className="flex min-h-0 min-w-0 flex-col bg-card">
+    <section
+      aria-label={`Emails to ${name}`}
+      className="@container/mail flex min-h-0 min-w-0 flex-col bg-card"
+    >
       <header className="flex shrink-0 items-center gap-2.5 border-b px-3 py-3 sm:px-5">
         <Button
           type="button"
@@ -443,16 +336,33 @@ function Conversation({
         </Button>
         <Avatar name={name} />
         <div className="min-w-0 flex-1">
-          <h2 ref={heading} tabIndex={-1} className="truncate text-base font-semibold">
-            {name}
+          <h2 ref={heading} tabIndex={-1} title={name} className="text-base font-semibold">
+            {/* On its own element: a heading's text-wrap undoes `truncate`. */}
+            <span className="block truncate">{name}</span>
           </h2>
           {leadType ? (
-            <p className="text-xs text-muted-foreground">{leadTypeLabel(leadType)}</p>
+            <p className="truncate text-xs text-muted-foreground">{leadTypeLabel(leadType)}</p>
           ) : null}
         </div>
+        {ai?.reads && newest ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-label="Summarize with AI"
+            disabled={summaryOf === newest}
+            onClick={() => {
+              setSummaryOf(newest);
+              if (readingPane.current) readingPane.current.scrollTop = 0;
+            }}
+          >
+            <SparklesIcon aria-hidden="true" className="size-3.5 text-primary" />
+            <span className="hidden @min-[32rem]/mail:inline">Summarize</span>
+          </Button>
+        ) : null}
         <Button asChild size="sm" variant="outline">
-          <Link href={`/w/${workspaceSlug}/leads/${person.leadId}`}>
-            Open lead
+          <Link href={`/w/${workspaceSlug}/leads/${person.leadId}`} aria-label="Open lead">
+            <span className="@max-[24rem]/mail:hidden">Open lead</span>
             <ArrowUpRightIcon aria-hidden="true" className="size-3.5" />
           </Link>
         </Button>
@@ -463,6 +373,14 @@ function Conversation({
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-4"
       >
         <div className="mx-auto max-w-3xl">
+          {ai?.reads && newest && summaryOf === newest ? (
+            <Summary
+              accessToken={accessToken}
+              workspaceId={workspaceId}
+              leadId={person.leadId}
+              onClose={() => setSummaryOf(undefined)}
+            />
+          ) : null}
           {thread.error && !thread.data ? (
             <p role="alert" className="text-sm text-destructive">
               {describeError(thread.failure, 'load the emails')}
@@ -524,25 +442,43 @@ function Conversation({
               ))}
             </ol>
           )}
-          <Reply
-            key={person.leadId}
-            accessToken={accessToken}
-            workspaceId={workspaceId}
-            person={{ ...person, name }}
-            open={composing}
-            onClose={() => {
-              restoreReplyFocus.current = true;
-              onCloseComposer();
-            }}
-            onSent={onSent}
-          />
+          {composing ? (
+            <MailComposer
+              accessToken={accessToken}
+              workspaceId={workspaceId}
+              leadId={person.leadId}
+              name={name}
+              suggestedSubject={replySubject(latest?.subject)}
+              answering={answering}
+              suggestReply={suggestReply}
+              onClose={() => {
+                restoreReplyFocus.current = true;
+                onCloseComposer();
+              }}
+              onSent={() => {
+                restoreReplyFocus.current = true;
+                onCloseComposer();
+                onSent();
+              }}
+            />
+          ) : null}
         </div>
       </div>
       {!composing ? (
-        <div className="flex shrink-0 items-center justify-end border-t px-3 py-2.5 sm:px-5">
-          <Button ref={replyButton} type="button" size="sm" variant="outline" onClick={onCompose}>
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t px-3 py-2.5 sm:px-5">
+          {ai?.reads && answering && !drafted ? (
+            <Button type="button" size="sm" variant="outline" onClick={() => onCompose(true)}>
+              <SparklesIcon aria-hidden="true" className="text-primary" />
+              Reply with AI
+            </Button>
+          ) : null}
+          <Button ref={replyButton} type="button" size="sm" onClick={() => onCompose(false)}>
             <ReplyIcon aria-hidden="true" />
-            {thread.data && mails.length === 0 ? 'Write an email' : 'Reply'}
+            {drafted
+              ? 'Continue draft'
+              : thread.data && mails.length === 0
+                ? 'Write an email'
+                : 'Reply'}
           </Button>
         </div>
       ) : null}
@@ -565,11 +501,14 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
   const leadId = queried !== null && LEAD_ID.test(queried) ? queried : undefined;
   const [page, setPage] = useState(1);
   const [finding, setFinding] = useState(false);
-  const [composeFor, setComposeFor] = useState<string>();
-  /** A customer picked by search, who may have no mail yet and so no row in the list. */
+  const [composeFor, setComposeFor] = useState<{ leadId: string; withAi: boolean }>();
+  /** The customer last opened, who may have no row in the list (no mail yet, or another filter). */
   const [picked, setPicked] = useState<Person>();
   const [version, setVersion] = useState(0);
+  const [box, setBox] = useState<'all' | MailboxBox>('all');
+  /** What is typed, and what the list was asked for a moment later. */
   const [filter, setFilter] = useState('');
+  const [search, setSearch] = useState('');
   const [collapsed, setCollapsed] = useState<Partial<Record<'in' | 'out', boolean>>>({});
   const filterId = useId();
   const listRef = useRef<HTMLElement>(null);
@@ -587,10 +526,28 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
   const load = useMemo(
     () =>
       accessToken && workspaceId
-        ? () => listMailbox(accessToken, workspaceId, { page })
+        ? () => {
+            const view = { page, ...(box === 'all' ? {} : { box }) };
+            return search
+              ? searchMailbox(accessToken, workspaceId, { ...view, q: search })
+              : listMailbox(accessToken, workspaceId, view);
+          }
         : undefined,
-    [accessToken, workspaceId, page],
+    [accessToken, workspaceId, page, box, search],
   );
+  useEffect(() => {
+    const text = filter.trim().slice(0, 100);
+    const next = text.length < SEARCH_MIN ? '' : text;
+    if (next === search) return;
+    const timer = setTimeout(
+      () => {
+        setPage(1);
+        setSearch(next);
+      },
+      next ? SEARCH_DELAY_MS : 0,
+    );
+    return () => clearTimeout(timer);
+  }, [filter, search]);
   const people = useResource(load);
   const reloadPeople = people.reload;
 
@@ -622,19 +579,15 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
   }
   if (!people.data) return <LoadingSkeleton label="Loading mail…" variant="mail" />;
 
-  const { items } = people.data;
-  // Search the conversations on this page by customer or latest subject.
-  const needle = filter.trim().toLowerCase();
-  const shown = needle
-    ? items.filter((item) =>
-        [item.lead.name ?? 'Unnamed customer', mailTitle(item)].some((value) =>
-          value.toLowerCase().includes(needle),
-        ),
-      )
-    : items;
+  const { items, counts } = people.data;
+  const narrowed = Boolean(search) || box !== 'all';
   const pages = Math.max(1, Math.ceil(people.data.page.total / people.data.page.pageSize));
-  const choose = (next: string | undefined) =>
-    router.replace(next ? `${pathname}?lead=${next}` : pathname, { scroll: false });
+  const choose = (next: string | undefined) => {
+    const address = next ? `${pathname}?lead=${next}` : pathname;
+    // From the list, a new step: the browser's Back closes the conversation.
+    if (next && !leadId) router.push(address, { scroll: false });
+    else router.replace(address, { scroll: false });
+  };
   const row = items.find((item) => item.lead.id === leadId);
   const person: Person | undefined =
     leadId === undefined
@@ -649,16 +602,25 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
           ? picked
           : { leadId, name: 'Customer' };
 
+  // The backend's counts cover every page; an older one sends none.
   const groups = [
-    { direction: 'in', label: 'Customer replies' },
-    { direction: 'out', label: 'Sent mail' },
+    {
+      direction: 'in',
+      label: 'Customer replies',
+      count: box === 'problems' ? 0 : counts?.replies,
+    },
+    {
+      direction: 'out',
+      label: 'Sent mail',
+      count: counts && (box === 'problems' ? counts.problems : counts.all - counts.replies),
+    },
   ] as const;
 
   return (
     <div
       className={cn(
         'grid h-[calc(100dvh-9rem-var(--crm-preview-height,0px))] min-h-[22rem] grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-hidden rounded-xl border bg-card',
-        person && 'lg:grid-cols-[minmax(0,1fr)_clamp(21rem,30%,27rem)]',
+        person && 'lg:grid-cols-[minmax(17rem,2fr)_minmax(0,3fr)]',
       )}
     >
       <aside
@@ -679,7 +641,7 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
           </p>
         ) : null}
         <div className="flex items-center justify-end gap-2 px-3 pb-3 sm:px-4">
-          {items.length > 0 ? (
+          {items.length > 0 || narrowed || filter ? (
             <div className="relative mr-auto min-w-0 flex-1 max-w-sm">
               <Label htmlFor={filterId} className="sr-only">
                 Search conversations
@@ -692,7 +654,7 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
                 id={filterId}
                 value={filter}
                 autoComplete="off"
-                placeholder="Search name or subject"
+                placeholder="Search name, email or words"
                 className="h-9 bg-background pr-9 pl-8 text-base sm:text-[13px]"
                 onChange={(event) => setFilter(event.target.value)}
                 onKeyDown={(event) => {
@@ -722,15 +684,27 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
           </Button>
         </div>
         <div className="flex shrink-0 items-center gap-2 border-y px-3 py-2 text-xs font-medium text-muted-foreground sm:px-4">
-          Conversations
-          <CleanBadge count={people.data.page.total} max={Number.MAX_SAFE_INTEGER} />
+          <SegmentedControl<'all' | MailboxBox>
+            size="sm"
+            aria-label="Show"
+            value={box}
+            onChange={(next) => {
+              setPage(1);
+              setBox(next);
+            }}
+            options={[
+              { value: 'all', label: 'All', count: counts?.all },
+              { value: 'replies', label: 'Replies', count: counts?.replies },
+              { value: 'problems', label: 'Not delivered', count: counts?.problems },
+            ]}
+          />
           {!people.data.repliesEnabled ? (
-            <span className="ml-auto text-right font-normal">
+            <span className="ml-auto hidden text-right font-normal @min-[40rem]/mail-list:inline">
               Replies go to the site’s reply-to mailbox.
             </span>
           ) : null}
         </div>
-        {items.length === 0 ? (
+        {items.length === 0 && !narrowed ? (
           <EmptyState
             bare
             className="m-auto px-3"
@@ -738,20 +712,37 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
             title="No emails have been sent to customers yet."
             text="Press New email to write the first one."
           />
-        ) : shown.length === 0 ? (
+        ) : items.length === 0 ? (
           <EmptyState
             bare
             className="m-auto px-3"
-            icon={<SearchIcon />}
-            title="No conversations match"
+            icon={search ? <SearchIcon /> : <InboxIcon />}
+            title={
+              search
+                ? 'No conversations match'
+                : box === 'replies'
+                  ? 'No replies are waiting'
+                  : 'Every email went out'
+            }
             text={
-              pages > 1
-                ? 'Search covers this page. Try another page to find more conversations.'
-                : 'Check the spelling, or try part of the name.'
+              search
+                ? 'Check the spelling, or try part of the name or a word from the email.'
+                : box === 'replies'
+                  ? 'A customer who answers shows here until you write back.'
+                  : 'An email that bounces or is not sent shows here.'
             }
             action={
-              <Button type="button" size="sm" variant="outline" onClick={() => setFilter('')}>
-                Clear search
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setFilter('');
+                  setPage(1);
+                  setBox('all');
+                }}
+              >
+                Show all
               </Button>
             }
           />
@@ -771,21 +762,22 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
             </div>
             <ul
               aria-label="Conversations"
+              aria-busy={people.loading || undefined}
               className="mx-3 min-h-0 flex-1 overflow-y-auto overscroll-contain sm:mx-4"
             >
-              {groups.map(({ direction, label }) => {
-                const conversations = shown.filter(
+              {groups.map(({ direction, label, count }) => {
+                const conversations = items.filter(
                   (item) => (item.direction === 'in' ? 'in' : 'out') === direction,
                 );
                 if (conversations.length === 0) return null;
-                const expanded = !collapsed[direction] || Boolean(needle);
+                const expanded = !collapsed[direction] || Boolean(search);
                 return (
                   <Fragment key={direction}>
                     <li role="presentation" className="border-b bg-muted/20">
                       <button
                         type="button"
                         aria-expanded={expanded}
-                        disabled={Boolean(needle)}
+                        disabled={Boolean(search)}
                         onClick={() =>
                           setCollapsed((current) => ({ ...current, [direction]: expanded }))
                         }
@@ -799,7 +791,10 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
                           )}
                         />
                         {label}
-                        <CleanBadge count={conversations.length} max={Number.MAX_SAFE_INTEGER} />
+                        <CleanBadge
+                          count={count ?? conversations.length}
+                          max={Number.MAX_SAFE_INTEGER}
+                        />
                       </button>
                     </li>
                     {expanded
@@ -814,7 +809,11 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
                                 data-conversation={item.lead.id}
                                 onClick={() => {
                                   setComposeFor(undefined);
-                                  setPicked(undefined);
+                                  setPicked({
+                                    leadId: item.lead.id,
+                                    name,
+                                    leadType: item.lead.leadType,
+                                  });
                                   choose(item.lead.id);
                                 }}
                                 className={cn(
@@ -864,6 +863,14 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
                                         className="shrink-0 rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums"
                                       >
                                         {item.mails}
+                                      </span>
+                                    ) : null}
+                                    {PROBLEMS.has(item.mailStatus) ? (
+                                      <StatusBadge item={item} />
+                                    ) : null}
+                                    {!active && mailDraft(workspaceId, item.lead.id) ? (
+                                      <span className="shrink-0 text-xs font-medium text-primary">
+                                        Draft
                                       </span>
                                     ) : null}
                                     <span className="hidden min-w-0 truncate text-xs text-muted-foreground @min-[34rem]/mail-list:block">
@@ -934,8 +941,9 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
           workspaceSlug={workspaceSlug}
           person={person}
           version={version}
-          composing={composeFor === person.leadId}
-          onCompose={() => setComposeFor(person.leadId)}
+          composing={composeFor?.leadId === person.leadId}
+          suggestReply={composeFor?.withAi ?? false}
+          onCompose={(withAi) => setComposeFor({ leadId: person.leadId, withAi })}
           onCloseComposer={() => setComposeFor(undefined)}
           onBack={() => {
             returnTo.current = person.leadId;
@@ -969,7 +977,7 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
               onPick={(found) => {
                 pickedRecipient.current = true;
                 setPicked(found);
-                setComposeFor(found.leadId);
+                setComposeFor({ leadId: found.leadId, withAi: false });
                 setFinding(false);
                 choose(found.leadId);
               }}

@@ -15,17 +15,40 @@ import { LEAD_MAIL_TEXT_MAX, leadMailStatusSchema } from './lead-work';
  */
 export const MAILBOX_PAGE_SIZE = 50;
 
+/**
+ * Which conversations to list, by their latest mail: `replies` where it is the
+ * customer's, `problems` where the CRM's mail did not arrive (or may not have).
+ */
+export const mailboxBoxSchema = z.enum(['replies', 'problems']);
+export type MailboxBox = z.infer<typeof mailboxBoxSchema>;
+
 export const mailboxQuerySchema = z
   .object({
     page: z.coerce.number().int().positive().max(1000).optional(),
+    /** Absent: every conversation. Ignored with a lead. */
+    box: mailboxBoxSchema.optional(),
     /**
      * With a lead: every mail to that lead's customer, newest first. Without:
-     * one row per customer, their latest mail, most recently written to first.
+     * one row per customer, their latest mail: the customers whose reply is
+     * the latest first, then the rest, each most recent first.
      */
     leadId: z.uuid().optional(),
   })
   .strict();
 export type MailboxQuery = z.infer<typeof mailboxQuerySchema>;
+
+/**
+ * The conversations searched by a customer's name or email, or by words in any
+ * of their mails. In a body: customer text is never in a URL.
+ */
+export const searchMailboxRequestSchema = z
+  .object({
+    q: z.string().trim().min(1).max(100),
+    page: z.int().positive().max(1000).optional(),
+    box: mailboxBoxSchema.optional(),
+  })
+  .strict();
+export type SearchMailboxRequest = z.infer<typeof searchMailboxRequestSchema>;
 
 export const mailboxItemSchema = z.object({
   /** The timeline entry's id. */
@@ -62,6 +85,14 @@ export type MailboxItem = z.infer<typeof mailboxItemSchema>;
 export const mailboxResponseSchema = z.object({
   items: z.array(mailboxItemSchema).max(MAILBOX_PAGE_SIZE),
   page: pageInfoSchema,
+  /** The per-customer list only: the site's conversations (or the search's), whatever `box` is chosen. */
+  counts: z
+    .object({
+      all: z.int().nonnegative(),
+      replies: z.int().nonnegative(),
+      problems: z.int().nonnegative(),
+    })
+    .optional(),
   /** Whether replies to this site's mail come back to the CRM (else they go to its reply-to mailbox). */
   repliesEnabled: z.boolean(),
   requestId: requestIdSchema,

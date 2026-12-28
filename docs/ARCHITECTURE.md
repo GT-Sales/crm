@@ -133,6 +133,11 @@ line gives the routes and the action needed.
   `/web-analytics`, `/mail`; `workspace.read` (the sent box also needs contact
   access)). Counts only. Money keys are left out without `revenue.view`. Web
   analytics is read from Umami, cached 60 s.
+- **Mail page** (`GET /mail`, `POST /mail/search`, `POST /ai/mail`). One row
+  per customer, their latest mail; customers whose reply is the latest come
+  first on every page, narrowed by `box` (`replies`, `problems`) with counts
+  for the whole site. Search covers name, email and the words of every kept
+  mail, with the text in the body. AI: design/ai-assistant.md, "Mail".
 - **Team, keys, jobs** (`/invitations`, `/memberships/:id`,
   `/service-credentials[/:id]`, `/jobs`, `/jobs/:id/{retry,resolve}`;
   `staff.invite`, `staff.remove`, `integration.manage`). A manager may invite,

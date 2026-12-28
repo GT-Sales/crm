@@ -145,7 +145,8 @@ import {
   resolveChangeRequestResponseSchema,
 } from './lead-work';
 import {} from './document-review';
-import { mailboxQuerySchema, mailboxResponseSchema } from './mailbox';
+import { aiMailRequestSchema, aiMailResponseSchema } from './ai-mail';
+import { mailboxQuerySchema, mailboxResponseSchema, searchMailboxRequestSchema } from './mailbox';
 import { webAnalyticsQuerySchema, webAnalyticsResponseSchema } from './web-analytics';
 import {
   TRACKING_GRANT_HEADER,
@@ -910,6 +911,17 @@ export const endpoints: readonly EndpointDef[] = [
     auth: 'staff',
     successStatus: 200,
     query: mailboxQuerySchema,
+    response: mailboxResponseSchema,
+  },
+  {
+    operationId: 'searchMailbox',
+    method: 'POST',
+    path: '/api/v1/staff/workspaces/{workspaceId}/mail/search',
+    summary:
+      "The site's mail conversations, searched by a customer's name or email or by words in any of their mails. The text is in the body, so customer text is never in a URL. Reads only; the list's authorization and response.",
+    auth: 'staff',
+    successStatus: 200,
+    request: searchMailboxRequestSchema,
     response: mailboxResponseSchema,
   },
   {
@@ -1890,6 +1902,17 @@ export const endpoints: readonly EndpointDef[] = [
     successStatus: 200,
     request: aiAutomationSimulateRequestSchema,
     response: aiAutomationSimulationSchema,
+  },
+  {
+    operationId: 'assistAiMail',
+    method: 'POST',
+    path: '/api/v1/staff/workspaces/{workspaceId}/ai/mail',
+    summary:
+      'Ask AI inside Mail: draft a reply or a new email, improve a draft, or summarise a conversation. Needs lead.manage. Returns text only; nothing is saved or sent.',
+    auth: 'staff',
+    successStatus: 200,
+    request: aiMailRequestSchema,
+    response: aiMailResponseSchema,
   },
   {
     operationId: 'reviseAiAction',

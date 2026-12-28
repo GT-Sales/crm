@@ -203,6 +203,9 @@ ENV.md and set on Railway, Coolify or GitHub.
   `AI_ATTACHMENT_KINDS`, `AI_HIGH_EFFORT_ENABLED` are set and an owner saves
   more than one model. _How:_
   [RUNBOOKS/ai-assistant.md](RUNBOOKS/ai-assistant.md) §12 to §14.
+- **AI reading customer emails**. Off until the owner agrees: Mail's AI then
+  only writes from the member's words. _How:_ `AI_MAIL_TEXT_ENABLED=true` on
+  Railway (ENV.md says what is sent).
 - **`OPERATIONAL_RETENTION_ENABLED`**. Off: old operational rows are not
   pruned. _How:_ The owner's call after a verified backup; ENV.md lists what
   it prunes.

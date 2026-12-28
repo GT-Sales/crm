@@ -37,7 +37,19 @@ import {
   type CentralSalesRequest,
   type CentralSalesResponse,
 } from './central-sales';
-import { mailboxResponseSchema, type MailboxQuery, type MailboxResponse } from './mailbox';
+import {
+  aiMailRequestSchema,
+  aiMailResponseSchema,
+  type AiMailRequest,
+  type AiMailResponse,
+} from './ai-mail';
+import {
+  mailboxResponseSchema,
+  searchMailboxRequestSchema,
+  type MailboxQuery,
+  type MailboxResponse,
+  type SearchMailboxRequest,
+} from './mailbox';
 import {
   webAnalyticsResponseSchema,
   type WebAnalyticsQuery,
@@ -841,6 +853,8 @@ export interface BackendClient {
       query?: ListWorkspaceTasksQuery,
     ): Promise<ListWorkspaceTasksResponse>;
     listMailbox(workspaceId: string, query?: MailboxQuery): Promise<MailboxResponse>;
+    /** The mail conversations, searched; the text travels in the body. */
+    searchMailbox(workspaceId: string, body: SearchMailboxRequest): Promise<MailboxResponse>;
     getWebAnalytics(workspaceId: string, query?: WebAnalyticsQuery): Promise<WebAnalyticsResponse>;
     /** `query.object` picks lead (the default) or plan properties on these five. */
     getPropertyModel(
@@ -1116,6 +1130,12 @@ export interface BackendClient {
       body: AutomationZod.infer<typeof aiAutomationSimulateRequestSchema>,
     ): Promise<AiAutomationSimulation>;
     /** An older proposal parses as a card; `wide` asks for the card in full. */
+    /** Ask AI inside Mail: text back, nothing saved or sent. */
+    assistAiMail(
+      workspaceId: string,
+      body: AiMailRequest,
+      options?: { signal?: AbortSignal },
+    ): Promise<AiMailResponse>;
     reviseAiAction(workspaceId: string, body: ReviseAiCardRequest): Promise<AiActionCard>;
     confirmAiAction(
       workspaceId: string,
@@ -1965,7 +1985,14 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
         call({
           method: 'GET',
           path: `/api/v1/staff/workspaces/${encode(workspaceId)}/mail`,
-          query: { page: query?.page, leadId: query?.leadId },
+          query: { page: query?.page, box: query?.box, leadId: query?.leadId },
+          responseSchema: mailboxResponseSchema,
+        }),
+      searchMailbox: (workspaceId, body) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/mail/search`,
+          body: searchMailboxRequestSchema.parse(body),
           responseSchema: mailboxResponseSchema,
         }),
       getWebAnalytics: (workspaceId, query) =>
@@ -2510,6 +2537,17 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           path: `/api/v1/staff/workspaces/${encode(workspaceId)}/ai/automations/simulate`,
           body: aiAutomationSimulateRequestSchema.parse(body),
           responseSchema: aiAutomationSimulationSchema,
+        }),
+      assistAiMail: (workspaceId, body, options) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/ai/mail`,
+          body: aiMailRequestSchema.parse(body),
+          responseSchema: aiMailResponseSchema,
+          signal: anySignal([
+            timeoutSignal(chatTimeoutMs),
+            ...(options?.signal ? [options.signal] : []),
+          ]),
         }),
       reviseAiAction: (workspaceId, body) =>
         call({

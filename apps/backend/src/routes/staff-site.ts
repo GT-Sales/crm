@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import {
   createServiceCredentialRequestSchema,
   updateServiceCredentialRequestSchema,
@@ -7,6 +7,8 @@ import {
   setMemberRolesRequestSchema,
   MAILBOX_PAGE_SIZE,
   mailboxQuerySchema,
+  searchMailboxRequestSchema,
+  type MailboxQuery,
   webAnalyticsQuerySchema,
 } from '@gt-sales/contracts';
 import { z } from 'zod';
@@ -563,15 +565,14 @@ export function createStaffSiteRoutes(context: StaffRouteContext): Router {
 
   // The site's sent box (Mail page): every mail queued to a customer. It names
   // customers and carries what was written, so it needs contact access.
-  router.get('/workspaces/:workspaceId/mail', async (req, res) => {
-    const workspaceId = z.uuid().safeParse(req.params['workspaceId']);
-    const query = mailboxQuerySchema.safeParse(req.query);
-    if (!workspaceId.success || !query.success) {
-      sendStaffAuthError(res, req.id, 'invalid_request', 400);
-      return;
-    }
+  async function sendMail(
+    req: Request,
+    res: Response,
+    workspaceId: string,
+    query: MailboxQuery & { search?: string },
+  ): Promise<void> {
     try {
-      const { actor, decision } = await decide(req, workspaceId.data, 'workspace.read');
+      const { actor, decision } = await decide(req, workspaceId, 'workspace.read');
       if (!decision.allowed) {
         sendStaffAuthError(res, req.id, denyReasonOf(decision), 403);
         return;
@@ -580,22 +581,53 @@ export function createStaffSiteRoutes(context: StaffRouteContext): Router {
         sendStaffAuthError(res, req.id, 'permission_denied', 403);
         return;
       }
-      const page = query.data.page ?? 1;
+      const page = query.page ?? 1;
       const mailbox = dependencies.mailbox ?? new DatabaseMailbox();
       const result = await mailbox.list(
-        { workspaceId: workspaceId.data, actorId: actor.actorId },
-        { page, ...(query.data.leadId ? { leadId: query.data.leadId } : {}) },
+        { workspaceId, actorId: actor.actorId },
+        query.leadId
+          ? { page, leadId: query.leadId }
+          : {
+              page,
+              view: {
+                ...(query.box ? { box: query.box } : {}),
+                ...(query.search ? { search: query.search } : {}),
+              },
+            },
       );
       res.json({
         items: result.items,
         page: { page, pageSize: MAILBOX_PAGE_SIZE, total: result.total },
-        repliesEnabled: replyAddressing?.enabledFor(workspaceId.data) ?? false,
+        ...(result.counts ? { counts: result.counts } : {}),
+        repliesEnabled: replyAddressing?.enabledFor(workspaceId) ?? false,
         requestId: req.id,
       });
     } catch (error) {
       reportFailure(req, error);
       sendStaffAuthError(res, req.id, 'internal_error', 500);
     }
+  }
+
+  router.get('/workspaces/:workspaceId/mail', async (req, res) => {
+    const workspaceId = z.uuid().safeParse(req.params['workspaceId']);
+    const query = mailboxQuerySchema.safeParse(req.query);
+    if (!workspaceId.success || !query.success) {
+      sendStaffAuthError(res, req.id, 'invalid_request', 400);
+      return;
+    }
+    await sendMail(req, res, workspaceId.data, query.data);
+  });
+
+  // The search text is customer data: in the body, never in a URL (AGENTS.md rule 7).
+  router.post('/workspaces/:workspaceId/mail/search', async (req, res) => {
+    const workspaceId = z.uuid().safeParse(req.params['workspaceId']);
+    const body = searchMailboxRequestSchema.safeParse(req.body);
+    if (!workspaceId.success || !body.success) {
+      sendStaffAuthError(res, req.id, 'invalid_request', 400);
+      return;
+    }
+    const { q, ...view } = body.data;
+    await sendMail(req, res, workspaceId.data, { ...view, search: q });
   });
 
   return router;

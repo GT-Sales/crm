@@ -271,6 +271,12 @@ export const aiCapabilitiesResponseSchema = z.object({
    * Absent from an older backend.
    */
   cardActions: z.array(z.string().min(1).max(40)).max(20).optional(),
+  /**
+   * Ask AI inside Mail (`ai-mail.ts`), for a member who may email customers;
+   * `reads` says it may read a conversation, for replies and summaries.
+   * Absent from an older backend.
+   */
+  mail: z.object({ reads: z.boolean() }).optional(),
   reason: aiUnavailableReasonSchema.optional(),
   site: z.object({
     id: z.uuid(),
