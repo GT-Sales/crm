@@ -85,11 +85,12 @@ The plan below is kept for a next move. What differed on the day:
   first).
 - **Railway skipped the release**, because an unrelated check on the same
   commit had failed (the hourly backup monitor). Deploy that commit by hand.
+- The first backup of the new project succeeded at 17:31 UTC (run 52347851350).
 - 33,640 rows and 731 files matched. `late-rows` had nothing to add.
 - CanadaWide's outage path refused one lead (42501): the receipt function did
   not know the Railway site's key. The customer sent it again and it was saved.
-  Fixed in [canadawide-receipt-fallback.sql](manual/canadawide-receipt-fallback.sql);
-  **not applied to the database yet**.
+  Fixed in [canadawide-receipt-fallback.sql](manual/canadawide-receipt-fallback.sql),
+  applied to Singapore on 28 December 2026.
 
 ### 1. Before the day, no effect on the live CRM
 
