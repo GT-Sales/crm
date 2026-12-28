@@ -4,8 +4,8 @@ Owner decision of 27 December 2026: the database moves from Mumbai to
 Singapore (`ap-southeast-1`), beside the backend on Railway, which stays where
 it is. Most staff work from Bangladesh. This replaces decision 5 in
 [PLAN.md](../PLAN.md) once the switch is made. Virginia was chosen first the
-same day and dropped before anything was copied; its empty project
-`lemugxqjscwguwoiblnp` (`gtsales-crm-virginia`) is to be deleted by the owner.
+same day and dropped before anything was copied; the owner deleted its empty
+project.
 
 - Live today: `xykrphbgpwisqacpyeiv`, Mumbai.
 - New: `jituvmyewayfmbyuyhwx` (`gtsales-crm-singapore`).
@@ -25,6 +25,34 @@ Set up by hand on the new project before the first run: `pg_net`, the schema
 `lead_notifications` (table and `enqueue_email`, which the lead tables'
 triggers need) and the three buckets with their limits.
 
+**Result, 27 December 2026** (runs 52094551163 and 52095773235): 83 tables and
+32,177 rows with equal counts, 719 files with equal size and checksum. Tables,
+row security, policies, triggers, indexes and grants match the live project.
+
+Two things to repeat on every fresh copy:
+
+1. **Bucket type lists.** 443 old files are stored as
+   `application/octet-stream`, which the lists refuse (HTTP 415). Before the
+   copy, set `allowed_mime_types = null` on `documents` and `mobility-ids` in
+   the new project. Put the live lists back afterwards.
+2. **Grants on `public`.** Supabase's default privileges give a restored
+   `public` schema more rights than the live one. This also applies to any
+   restore from a backup ([restore.md](restore.md)). Run it, then compare the
+   grants with the live project:
+
+```sql
+revoke all on table public.canadawide_fallback_config,
+  public.canadawide_railway_fallback_key from anon, authenticated;
+revoke all on table public.mobility_id_uploads from anon;
+revoke execute on all functions in schema public from authenticated;
+revoke execute on function
+  public.add_invoice_item_and_recalculate(uuid,uuid,text,text,numeric),
+  public.check_rate_limit(text,integer),
+  public.delete_invoice_item_and_recalculate(uuid),
+  public.increment_rate_limit(text,integer,integer),
+  public.recalculate_invoice_totals_locked(uuid) from anon;
+```
+
 ## Not in the test copy
 
 - Staff logins (`auth`): the backup's login cannot read them.
@@ -36,9 +64,90 @@ triggers need) and the three buckets with their limits.
 - `SENSITIVE_FIELDS_KEY` and `EMAIL_CONTACT_HASH_SECRET` are backend settings:
   they must stay exactly as they are.
 
-## Before the switch
+## The live switch (plan, not approved yet)
 
-The test copy is a snapshot and goes stale. The switch needs its own approval,
-a pause in writes and a fresh copy into an emptied target. Get Canada Sim and
-USA Wide keep orders on their own server during a pause; CanadaWide's fallback
-is in this same database, so its leads need separate cover first.
+The switch needs the owner's yes on the day. Nothing in this section has been
+run; the parts marked **to build** do not exist yet.
+
+### 1. Before the day, no effect on the live CRM
+
+The owner enters every secret; nobody else types, reads or is sent one.
+
+| Setting on the new project                                                                                                                               | Who                     |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| Google: add `https://jituvmyewayfmbyuyhwx.supabase.co/auth/v1/callback` to the OAuth client, keep the old address; client ID and secret in Auth → Google | Owner                   |
+| Auth SMTP as in [HANDOFF.md](../HANDOFF.md) §1, with a new Resend key                                                                                    | Owner                   |
+| Site URL, redirect URLs, sign-ups, confirmation and TOTP as in HANDOFF §1                                                                                | Session, owner watching |
+| `app_runtime` password, then `NEXT_DATABASE_URL` on Railway `crm` (transaction pooler, port 6543; confirm the cluster in the dashboard)                  | Owner                   |
+| Storage S3 key for the backend: `NEXT_R2_ACCESS_KEY_ID`, `NEXT_R2_SECRET_ACCESS_KEY` on Railway `crm`                                                    | Owner                   |
+| Secret key for `getcanadasim-web`, as a Coolify shared variable                                                                                          | Owner                   |
+| Vault secret `n8n_email_lead_webhook_token_v1`                                                                                                           | Owner                   |
+| `alter role app_runtime set idle_in_transaction_session_timeout = '30s'` ([database.md](database.md))                                                    | Session                 |
+| `dispatch_email`, edge function `cleanup-orphan-docs`                                                                                                    | Session                 |
+
+The `NEXT_*` names are unused by the code, so adding them changes nothing. At
+the switch the real variables are set to refer to them (`${{NEXT_DATABASE_URL}}`)
+without anyone reading a value.
+
+**Staff logins.** `backup_reader` cannot read `auth`, so passwords are not
+copied. Six of the seven logins have a membership, and for all six
+`app.memberships.notification_email` equals the login's address. So the
+accounts can be created on the new project from the copied memberships, with
+the **same user ids** (memberships and central grants refer to them) and a
+confirmed address. Supabase then links Google by address on the first sign-in.
+One person signs in with a password only and must use "Forgot password". The
+seventh login has no membership and is left out. Test one account first:
+the same id after a Google sign-in, and the right site opens.
+
+**To build:** a command that carries over the CanadaWide leads saved in Mumbai
+after the final copy (step 6 below), and a `backup.yml` that can read the new
+project. The copy job can give `backup_reader` the password it already has in
+`SOURCE_DATABASE_URL`, and the backup can use the `TARGET_STORAGE_*` key, so the
+owner has nothing to enter for backups.
+
+### 2. The switch
+
+Pick a quiet hour for the websites. Staff cannot use the CRM during it.
+
+1. Take a manual backup and wait for its success. Get the owner's yes.
+2. Note the Mumbai job commands, then unschedule `cw-intake-fallback-sync`
+   there, so a lead saved during the pause is not imported into the old CRM.
+3. Stop the Railway `crm` service. Get Canada Sim and USA Wide now keep orders
+   on their own server and resend them; CanadaWide saves its leads in Mumbai's
+   `public` tables. Get Canada Sim's blog, partner and admin pages still write
+   to Mumbai directly: nobody edits them until step 7.
+4. Empty `app`, `public`, `drizzle` and `supabase_migrations` on the **new**
+   project only (check the ref twice) and recreate what the test copy needed.
+   Lift the bucket lists, run **Database move**, then restore the lists and
+   the grants. Row counts and files must show no difference.
+5. Point everything at the new project:
+   - Railway `crm`: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
+     `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `R2_REGION`.
+   - Coolify `crm-admin`: `NEXT_PUBLIC_SUPABASE_URL`,
+     `NEXT_PUBLIC_SUPABASE_ANON_KEY`; rebuild.
+   - Coolify `getcanadasim-web`: `NEXT_PUBLIC_SUPABASE_URL`,
+     `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`; rebuild.
+   - Railway CanadaWide site: `SUPABASE_URL`, `SUPABASE_ANON_KEY`.
+     `SENSITIVE_FIELDS_KEY` and `EMAIL_CONTACT_HASH_SECRET` stay as they are.
+6. Start `crm`. Carry over the CanadaWide leads that Mumbai received after the
+   copy. Remove the `lead_notifications.email_outbox` rows this creates if
+   Mumbai has already emailed them. Only then install `pg_cron` and schedule the
+   three jobs on the new project, and unschedule the last two in Mumbai.
+7. Check: health, staff sign-in with Google, the lead lists of all four sites,
+   opening a file, a sealed SIN, a test lead per website, the kept orders
+   arriving, an email reply, and a manual backup of the new project.
+
+### 3. The way back
+
+- **Before step 6:** start `crm` with the old values. Nothing was written to
+  the new project, so nothing is lost. Reschedule the fallback job.
+- **After step 6:** new leads exist only in Singapore. Going back means
+  carrying them to Mumbai first, so decide on the checks of step 7 at once.
+- Keep the Mumbai project, unused, for at least two weeks. Both projects are
+  billed until the owner deletes it.
+
+### 4. Afterwards
+
+Update decision 5 in PLAN.md, HANDOFF.md, ENV.md and google-sign-in.md, delete
+the **Database move** workflow and the secrets it alone uses, and start the
+owner's key rotation.
