@@ -4,7 +4,13 @@
 # Delete this workflow and its three TARGET_* secrets once the move is over.
 name: Database move
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      step:
+        description: copy, or a later step of the switch (see the runbook)
+        type: choice
+        options: [copy, late-rows, backup-login]
+        default: copy
 permissions:
   contents: read
 jobs:
@@ -45,6 +51,7 @@ jobs:
           SOURCE_STORAGE_REGION: ${{ secrets.SOURCE_STORAGE_REGION }}
           SOURCE_STORAGE_ACCESS_KEY_ID: ${{ secrets.SOURCE_STORAGE_ACCESS_KEY_ID }}
           SOURCE_STORAGE_SECRET_ACCESS_KEY: ${{ secrets.SOURCE_STORAGE_SECRET_ACCESS_KEY }}
+          MOVE_STEP: ${{ inputs.step }}
           TARGET_PROJECT_REF: jituvmyewayfmbyuyhwx
           TARGET_REGION: ap-southeast-1
           TARGET_DATABASE_PASSWORD: ${{ secrets.TARGET_DATABASE_PASSWORD }}
