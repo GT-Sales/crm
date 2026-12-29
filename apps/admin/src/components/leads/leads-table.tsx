@@ -75,6 +75,7 @@ import {
   PersonChip,
   StageBadge,
 } from './lead-display';
+import { TagSummary } from './lead-tags';
 import { useRowPress } from './use-row-press';
 import { propertyColumnLabel, propertyColumnProperty } from './lead-fields';
 import { readableSource } from '../../lib/source-label';
@@ -834,6 +835,7 @@ export function LeadsTable({
                           .filter(Boolean)
                           .join(' · ')}
                       </span>
+                      <TagSummary tags={lead.tags} className="mt-1" />
                     </td>
                     {query.type || !showCol('type') ? null : (
                       <td

@@ -825,15 +825,14 @@ test('a campaign made from a template is turned on, given to a lead, seen on Cam
     await page.getByRole('dialog').getByRole('button', { name: 'Turn on' }).click();
     await expect(status).toContainText('It runs by itself.');
 
-    // Turned on, it starts for nobody by itself: staff pick it on the lead.
+    // Turned on, it starts for nobody by itself: staff put its tag on the lead.
     await page.goto(`/w/canadawide/leads/${id}`);
-    const picker = page.getByRole('combobox', { name: 'Campaign' });
-    await expect(picker).toHaveValue('');
-    await picker.selectOption({ label: 'Didn’t answer' });
-    const start = page.getByRole('dialog', { name: 'Start “Didn’t answer” for this lead?' });
-    await start.getByRole('button', { name: 'Start' }).click();
-    await expect(start).toHaveCount(0);
-    await expect(picker.locator('option:checked')).toHaveText('Didn’t answer');
+    await page
+      .getByRole('group', { name: 'Tags' })
+      .getByRole('button', { name: 'Add tag' })
+      .click();
+    await page.getByRole('option', { name: /^No answer/ }).click();
+    await expect(page.getByRole('group', { name: 'Campaigns' })).toContainText('Didn’t answer');
 
     await page.goto('/w/canadawide/automations/campaigns');
     // Paused, the lead stays in it; turning it off asks first.

@@ -37,6 +37,7 @@ import {
   RotateCcwIcon,
   ShieldAlertIcon,
   StickyNoteIcon,
+  TagIcon,
   UserIcon,
   XIcon,
 } from 'lucide-react';
@@ -298,6 +299,20 @@ function describeEntry(
             </>
           ),
         };
+      }
+      if (activity.event === 'tags_changed') {
+        const quoted = (tags: readonly string[]) => tags.map((tag) => `“${tag}”`);
+        const added = quoted(activity.tagsAdded ?? []);
+        const removed = quoted(activity.tagsRemoved ?? []);
+        const parts = [
+          ...(added.length > 0
+            ? [`added the ${added.length === 1 ? 'tag' : 'tags'} ${listText(added)}`]
+            : []),
+          ...(removed.length > 0
+            ? [`removed the ${removed.length === 1 ? 'tag' : 'tags'} ${listText(removed)}`]
+            : []),
+        ];
+        return { icon: <TagIcon />, text: parts.join(' and ') || 'changed the tags' };
       }
       if (activity.event === 'draft_saved') {
         // The website's credential saved it for the customer, so no name is shown.

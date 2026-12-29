@@ -577,6 +577,24 @@ describe('lead values on request (C11)', () => {
 });
 
 describe('findLeads filters and inbox links (L1)', () => {
+  it('finds leads by a tag, beside other filters, without echoing it in the scope', async () => {
+    const reads = fakeReads();
+    const sources = new SourceRegistry({ workspaceSlug: 'getcanadasim', asOf: NOW });
+    const tools = createAssistantTools(context({ reads, sources }));
+    const result = parse(await tools.execute('findLeads', { tag: '  No   answer ' }));
+    expect(result['status']).toBe('ok');
+    const where = [{ key: 'tag', op: 'in', value: ['No answer'] }];
+    expect(reads.findLeads).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ where }),
+    );
+    expect(JSON.stringify(result['scope'])).not.toContain('No answer');
+    const inbox = sources.list().find((source) => source.id.startsWith('inbox-'));
+    expect(new URL(inbox?.href ?? '', 'https://crm.test').searchParams.get('where')).toBe(
+      JSON.stringify(where),
+    );
+  });
+
   it('passes status, view, dueBy and checked property filters to the inbox query', async () => {
     const reads = fakeReads();
     const sources = new SourceRegistry({ workspaceSlug: 'getcanadasim', asOf: NOW });

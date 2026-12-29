@@ -67,7 +67,6 @@ import {
   GlobeIcon,
   InfoIcon,
   MapPinIcon,
-  MegaphoneIcon,
   PackageIcon,
   PlaneLandingIcon,
   ClockIcon,
@@ -101,7 +100,8 @@ import type { PropertyEdits } from './lead-form-editor';
 import { leadSummaryText } from './lead-summary';
 import { LeadAttentionStrip, leadAttention, type LeadAttentionTarget } from './lead-attention';
 import { LeadMail } from './lead-mail';
-import { LeadCampaignField, hasCampaigns, useLeadCampaign } from './lead-campaign';
+import { LeadCampaigns, useLeadCampaign } from './lead-campaign';
+import { LeadTagsField, TagChip, useSiteTags } from './lead-tags';
 import { LeadTasks } from './lead-tasks';
 import { changeRequestText, LeadTimeline, pendingChangeRequest } from './lead-timeline';
 import { RelatedRequests } from './related-requests';
@@ -244,7 +244,6 @@ interface HomeRows {
   serviceAddress: boolean;
   places: readonly { key: string; label: string }[];
   order: boolean;
-  campaign: boolean;
 }
 
 /** What a lead not read yet is expected to have, until one of its type has been seen. */
@@ -254,7 +253,6 @@ const USUAL_ROWS: HomeRows = {
   serviceAddress: true,
   places: [],
   order: true,
-  campaign: false,
 };
 
 /** The plan's name: the order's, else the site's plan, else what the form says. */
@@ -360,6 +358,11 @@ function LeadRecordContent({
     record.data?.lead.updatedAt ?? '',
     quiet,
   );
+  const siteTags = useSiteTags(
+    accessToken,
+    record.data?.access.manage ? workspaceId : undefined,
+    (record.data?.lead.tags ?? []).join(),
+  );
   const [saving, setSaving] = useState(false);
   const opening = useRef<string>(undefined);
   // The caller hears of each saved change; its callback may change every render.
@@ -456,12 +459,6 @@ function LeadRecordContent({
       order: loadedLead.order !== undefined,
     });
   }, [onRows, loadedLead, catalog]);
-  const loadedType = loadedLead?.leadType;
-  const campaignData = campaign.data;
-  useEffect(() => {
-    if (onRows && loadedType && campaignData)
-      onRows(loadedType, { campaign: hasCampaigns(campaignData) });
-  }, [onRows, loadedType, campaignData]);
 
   const inPanel = variant === 'panel';
   const Title = inPanel ? 'h2' : 'h1';
@@ -979,17 +976,24 @@ function LeadRecordContent({
       ) : null}
     </NativeSelect>
   );
-  const campaignField = hasCampaigns(campaign.data) ? (
-    <LeadCampaignField
-      resource={campaign}
-      accessToken={accessToken}
-      workspaceId={workspaceId}
-      leadId={lead.id}
-      className={inPanel ? PANEL_SELECT : 'sm:h-8 sm:w-52'}
-    />
-  ) : expected.campaign && !campaign.data && !campaign.error ? (
-    <ValueSkeleton />
-  ) : null;
+  const tags = lead.tags ?? [];
+  const tagsField = (
+    <div className="flex min-w-0 flex-col gap-1">
+      <LeadTagsField
+        tags={tags}
+        known={siteTags}
+        unfinished={lead.status === 'incomplete'}
+        busy={saving}
+        onEdit={(edit) => void update(edit)}
+      />
+      <LeadCampaigns
+        resource={campaign}
+        accessToken={accessToken}
+        workspaceId={workspaceId}
+        leadId={lead.id}
+      />
+    </div>
+  );
   const assignee = lead.assignedActorId
     ? members.find((member) => member.actorId === lead.assignedActorId)
     : undefined;
@@ -1013,11 +1017,9 @@ function LeadRecordContent({
             <PropertyRow icon={UserIcon} label="Assignee" control>
               {assigneeSelect}
             </PropertyRow>
-            {campaignField ? (
-              <PropertyRow icon={MegaphoneIcon} label="Campaign" control>
-                {campaignField}
-              </PropertyRow>
-            ) : null}
+            <PropertyRow icon={TagIcon} label="Tags" control>
+              {tagsField}
+            </PropertyRow>
           </>
         ) : (
           <>
@@ -1031,6 +1033,15 @@ function LeadRecordContent({
                   : lead.assignedActorId
                     ? 'Former teammate'
                     : 'Unassigned'}
+              </PropertyRow>
+            ) : null}
+            {tags.length > 0 ? (
+              <PropertyRow icon={TagIcon} label="Tags">
+                <span className="flex flex-wrap gap-1">
+                  {tags.map((tag) => (
+                    <TagChip key={tag} tag={tag} />
+                  ))}
+                </span>
               </PropertyRow>
             ) : null}
           </>
@@ -1057,12 +1068,10 @@ function LeadRecordContent({
         <span className="text-xs font-medium text-muted-foreground">Assignee</span>
         {assigneeSelect}
       </label>
-      {campaignField ? (
-        <div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
-          <span className="text-xs font-medium text-muted-foreground">Campaign</span>
-          {campaignField}
-        </div>
-      ) : null}
+      <div className="col-span-2 flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+        <span className="text-xs font-medium text-muted-foreground">Tags</span>
+        {tagsField}
+      </div>
     </div>
   ) : (
     <div data-slot="lead-work-controls">

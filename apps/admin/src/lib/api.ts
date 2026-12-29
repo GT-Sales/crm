@@ -51,6 +51,7 @@ import {
   type FlowLeadCountsResponse,
   type FlowStatsResponse,
   type LeadCampaignResponse,
+  type LeadTagsResponse,
   type AutomationKey,
   type ActivateFlowRequest,
   type ArchiveConnectionResponse,
@@ -939,6 +940,15 @@ export async function addCampaignAudience(
   return client(accessToken).staff.addCampaignAudience(workspaceId, key, body);
 }
 
+/** The tags in use on the site, with what each one starts. */
+export async function listLeadTags(
+  accessToken: string,
+  workspaceId: string,
+  options?: { quiet?: boolean },
+): Promise<LeadTagsResponse> {
+  return client(accessToken, options).staff.listLeadTags(workspaceId);
+}
+
 export async function getLeadCampaign(
   accessToken: string,
   workspaceId: string,
@@ -954,8 +964,13 @@ export async function pickLeadCampaign(
   workspaceId: string,
   leadId: string,
   campaign: AutomationKey | null,
+  /** With no campaign: the one the lead leaves, instead of all of them. */
+  from?: AutomationKey,
 ): Promise<LeadCampaignResponse> {
-  return client(accessToken).staff.pickLeadCampaign(workspaceId, leadId, { campaign });
+  return client(accessToken).staff.pickLeadCampaign(workspaceId, leadId, {
+    campaign,
+    ...(from ? { from } : {}),
+  });
 }
 
 export async function listAutomationRuns(

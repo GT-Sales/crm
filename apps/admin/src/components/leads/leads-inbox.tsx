@@ -13,6 +13,7 @@ import {
 } from 'react';
 import {
   DEFAULT_LEAD_VIEW_STATE,
+  hasLeadTag,
   isValidLeadListFilter,
   leadCountdownField,
   leadExportPropertyField,
@@ -67,9 +68,15 @@ import {
   SearchIcon,
   SquareStackIcon,
   TableIcon,
+  TagIcon,
   XIcon,
 } from 'lucide-react';
-import { getLeadsSummary, prefetchStaffLead, setLeadArchived } from '../../lib/api';
+import {
+  getLeadsSummary,
+  prefetchStaffLead,
+  setLeadArchived,
+  updateStaffLead,
+} from '../../lib/api';
 import { todayDay } from '../../lib/dates';
 import { replaceAddress } from '../../lib/shallow-url';
 import { memberName } from '../../lib/people';
@@ -137,6 +144,7 @@ import {
   defaultDraftValueFor,
   optionLabel,
 } from './inbox-controls';
+import { TagPicker, useSiteTags } from './lead-tags';
 import {
   SORT_FIELDS,
   keepUnreadProperties,
@@ -154,6 +162,7 @@ const SEARCH_DELAY_MS = 300;
 const STAGE_FIELD = 'stage';
 const ASSIGNEE_FIELD = 'assignee';
 const SOURCE_FIELD = 'source' satisfies LeadOwnFilterKey;
+const TAG_FIELD = 'tag' satisfies LeadOwnFilterKey;
 const RECEIVED_FIELD = 'createdAt' satisfies LeadOwnFilterKey;
 
 /** How each of the lead's own fields is matched; a property by its kind's operators. */
@@ -164,6 +173,8 @@ function filterOperators(field: FilterableLeadProperty): readonly LeadPropertyOp
       return ['eq'];
     case SOURCE_FIELD:
       return ['eq', 'in'];
+    case TAG_FIELD:
+      return ['in'];
     case RECEIVED_FIELD:
       return ['gte', 'lte', 'eq'];
     default:
@@ -188,8 +199,8 @@ function sameColumnSet(a: readonly string[], b: readonly string[]): boolean {
 }
 
 const countFormat = new Intl.NumberFormat('en-CA');
-/** The most leads one bulk archive or restore changes. */
-const BULK_ARCHIVE_MAX = 100;
+/** The most leads one bulk change (archive, restore, tag) covers. */
+const BULK_MAX = 100;
 
 /**
  * Reads the inbox's lead counts. Only the first read runs the top loading bar:
@@ -570,7 +581,12 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     query.type ? [query.type] : query.archived ? [] : tabTypes.map((entry) => entry.leadType),
   );
   const sources = offeredSources(query.type, summaryTypes);
-  // Stage, assignee, source and the received date are the lead's own, not form
+  const siteTags = useSiteTags(
+    accessToken,
+    canUseProperties ? workspaceId : undefined,
+    listVersion,
+  );
+  // Stage, assignee, source, tags and the received date are the lead's own, not form
   // properties: staff look for them in the same list. Stage and assignee set
   // the same filter as the menu's own controls.
   const filterFields: FilterableLeadProperty[] = sortedByLabel([
@@ -594,6 +610,16 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
             options: sortedByLabel(
               [...sources.keys()].map((name) => ({ value: name, label: name })),
             ),
+          },
+        ]
+      : []),
+    ...(siteTags.length > 0
+      ? [
+          {
+            key: TAG_FIELD,
+            label: 'Tag',
+            kind: 'choice' as const,
+            options: siteTags.map(({ tag }) => ({ value: tag, label: tag })),
           },
         ]
       : []),
@@ -713,6 +739,23 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     if (JSON.stringify(next).length > 2000) return;
     update({ where: next });
     setFilterOpen(false);
+  }
+
+  const pickedTags = (query.where ?? []).filter((filter) => filter.key === TAG_FIELD);
+  const pickedTag =
+    pickedTags.length === 1 &&
+    Array.isArray(pickedTags[0]?.value) &&
+    pickedTags[0].value.length === 1
+      ? pickedTags[0].value[0]
+      : undefined;
+  /** The Tag row of the menu: one tag, in place of any chosen before. */
+  function filterByTag(tag: string) {
+    const rest = (latestQuery.current.where ?? []).filter((filter) => filter.key !== TAG_FIELD);
+    const next: LeadPropertyFilter[] = tag
+      ? [...rest, { key: TAG_FIELD, op: 'in', value: [tag] }]
+      : rest;
+    if (next.length > 10 || JSON.stringify(next).length > 2000) return;
+    update({ where: next.length > 0 ? next : undefined });
   }
 
   function removePropertyFilter(index: number) {
@@ -953,6 +996,29 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
               ))}
           </NativeSelect>
         </label>
+
+        {canUseProperties && siteTags.length > 0 ? (
+          <label className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-3 text-xs font-medium">
+            <span className="text-muted-foreground">Tag</span>
+            <NativeSelect
+              value={
+                pickedTag
+                  ? (siteTags.find((entry) => hasLeadTag([pickedTag], entry.tag))?.tag ?? '')
+                  : ''
+              }
+              onChange={(event) => filterByTag(event.target.value)}
+            >
+              <option value="">
+                {pickedTags.length > 0 && !pickedTag ? 'Several' : 'Any tag'}
+              </option>
+              {siteTags.map((entry) => (
+                <option key={entry.tag} value={entry.tag}>
+                  {entry.tag}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
+        ) : null}
 
         {/* "Who do I call today": shown while there is something due, or while on. */}
         {!query.archived && (followUpsDue > 0 || query.due) ? (
@@ -1363,13 +1429,14 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   // Archive (or, in the archived list, restore) the ticked leads, for the owner and managers.
   // An older backend does not say; there, whoever manages leads may.
   const canArchive = (access?.archive ?? access?.manage) === true;
-  const canSelect = canExport || canArchive;
+  const canTag = access?.manage === true && !query.archived;
+  const canSelect = canExport || canArchive || canTag;
   const [selection, setSelection] = useState<LeadSelection>(NO_LEAD_SELECTION);
   const [exportOpen, setExportOpen] = useState(false);
   const [tableTotal, setTableTotal] = useState<number>();
   const [pageRowIds, setPageRowIds] = useState<readonly string[]>([]);
   const [archiveOpen, setArchiveOpen] = useState(false);
-  const [archiving, setArchiving] = useState(false);
+  const [changing, setChanging] = useState(false);
   const whereKey = JSON.stringify(query.where ?? []);
   const filterKey = [
     workspaceId,
@@ -1489,21 +1556,22 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   const canTakeAllMatching =
     pageAllTicked && tableTotal !== undefined && tableTotal > selection.selected.size;
   const restoring = query.archived;
-  async function archiveSelected() {
+  /** One change on every ticked lead, with a toast that says how it went. */
+  async function changeSelected(
+    change: (accessToken: string, workspaceId: string, leadId: string) => Promise<unknown>,
+    { doing, verb }: { doing: string; verb: string },
+  ) {
     if (!accessToken || !workspaceId || selection.allMatching) return;
-    const ids = [...selection.selected].slice(0, BULK_ARCHIVE_MAX);
+    const ids = [...selection.selected].slice(0, BULK_MAX);
     const count = (n: number) => `${countFormat.format(n)} ${n === 1 ? 'lead' : 'leads'}`;
-    const verb = restoring ? 'Restored' : 'Archived';
-    setArchiving(true);
+    setChanging(true);
     setArchiveOpen(false);
     // A few at a time: each one also stops the lead's automations on the server.
     const work = (async () => {
       let failed = 0;
       for (let start = 0; start < ids.length; start += 4) {
         const results = await Promise.allSettled(
-          ids
-            .slice(start, start + 4)
-            .map((id) => setLeadArchived(accessToken, workspaceId, id, !restoring)),
+          ids.slice(start, start + 4).map((id) => change(accessToken, workspaceId, id)),
         );
         failed += results.filter((result) => result.status === 'rejected').length;
       }
@@ -1516,18 +1584,30 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     })();
     try {
       await toastPromise(work, {
-        loading: `${restoring ? 'Restoring' : 'Archiving'} ${count(ids.length)}…`,
+        loading: `${doing} ${count(ids.length)}…`,
         success: (done) => `${verb} ${count(done)}.`,
         error: (error) => (error instanceof Error ? error.message : `${verb} some leads.`),
       });
     } catch {
       // The toast says what was left; the list reloads either way.
     } finally {
-      setArchiving(false);
+      setChanging(false);
       setSelection(NO_LEAD_SELECTION);
       refreshInbox();
     }
   }
+  const archiveSelected = () =>
+    changeSelected(
+      (token, workspace, id) => setLeadArchived(token, workspace, id, !restoring),
+      restoring
+        ? { doing: 'Restoring', verb: 'Restored' }
+        : { doing: 'Archiving', verb: 'Archived' },
+    );
+  const tagSelected = (tag: string) =>
+    changeSelected(
+      (token, workspace, id) => updateStaffLead(token, workspace, id, { addTags: [tag] }),
+      { doing: `Adding “${tag}” to`, verb: `Added “${tag}” to` },
+    );
   const selectedActions =
     canSelect && tickedCount > 0 && !onBoard ? (
       <div
@@ -1552,6 +1632,29 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
             Select all {countFormat.format(tableTotal ?? 0)}
           </button>
         ) : null}
+        {canTag ? (
+          <TagPicker
+            label="Add a tag to the selected leads"
+            align="end"
+            known={siteTags}
+            onPick={(tag) => void tagSelected(tag)}
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1 rounded-md px-2 text-xs"
+              disabled={selection.allMatching || changing}
+              title={
+                selection.allMatching
+                  ? `Tick leads on the page (up to ${BULK_MAX}) to tag them`
+                  : undefined
+              }
+            >
+              <TagIcon aria-hidden="true" className="size-3.5" /> Add tag
+            </Button>
+          </TagPicker>
+        ) : null}
         {canExport ? (
           <Button
             type="button"
@@ -1572,7 +1675,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
             disabled={selection.allMatching}
             title={
               selection.allMatching
-                ? `Tick leads on the page (up to ${BULK_ARCHIVE_MAX}) to ${restoring ? 'restore' : 'archive'} them`
+                ? `Tick leads on the page (up to ${BULK_MAX}) to ${restoring ? 'restore' : 'archive'} them`
                 : undefined
             }
             onClick={() => setArchiveOpen(true)}
@@ -1863,28 +1966,26 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
         ) : null}
       </SidePanel>
       {canArchive ? (
-        <Dialog open={archiveOpen} onOpenChange={(open) => !archiving && setArchiveOpen(open)}>
+        <Dialog open={archiveOpen} onOpenChange={(open) => !changing && setArchiveOpen(open)}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle>
                 {restoring ? 'Restore' : 'Archive'}{' '}
-                {countFormat.format(Math.min(tickedCount, BULK_ARCHIVE_MAX))}{' '}
+                {countFormat.format(Math.min(tickedCount, BULK_MAX))}{' '}
                 {tickedCount === 1 ? 'lead' : 'leads'}?
               </DialogTitle>
               <DialogDescription>
                 {restoring
                   ? 'They go back to the active list where they were.'
                   : 'They leave the active list and stop their automations. You can restore them from the archived list.'}
-                {tickedCount > BULK_ARCHIVE_MAX
-                  ? ` Only the first ${BULK_ARCHIVE_MAX} are changed at once.`
-                  : ''}
+                {tickedCount > BULK_MAX ? ` Only the first ${BULK_MAX} are changed at once.` : ''}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
-                disabled={archiving}
+                disabled={changing}
                 onClick={() => setArchiveOpen(false)}
               >
                 Cancel
@@ -1892,10 +1993,10 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
               <Button
                 type="button"
                 variant={restoring ? 'default' : 'destructive'}
-                disabled={archiving}
+                disabled={changing}
                 onClick={() => void archiveSelected()}
               >
-                {archiving ? 'Working…' : restoring ? 'Restore' : 'Archive'}
+                {changing ? 'Working…' : restoring ? 'Restore' : 'Archive'}
               </Button>
             </DialogFooter>
           </DialogContent>

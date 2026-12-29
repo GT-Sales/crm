@@ -15,6 +15,7 @@ import {
   DialogTitle,
   Input,
   Label,
+  NativeSelect,
 } from '@gt-sales/ui';
 import {
   ArrowLeftIcon,
@@ -43,6 +44,7 @@ import { SegmentedControl } from '../affect/segmented-control-clean';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
 import { leadDisplayName } from '../leads/lead-display';
 import { MAIL_STATUS_BADGE, mailSender, mailTitle } from '../leads/lead-mail';
+import { useSiteTags } from '../leads/lead-tags';
 import { useLeadWorkspace } from '../leads/use-lead-workspace';
 import { MailComposer, replySubject, useMailAi } from './mail-composer';
 
@@ -506,6 +508,8 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
   const [picked, setPicked] = useState<Person>();
   const [version, setVersion] = useState(0);
   const [box, setBox] = useState<'all' | MailboxBox>('all');
+  const [tag, setTag] = useState('');
+  const siteTags = useSiteTags(accessToken, workspaceId, version);
   /** What is typed, and what the list was asked for a moment later. */
   const [filter, setFilter] = useState('');
   const [search, setSearch] = useState('');
@@ -527,13 +531,13 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
     () =>
       accessToken && workspaceId
         ? () => {
-            const view = { page, ...(box === 'all' ? {} : { box }) };
+            const view = { page, ...(box === 'all' ? {} : { box }), ...(tag ? { tag } : {}) };
             return search
               ? searchMailbox(accessToken, workspaceId, { ...view, q: search })
               : listMailbox(accessToken, workspaceId, view);
           }
         : undefined,
-    [accessToken, workspaceId, page, box, search],
+    [accessToken, workspaceId, page, box, tag, search],
   );
   useEffect(() => {
     const text = filter.trim().slice(0, 100);
@@ -580,7 +584,7 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
   if (!people.data) return <LoadingSkeleton label="Loading mail…" variant="mail" />;
 
   const { items, counts } = people.data;
-  const narrowed = Boolean(search) || box !== 'all';
+  const narrowed = Boolean(search) || box !== 'all' || tag !== '';
   const pages = Math.max(1, Math.ceil(people.data.page.total / people.data.page.pageSize));
   const choose = (next: string | undefined) => {
     const address = next ? `${pathname}?lead=${next}` : pathname;
@@ -698,6 +702,24 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
               { value: 'problems', label: 'Not delivered', count: counts?.problems },
             ]}
           />
+          {siteTags.length > 0 ? (
+            <NativeSelect
+              aria-label="Tag"
+              value={tag}
+              className="h-8 w-auto max-w-40 min-w-0 text-xs"
+              onChange={(event) => {
+                setPage(1);
+                setTag(event.target.value);
+              }}
+            >
+              <option value="">Any tag</option>
+              {siteTags.map((entry) => (
+                <option key={entry.tag} value={entry.tag}>
+                  {entry.tag}
+                </option>
+              ))}
+            </NativeSelect>
+          ) : null}
           {!people.data.repliesEnabled ? (
             <span className="ml-auto hidden text-right font-normal @min-[40rem]/mail-list:inline">
               Replies go to the site’s reply-to mailbox.
@@ -718,7 +740,7 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
             className="m-auto px-3"
             icon={search ? <SearchIcon /> : <InboxIcon />}
             title={
-              search
+              search || tag
                 ? 'No conversations match'
                 : box === 'replies'
                   ? 'No replies are waiting'
@@ -727,9 +749,11 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
             text={
               search
                 ? 'Check the spelling, or try part of the name or a word from the email.'
-                : box === 'replies'
-                  ? 'A customer who answers shows here until you write back.'
-                  : 'An email that bounces or is not sent shows here.'
+                : tag
+                  ? `No customer tagged “${tag}” has emails here.`
+                  : box === 'replies'
+                    ? 'A customer who answers shows here until you write back.'
+                    : 'An email that bounces or is not sent shows here.'
             }
             action={
               <Button
@@ -740,6 +764,7 @@ export function Mailbox({ workspaceSlug }: { workspaceSlug: string }) {
                   setFilter('');
                   setPage(1);
                   setBox('all');
+                  setTag('');
                 }}
               >
                 Show all

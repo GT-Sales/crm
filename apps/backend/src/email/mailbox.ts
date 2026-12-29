@@ -9,7 +9,7 @@ import {
 import { sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { likePattern } from '../leads/lead-filters.js';
+import { likePattern, taggedWith } from '../leads/lead-filters.js';
 import { iso } from '../leads/staff-queries.js';
 import { MAIL_STATUS, toLeadActivity } from '../leads/lead-work-queries.js';
 import type { Scope } from '../tenant-scope.js';
@@ -36,6 +36,8 @@ export interface MailboxView {
   readonly box?: MailboxBox;
   /** A name, an email, or words of any mail in the conversation. */
   readonly search?: string;
+  /** Only customers whose lead has this tag. */
+  readonly tag?: string;
 }
 
 export interface MailboxStore {
@@ -119,7 +121,7 @@ export class DatabaseMailbox implements MailboxStore {
       const latest = sql`
         select distinct on (a.lead_id) ${columns},
           count(*) over (partition by a.lead_id) as mails
-        ${source} ${searched}
+        ${source} ${searched} ${view?.tag ? sql`and ${taggedWith([view.tag])}` : sql``}
         order by a.lead_id, a.created_at desc, a.id desc
       `;
       const rows = await tx.execute<{ [key: string]: unknown }>(

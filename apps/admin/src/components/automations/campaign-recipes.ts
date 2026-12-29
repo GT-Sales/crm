@@ -19,6 +19,14 @@ function typesWith(catalog: FlowCatalogResponse | undefined, stage: string) {
 const stageOf = (types: ReturnType<typeof typesWith>, stage: string) =>
   types[0]?.stages.find((entry) => entry.key === stage)?.key ?? null;
 
+/** Every lead type the website gets: a tag says itself which leads it is for. */
+const siteTypes = (catalog: FlowCatalogResponse | undefined) => {
+  const used = usedLeadTypes(catalog);
+  return catalogLeadTypes(catalog)
+    .map((type) => type.key)
+    .filter((key) => !used || used.includes(key));
+};
+
 /** The website's date detail whose name says `word`: "Delivery date", "Installation date". */
 const dateNamed = (catalog: FlowCatalogResponse | undefined, word: RegExp) =>
   catalog?.properties.find((entry) => entry.kind === 'date' && word.test(entry.label))?.key ?? null;
@@ -29,14 +37,8 @@ export const CAMPAIGN_RECIPES: readonly Recipe[] = [
     id: 'campaign-no-answer',
     icon: PhoneMissedIcon,
     title: 'Didn’t answer',
-    hint: '4 emails over 10 days for customers you could not reach, then a call task.',
-    build: (catalog) => {
-      const types = typesWith(catalog, 'qualified');
-      return noAnswerCampaign({
-        leadTypes: types.map((type) => type.key),
-        stage: stageOf(types, 'qualified'),
-      });
-    },
+    hint: 'Starts with the tag “No answer”: 4 emails over 10 days for customers you could not reach, then a call task.',
+    build: (catalog) => noAnswerCampaign({ leadTypes: siteTypes(catalog) }),
   },
   {
     id: 'campaign-until-installed',
@@ -59,13 +61,7 @@ export const CAMPAIGN_RECIPES: readonly Recipe[] = [
     id: 'campaign-offer',
     icon: TagIcon,
     title: 'Offer',
-    hint: 'One email with an offer, for the leads you choose. You write it.',
-    build: (catalog) => {
-      const types = typesWith(catalog, 'old_due');
-      return offerCampaign({
-        leadTypes: types.map((type) => type.key),
-        stage: stageOf(types, 'old_due'),
-      });
-    },
+    hint: 'Starts with the tag “Offer”: one email, which you write.',
+    build: (catalog) => offerCampaign({ leadTypes: siteTypes(catalog) }),
   },
 ];

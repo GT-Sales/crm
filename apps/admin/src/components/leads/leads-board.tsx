@@ -58,6 +58,7 @@ import {
   PersonChip,
   stageDotClass,
 } from './lead-display';
+import { TagSummary } from './lead-tags';
 import { useRowPress } from './use-row-press';
 import { DUE_TONE_CLASS } from './leads-table';
 import { emailSkippedText, stageMoveRefusal } from './stage-move-dialog';
@@ -806,6 +807,7 @@ export function LeadsBoard({
                               </DropdownMenu>
                             ) : null}
                           </div>
+                          <TagSummary tags={lead.tags} className="mt-1" />
                           {!hiddenFields.includes('contact') &&
                           (lead.contact.phone ?? lead.contact.email) ? (
                             <p className="mt-0.5 truncate text-xs text-muted-foreground">

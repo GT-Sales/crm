@@ -135,9 +135,10 @@ const step: z.ZodType<Record<string, unknown>> = z.lazy(() =>
       for: duration.nullable().optional(),
       change: z
         .object({
-          kind: z.enum(['stage', 'property']),
+          kind: z.enum(['stage', 'property', 'add_tag', 'remove_tag']),
           stage: z.string().optional(),
           key: z.string().optional(),
+          tag: z.string().optional().describe('add_tag and remove_tag: the tag, any short words.'),
           value: z.union([z.string(), z.number().finite(), z.boolean(), z.null()]).optional(),
         })
         .strict()
@@ -163,6 +164,7 @@ export const automationModelProposalSchema = z
                   'time_in_stage',
                   'task_overdue',
                   'after_submitted',
+                  'tag_added',
                   'campaign_picked',
                   'property_changed',
                   'date_near',
@@ -173,6 +175,11 @@ export const automationModelProposalSchema = z
                   .nullable()
                   .optional()
                   .describe('property_changed and date_near: the property key.'),
+                tag: z
+                  .string()
+                  .nullable()
+                  .optional()
+                  .describe('tag_added: the tag that starts it. A new tag is made by naming it.'),
                 value: z
                   .union([z.string(), z.number().finite(), z.boolean(), z.null()])
                   .optional()
@@ -192,7 +199,7 @@ export const automationModelProposalSchema = z
             campaign: campaignRulesSchema
               .optional()
               .describe(
-                'Makes this a campaign: a lead is in one campaign at a time, staff can add leads to it, and it stops by these rules. Use it for a series of customer emails.',
+                'Makes this a campaign: staff can see and add leads, and it stops by these rules. Use it for a series of customer emails.',
               ),
           })
           .strict(),
@@ -376,24 +383,26 @@ export function normalizeAutomationProposal(
             }
           : t.kind === 'campaign_picked' || t.kind === 'customer_replied'
             ? { kind: t.kind, leadTypes: t.leadTypes ?? [], when }
-            : t.kind === 'property_changed'
-              ? {
-                  kind: t.kind,
-                  leadTypes: t.leadTypes ?? [],
-                  key: t.key ?? null,
-                  value: t.value ?? null,
-                  when,
-                }
-              : t.kind === 'date_near'
+            : t.kind === 'tag_added'
+              ? { kind: t.kind, leadTypes: t.leadTypes ?? [], tag: t.tag ?? null, when }
+              : t.kind === 'property_changed'
                 ? {
                     kind: t.kind,
                     leadTypes: t.leadTypes ?? [],
                     key: t.key ?? null,
-                    days: t.days ?? 0,
-                    hour: t.hour ?? 9,
+                    value: t.value ?? null,
                     when,
                   }
-                : { kind: t.kind, leadTypes: t.leadTypes ?? [], after: t.after ?? null, when };
+                : t.kind === 'date_near'
+                  ? {
+                      kind: t.kind,
+                      leadTypes: t.leadTypes ?? [],
+                      key: t.key ?? null,
+                      days: t.days ?? 0,
+                      hour: t.hour ?? 9,
+                      when,
+                    }
+                  : { kind: t.kind, leadTypes: t.leadTypes ?? [], after: t.after ?? null, when };
   return aiAutomationProposalInputSchema.parse({
     ...input,
     draft: {

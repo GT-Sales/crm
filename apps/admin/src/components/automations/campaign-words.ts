@@ -18,6 +18,8 @@ export function campaignStartText(campaign: CampaignSummary): string {
       return 'Not set up yet';
     case 'campaign_picked':
       return 'Your team adds leads';
+    case 'tag_added':
+      return 'By itself, when a lead gets its tag';
     case 'stage_entered':
       return 'By itself, when the status changes';
     case 'lead_submitted':

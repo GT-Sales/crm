@@ -29,6 +29,7 @@ import {
   type CampaignLeadsQuery,
   type CampaignRefusal,
   type CampaignSettings,
+  type LeadTagSummary,
   type CampaignSummary,
   type FlowDraft,
   type FlowDraftStep,
@@ -41,6 +42,7 @@ import {
 } from '../email/senders.js';
 import type { Scope, WriteScope } from '../tenant-scope.js';
 import { nextSendingMoment, readCampaignSettings, stopLeadCampaign } from './campaigns.js';
+import { readLeadTags } from '../leads/lead-tags.js';
 import { pickCampaign, runQueuedStarts } from './engine.js';
 import { flowOutline, selectFlowsOf, type StoredFlow } from './flow-store.js';
 
@@ -64,9 +66,13 @@ export interface CampaignStore {
     ctx: WriteScope,
     leadId: string,
     key: AutomationKey | null,
+    /** With no key: the one campaign the lead leaves, instead of all of them. */
+    from?: AutomationKey,
   ): Promise<
     { status: 'ok' } | { status: 'not_found' } | { status: 'refused'; why: CampaignRefusal }
   >;
+  /** The tags in use on the site. */
+  tags(ctx: Scope): Promise<LeadTagSummary[]>;
   addMany(
     ctx: WriteScope,
     key: AutomationKey,
@@ -78,7 +84,7 @@ export interface CampaignStore {
   >;
   saveSettings(ctx: WriteScope, settings: CampaignSettings): Promise<CampaignSettings>;
 }
-export type LeadCampaign = Pick<LeadCampaignResponse, 'current' | 'past' | 'choices'>;
+export type LeadCampaign = Pick<LeadCampaignResponse, 'current' | 'running' | 'past' | 'choices'>;
 
 const campaignOutline = (flow: StoredFlow): FlowDraft | null => {
   const outline = flowOutline(flow);
@@ -298,13 +304,18 @@ export class DatabaseCampaignStore implements CampaignStore {
           });
       return {
         current: places.find(isOpen) ?? null,
+        running: places.filter(isOpen),
         past: places.filter((place) => !isOpen(place)).slice(0, 20),
         choices: choices.map((flow) => ({ key: flow.key, name: flow.name })),
       };
     });
   }
 
-  async pick(ctx: WriteScope, leadId: string, key: AutomationKey | null) {
+  tags(ctx: Scope) {
+    return this.database.withTenantTx(ctx, (tx) => readLeadTags(tx, ctx.workspaceId));
+  }
+
+  async pick(ctx: WriteScope, leadId: string, key: AutomationKey | null, from?: AutomationKey) {
     const queued: string[] = [];
     const context = {
       workspaceId: ctx.workspaceId,
@@ -323,6 +334,7 @@ export class DatabaseCampaignStore implements CampaignStore {
         await stopLeadCampaign(tx, ctx.workspaceId, leadId, {
           kind: 'always',
           reason: 'removed_by_staff',
+          ...(from ? { key: from } : {}),
         });
       } else {
         const { refused } = await pickCampaign(
@@ -336,7 +348,7 @@ export class DatabaseCampaignStore implements CampaignStore {
         action: key === null ? 'campaign.lead_removed' : 'campaign.lead_added',
         entity: 'lead',
         entityId: leadId,
-        after: { campaign: key },
+        after: { campaign: key, ...(from ? { from } : {}) },
       });
       return { status: 'ok' as const };
     });
@@ -450,7 +462,12 @@ export class DatabaseCampaignStore implements CampaignStore {
               group.map((id) => sql`${id}::uuid`),
               sql`, `,
             )})
-          on conflict (workspace_id, lead_id) where status in ('scheduled', 'active') do nothing
+            and not exists (
+              select 1 from app.campaign_leads c
+              where c.workspace_id = leads.workspace_id and c.lead_id = leads.id
+                and c.status in ('scheduled', 'active')
+            )
+          on conflict do nothing
           returning id
         `);
         added += placed.length;

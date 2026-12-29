@@ -146,6 +146,7 @@ import {
 } from './lead-work';
 import {} from './document-review';
 import { aiMailRequestSchema, aiMailResponseSchema } from './ai-mail';
+import { leadTagsResponseSchema } from './lead-tags';
 import { mailboxQuerySchema, mailboxResponseSchema, searchMailboxRequestSchema } from './mailbox';
 import { webAnalyticsQuerySchema, webAnalyticsResponseSchema } from './web-analytics';
 import {
@@ -1435,6 +1436,16 @@ export const endpoints: readonly EndpointDef[] = [
     successStatus: 200,
     request: campaignAudienceRequestSchema,
     response: campaignAudienceResponseSchema,
+  },
+  {
+    operationId: 'listLeadTags',
+    method: 'GET',
+    path: '/api/v1/staff/workspaces/{workspaceId}/lead-tags',
+    summary:
+      'The tags in use on a site: on its leads, and those an automation names, with how many active leads carry each.',
+    auth: 'staff',
+    successStatus: 200,
+    response: leadTagsResponseSchema,
   },
   {
     operationId: 'getLeadCampaign',

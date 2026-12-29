@@ -151,6 +151,11 @@ ENV.md and set on Railway, Coolify or GitHub.
 
 ## 3. Waiting for the owner
 
+- **Tags on leads** (built 2026-12-29, ARCHITECTURE 6.8a). The release needs
+  Takib's yes. Order: apply 0081, deploy the backend, then the admin, then apply 0082. The backend before it names the index 0082 drops, so 0082 must wait;
+  until it is applied a second campaign started by a tag is skipped
+  (`in_other_campaign`). CanadaWide's four campaigns are off and still start
+  only from the Campaigns page: offer to switch their start to a tag.
 - **Migration 0048**. Not applied: the tool asked for the owner's confirmation
   and got no answer. Nothing breaks without it; a rescued Get Canada Sim order
   whose name or email is completed later is still not copied to the old admin.

@@ -337,7 +337,7 @@ export async function assignLeadStep(
 }
 
 /**
- * A stage, or one custom property or editable form field, set through the
+ * A stage, a tag put on or taken off, or one custom property or editable form field, set through the
  * staff `PATCH`'s own path: every allowed-move and gate check applies and
  * the documents override never does. A stage move at the deepest chain
  * level is skipped (P5).
@@ -352,17 +352,30 @@ export async function updateLeadStep(
     return NOT_ALLOWED;
   }
   const { change } = step;
-  if (change.kind === 'stage' && run.depth >= AUTOMATION_MAX_CHAIN_DEPTH) {
-    return { outcome: 'skipped', reason: 'chain_too_deep', detail: change.stage };
+  if (
+    (change.kind === 'stage' || change.kind === 'add_tag') &&
+    run.depth >= AUTOMATION_MAX_CHAIN_DEPTH
+  ) {
+    return {
+      outcome: 'skipped',
+      reason: 'chain_too_deep',
+      detail: change.kind === 'stage' ? change.stage : 'tag',
+    };
   }
   let edit:
     | { stage: string }
     | { customValues: Record<string, string | number | boolean | null> }
     | {
         form: Record<string, string | number | boolean | null>;
-      };
+      }
+    | { addTags: string[] }
+    | { removeTags: string[] };
   if (change.kind === 'stage') {
     edit = { stage: change.stage };
+  } else if (change.kind === 'add_tag') {
+    edit = { addTags: [change.tag] };
+  } else if (change.kind === 'remove_tag') {
+    edit = { removeTags: [change.tag] };
   } else {
     const property = ctx.site.catalog.get(change.key);
     if (!property || property.sensitive) {

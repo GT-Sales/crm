@@ -90,7 +90,7 @@ import { dateOccurrence, occurrenceDate } from './occurrences.js';
  */
 
 export interface FlowEvent {
-  kind: 'lead_submitted' | 'stage_entered' | 'property_changed' | 'customer_replied';
+  kind: 'lead_submitted' | 'stage_entered' | 'property_changed' | 'customer_replied' | 'tag_added';
   leadId: string;
   leadType: string;
   stage: string;
@@ -103,6 +103,8 @@ export interface FlowEvent {
   at: Date;
   /** `property_changed`: every detail the write changed, with its new value (null: cleared). */
   changed?: Readonly<Record<string, unknown>>;
+  /** `tag_added`: the tags the write added. */
+  tags?: readonly string[];
 }
 
 /** The site snapshot, read once per write and only when a flow's trigger matches (P23). */
@@ -462,6 +464,17 @@ async function fireFlow(
     chain: event.chain,
     parentRunId: event.parentRunId,
     triggerKind: trigger.kind,
+    // Every automation of a tag runs: its campaign starts beside any other. A person's
+    // own tag starts it again, as picking the campaign by hand does.
+    ...(trigger.kind === 'tag_added'
+      ? {
+          join: {
+            source: event.depth === 0 ? ('staff' as const) : ('auto' as const),
+            addedBy: fire.actorId,
+            alongside: true,
+          },
+        }
+      : {}),
   });
 }
 

@@ -25,6 +25,7 @@ import {
   leadTypeLabel,
   submittedLeadStage,
 } from './lead-types';
+import { hasLeadTag, leadTagSchema } from './lead-tags';
 import { leadTypeSchema, type LeadType } from './leads';
 import { isOrderLeadType, propertyKeySchema, type PropertyCatalog } from './properties';
 import { leadPropertyFilterSchema, leadStageSchema } from './workspace-leads';
@@ -56,6 +57,7 @@ export const FLOW_TRIGGER_KINDS = [
   'property_changed',
   'date_near',
   'customer_replied',
+  'tag_added',
 ] as const;
 export const flowTriggerKindSchema = z.enum(FLOW_TRIGGER_KINDS);
 export type FlowTriggerKind = z.infer<typeof flowTriggerKindSchema>;
@@ -424,6 +426,15 @@ export const flowTriggerSchema = z.discriminatedUnion('kind', [
       when: whenSchema,
     })
     .strict(),
+  z
+    .object({
+      /** The lead got this tag, by hand or from another flow. */
+      kind: z.literal('tag_added'),
+      leadTypes: triggerLeadTypesSchema(1),
+      tag: leadTagSchema,
+      when: whenSchema,
+    })
+    .strict(),
 ]);
 export type FlowTrigger = z.infer<typeof flowTriggerSchema>;
 
@@ -505,6 +516,14 @@ const flowDraftTriggerSchema = z.discriminatedUnion('kind', [
       when: whenSchema,
     })
     .strict(),
+  z
+    .object({
+      kind: z.literal('tag_added'),
+      leadTypes: triggerLeadTypesSchema(0),
+      tag: leadTagSchema.nullable(),
+      when: whenSchema,
+    })
+    .strict(),
 ]);
 export type FlowDraftTrigger = z.infer<typeof flowDraftTriggerSchema>;
 
@@ -526,6 +545,8 @@ const leadChangeSchema = z.discriminatedUnion('kind', [
       value: z.union([z.string().max(4000), z.number().finite(), z.boolean(), z.null()]),
     })
     .strict(),
+  z.object({ kind: z.literal('add_tag'), tag: leadTagSchema }).strict(),
+  z.object({ kind: z.literal('remove_tag'), tag: leadTagSchema }).strict(),
 ]);
 export type FlowLeadChange = z.infer<typeof leadChangeSchema>;
 
@@ -989,6 +1010,7 @@ export function triggerLeadTypes(trigger: FlowTrigger): readonly LeadType[] {
     case 'property_changed':
     case 'date_near':
     case 'customer_replied':
+    case 'tag_added':
       return trigger.leadTypes;
   }
 }
@@ -1008,6 +1030,7 @@ export function draftTriggerTypes(trigger: FlowDraftTrigger | null): readonly st
     case 'property_changed':
     case 'date_near':
     case 'customer_replied':
+    case 'tag_added':
       return trigger.leadTypes.length === 0 ? null : trigger.leadTypes;
   }
 }
@@ -1041,12 +1064,15 @@ export function isFilled(value: unknown): boolean {
 export function triggerMatchesEvent(
   trigger: FlowTrigger,
   event: {
-    kind: 'lead_submitted' | 'stage_entered' | 'property_changed' | 'customer_replied';
+    kind:
+      'lead_submitted' | 'stage_entered' | 'property_changed' | 'customer_replied' | 'tag_added';
     leadType: string;
     stage: string;
     previousStage?: string;
     /** For `property_changed`: the details this write set, by key, with their new values. */
     changed?: Readonly<Record<string, unknown>>;
+    /** For `tag_added`: the tags this write added. */
+    tags?: readonly string[];
   },
 ): boolean {
   if (trigger.kind === 'lead_submitted') {
@@ -1065,6 +1091,13 @@ export function triggerMatchesEvent(
   }
   if (trigger.kind === 'customer_replied') {
     return event.kind === 'customer_replied' && trigger.leadTypes.includes(event.leadType);
+  }
+  if (trigger.kind === 'tag_added') {
+    return (
+      event.kind === 'tag_added' &&
+      trigger.leadTypes.includes(event.leadType) &&
+      hasLeadTag(event.tags ?? [], trigger.tag)
+    );
   }
   if (trigger.kind === 'property_changed') {
     if (event.kind !== 'property_changed' || !trigger.leadTypes.includes(event.leadType)) {
@@ -1251,6 +1284,7 @@ export function timerDueAt(
     case 'campaign_picked':
     case 'property_changed':
     case 'customer_replied':
+    case 'tag_added':
       return null;
   }
 }
@@ -1792,7 +1826,7 @@ export function checkFlowAgainstSite(
           if (!checkable.every((leadType) => isLeadStage(leadType, stage))) {
             add(`${path}.change`, 'stage_unavailable', stage);
           }
-        } else if (!editable(step.change.key)) {
+        } else if (step.change.kind === 'property' && !editable(step.change.key)) {
           add(`${path}.change`, 'property_unavailable', step.change.key);
         }
         break;

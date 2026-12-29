@@ -94,10 +94,11 @@ export function TemplatesPage({ workspaceSlug }: { workspaceSlug: string }): JSX
                   void use('blank-campaign', 'New campaign', {
                     schemaVersion: 1,
                     trigger: {
-                      kind: 'campaign_picked',
+                      kind: 'tag_added',
                       leadTypes: (catalog.data?.leadTypes ?? [])
                         .filter((type) => type.used)
                         .map((type) => type.key),
+                      tag: null,
                       when: null,
                     },
                     campaign: DEFAULT_CAMPAIGN_RULES,
