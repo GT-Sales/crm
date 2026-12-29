@@ -10,9 +10,13 @@ after a run deadline. A timeout is recorded `uncertain` with `handler_timeout`.
 
 Jobs are claimed one at a time immediately before execution, up to `batchSize`
 per authorized workspace. Pending jobs do not spend their lease waiting behind
-earlier handlers, and the run deadline is checked before each claim. Provider
-timeouts remain uncertain and require reconciliation; this is not an exactly-once
-delivery guarantee across process crashes.
+earlier handlers, and the run deadline is checked before each claim.
+
+A mail the provider did not answer (a timeout, no connection, a 5xx) is sent again
+with the same idempotency key after 1, 2, 5, 10, 20, 45 and 60 minutes
+(`sendEmailJob`). Resend sends one key at most once in 24 hours, so a try whose
+answer was lost is not sent twice. The last try, a try more than 23 hours after the
+first, and any other unclear answer end `uncertain` and require reconciliation.
 
 Ordinary handlers receive database operations from backend-owned orchestration;
 `jobs/**` has no blanket database-import exemption. Any future offline migration,

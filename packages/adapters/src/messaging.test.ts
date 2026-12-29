@@ -31,7 +31,7 @@ describe('Resend send correlation', () => {
     expect(JSON.parse(String(options[0]!.body))).toMatchObject({
       tags: [{ name: 'cp_message_id', value: message.messageId }],
     });
-    // Bounded and never redirected: a hung provider becomes an "uncertain" outcome.
+    // Bounded and never redirected: a hung provider becomes an "unanswered" outcome.
     expect(options[0]!.signal).toBeInstanceOf(AbortSignal);
     expect(options[0]!.redirect).toBe('error');
   });
@@ -219,7 +219,7 @@ describe('a pre-rendered customer email', () => {
     },
   );
 
-  it('reports a 429 as refused, which is safe to send again, and a 500 as uncertain', async () => {
+  it('reports a 429 as refused, and an outage as unanswered, both to be sent again', async () => {
     const { adapter, send } = adapterWithStub();
     send.mockResolvedValueOnce(
       Response.json(
@@ -231,10 +231,42 @@ describe('a pre-rendered customer email', () => {
       status: 'refused',
       errorCode: 'resend_http_429',
     });
-    send.mockResolvedValueOnce(Response.json({ name: 'application_error' }, { status: 500 }));
+    for (const [status, name] of [
+      [500, 'application_error'],
+      [503, 'service_unavailable'],
+      // The first try under this key is still on its way.
+      [409, 'concurrent_idempotent_requests'],
+    ] as const) {
+      send.mockResolvedValueOnce(Response.json({ name }, { status }));
+      expect(await adapter.send({ ...message, template: 'dispatched' })).toEqual({
+        status: 'unanswered',
+        errorCode: `resend_http_${status}`,
+      });
+    }
+    send.mockRejectedValueOnce(new TypeError('fetch failed'));
     expect(await adapter.send({ ...message, template: 'dispatched' })).toEqual({
+      status: 'unanswered',
+      errorCode: 'TypeError',
+    });
+  });
+
+  it('leaves an answer that sending again cannot change for staff', async () => {
+    const { adapter, send } = adapterWithStub();
+    for (const [status, name] of [
+      [403, 'validation_error'],
+      [422, 'missing_required_field'],
+      // The key already carried another text, so the first try did arrive.
+      [409, 'invalid_idempotent_request'],
+    ] as const) {
+      send.mockResolvedValueOnce(Response.json({ name }, { status }));
+      expect(await adapter.send({ ...message, template: 'dispatched' })).toEqual({
+        status: 'uncertain',
+        errorCode: `resend_http_${status}`,
+      });
+    }
+    send.mockResolvedValueOnce(new Response('', { status: 409 }));
+    expect(await adapter.send({ ...message, template: 'dispatched' })).toMatchObject({
       status: 'uncertain',
-      errorCode: 'resend_http_500',
     });
   });
 

@@ -8,6 +8,7 @@ import {
 } from '@gt-sales/contracts';
 import {
   JobHandlerError,
+  sendEmailJob,
   type EmailDeliveryRecorder,
   type EmailEligibilityChecker,
   type JobHandler,
@@ -196,31 +197,16 @@ export function createStaffInvitationHandler(options: {
     if (!check.eligible) return skip('suppressed');
 
     const rendered = renderStaffInvitationEmail(payload, environment.adminOrigin);
-    await options.delivery?.prepare({
-      workspaceId: job.workspaceId,
-      actorId: actor.data,
-      messageId: job.messageId,
-      contactHash,
-      template: 'staff_invitation',
-      messageClass: 'transactional',
-    });
-    const result = await options.email.send({
-      workspaceId: job.workspaceId,
-      messageId: job.messageId,
-      template: 'staff_invitation',
-      toAddress: payload.toAddress,
-      ...(environment.sender ? { sender: environment.sender } : {}),
-      rendered,
-    });
-    await options.delivery?.recordResult({
-      workspaceId: job.workspaceId,
-      actorId: actor.data,
-      messageId: job.messageId,
-      result,
-    });
-    if (result.status === 'refused') throw new JobHandlerError(result.errorCode, true);
-    return result.status === 'delivered'
-      ? { status: 'completed', providerId: result.providerId }
-      : { status: 'uncertain', errorCode: 'provider_uncertain' };
+    return sendEmailJob(
+      options,
+      job,
+      { contactHash, template: 'staff_invitation', messageClass: 'transactional' },
+      {
+        template: 'staff_invitation',
+        toAddress: payload.toAddress,
+        ...(environment.sender ? { sender: environment.sender } : {}),
+        rendered,
+      },
+    );
   };
 }

@@ -30,7 +30,8 @@ export const MAIL_STATUS_BADGE: Record<
 > = {
   queued: {
     label: 'Sending',
-    title: 'Waiting to go out; mails leave within a minute.',
+    title:
+      'Waiting to go out. Mails leave within a minute, or are tried again for a few hours if the mail provider is down.',
     className: 'text-muted-foreground',
   },
   sent: { label: 'Sent', title: 'Handed to the mail provider.', className: '' },
