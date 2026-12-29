@@ -388,7 +388,9 @@ sentences, read and edited from top to bottom. **Superseded again
 that builds and switches automations on. A wide window shows our own drawn
 canvas (`flow-canvas.tsx`, no canvas library) with the steps to add and the
 settings beside it; phones and narrow windows keep the list. Campaigns run on
-the same engine ([ARCHITECTURE.md](ARCHITECTURE.md) 6.8b), one per lead.
+the same engine ([ARCHITECTURE.md](ARCHITECTURE.md) 6.8b), one per lead. **Tags
+(2026-12-29):** Takib chose tags over the lead's Campaign field, kept simple: a
+tag starts every automation set for it (6.8a), with no one-at-a-time rule.
 Controller ruling (2026-10-31): a
 rescued checkout moved into a closing stage stays unsubmitted and fires
 nothing; if the customer then submits it, it is submitted afresh at Pending

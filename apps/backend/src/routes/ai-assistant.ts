@@ -665,6 +665,7 @@ export function createAiAssistantRoutes(dependencies: AiAssistantRouteDependenci
               wait(cards.stageEffects({ ...scope, leadId, stage })),
             archiveLead: (leadId: string) => wait(cards.archiveLead({ ...scope, leadId })),
             planChoices: (leadType: string) => wait(cards.planChoices({ ...scope, leadType })),
+            tagChoices: () => wait(cards.tagChoices?.(scope) ?? Promise.resolve([])),
           }
         : {}),
       ...(cards && loadCatalog

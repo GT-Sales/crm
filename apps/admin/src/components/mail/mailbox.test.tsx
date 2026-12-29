@@ -7,6 +7,7 @@ import { clearKeptAnswers } from '../../lib/kept-answers';
 import { Mailbox } from './mailbox';
 
 const mocks = vi.hoisted(() => ({
+  listLeadTags: vi.fn(),
   listMailbox: vi.fn(),
   searchMailbox: vi.fn(),
   assistAiMail: vi.fn(),
@@ -21,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('../../lib/api', async (original) => ({
   ...(await original<typeof import('../../lib/api')>()),
+  listLeadTags: mocks.listLeadTags,
   listMailbox: mocks.listMailbox,
   searchMailbox: mocks.searchMailbox,
   assistAiMail: mocks.assistAiMail,
@@ -502,6 +504,27 @@ describe('Mailbox', () => {
       page: 1,
       box: 'replies',
     });
+  });
+
+  it('narrows to a tag, and says so when nobody with it has emails', async () => {
+    mocks.listLeadTags.mockResolvedValue({
+      tags: [{ tag: 'VIP', leads: 1, automations: [] }],
+      requestId: 'req-1',
+    });
+    mocks.listMailbox.mockImplementation(async (_token, _site, query: { tag?: string }) =>
+      query.tag ? page([]) : people(),
+    );
+    render(<Mailbox workspaceSlug="getcanadasim" />);
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Tag' }), {
+      target: { value: 'VIP' },
+    });
+    expect(await screen.findByText('No customer tagged “VIP” has emails here.')).toBeTruthy();
+    expect(mocks.listMailbox).toHaveBeenLastCalledWith('staff-token', WORKSPACE, {
+      page: 1,
+      tag: 'VIP',
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect((await screen.findAllByText('Nadia Khan')).length).toBeGreaterThan(0);
   });
 
   it('offers no search while there is nothing to search', async () => {

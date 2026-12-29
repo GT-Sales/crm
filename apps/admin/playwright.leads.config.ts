@@ -43,6 +43,7 @@ export default defineConfig({
     // Last on purpose (zz-): its leads must not change the counts the others assert.
     'zz-ai-wide-cards.spec.ts',
     'zz-mail.spec.ts',
+    'zz-tags.spec.ts',
   ],
   workers: 1,
   use: { ...basePlaywrightConfig.use, baseURL: `http://127.0.0.1:${ADMIN_PORT}` },

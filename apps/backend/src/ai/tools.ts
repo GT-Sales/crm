@@ -3,12 +3,14 @@ import {
   aiPeriodSchema,
   areValidLeadPropertyFilters,
   isLeadStage,
+  leadTagSchema,
   leadPropertyFilterListSchema,
   leadStageLabel,
   leadTypeCatalog,
   leadTypeLabel,
   taskStatusFilterSchema,
   type AiPeriod,
+  type LeadPropertyFilter,
 } from '@gt-sales/contracts';
 import { tool, type ToolSet } from 'ai';
 import { z } from 'zod';
@@ -123,6 +125,8 @@ export const toolInputSchemas = {
       createdTo: z.iso.date().optional(),
       /** Property filters, checked with the inbox's own validator against this site's catalogue. */
       where: leadPropertyFilterListSchema.max(5).optional(),
+      /** Only leads with this tag, whatever its capitals. */
+      tag: leadTagSchema.optional(),
       page: z.int().min(1).max(5).optional(),
     })
     .strict(),
@@ -441,6 +445,7 @@ export function createAssistantTools(context: ToolContext): AssistantToolset {
         ...(input.where === undefined
           ? {}
           : { propertyFilters: input.where.map((filter) => `${filter.key} ${filter.op}`) }),
+        ...(input.tag === undefined ? {} : { tag: 'provided' }),
       },
     });
     if (!validLeadType(input.leadType)) {
@@ -516,6 +521,11 @@ export function createAssistantTools(context: ToolContext): AssistantToolset {
       }
     }
 
+    // A tag is the lead's own, not a site property: it joins the filters after their check.
+    const where: LeadPropertyFilter[] | undefined =
+      input.tag === undefined
+        ? input.where
+        : [...(input.where ?? []), { key: 'tag', op: 'in', value: [input.tag] }];
     let result;
     try {
       result = await context.reads.findLeads(context.scope, {
@@ -529,7 +539,7 @@ export function createAssistantTools(context: ToolContext): AssistantToolset {
         ...(input.dueBy === undefined ? {} : { dueBy: input.dueBy }),
         ...(input.createdFrom === undefined ? {} : { createdFrom: input.createdFrom }),
         ...(input.createdTo === undefined ? {} : { createdTo: input.createdTo }),
-        ...(input.where === undefined ? {} : { where: input.where }),
+        ...(where === undefined ? {} : { where }),
         ...(catalog === undefined ? {} : { catalog }),
         limit: FIND_LEADS_PAGE_SIZE,
         offset: (page - 1) * FIND_LEADS_PAGE_SIZE,
@@ -554,7 +564,7 @@ export function createAssistantTools(context: ToolContext): AssistantToolset {
       input.dueBy !== undefined ||
       input.createdFrom !== undefined ||
       input.createdTo !== undefined ||
-      input.where !== undefined
+      where !== undefined
     ) {
       // A filtered list gets the inbox link the server builds from the checked
       // filters; what the inbox URL cannot carry is said in the scope text.
@@ -577,7 +587,7 @@ export function createAssistantTools(context: ToolContext): AssistantToolset {
           ...(input.stage === undefined ? {} : { stage: input.stage }),
           ...(assignee === undefined ? {} : { assignee }),
           dueToday,
-          ...(input.where === undefined ? {} : { where: input.where }),
+          ...(where === undefined ? {} : { where }),
         },
         `${context.site.name} · ${result.total} leads${notInLink.length === 0 ? '' : ` · the inbox opens without ${notInLink.join(', ')}`}`,
       );
@@ -1054,7 +1064,7 @@ export function createAssistantTools(context: ToolContext): AssistantToolset {
     }),
     findLeads: tool({
       description:
-        'Search this site’s leads by name, reference number, email or phone, optionally filtered by type, stage, assignee, status (incomplete or submitted), view (active, new = never opened, mine, archived), dueBy (an open follow-up due on or before that day), createdFrom and createdTo (received on or after / on or before these days, YYYY-MM-DD; for "last 30 days" use createdFrom = today minus 30 days) and where (property filters: key, op and value, as getPropertyCatalog lists them). Returns at most 10 minimal records per page with an exact total of every match (use the total to answer "how many", combining any filters such as a city with a date range), and for a filtered list a link to the same leads in the inbox. Never returns contact details.',
+        'Search this site’s leads by name, reference number, email or phone, optionally filtered by type, stage, assignee, status (incomplete or submitted), view (active, new = never opened, mine, archived), dueBy (an open follow-up due on or before that day), createdFrom and createdTo (received on or after / on or before these days, YYYY-MM-DD; for "last 30 days" use createdFrom = today minus 30 days) tag (leads with that tag) and where (property filters: key, op and value, as getPropertyCatalog lists them). Returns at most 10 minimal records per page with an exact total of every match (use the total to answer "how many", combining any filters such as a city with a date range), and for a filtered list a link to the same leads in the inbox. Never returns contact details.',
       inputSchema: toolInputSchemas.findLeads,
       execute: async (input) => run('findLeads', input),
     }),

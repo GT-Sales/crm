@@ -11,6 +11,7 @@ import {
   type CampaignRefusal,
   type CampaignSettingsResponse,
   type LeadCampaignResponse,
+  type LeadTagsResponse,
 } from '@gt-sales/contracts';
 import { z } from 'zod';
 
@@ -149,6 +150,11 @@ export function createCampaignRoutes(dependencies: CampaignRouteDependencies): R
     res.status(200).json(answer);
   }
 
+  route('get', '/lead-tags', 'workspace.read', nothing, async (req, res, { scope }) => {
+    const answer: LeadTagsResponse = { tags: await store.tags(scope), requestId: req.id };
+    res.status(200).json(answer);
+  });
+
   route('get', '/leads/:leadId/campaign', 'workspace.read', nothing, async (req, res, caller) => {
     const leadId = z.uuid().safeParse(req.params['leadId']);
     if (!leadId.success) return noLead(req, res);
@@ -163,7 +169,7 @@ export function createCampaignRoutes(dependencies: CampaignRouteDependencies): R
     async (req, res, caller, body) => {
       const leadId = z.uuid().safeParse(req.params['leadId']);
       if (!leadId.success) return noLead(req, res);
-      const outcome = await store.pick(caller.scope, leadId.data, body.campaign);
+      const outcome = await store.pick(caller.scope, leadId.data, body.campaign, body.from);
       if (outcome.status === 'not_found') return noLead(req, res);
       if (outcome.status === 'refused') return refused(req, res, outcome.why);
       await sendLeadCampaign(req, res, caller, leadId.data);

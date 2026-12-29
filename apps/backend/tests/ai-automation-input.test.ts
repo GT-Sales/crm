@@ -100,6 +100,30 @@ describe('model automation proposal normalization', () => {
       condition: { match: 'all', items: [{ kind: 'assignee', op: 'is', actorId: ME }] },
     });
   });
+  it('takes a tag as the start and as a step', () => {
+    const result = normalizeAutomationProposal(
+      {
+        draft: {
+          name: 'Call back',
+          definition: {
+            trigger: { kind: 'tag_added', leadTypes: ['internet'], tag: 'Call back' },
+            steps: [{ kind: 'update_lead', change: { kind: 'remove_tag', tag: 'New here' } }],
+          },
+        },
+      },
+      ME,
+      members,
+    );
+    expect(result.draft.definition.trigger).toEqual({
+      kind: 'tag_added',
+      leadTypes: ['internet'],
+      tag: 'Call back',
+      when: null,
+    });
+    expect(result.draft.definition.steps[0]).toMatchObject({
+      change: { kind: 'remove_tag', tag: 'New here' },
+    });
+  });
   it('asks for a choice when an assignee condition names nobody on the site', () => {
     expect(() =>
       normalizeAutomationProposal(

@@ -4,6 +4,7 @@ import { isoDateTimeSchema, pageInfoSchema, requestIdSchema } from './common';
 import { automationKeySchema } from './automation-keys';
 import { emailTemplateKeySchema } from './customer-email';
 import { leadTypeSchema } from './leads';
+import { leadTagSchema } from './lead-tags';
 import { LEAD_MAIL_TEXT_MAX, leadMailStatusSchema } from './lead-work';
 
 /**
@@ -27,6 +28,8 @@ export const mailboxQuerySchema = z
     page: z.coerce.number().int().positive().max(1000).optional(),
     /** Absent: every conversation. Ignored with a lead. */
     box: mailboxBoxSchema.optional(),
+    /** Only customers whose lead has this tag. Ignored with a lead. */
+    tag: leadTagSchema.optional(),
     /**
      * With a lead: every mail to that lead's customer, newest first. Without:
      * one row per customer, their latest mail: the customers whose reply is
@@ -46,6 +49,7 @@ export const searchMailboxRequestSchema = z
     q: z.string().trim().min(1).max(100),
     page: z.int().positive().max(1000).optional(),
     box: mailboxBoxSchema.optional(),
+    tag: leadTagSchema.optional(),
   })
   .strict();
 export type SearchMailboxRequest = z.infer<typeof searchMailboxRequestSchema>;

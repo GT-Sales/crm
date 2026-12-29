@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { isoDateTimeSchema, pageInfoSchema, requestIdSchema } from './common';
 import { isCalendarDate } from './lead-fields';
+import { LEAD_TAG_MAX_LENGTH } from './lead-tags';
 import {
   LEAD_PROPERTY_OPERATORS,
   filterableLeadProperties,
@@ -262,13 +263,15 @@ export function areValidLeadPropertyFilters(
 
 /**
  * What a list's `where` may also name beside the site's properties: the
- * lead's own source (its `source` label, exactly) and when it was received.
+ * lead's own source (its `source` label, exactly), when it was received and
+ * its tags (any of those given, whatever their capitals).
  * No property has these keys. Only the inbox's reads take them (list, board,
  * export, saved views); a flow's conditions and the dashboard do not.
  */
 export const LEAD_OWN_FILTER_OPERATORS = {
   source: ['in'],
   createdAt: ['eq', 'gte', 'lte'],
+  tag: ['in'],
 } as const satisfies Record<string, readonly LeadPropertyOperator[]>;
 export type LeadOwnFilterKey = keyof typeof LEAD_OWN_FILTER_OPERATORS;
 
@@ -294,7 +297,7 @@ export function isValidLeadListFilter(
   if (!isLeadOwnFilterKey(filter.key)) return isValidLeadPropertyFilter(filter, leadType, catalog);
   const operators: readonly LeadPropertyOperator[] = LEAD_OWN_FILTER_OPERATORS[filter.key];
   if (!operators.includes(filter.op)) return false;
-  return filter.key === 'source'
+  return filter.key === 'source' || filter.key === 'tag'
     ? Array.isArray(filter.value) && filter.value.length > 0
     : leadReceivedDaySchema.safeParse(filter.value).success;
 }
@@ -443,6 +446,8 @@ export const leadListItemSchema = z.object({
   assignedActorId: z.uuid().nullable(),
   externalRef: leadExternalRefSchema.nullable(),
   source: z.string().min(1).max(160),
+  /** In the order they were added. */
+  tags: z.array(z.string().min(1).max(LEAD_TAG_MAX_LENGTH)).optional(),
   attribution: attributionSchema,
   consentVersion: z.string().max(64).nullable(),
   openTaskCount: z.int().nonnegative(),

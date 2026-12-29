@@ -24,6 +24,7 @@ import { runAutomationTick } from '../src/automations/tick.js';
 import { DatabaseInboundReplyStore } from '../src/email/inbound.js';
 import { customerEmailEnvironmentFromEnv } from '../src/email/senders.js';
 import { DatabaseEmailStore } from '../src/email/store.js';
+import { DatabaseLeadStore } from '../src/leads/store.js';
 import { DatabaseLeadWorkStore } from '../src/leads/work-store.js';
 import { loadPropertyRows } from '../src/properties/catalog.js';
 import { disposableTestDatabaseUrl, flowKey, insertActiveFlow } from './support/flows.js';
@@ -46,6 +47,9 @@ const REMINDER = flowKey('8801', 7);
 const ANSWERED = flowKey('8801', 8);
 const PATIENT = flowKey('8801', 9);
 const EXPRESS = flowKey('8801', 10);
+const TAG_SERIES = flowKey('8801', 31);
+const TAG_OFFER = flowKey('8801', 32);
+const TAG_CHAIN = flowKey('8801', 33);
 const onlyIn = (stage: string) => ({
   match: 'all',
   items: [{ kind: 'stage', op: 'in', stages: [stage] }],
@@ -230,11 +234,10 @@ databaseTest('campaigns', () => {
       buildPropertyCatalog(await loadPropertyRows(tx, 'lead'), 'lead', { plans: [] }),
     );
 
-    await addFlow(
-      NO_ANSWER,
-      'No answer',
-      noAnswerCampaign({ leadTypes: ['internet'], stage: 'qualified' }),
-    );
+    await addFlow(NO_ANSWER, 'No answer', {
+      ...noAnswerCampaign({ leadTypes: ['internet'] }),
+      trigger: pickedIn('qualified'),
+    });
     await addFlow(
       UNTIL_INSTALLED,
       'Until installed',
@@ -313,6 +316,41 @@ databaseTest('campaigns', () => {
       steps: [
         { id: 's_for', kind: 'wait_for', keys: ['custom_delivery_date'], maxDays: 5 },
         written('s_then', 'After the wait'),
+      ],
+    });
+    const onTag = (tag: string) => ({
+      kind: 'tag_added',
+      leadTypes: ['internet'],
+      tag,
+      when: null,
+    });
+    await addFlow(TAG_SERIES, 'Tag series', {
+      schemaVersion: 1,
+      trigger: onTag('Call back'),
+      campaign: { ...RULES, stopOnStatusChange: false },
+      steps: [
+        written('s_first', 'First from the tag'),
+        { id: 's_day', kind: 'wait', for: { amount: 1, unit: 'days' } },
+        written('s_next', 'Second from the tag'),
+      ],
+    });
+    await addFlow(TAG_OFFER, 'Tag offer', {
+      schemaVersion: 1,
+      trigger: onTag('call BACK'),
+      campaign: RULES,
+      steps: [
+        written('s_offer', 'Offer from the tag'),
+        { id: 's_day', kind: 'wait', for: { amount: 1, unit: 'days' } },
+        written('s_more', 'More from the offer'),
+      ],
+    });
+    // Its own steps change tags: one starts nothing, one would start itself again.
+    await addFlow(TAG_CHAIN, 'Tag chain', {
+      schemaVersion: 1,
+      trigger: onTag('Loop'),
+      steps: [
+        { id: 's_off', kind: 'update_lead', change: { kind: 'remove_tag', tag: 'Loop' } },
+        { id: 's_on', kind: 'update_lead', change: { kind: 'add_tag', tag: 'Loop' } },
       ],
     });
   });
@@ -1235,5 +1273,153 @@ databaseTest('campaigns', () => {
     expect(await subjects(leadId)).toEqual(['Unlimited internet for $48/month']);
     expect(effects).not.toContain('It sends the customer no email.');
     expect(effects.join(' ')).toContain('another campaign, which may then email the customer');
+  });
+
+  describe('tags', () => {
+    const tagsOf = async (leadId: string) =>
+      (await admin<{ tags: string[] }[]>`select tags from app.leads where id = ${leadId}`)[0]?.tags;
+
+    it('keeps each tag once, in its first spelling, and writes one line of history', async () => {
+      const leadId = await insertLead();
+      await update(leadId, { addTags: ['VIP', 'Moving'] });
+      await update(leadId, { addTags: ['vip'], removeTags: ['MOVING'] });
+      await update(leadId, { addTags: ['Vip'] });
+      expect(await tagsOf(leadId)).toEqual(['VIP']);
+      const history = await admin<{ data: unknown }[]>`
+        select data from app.lead_activities
+        where lead_id = ${leadId} and data ->> 'event' = 'tags_changed' order by created_at
+      `;
+      expect(history.map((row) => row.data)).toEqual([
+        { event: 'tags_changed', tagsAdded: ['VIP', 'Moving'] },
+        { event: 'tags_changed', tagsRemoved: ['Moving'] },
+      ]);
+    });
+
+    it('refuses more tags than a lead may have', async () => {
+      const leadId = await insertLead();
+      await update(leadId, { addTags: Array.from({ length: 20 }, (_, n) => `Tag ${n}`) });
+      const outcome = await work.updateLead({ ...scope(), leadId, catalog, addTags: ['Extra'] });
+      expect(outcome).toMatchObject({ status: 'invalid_field', field: 'tags' });
+      expect(await tagsOf(leadId)).toHaveLength(20);
+    });
+
+    it('runs every automation set for the tag, beside a campaign that already runs', async () => {
+      const leadId = await insertLead();
+      await pick(leadId, NO_ANSWER);
+      await update(leadId, { addTags: ['Call back'] });
+      const open = (await place(leadId)).filter((row) => row.status === 'active');
+      expect(open.map((row) => row.key).sort()).toEqual([NO_ANSWER, TAG_SERIES, TAG_OFFER].sort());
+      expect(await subjects(leadId)).toEqual(
+        expect.arrayContaining(['First from the tag', 'Offer from the tag']),
+      );
+      const shown = await campaigns.ofLead(scope(), leadId, { includeLeadNames: true });
+      expect(shown?.running).toHaveLength(3);
+      // Taken out of one, the others go on; "Stop these emails" ends them all.
+      await campaigns.pick(scope(), leadId, null, automationKeySchema.parse(TAG_OFFER));
+      const left = (await place(leadId)).filter((row) => row.status === 'active');
+      expect(left.map((row) => row.key).sort()).toEqual([NO_ANSWER, TAG_SERIES].sort());
+      await pick(leadId, null);
+      expect((await place(leadId)).filter((row) => row.status === 'active')).toEqual([]);
+    });
+
+    it('stops what the tag started when it comes off, and starts again when it is back', async () => {
+      const leadId = await insertLead();
+      await update(leadId, { addTags: ['Call back'] });
+      await update(leadId, { removeTags: ['call back'] });
+      expect(await place(leadId)).toEqual(
+        expect.arrayContaining([
+          { key: TAG_SERIES, status: 'stopped', reason: 'removed_by_staff' },
+          { key: TAG_OFFER, status: 'stopped', reason: 'removed_by_staff' },
+        ]),
+      );
+      await tick(Date.now() + 5 * DAY);
+      expect(await subjects(leadId)).not.toContain('Second from the tag');
+      await update(leadId, { addTags: ['Call back'] });
+      expect((await place(leadId)).filter((row) => row.status === 'active')).toHaveLength(2);
+    });
+
+    it('a tag that is already there, or an unfinished form, starts nothing', async () => {
+      const leadId = await insertLead();
+      await update(leadId, { addTags: ['Call back'] });
+      await update(leadId, { addTags: ['CALL BACK'] });
+      expect(await place(leadId)).toHaveLength(2);
+      const unfinished = await insertLead();
+      await admin`update app.leads set status = 'incomplete', stage = 'incomplete' where id = ${unfinished}`;
+      await update(unfinished, { addTags: ['Call back'] });
+      expect(await tagsOf(unfinished)).toEqual(['Call back']);
+      expect(await place(unfinished)).toEqual([]);
+    });
+
+    it('does not run in circles when a flow adds its own tag', async () => {
+      const leadId = await insertLead();
+      await update(leadId, { addTags: ['Loop'] });
+      await tick(Date.now() + 60_000);
+      const [runs] = await admin<{ count: number }[]>`
+        select count(*)::int as count from app.automation_runs where lead_id = ${leadId}
+      `;
+      expect(runs?.count).toBeGreaterThan(0);
+      expect(runs?.count).toBeLessThanOrEqual(4);
+    });
+
+    it('lists the tags in use with what each one starts', async () => {
+      const leadId = await insertLead();
+      await update(leadId, { addTags: ['Listed'] });
+      const tags = await campaigns.tags(scope());
+      expect(tags.find((entry) => entry.tag === 'Listed')).toEqual({
+        tag: 'Listed',
+        leads: 1,
+        automations: [],
+      });
+      const callBack = tags.filter((entry) => entry.tag.toLowerCase() === 'call back');
+      expect(callBack).toHaveLength(1);
+      expect([...(callBack[0]?.automations ?? [])].sort()).toEqual(['Tag offer', 'Tag series']);
+      expect(tags.some((entry) => entry.tag === 'Loop')).toBe(true);
+    });
+
+    it('finds leads by any of the tags, whatever their capitals', async () => {
+      const [one, two, other] = [await insertLead(), await insertLead(), await insertLead()];
+      await update(one, { addTags: ['Findable'] });
+      await update(two, { addTags: ['Also findable'] });
+      await update(other, { addTags: ['Not this'] });
+      const found = await new DatabaseLeadStore(database).listLeads({
+        workspaceId: SITE,
+        actorId: STAFF,
+        leadType: 'internet',
+        where: [{ key: 'tag', op: 'in', value: ['FINDABLE', 'also findable'] }],
+        catalog,
+      });
+      expect(found.leads.map((lead) => lead.id).sort()).toEqual([one, two].sort());
+      expect(found.leads.find((lead) => lead.id === one)?.tags).toEqual(['Findable']);
+    });
+
+    it('the AI card shows the tags and names what they start and stop', async () => {
+      const { DatabaseAiCardStore } = await import('../src/ai/card-store.js');
+      const { sideEffectsDigest } = await import('../src/ai/card-safeguards.js');
+      const cards = new DatabaseAiCardStore(database, environment);
+      const leadId = await insertLead();
+      await update(leadId, { addTags: ['VIP'] });
+      const input = { ...scope(), leadId, catalog, changes: { addTags: ['Call back'] } };
+      const preview = await cards.previewLeadEdit(input);
+      if (preview.status !== 'ready') throw new Error(preview.status);
+      expect(preview.context.rows).toEqual([
+        { key: 'tags', label: 'Tags', before: 'VIP', after: 'VIP, Call back' },
+      ]);
+      expect(preview.sideEffects).toHaveLength(2);
+      expect(preview.sideEffects.join(' ')).toMatch(/“Tag series”/);
+      expect(preview.sideEffects.join(' ')).toMatch(/“Tag offer”/);
+      const done = await cards.confirmLeadEdit({
+        ...input,
+        creationId: randomUUID(),
+        version: preview.version,
+        sideEffects: sideEffectsDigest(preview.sideEffects),
+      });
+      expect(done.status).toBe('saved');
+      expect(await tagsOf(leadId)).toEqual(['VIP', 'Call back']);
+
+      const off = await cards.previewLeadEdit({ ...input, changes: { removeTags: ['Call back'] } });
+      if (off.status !== 'ready') throw new Error(off.status);
+      expect(off.sideEffects.join(' ')).toMatch(/Stops “Tag (series|offer)”/);
+      expect(off.sideEffects).toHaveLength(2);
+    });
   });
 });

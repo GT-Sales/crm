@@ -42,6 +42,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('../../lib/shallow-url', () => ({ replaceAddress: navigation.replace }));
 
 const mocks = vi.hoisted(() => ({
+  listLeadTags: vi.fn(),
   getLeadsSummary: vi.fn(),
   getStaffLeads: vi.fn(),
   getLeadBoard: vi.fn(),
@@ -504,6 +505,23 @@ describe('LeadsInbox', () => {
       'staff-token',
       WORKSPACE,
       expect.objectContaining({ view: 'archived' }),
+    );
+  });
+
+  it('filters by a tag from the menu', async () => {
+    mocks.listLeadTags.mockResolvedValue({
+      tags: [{ tag: 'No answer', leads: 2, automations: [] }],
+      requestId: 'req-1',
+    });
+    render(<LeadsInbox workspaceSlug="canadawide" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Filters' }));
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Tag' }), {
+      target: { value: 'No answer' },
+    });
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalled());
+    const address = String(navigation.replace.mock.lastCall?.[0]);
+    expect(new URL(address, 'https://crm.test').searchParams.get('where')).toBe(
+      JSON.stringify([{ key: 'tag', op: 'in', value: ['No answer'] }]),
     );
   });
 
@@ -2410,6 +2428,27 @@ describe('LeadsInbox export', () => {
     expect(screen.getByText('Archived 2 leads.')).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Selected leads' })).toBeNull();
     await waitFor(() => expect(mocks.getStaffLeads.mock.calls.length).toBeGreaterThan(listsBefore));
+  });
+
+  it('adds one tag to every ticked lead', async () => {
+    mocks.listLeadTags.mockResolvedValue({
+      tags: [{ tag: 'No answer', leads: 2, automations: ['Follow up'] }],
+      requestId: 'req-1',
+    });
+    mocks.updateStaffLead.mockResolvedValue({});
+    render(<LeadsInbox workspaceSlug="canadawide" />);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select Avery Example' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Blake Example' }));
+    const bar = screen.getByRole('group', { name: 'Selected leads' });
+    fireEvent.click(within(bar).getByRole('button', { name: 'Add tag' }));
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('option', { name: /No answer/ }));
+    });
+    expect(mocks.updateStaffLead.mock.calls.map((call) => [call[2], call[3]])).toEqual([
+      [LEAD_1, { addTags: ['No answer'] }],
+      [LEAD_2, { addTags: ['No answer'] }],
+    ]);
+    expect(await screen.findByText('Added “No answer” to 2 leads.')).toBeTruthy();
   });
 
   it('says how many could not be archived', async () => {

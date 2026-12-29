@@ -242,11 +242,23 @@ export const CRM_GUIDE_TOPICS: readonly CrmGuideTopic[] = [
     summary: 'Campaigns: email series for leads, adding leads, stopping, templates, sending hours',
     body: text(
       'Automations → Campaigns lists each email series with how many leads are in it, finished, replied and stopped.',
-      'A lead is in one campaign at a time. Put one lead in with the "Campaign" field on its page; choosing another campaign moves it, choosing none stops it.',
+      'Put one lead in by adding the campaign’s tag on the lead (see the tags topic). "Stop these emails" on the lead ends them.',
       'Add many leads: open the campaign’s "Add leads", choose who, and how many start a day.',
       'A campaign stops for a lead by its own rules (a reply, a status change) and always when the customer unsubscribes.',
       'Templates: ready-made campaigns to start from. Settings: the time zone, the hours emails may go out and the most emails one customer gets a day.',
       'Changing a live campaign makes a draft; leads already in it finish on the version they started with.',
+    ),
+  },
+  {
+    id: 'tags',
+    summary: 'Tags on leads: adding, removing, filtering, and starting automations with a tag',
+    body: text(
+      'A lead can have up to 20 tags, for example "No answer" or "VIP". Changing them needs a role that manages leads.',
+      '1. Open the lead. Beside Tags press "Add tag", then pick one or type a new one. The x on a tag removes it.',
+      '2. Many leads at once: tick them in the Leads table and press "Add tag" (up to 100).',
+      '3. Every automation or campaign that is on and starts with that tag then runs. Removing the tag stops a campaign it started.',
+      'Set it up: in an automation choose "A lead gets a tag" as the start. The step "Update the lead" can also add or remove a tag.',
+      'Find leads: Leads → Filters → Tag. In Mail, choose a tag beside All, Replies and Not delivered.',
     ),
   },
   {
@@ -342,7 +354,7 @@ export const CRM_GUIDE_TOPICS: readonly CrmGuideTopic[] = [
     body: text(
       'Open it with "Ask AI" in the top bar. With a lead open it knows which lead you mean.',
       'It reads only what you can see: leads, timelines, orders, tasks, plans, analytics, mail and job statuses, the team, automations, your permissions. Contact details, documents and mail text never go to the AI provider.',
-      'For people who manage leads it prepares cards: a note; a task for anyone on the team; a change to a task’s stage, title, due date or assignee; an email you write, or a site template it fills in; a stage move; plan, quantity, payment, form and custom fields; archiving or restoring one lead. Each card shows the change and what else happens. Nothing is saved until you press "Confirm" ("Send" for mail). A card naming other customers needs your tick first.',
+      'For people who manage leads it prepares cards: a note; a task for anyone on the team; a change to a task’s stage, title, due date or assignee; an email you write, or a site template it fills in; a stage move; plan, quantity, payment, form and custom fields; tags; archiving or restoring one lead. Each card shows the change and what else happens. Nothing is saved until you press "Confirm" ("Send" for mail). A card naming other customers needs your tick first.',
       'With the Integrations permission (the owner has it) it can make or change an automation or a campaign, emails included ("Save"), and switch one on or off ("Confirm").',
       'It cannot override documents, change a customer’s email, export, delete, invite or remove people, change roles, reveal sealed values or show contact details; use the page. Each member has a daily limit on changes and emails made with it.',
     ),

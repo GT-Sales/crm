@@ -1692,6 +1692,12 @@ databaseTest('DatabaseLeadWorkStore', () => {
       expect(row).toMatchObject({ subject: 'Fwd: About your order', mails: 4 });
       expect(found.counts?.all).toBe(found.total);
     }
+    // By a tag of the lead, whatever its capitals.
+    await admin`update app.leads set tags = '{"Mail tag"}' where id = ${leadId}`;
+    const tagged = await mailPage({ tag: 'MAIL TAG' });
+    expect(tagged.items.map((item) => item.lead.id)).toEqual([leadId]);
+    expect(tagged.counts?.all).toBe(1);
+    expect((await mailPage({ tag: 'Mail' })).total).toBe(0);
     // The search's own wildcards are plain characters.
     expect((await mailPage({ search: 'mail%person' })).total).toBe(0);
 

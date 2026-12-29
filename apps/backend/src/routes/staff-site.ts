@@ -592,6 +592,7 @@ export function createStaffSiteRoutes(context: StaffRouteContext): Router {
               view: {
                 ...(query.box ? { box: query.box } : {}),
                 ...(query.search ? { search: query.search } : {}),
+                ...(query.tag ? { tag: query.tag } : {}),
               },
             },
       );

@@ -185,6 +185,12 @@ describe('GET /workspaces/:id/mail', () => {
     expect(list.mock.calls[0]?.[1]).toEqual({ page: 1, view: { box: 'problems' } });
     expect((await get(mailUrl('?box=spam'))).status).toBe(400);
   });
+
+  it('narrows to a tag, and refuses one that cannot be a tag', async () => {
+    expect((await get(mailUrl('?tag=No%20answer'))).status).toBe(200);
+    expect(list.mock.calls[0]?.[1]).toEqual({ page: 1, view: { tag: 'No answer' } });
+    expect((await get(mailUrl('?tag=a%2Cb'))).status).toBe(400);
+  });
 });
 
 describe('POST /workspaces/:id/mail/search', () => {

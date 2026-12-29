@@ -2,6 +2,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import {
   DEFAULT_LEAD_ORDER,
   isLeadOwnFilterKey,
+  leadTagKey,
   leadReceivedDaySchema,
   normalizeLeadView,
   parseLeadSort,
@@ -289,8 +290,22 @@ export function propertyFilterCondition(filter: LeadPropertyFilter, property: Si
     : jsonFilterCondition(filter, property);
 }
 
-/** A filter on the lead's own source or received day (`isValidLeadListFilter`); anything else matches nothing. */
+/** Whether lead `l` has any of the tags, whatever their capitals. */
+export function taggedWith(tags: readonly string[]): SQL {
+  if (tags.length === 0) return sql`false`;
+  return sql`exists (select 1 from unnest(l.tags) as tag where lower(tag) in (${sql.join(
+    tags.map((tag) => sql`${leadTagKey(tag)}`),
+    sql`, `,
+  )}))`;
+}
+
+/** A filter on the lead's own source, tags or received day (`isValidLeadListFilter`); anything else matches nothing. */
 function ownFilterCondition(filter: LeadPropertyFilter): SQL {
+  if (filter.key === 'tag') {
+    return filter.op === 'in' && Array.isArray(filter.value)
+      ? taggedWith(filter.value)
+      : sql`false`;
+  }
   if (filter.key === 'source') {
     if (filter.op !== 'in' || !Array.isArray(filter.value)) return sql`false`;
     return sql`${sourceLabelSql(sql`l.attribution`)} in (${sql.join(

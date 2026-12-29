@@ -50,6 +50,7 @@ import {
   type MailboxResponse,
   type SearchMailboxRequest,
 } from './mailbox';
+import { leadTagsResponseSchema, type LeadTagsResponse } from './lead-tags';
 import {
   webAnalyticsResponseSchema,
   type WebAnalyticsQuery,
@@ -993,6 +994,7 @@ export interface BackendClient {
       key: string,
       body: CampaignAudienceRequest,
     ): Promise<CampaignAudienceResponse>;
+    listLeadTags(workspaceId: string): Promise<LeadTagsResponse>;
     getLeadCampaign(workspaceId: string, leadId: string): Promise<LeadCampaignResponse>;
     pickLeadCampaign(
       workspaceId: string,
@@ -1985,7 +1987,7 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
         call({
           method: 'GET',
           path: `/api/v1/staff/workspaces/${encode(workspaceId)}/mail`,
-          query: { page: query?.page, box: query?.box, leadId: query?.leadId },
+          query: { page: query?.page, box: query?.box, tag: query?.tag, leadId: query?.leadId },
           responseSchema: mailboxResponseSchema,
         }),
       searchMailbox: (workspaceId, body) =>
@@ -2272,6 +2274,12 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           path: `/api/v1/staff/workspaces/${encode(workspaceId)}/campaigns/${encode(key)}/audience`,
           body: campaignAudienceRequestSchema.parse(body),
           responseSchema: campaignAudienceResponseSchema,
+        }),
+      listLeadTags: (workspaceId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/lead-tags`,
+          responseSchema: leadTagsResponseSchema,
         }),
       getLeadCampaign: (workspaceId, leadId) =>
         call({

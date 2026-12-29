@@ -412,6 +412,7 @@ export class DatabaseAiReadService implements AiReadService {
             created_at: lead.createdAt,
             updated_at: lead.updatedAt,
             deleted_at: lead.deletedAt,
+            tags: lead.tags,
           }),
         ),
         total: page.total,
@@ -433,7 +434,7 @@ export class DatabaseAiReadService implements AiReadService {
         select
           l.id, l.lead_type, l.stage, l.status, l.external_ref, l.full_name,
           m.display_name as assignee_name,
-          l.created_at, l.updated_at, l.deleted_at,
+          l.created_at, l.updated_at, l.deleted_at, l.tags,
           jsonb_strip_nulls(jsonb_build_object(
             'planName', l.order_details -> 'plan' -> 'name',
             'quantity', l.order_details -> 'quantity',
