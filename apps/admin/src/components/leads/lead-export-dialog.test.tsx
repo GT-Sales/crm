@@ -476,7 +476,8 @@ describe('LeadExportDialog', () => {
     });
     show({ leadType: undefined, leadTypes: ['sim_order', 'internet'] });
     // Across types the form answers of every type are offered, each once.
-    expect(box('City')).toBeTruthy();
+    // Two are named City: the address's and the page the visitor landed on.
+    expect(screen.getAllByRole('checkbox', { name: 'City' })).toHaveLength(2);
     expect(
       screen.getByText('Each lead type gets its own sheet, with the fields it has.'),
     ).toBeTruthy();

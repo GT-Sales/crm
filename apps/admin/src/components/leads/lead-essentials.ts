@@ -2,12 +2,14 @@ import { formatPropertyValue, type PropertyCatalog, type SiteProperty } from '@g
 
 /**
  * The form answers staff read on almost every lead, lifted out of the closed
- * "Request" dropdown: the date of birth and the address. They stay in Request
+ * "Request" dropdown: the plan, the date of birth and the address. They stay in Request
  * too, where the whole form reads as it was sent and where edits are made.
  * Only what the site's catalogue shows for the type: a property the site hid
  * is not brought back here, and its own label is used.
  */
 export interface LeadEssentials {
+  /** The plan as the form names it. */
+  plan?: { label: string; value: string };
   dateOfBirth?: { label: string; value: string };
   /** Street on the first line, city and postal code on the second. */
   serviceAddress?: { lines: readonly string[] };
@@ -45,8 +47,10 @@ export function leadEssentials(
       .join(', '),
   ].filter((line) => line !== '');
   const dateOfBirth = read('dateOfBirth');
+  const plan = read('planLabel');
 
   return {
+    ...(plan ? { plan } : {}),
     ...(dateOfBirth ? { dateOfBirth } : {}),
     ...(lines.length > 0 ? { serviceAddress: { lines } } : {}),
     places: PLACE_KEYS.flatMap((key) => {
