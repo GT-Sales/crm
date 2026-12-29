@@ -240,6 +240,7 @@ export interface ListedLead {
 /** The rows a lead's Home had, by name and never by value. */
 interface HomeRows {
   dateOfBirth: string | undefined;
+  plan: boolean;
   serviceAddress: boolean;
   places: readonly { key: string; label: string }[];
   order: boolean;
@@ -249,11 +250,20 @@ interface HomeRows {
 /** What a lead not read yet is expected to have, until one of its type has been seen. */
 const USUAL_ROWS: HomeRows = {
   dateOfBirth: undefined,
+  plan: false,
   serviceAddress: true,
   places: [],
   order: true,
   campaign: false,
 };
+
+/** The plan's name: the order's, else the site's plan, else what the form says. */
+function planOf(
+  lead: GetWorkspaceLeadResponse['lead'],
+  essentials: ReturnType<typeof leadEssentials>,
+): string | undefined {
+  return lead.order?.plan?.name ?? lead.planName ?? essentials.plan?.value;
+}
 
 /** The record as far as the list tells it; the rest waits for the lead itself. */
 function listedRecord({ lead, access }: ListedLead): GetWorkspaceLeadResponse {
@@ -440,6 +450,7 @@ function LeadRecordContent({
     const seen = leadEssentials(loadedLead.leadType, loadedLead.form?.payload ?? {}, catalog);
     onRows(loadedLead.leadType, {
       dateOfBirth: seen.dateOfBirth?.label,
+      plan: planOf(loadedLead, seen) !== undefined,
       serviceAddress: seen.serviceAddress !== undefined,
       places: seen.places.map(({ key, label }) => ({ key, label })),
       order: loadedLead.order !== undefined,
@@ -834,7 +845,9 @@ function LeadRecordContent({
   const essentials = leadEssentials(lead.leadType, payload, catalog);
   // The order's plan, else the site's plan the form matches (as the leads table names it),
   // else the plan as the form sent it.
-  const planName = lead.order?.plan?.name ?? lead.planName ?? essentials.plan?.value;
+  const planName = planOf(lead, essentials);
+  // A row may leave out a plan that only the form names.
+  const planExpected = pending && expected.plan;
   const nextTask = tasks
     .filter((task) => isActiveTaskStatus(task.status) && task.dueAt !== null)
     .sort((a, b) => (a.dueAt ?? '').localeCompare(b.dueAt ?? ''))[0];
@@ -1270,12 +1283,13 @@ function LeadRecordContent({
     : essentials.places;
   const addressExpected = pending && expected.serviceAddress;
   const serviceSection =
-    access.contacts && (planName || serviceAddress || addressExpected || places.length > 0) ? (
+    access.contacts &&
+    (planName || planExpected || serviceAddress || addressExpected || places.length > 0) ? (
       <RecordSection title="Service details">
         <dl>
-          {planName ? (
+          {planName || planExpected ? (
             <RecordRow icon={PackageIcon} label="Plan">
-              {planName}
+              {planName ?? <ValueSkeleton className="w-24" />}
             </RecordRow>
           ) : null}
           {serviceAddress ? (

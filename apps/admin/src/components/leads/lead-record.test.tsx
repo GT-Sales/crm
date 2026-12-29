@@ -2333,6 +2333,7 @@ describe('KeyFacts', () => {
 
 describe('LeadPanelRecord', () => {
   const NEXT = '90000000-0000-4000-8000-000000000009';
+  const UNPLANNED = '90000000-0000-4000-8000-000000000008';
   const { form: _form, ...row } = lead;
   const listed: Record<string, ListedLead> = {
     [LEAD]: { lead: { ...row, planName: '1Gbps' }, access: { contacts: true, manage: true } },
@@ -2345,6 +2346,10 @@ describe('LeadPanelRecord', () => {
       },
       access: { contacts: true, manage: true },
     },
+  };
+  listed[UNPLANNED] = {
+    lead: { ...row, id: UNPLANNED, planName: null },
+    access: { contacts: true, manage: true },
   };
   function Panel({ leadId }: { leadId: string }) {
     const workspace = useLeadWorkspace('canadawide');
@@ -2425,6 +2430,12 @@ describe('LeadPanelRecord', () => {
     expect(parts()).toEqual(before);
     for (const old of ['Avery Example', 'Jan 31, 1990', '12 Example Street', 'alberta', '1Gbps'])
       expect(screen.queryByText(old)).toBeNull();
+
+    // A row that does not name the plan still leaves its place: only the form may say it.
+    view.rerender(<Panel leadId={UNPLANNED} />);
+    expect(loading()).toBeTruthy();
+    expect(parts()).toEqual(before);
+    view.rerender(<Panel leadId={NEXT} />);
 
     // A tab chosen on one lead is the tab of the next.
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Notes' }), { button: 0 });
