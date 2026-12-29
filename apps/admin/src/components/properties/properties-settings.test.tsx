@@ -129,7 +129,8 @@ describe('PropertiesSettings properties', () => {
     await screen.findByRole('list', { name: 'Built-in properties' });
     expect(mocks.getPropertyModel).toHaveBeenCalledWith('staff-token', WORKSPACE);
 
-    const cityRow = within(builtins()).getByText('City').closest('li');
+    // The address's City comes first; the landing city is named City too.
+    const cityRow = within(builtins()).getAllByText('City')[0]?.closest('li');
     expect(cityRow?.textContent).toContain('Hidden');
 
     const rows = within(customs()).getAllByRole('listitem');

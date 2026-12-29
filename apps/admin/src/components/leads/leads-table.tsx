@@ -546,7 +546,7 @@ export function LeadsTable({
   }
 
   return (
-    <div className="@container/lead-table flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
+    <div className="@container/lead-table flex min-w-0 grow flex-col overflow-hidden rounded-xl border bg-card">
       {initialLoading ? (
         <span role="status" aria-label="Loading leads…" className="sr-only">
           Loading leads…
@@ -586,7 +586,11 @@ export function LeadsTable({
         role="region"
         aria-label="Lead table"
         tabIndex={0}
-        className="max-h-[max(16rem,calc(100dvh-18rem-var(--crm-preview-height,0px)))] overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        // The rows ask for 16rem and grow into what the window has left, whatever is above
+        // and below them. The page scrolls only when a short window has less than that.
+        // `relative` keeps each row's screen-reader text ("New") inside: placed from the page,
+        // it made the page itself scroll as far as the last such row.
+        className="relative min-h-64 grow basis-0 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         <table
           className="w-full border-separate border-spacing-0 text-[13px] md:min-w-[760px]"

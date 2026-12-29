@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   createJobHandlerRegistry,
+  EMAIL_OUTAGE_WAITS_MIN,
   OutboxRunner,
   outboxJobTypes,
   sendRenderedCustomerEmail,
@@ -240,7 +241,7 @@ describe('lead_customer_email', () => {
 
   it('reports a provider that could not confirm as uncertain', async () => {
     const handlers = createJobHandlerRegistry({
-      email: { send: async () => ({ status: 'uncertain', errorCode: 'resend_http_500' }) },
+      email: { send: async () => ({ status: 'uncertain', errorCode: 'resend_http_403' }) },
       analytics: { capture: async () => ({ status: 'delivered', providerId: 'a' }) },
       eligibility: {
         checkTransactional: async () => ({ eligible: true }),
@@ -249,7 +250,68 @@ describe('lead_customer_email', () => {
     });
     expect(await handlers.get('lead_customer_email')?.(job())).toEqual({
       status: 'uncertain',
-      errorCode: 'resend_http_500',
+      errorCode: 'resend_http_403',
+    });
+  });
+
+  describe('a provider that does not answer', () => {
+    const NOW = new Date('2026-12-29T12:00:00.000Z');
+    const attempt = async (attempts: number, firstTriedAt = NOW) => {
+      const sent: string[] = [];
+      const recorded: string[] = [];
+      const result = await sendRenderedCustomerEmail(
+        {
+          now: () => NOW,
+          email: {
+            send: async (message) => {
+              sent.push(message.messageId);
+              return { status: 'unanswered', errorCode: 'resend_http_503' };
+            },
+          },
+          eligibility: {
+            checkTransactional: async () => ({ eligible: true }),
+            checkMarketing: async () => ({ eligible: false }),
+          },
+          delivery: {
+            prepare: async () => ({ firstTriedAt }),
+            recordResult: async (input) => {
+              recorded.push(input.result.status);
+            },
+          },
+        },
+        job({ attempts }),
+        payload,
+      );
+      return { result, sent, recorded };
+    };
+
+    it('is asked again, each time a little later, for about two and a half hours', async () => {
+      const waits: number[] = [];
+      for (let attempts = 1; attempts <= EMAIL_OUTAGE_WAITS_MIN.length; attempts += 1) {
+        const { result, recorded } = await attempt(attempts);
+        if (result.status !== 'retry') throw new Error(`attempt ${attempts}: ${result.status}`);
+        expect(result.errorCode).toBe('provider_unavailable');
+        expect(recorded).toEqual(['unanswered']);
+        waits.push((result.availableAt.getTime() - NOW.getTime()) / 60_000);
+      }
+      expect(waits).toEqual([...EMAIL_OUTAGE_WAITS_MIN]);
+      expect(waits.reduce((sum, wait) => sum + wait, 0)).toBe(143);
+    });
+
+    it('ends for staff on the runner’s last attempt, not as a plain failure', async () => {
+      const { result, sent, recorded } = await attempt(EMAIL_OUTAGE_WAITS_MIN.length + 1);
+      expect(sent).toHaveLength(1);
+      expect(result).toEqual({ status: 'uncertain', errorCode: 'resend_http_503' });
+      expect(recorded).toEqual(['uncertain']);
+    });
+
+    it('is not asked again once it may have forgotten the first try', async () => {
+      const dayAgo = new Date(NOW.getTime() - 24 * 3_600_000);
+      const late = await attempt(2, dayAgo);
+      expect(late.sent).toEqual([]);
+      expect(late.result).toEqual({ status: 'uncertain', errorCode: 'retry_window_passed' });
+      // Staff pressed Retry: a first attempt again, and theirs to decide.
+      expect((await attempt(1, dayAgo)).sent).toHaveLength(1);
     });
   });
 

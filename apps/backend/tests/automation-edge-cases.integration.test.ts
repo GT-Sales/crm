@@ -1478,6 +1478,7 @@ databaseTest('automation edge cases', () => {
         now: () => new Date(now),
         handlers: createJobHandlerRegistry({
           email,
+          now: () => new Date(now),
           eligibility: mailStore,
           analytics: { capture: async () => ({ status: 'delivered', providerId: 'a' }) },
         }),
@@ -1512,7 +1513,7 @@ databaseTest('automation edge cases', () => {
       expect(await state(lead)).toMatchObject([{ status: 'completed' }]);
       expect(new Set(calls).size).toBe(1);
     });
-    it.fails('provider down (503) for a moment: the email still goes out', async () => {
+    it('provider down (503) for a moment: the email still goes out', async () => {
       await clean();
       const key = await flow('P2', series({}, [written('s_one', 'Only')]));
       const lead = await insertLead();
@@ -1523,7 +1524,7 @@ databaseTest('automation edge cases', () => {
       await r.run();
       expect(await state(lead)).toMatchObject([{ status: 'completed' }]);
     });
-    it.fails('no connection to the provider: the email still goes out', async () => {
+    it('no connection to the provider: the email still goes out', async () => {
       await clean();
       const key = await flow('P3', series({}, [written('s_one', 'Only')]));
       const lead = await insertLead();
@@ -1533,6 +1534,66 @@ databaseTest('automation edge cases', () => {
       await r.run();
       await r.run();
       expect(await state(lead)).toMatchObject([{ status: 'completed' }]);
+    });
+    it('the answer is lost after the provider took it: the customer gets one email', async () => {
+      await clean();
+      const key = await flow('P6', series({}, [written('s_one', 'Only')]));
+      const lead = await insertLead();
+      await pick(lead, key);
+      // A provider that remembers its keys, as Resend does for 24 hours.
+      const taken = new Map<string, string>();
+      const calls: string[] = [];
+      const take = () => {
+        const id = taken.get(calls.at(-1)!) ?? `re_${randomUUID()}`;
+        taken.set(calls.at(-1)!, id);
+        return new Response(JSON.stringify({ id }), { status: 200 });
+      };
+      const r = await runnerWith(
+        [
+          () => {
+            take();
+            return Promise.reject(new DOMException('timed out', 'TimeoutError'));
+          },
+          () => new Response('{"name":"concurrent_idempotent_requests"}', { status: 409 }),
+          take,
+        ],
+        calls,
+      );
+      await r.run();
+      expect(await state(lead)).toMatchObject([
+        { status: 'pending', code: 'provider_unavailable' },
+      ]);
+      await r.run();
+      await r.run();
+      expect(await state(lead)).toMatchObject([{ status: 'completed', code: null }]);
+      expect(calls).toHaveLength(3);
+      expect(taken.size).toBe(1);
+    });
+    it('a customer who replies during the outage gets nothing afterwards', async () => {
+      await clean();
+      const key = await flow('P7', series({}, [written('s_one', 'Only')]));
+      const lead = await insertLead();
+      await pick(lead, key);
+      const calls: string[] = [];
+      const r = await runnerWith([() => new Response('', { status: 503 })], calls);
+      await r.run();
+      await reply(lead);
+      await r.run();
+      expect(calls).toHaveLength(1);
+      expect(await state(lead)).toMatchObject([{ status: 'completed' }]);
+    });
+    it('an outage that lasts for hours: it stops trying and waits for staff', async () => {
+      await clean();
+      const key = await flow('P8', series({}, [written('s_one', 'Only')]));
+      const lead = await insertLead();
+      await pick(lead, key);
+      const calls: string[] = [];
+      const down = Array.from({ length: 30 }, () => () => new Response('', { status: 503 }));
+      const r = await runnerWith(down, calls);
+      for (let run = 0; run < 14; run += 1) await r.run();
+      expect(calls).toHaveLength(8);
+      expect(new Set(calls).size).toBe(1);
+      expect(await state(lead)).toMatchObject([{ status: 'uncertain', code: 'resend_http_503' }]);
     });
     it('one email refused as invalid (422): no retry, no second try at another customer', async () => {
       await clean();

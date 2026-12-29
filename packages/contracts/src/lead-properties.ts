@@ -113,7 +113,7 @@ export const leadPropertyCatalog: Readonly<Record<string, LeadPropertyDefinition
   postalCode: prop('postalCode', 'Postal code', 'text'),
   state: prop('state', 'State', 'text'),
   zipCode: prop('zipCode', 'ZIP code', 'text'),
-  landingCity: prop('landingCity', 'Landing city', 'text'),
+  landingCity: prop('landingCity', 'City', 'text'),
   dateOfBirth: prop('dateOfBirth', 'Date of birth', 'date', { sensitive: true }),
   currentProvider: prop('currentProvider', 'Current provider', 'text'),
   preferredInstallationTime: prop('preferredInstallationTime', 'Preferred installation', 'text'),

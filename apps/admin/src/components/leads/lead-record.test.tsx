@@ -144,7 +144,7 @@ describe('LeadRecord', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Avery Example' })).toBeTruthy();
     expect(screen.getByText('avery@example.test')).toBeTruthy();
     expect(
-      within(screen.getByRole('region', { name: 'Service address' })).getByText(
+      within(screen.getByRole('region', { name: 'Service details' })).getByText(
         '12 Example Street',
       ),
     ).toBeTruthy();
@@ -1854,7 +1854,7 @@ describe('LeadRecord from the site layout', () => {
     expect(screen.queryByRole('link', { name: /Internet leads/ })).toBeNull();
     expect(screen.getByLabelText('Stage')).toBeTruthy();
     expect(
-      within(screen.getByRole('region', { name: 'Service address' })).getByText(
+      within(screen.getByRole('region', { name: 'Service details' })).getByText(
         '12 Example Street',
       ),
     ).toBeTruthy();
@@ -1959,7 +1959,7 @@ describe('LeadRecord details list', () => {
     render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} variant="panel" />);
     const contact = await screen.findByRole('region', { name: 'Contact & customer' });
     expect(within(contact).getByText('Jan 31, 1990')).toBeTruthy();
-    const address = screen.getByRole('region', { name: 'Service address' });
+    const address = screen.getByRole('region', { name: 'Service details' });
     expect(within(address).getByText('12 Example Street, Unit 4')).toBeTruthy();
     expect(within(address).getByText('Calgary, T2P 1J9')).toBeTruthy();
     expect(within(address).getByText('Toronto')).toBeTruthy();
@@ -1974,6 +1974,35 @@ describe('LeadRecord details list', () => {
       expect(within(section).getAllByRole('definition').length).toBeGreaterThan(0);
     }
     expect(within(screen.getByRole('region', { name: 'Request' })).getByText('1Gbps')).toBeTruthy();
+  });
+
+  it.each(['page', 'panel'] as const)(
+    'names the plan first under Service details on the %s, with nothing opened',
+    async (variant) => {
+      render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} variant={variant} />);
+      const service = await screen.findByRole('region', { name: 'Service details' });
+      expect(within(service).getAllByRole('term')[0]?.textContent).toBe('Plan');
+      expect(within(service).getAllByRole('definition')[0]?.textContent).toBe('1Gbps');
+    },
+  );
+
+  it('names the plan as the leads table does when the site has it, and once in the panel', async () => {
+    const planName = 'High Speed Unlimited 1Gbps · $80, AB';
+    mocks.getStaffLead.mockResolvedValue(response({ lead: { ...full, planName } }));
+    render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} variant="panel" />);
+    const service = await screen.findByRole('region', { name: 'Service details' });
+    expect(within(service).getByText(planName)).toBeTruthy();
+    expect(screen.getAllByText(planName)).toHaveLength(1);
+  });
+
+  it('shows the plan of a lead that gave no address', async () => {
+    mocks.getStaffLead.mockResolvedValue(
+      response({ lead: { ...lead, form: { schemaVersion: 1, payload: { planLabel: '1Gbps' } } } }),
+    );
+    render(<LeadRecord workspaceSlug="canadawide" leadId={LEAD} variant="panel" />);
+    const service = await screen.findByRole('region', { name: 'Service details' });
+    expect(within(service).getByText('1Gbps')).toBeTruthy();
+    expect(within(service).queryByText('Service address')).toBeNull();
   });
 
   it('keeps the country out of the contact, in the Source dropdown', async () => {

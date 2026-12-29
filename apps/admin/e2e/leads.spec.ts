@@ -313,7 +313,7 @@ test('a lead is assigned, noted and given a task, which then shows in My tasks',
   await page.getByRole('link', { name: 'Open full page' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Avery Example' })).toBeVisible();
   await expect(
-    page.getByRole('region', { name: 'Service address' }).getByText('12 Example Street'),
+    page.getByRole('region', { name: 'Service details' }).getByText('12 Example Street'),
   ).toBeVisible();
   const timeline = page.getByRole('region', { name: 'Timeline' });
   await expect(timeline).toContainText('moved this from New to Qualified');
@@ -697,7 +697,8 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
   await expect(panel).toHaveCount(0);
   await expect(page).not.toHaveURL(/lead=/);
 
-  // City is still offered as a column before it is hidden.
+  // City is still offered as a column before it is hidden: the address's, since no lead
+  // here has a landing city (named City too), and menus offer only what leads hold.
   await openInboxMenu(page, 'Display');
   await expect(page.getByRole('checkbox', { name: 'City', exact: true })).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'Referral code', exact: true })).toBeVisible();
@@ -754,10 +755,10 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
   ).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
 
-  // Settings → hide the built-in City: the inbox columns menu no longer offers it.
+  // Settings → hide the address's City, listed first: the inbox columns menu no longer offers it.
   await page.goto('/w/canadawide/settings/properties');
   const builtins = page.getByRole('list', { name: 'Built-in properties' });
-  await builtins.getByRole('button', { name: 'Hide City' }).click();
+  await builtins.getByRole('button', { name: 'Hide City' }).first().click();
   await expect(builtins.getByRole('button', { name: 'Show City' })).toBeVisible();
   await page.goto('/w/canadawide/leads?type=internet');
   await openInboxMenu(page, 'Display');
@@ -787,7 +788,7 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
 
   await page.goto('/w/canadawide/settings/properties');
   await builtins.getByRole('button', { name: 'Show City' }).click();
-  await expect(builtins.getByRole('button', { name: 'Hide City' })).toBeVisible();
+  await expect(builtins.getByRole('button', { name: 'Hide City' })).toHaveCount(2);
   await page.getByRole('button', { name: 'Delete Referral code' }).click();
   await page.getByRole('button', { name: 'Delete property' }).click();
   await expect(page.getByText('No custom properties yet.')).toBeVisible();
@@ -1813,6 +1814,93 @@ test('board cards open the lead slider on desktop and mobile', async ({ page }) 
   await expect(page).not.toHaveURL(/lead=/);
   await expect(page).toHaveURL(/layout=board/);
   await expect(name).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('the leads table reaches the bottom of the page at every window size', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('/w/canadawide/leads');
+  const table = page.getByRole('region', { name: 'Lead table' });
+  await expect(page.getByRole('link', { name: 'Avery Example', exact: true })).toBeVisible();
+
+  /** What is left under the table's card inside the page, beyond the page's own padding. */
+  const gap = () =>
+    page.evaluate(() => {
+      const main = document.querySelector('#main-content');
+      const card = document.querySelector('[aria-label="Lead table"]')?.parentElement;
+      if (!main || !card) return Infinity;
+      const padding = parseFloat(getComputedStyle(main).paddingBottom);
+      return main.getBoundingClientRect().bottom - padding - card.getBoundingClientRect().bottom;
+    });
+  const pageScrolls = () =>
+    page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight + 1);
+  const rowsHeight = async () => (await table.boundingBox())?.height ?? 0;
+  /** The page's frame itself ends at the window's bottom, less its thin margin and border. */
+  const frameGap = () =>
+    page.evaluate(
+      () =>
+        window.innerHeight -
+        (document.querySelector('#main-content')?.getBoundingClientRect().bottom ?? 0),
+    );
+  const expectFilled = async (fits = true) => {
+    await expect.poll(async () => Math.abs(await gap())).toBeLessThanOrEqual(1);
+    await expect.poll(pageScrolls).toBe(!fits);
+    if (fits) await expect.poll(async () => Math.abs(await frameGap())).toBeLessThanOrEqual(10);
+    expect(await rowsHeight()).toBeGreaterThanOrEqual(255);
+  };
+
+  // Wide, ordinary, zoomed in (a smaller window to the page) and a phone: a few leads,
+  // then more than any window holds, which scroll inside the table.
+  const windows = [
+    { width: 2560, height: 1300 },
+    { width: 1680, height: 950 },
+    { width: 1440, height: 900 },
+    { width: 1024, height: 640 },
+    { width: 390, height: 844 },
+  ];
+  for (const size of windows) {
+    await page.setViewportSize(size);
+    await expectFilled();
+  }
+  await page.addStyleTag({
+    content: '[aria-label="Lead table"] tbody tr { height: 600px; }',
+  });
+  for (const size of windows) {
+    await page.setViewportSize(size);
+    await expectFilled();
+    expect(await table.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
+      true,
+    );
+  }
+  // Too short for a useful table: the rows keep their least height and the page scrolls.
+  await page.setViewportSize({ width: 1024, height: 420 });
+  await expectFilled(false);
+
+  // The bar for ticked leads takes its room from the rows, not from below the page.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expectFilled();
+  const before = await rowsHeight();
+  await page.getByRole('checkbox', { name: 'Select Avery Example' }).click();
+  await expect(page.getByRole('group', { name: 'Selected leads' })).toBeVisible();
+  await expectFilled();
+  expect(await rowsHeight()).toBeLessThan(before);
+  await page.getByRole('checkbox', { name: 'Select Avery Example' }).click();
+
+  // An open lead lies over the table and changes nothing under it.
+  await page.getByRole('link', { name: 'Avery Example', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Lead', exact: true });
+  await expect(panel.getByRole('heading', { name: 'Avery Example', exact: true })).toBeVisible();
+  await expectFilled();
+  await panel.getByRole('button', { name: 'Close panel' }).click();
+  await expect(page).not.toHaveURL(/lead=/);
+
+  // One type's tab, and a search that finds nobody.
+  await page.goto('/w/canadawide/leads?type=mobility');
+  await expect(table).toBeVisible();
+  await expectFilled();
+  await page.getByRole('searchbox', { name: 'Search leads' }).fill('nobody by this name');
+  await expect(page.getByText('No leads match these filters.')).toBeVisible();
+  await expectFilled();
   expect(errors).toEqual([]);
 });
 
