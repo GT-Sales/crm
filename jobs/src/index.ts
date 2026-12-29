@@ -1,8 +1,10 @@
-import type {
-  AnalyticsSink,
-  EmailAdapter,
-  EmailDeliveryResult,
-  EmailTemplate,
+import {
+  EMAIL_IDEMPOTENCY_MS,
+  type AnalyticsSink,
+  type EmailAdapter,
+  type EmailDeliveryResult,
+  type EmailMessage,
+  type EmailTemplate,
 } from '@gt-sales/adapters';
 import {
   CUSTOMER_EMAIL_JOB_TYPE,
@@ -80,7 +82,8 @@ export interface EmailDeliveryRecorder {
     messageClass: 'transactional' | 'marketing';
     leadId?: string;
     orderId?: string;
-  }): Promise<void>;
+    // `firstTriedAt`: when this message was first prepared, however often it is tried.
+  }): Promise<{ firstTriedAt: Date } | void>;
   recordResult(input: {
     workspaceId: string;
     actorId: string;
@@ -215,18 +218,73 @@ function isStringRecord(value: unknown): value is Record<string, string> {
 }
 
 /**
- * A send's result for the runner: delivered completes the job; uncertain (it
- * may have been sent) parks it for staff; refused (the provider took nothing,
- * as on a 429) throws a retryable error, so the runner's backoff and attempt
- * limit apply and the next attempt sends with the same idempotency key.
+ * How long a mail the provider did not answer waits before each next try, in
+ * minutes: about two and a half hours in all. One entry fewer than the
+ * runner's attempts, so the last try ends `uncertain` and not as `failed`.
  */
-function emailJobResult(result: EmailDeliveryResult): JobHandlerResult {
-  if (result.status === 'refused') {
-    throw new JobHandlerError(safeErrorCode(result.errorCode, 'provider_refused'), true);
+export const EMAIL_OUTAGE_WAITS_MIN = [1, 2, 5, 10, 20, 45, 60] as const;
+
+/**
+ * Prepares, sends and records one mail, and answers the runner. Delivered
+ * completes the job. Refused (a 429) throws a retryable error, so the runner's
+ * backoff applies. Unanswered (the provider is down, or the connection broke)
+ * may have been sent: it is tried again under the same key while the provider
+ * remembers that key, and then waits for staff as `uncertain`, like any other
+ * unclear answer.
+ */
+export async function sendEmailJob(
+  dependencies: { email: EmailAdapter; delivery?: EmailDeliveryRecorder; now?: () => Date },
+  job: ClaimedJob,
+  record: Omit<
+    Parameters<EmailDeliveryRecorder['prepare']>[0],
+    'workspaceId' | 'actorId' | 'messageId'
+  >,
+  message: Omit<EmailMessage, 'workspaceId' | 'messageId'>,
+): Promise<JobHandlerResult> {
+  const now = dependencies.now?.() ?? new Date();
+  const ids = {
+    workspaceId: job.workspaceId,
+    actorId: emailActor(job),
+    messageId: job.messageId,
+  };
+  const prepared = await dependencies.delivery?.prepare({ ...record, ...ids });
+  // A server that stood still for a day: the provider no longer knows the key,
+  // so sending again could reach the customer twice. Staff's own Retry starts
+  // at attempt 1 and is their decision.
+  const forgotten =
+    job.attempts > 1 &&
+    prepared !== undefined &&
+    now.getTime() - prepared.firstTriedAt.getTime() > EMAIL_IDEMPOTENCY_MS;
+  const sent: EmailDeliveryResult = forgotten
+    ? { status: 'uncertain', errorCode: 'retry_window_passed' }
+    : await dependencies.email.send({
+        ...message,
+        workspaceId: job.workspaceId,
+        messageId: job.messageId,
+      });
+  const waitMin = EMAIL_OUTAGE_WAITS_MIN[job.attempts - 1];
+  const result: EmailDeliveryResult =
+    sent.status === 'unanswered' && waitMin === undefined
+      ? { status: 'uncertain', errorCode: sent.errorCode }
+      : sent;
+  await dependencies.delivery?.recordResult({ ...ids, result });
+  switch (result.status) {
+    case 'delivered':
+      return { status: 'completed', providerId: result.providerId };
+    case 'refused':
+      throw new JobHandlerError(safeErrorCode(result.errorCode, 'provider_refused'), true);
+    case 'unanswered':
+      return {
+        status: 'retry',
+        errorCode: 'provider_unavailable',
+        availableAt: new Date(now.getTime() + (waitMin ?? 0) * 60_000),
+      };
+    case 'uncertain':
+      return {
+        status: 'uncertain',
+        errorCode: safeErrorCode(result.errorCode, 'provider_uncertain'),
+      };
   }
-  return result.status === 'delivered'
-    ? { status: 'completed', providerId: result.providerId }
-    : { status: 'uncertain', errorCode: safeErrorCode(result.errorCode, 'provider_uncertain') };
 }
 
 function transactionalEmailHandler(
@@ -257,34 +315,26 @@ function transactionalEmailHandler(
         providerId: `skipped:${safeErrorCode(check.reason ?? 'suppressed', 'suppressed')}`,
       };
     }
-    await delivery?.prepare({
-      workspaceId: job.workspaceId,
-      actorId: emailActor(job),
-      messageId: job.messageId,
-      template,
-      messageClass: 'transactional',
-      contactHash: parsed.data.contactHash,
-      orderId: parsed.data.orderId,
-    });
-    const result = await email.send({
-      workspaceId: job.workspaceId,
-      messageId: job.messageId,
-      template,
-      toAddress: parsed.data.toAddress,
-      orderId: parsed.data.orderId,
-      reference: parsed.data.reference,
-      variables:
-        'variables' in parsed.data && isStringRecord(parsed.data.variables)
-          ? parsed.data.variables
-          : undefined,
-    });
-    await delivery?.recordResult({
-      workspaceId: job.workspaceId,
-      actorId: emailActor(job),
-      messageId: job.messageId,
-      result,
-    });
-    return emailJobResult(result);
+    return sendEmailJob(
+      { email, delivery },
+      job,
+      {
+        template,
+        messageClass: 'transactional',
+        contactHash: parsed.data.contactHash,
+        orderId: parsed.data.orderId,
+      },
+      {
+        template,
+        toAddress: parsed.data.toAddress,
+        orderId: parsed.data.orderId,
+        reference: parsed.data.reference,
+        variables:
+          'variables' in parsed.data && isStringRecord(parsed.data.variables)
+            ? parsed.data.variables
+            : undefined,
+      },
+    );
   };
 }
 
@@ -303,6 +353,7 @@ export async function sendRenderedCustomerEmail(
     email: EmailAdapter;
     eligibility: EmailEligibilityChecker;
     delivery?: EmailDeliveryRecorder;
+    now?: () => Date;
   },
   job: ClaimedJob,
   payload: CustomerEmailJobPayload,
@@ -310,10 +361,9 @@ export async function sendRenderedCustomerEmail(
   const { leadId, templateVersion, toAddress, contactHash, sender, rendered, unsubscribeUrl } =
     payload;
   const template = payloadTemplate(payload.template);
-  const actorId = emailActor(job);
   const check = await dependencies.eligibility.checkTransactional({
     workspaceId: job.workspaceId,
-    actorId,
+    actorId: emailActor(job),
     contactHash,
     leadId,
     ...(unsubscribeUrl ? { honorOptOut: true, jobId: job.id } : {}),
@@ -324,34 +374,26 @@ export async function sendRenderedCustomerEmail(
       providerId: `skipped:${safeErrorCode(check.reason ?? 'suppressed', 'suppressed')}`,
     };
   }
-  await dependencies.delivery?.prepare({
-    workspaceId: job.workspaceId,
-    actorId,
-    messageId: job.messageId,
-    template,
-    templateVersion,
-    // A follow-up is commercial mail; its opt-out was checked just above.
-    messageClass: unsubscribeUrl ? 'marketing' : 'transactional',
-    contactHash,
-    leadId,
-  });
-  const result = await dependencies.email.send({
-    workspaceId: job.workspaceId,
-    messageId: job.messageId,
-    template,
-    toAddress,
-    leadId,
-    sender,
-    rendered,
-    ...(unsubscribeUrl ? { unsubscribeUrl } : {}),
-  });
-  await dependencies.delivery?.recordResult({
-    workspaceId: job.workspaceId,
-    actorId,
-    messageId: job.messageId,
-    result,
-  });
-  return emailJobResult(result);
+  return sendEmailJob(
+    dependencies,
+    job,
+    {
+      template,
+      templateVersion,
+      // A follow-up is commercial mail; its opt-out was checked just above.
+      messageClass: unsubscribeUrl ? 'marketing' : 'transactional',
+      contactHash,
+      leadId,
+    },
+    {
+      template,
+      toAddress,
+      leadId,
+      sender,
+      rendered,
+      ...(unsubscribeUrl ? { unsubscribeUrl } : {}),
+    },
+  );
 }
 
 /**
@@ -363,6 +405,7 @@ function customerEmailHandler(dependencies: {
   email: EmailAdapter;
   eligibility: EmailEligibilityChecker;
   delivery?: EmailDeliveryRecorder;
+  now?: () => Date;
 }): JobHandler {
   return async (job) => {
     if (job.payloadVersion !== 1) throw new JobHandlerError('unsupported_payload_version', false);
@@ -383,6 +426,7 @@ export function createJobHandlerRegistry(dependencies: {
   analytics: AnalyticsSink;
   eligibility: EmailEligibilityChecker;
   delivery?: EmailDeliveryRecorder;
+  now?: () => Date;
 }): JobHandlerRegistry {
   return new Map<string, JobHandler>([
     [
@@ -445,30 +489,22 @@ export function createJobHandlerRegistry(dependencies: {
             providerId: `skipped:${safeErrorCode(check.reason ?? 'ineligible', 'ineligible')}`,
           };
         }
-        await dependencies.delivery?.prepare({
-          workspaceId: job.workspaceId,
-          actorId: emailActor(job),
-          messageId: job.messageId,
-          template: 'abandoned_form_marketing',
-          messageClass: 'marketing',
-          contactHash: parsed.data.contactHash,
-          leadId: parsed.data.leadId,
-        });
-        const result = await dependencies.email.send({
-          workspaceId: job.workspaceId,
-          messageId: job.messageId,
-          template: 'abandoned_form_marketing',
-          toAddress: parsed.data.toAddress,
-          leadId: parsed.data.leadId,
-          unsubscribeUrl: parsed.data.unsubscribeUrl,
-        });
-        await dependencies.delivery?.recordResult({
-          workspaceId: job.workspaceId,
-          actorId: emailActor(job),
-          messageId: job.messageId,
-          result,
-        });
-        return emailJobResult(result);
+        return sendEmailJob(
+          dependencies,
+          job,
+          {
+            template: 'abandoned_form_marketing',
+            messageClass: 'marketing',
+            contactHash: parsed.data.contactHash,
+            leadId: parsed.data.leadId,
+          },
+          {
+            template: 'abandoned_form_marketing',
+            toAddress: parsed.data.toAddress,
+            leadId: parsed.data.leadId,
+            unsubscribeUrl: parsed.data.unsubscribeUrl,
+          },
+        );
       },
     ],
     [

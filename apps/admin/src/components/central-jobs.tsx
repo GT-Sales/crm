@@ -50,6 +50,8 @@ const JOB_LABELS: ReadonlyMap<string, string> = new Map([
 const ERROR_LABELS: ReadonlyMap<string, string> = new Map([
   ['max_attempts_exhausted', 'Gave up after several tries'],
   ['provider_uncertain', 'The email service did not confirm it'],
+  ['provider_unavailable', 'The email service did not answer, trying again'],
+  ['retry_window_passed', 'Too late to try again safely'],
   ['timeout', 'The other service took too long'],
   ['refused', 'The other service refused it'],
   ['feature_not_ready', 'This feature is not set up yet'],

@@ -128,7 +128,7 @@ describe('the staff notification mail', () => {
     ).rejects.toMatchObject({ code: 'resend_http_429', retryable: true });
     expect(
       await handler({ status: 'uncertain', errorCode: 'resend_http_500' })(job(payload(''))),
-    ).toEqual({ status: 'uncertain', errorCode: 'provider_uncertain' });
+    ).toEqual({ status: 'uncertain', errorCode: 'resend_http_500' });
   });
 
   it('skips a revoked member and a member without an address', async () => {

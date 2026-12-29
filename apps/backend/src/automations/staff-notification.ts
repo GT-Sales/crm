@@ -17,6 +17,7 @@ import {
 } from '@gt-sales/contracts';
 import {
   JobHandlerError,
+  sendEmailJob,
   type EmailDeliveryRecorder,
   type EmailEligibilityChecker,
   type JobHandler,
@@ -428,32 +429,16 @@ export function createStaffNotificationHandler(options: {
         html: lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('\n'),
       };
     }
-    await options.delivery?.prepare({
-      workspaceId: job.workspaceId,
-      actorId: actor.data,
-      messageId: job.messageId,
-      contactHash,
-      template: 'staff_notification',
-      messageClass: 'transactional',
-    });
-    const result = await options.email.send({
-      workspaceId: job.workspaceId,
-      messageId: job.messageId,
-      template: 'staff_notification',
-      toAddress,
-      ...(sender ? { sender } : {}),
-      rendered,
-    });
-    await options.delivery?.recordResult({
-      workspaceId: job.workspaceId,
-      actorId: actor.data,
-      messageId: job.messageId,
-      result,
-    });
-    // Refused (a 429): nothing was sent, so the runner retries it with backoff.
-    if (result.status === 'refused') throw new JobHandlerError(result.errorCode, true);
-    return result.status === 'delivered'
-      ? { status: 'completed', providerId: result.providerId }
-      : { status: 'uncertain', errorCode: 'provider_uncertain' };
+    return sendEmailJob(
+      options,
+      job,
+      { contactHash, template: 'staff_notification', messageClass: 'transactional' },
+      {
+        template: 'staff_notification',
+        toAddress,
+        ...(sender ? { sender } : {}),
+        rendered,
+      },
+    );
   };
 }
