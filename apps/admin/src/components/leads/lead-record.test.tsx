@@ -18,10 +18,11 @@ import {
 
 import { todayDay, torontoDay } from '../../lib/dates';
 import { downloadNavigation } from '../../lib/file-links';
-import { catalogFromModel } from '../properties/use-property-model';
+import { catalogFromModel, usePropertyModel } from '../properties/use-property-model';
 import { REVEAL_SECONDS } from './identity-check';
 import { PropertySections } from '../properties/property-sections';
-import { KeyFacts, LeadRecord } from './lead-record';
+import { useLeadWorkspace } from './use-lead-workspace';
+import { KeyFacts, LeadPanelRecord, LeadRecord, type ListedLead } from './lead-record';
 
 const WORKSPACE = '10000000-0000-4000-8000-000000000001';
 const LEAD = '90000000-0000-4000-8000-000000000001';
@@ -2328,6 +2329,113 @@ describe('KeyFacts', () => {
       expect(within(strip).getByText(`Value ${count}`)).toBeTruthy();
     },
   );
+});
+
+describe('LeadPanelRecord', () => {
+  const NEXT = '90000000-0000-4000-8000-000000000009';
+  const { form: _form, ...row } = lead;
+  const listed: Record<string, ListedLead> = {
+    [LEAD]: { lead: { ...row, planName: '1Gbps' }, access: { contacts: true, manage: true } },
+    [NEXT]: {
+      lead: {
+        ...row,
+        id: NEXT,
+        planName: '2Gbps',
+        contact: { fullName: 'Drew Testcase', email: 'drew@example.test' },
+      },
+      access: { contacts: true, manage: true },
+    },
+  };
+  function Panel({ leadId }: { leadId: string }) {
+    const workspace = useLeadWorkspace('canadawide');
+    const properties = usePropertyModel(workspace.workspaceId);
+    return (
+      <LeadPanelRecord
+        workspaceSlug="canadawide"
+        leadId={leadId}
+        workspace={workspace}
+        properties={properties}
+        listed={listed[leadId]}
+      />
+    );
+  }
+  const loading = () => screen.queryByRole('status', { name: 'Loading the lead…' });
+
+  beforeEach(() => {
+    for (const mock of Object.values(mocks)) mock.mockReset();
+    mocks.listWorkspaceMembers.mockResolvedValue({ members });
+    mocks.getPropertyModel.mockRejectedValue(new Error('not needed'));
+  });
+
+  it('opens with what the row says while the lead is read, and lets nothing be changed yet', async () => {
+    mocks.getStaffLead.mockReturnValue(new Promise(() => undefined));
+    render(<Panel leadId={LEAD} />);
+    expect(await screen.findByText('Avery Example')).toBeTruthy();
+    expect(loading()).toBeTruthy();
+    for (const words of ['avery@example.test', '1Gbps', 'Service details', 'Service address'])
+      expect(screen.getByText(words)).toBeTruthy();
+    expect(screen.getByText('Stage').closest('[inert]')).toBeTruthy();
+    expect(screen.getByText('Avery Example').closest('[inert]')).toBeTruthy();
+    // The sections can still be chosen, and no draft can start in one.
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Notes' }), { button: 0 });
+    expect(screen.getByRole('tab', { name: 'Notes' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByLabelText('Add a note')).toBeNull();
+  });
+
+  it('keeps the layout and the tab for the next lead, and none of the last one’s values', async () => {
+    let answer: (value: GetWorkspaceLeadResponse) => void = () => undefined;
+    const full = {
+      ...lead,
+      form: {
+        schemaVersion: 1,
+        payload: {
+          planLabel: '1Gbps',
+          streetAddress: '12 Example Street',
+          city: 'Calgary',
+          landingCity: 'alberta',
+          dateOfBirth: '1990-01-31',
+        },
+      },
+    } satisfies LeadDetail;
+    mocks.getStaffLead.mockImplementation((_token: string, _site: string, id: string) =>
+      id === LEAD
+        ? Promise.resolve(response({ lead: full }))
+        : new Promise((resolve) => {
+            answer = resolve;
+          }),
+    );
+    const view = render(<Panel leadId={LEAD} />);
+    expect((await screen.findAllByText('Jan 31, 1990')).length).toBeGreaterThan(0);
+    expect(loading()).toBeNull();
+    /** What can be seen of the layout: the sections, open or closed, and the open ones' rows. */
+    const parts = () =>
+      [...document.querySelectorAll('h2, h3, dt, button[aria-expanded]')]
+        .filter((part) => !part.closest('[hidden]'))
+        // A closed section counts its fields once they are known.
+        .map((part) => (part.textContent ?? '').replace(/\d+ fields?$/, ''))
+        // The name at the top is the one thing here that is the lead's own.
+        .filter((words) => !['Avery Example', 'Drew Testcase'].includes(words));
+    const before = parts();
+    expect(before).toContain('Service details');
+
+    view.rerender(<Panel leadId={NEXT} />);
+    expect(screen.getByText('Drew Testcase')).toBeTruthy();
+    expect(screen.getByText('2Gbps')).toBeTruthy();
+    expect(loading()).toBeTruthy();
+    expect(parts()).toEqual(before);
+    for (const old of ['Avery Example', 'Jan 31, 1990', '12 Example Street', 'alberta', '1Gbps'])
+      expect(screen.queryByText(old)).toBeNull();
+
+    // A tab chosen on one lead is the tab of the next.
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Notes' }), { button: 0 });
+    await act(async () => {
+      answer(response({ lead: { ...full, ...listed[NEXT]?.lead, form: full.form } }));
+    });
+    expect(loading()).toBeNull();
+    expect(screen.getByLabelText('Add a note')).toBeTruthy();
+    view.rerender(<Panel leadId={LEAD} />);
+    expect(screen.getByRole('tab', { name: 'Notes' }).getAttribute('aria-selected')).toBe('true');
+  });
 });
 
 describe('LeadRecord header', () => {

@@ -10,6 +10,7 @@ import {
   leadTypeLabel,
   stageGates,
   type AssignableMember,
+  type LeadAccess,
   type LeadListItem,
   type LeadTableColumn,
   type PropertyCatalog,
@@ -320,6 +321,8 @@ export function LeadsTable({
   onLoaded?(info: {
     total: number;
     rowIds: readonly string[];
+    leads: readonly LeadListItem[];
+    access: LeadAccess;
     page: number;
     pageSize: number;
   }): void;
@@ -404,6 +407,8 @@ export function LeadsTable({
       reportLoaded.current?.({
         total: loadedPage.page.total,
         rowIds: loadedPage.leads.map((lead) => lead.id),
+        leads: loadedPage.leads,
+        access: loadedPage.access,
         page: loadedPage.page.page,
         pageSize: loadedPage.page.pageSize,
       });

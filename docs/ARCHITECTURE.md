@@ -412,7 +412,11 @@ registry adds payload schemas and intake rules.
 
 The inbox toolbar groups search, Filter and Display beside the active lead
 types. Display contains Table, Board, saved views and the current layout’s
-settings. Export is available from the table’s selected-lead actions.
+settings; its longer lists (views, columns, card details) start closed, each
+behind a row that says what is chosen. Export is available from the table’s
+selected-lead actions. The side panel stays mounted from lead to lead: it shows
+what the row holds at once and fills in the rest, in the same places, when the
+lead arrives.
 
 To **archive** a lead is to soft-delete it (`deleted_at`). Staff can restore
 it from its record or the archived list at `/w/<workspace>/leads?archived=1`.
