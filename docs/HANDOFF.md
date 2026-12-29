@@ -15,10 +15,11 @@ live) → this file → [ARCHITECTURE.md](ARCHITECTURE.md) (how it works) →
 - [Staff UI review](design/new-ui.md) runs separately on `new-ui`. Its preview uses live records.
 
 - **GitHub**: `GT-Sales/crm`. `main` deploys both apps; work goes through pull
-  requests. CI (`.github/workflows/ci.yml`, job `verify`) runs on PRs and on
-  `main`: lint, format, typecheck, migrations on a disposable Postgres, the
-  full test suite, the OpenAPI drift check, affected builds, the browser
-  checks. The backup workflows run from here too.
+  requests. CI (`.github/workflows/ci.yml`) runs on PRs and on
+  `main` as two jobs side by side: `tests` (typecheck, migrations on a
+  disposable Postgres, the full test suite, the OpenAPI drift check) and
+  `browser` (lint, format, affected builds, the browser checks). `verify`
+  passes only when both did. The backup workflows run from here too.
 - **Backend**: Railway project `GT Sales CRM`
   (`ea4ffa36-d587-45b8-a64d-9f8f84fbd42f`), service `crm`
   (`01c9dcfa-644d-4c52-ade1-b08d65114443`), environment `production`
