@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 
 import { BarButton, MenuItem, MenuLabel, MenuPanel, MenuSeparator } from '../crm/menu';
-import { TOOLBAR_BUTTON, TOOLBAR_ICON, TOOLBAR_LABEL } from './inbox-controls';
+import { MenuSection, TOOLBAR_BUTTON, TOOLBAR_ICON, TOOLBAR_LABEL } from './inbox-controls';
 
 /**
  * Every callback that can fail resolves to the message to show (the inbox
@@ -224,6 +224,47 @@ export function SavedViewSwitcher({
     </>
   ) : null;
 
+  const viewItems = (
+    <>
+      <MenuItem selected={active === undefined} onClick={() => choose(undefined)}>
+        All leads
+      </MenuItem>
+      {!display && views.length > 0 ? (
+        <>
+          <MenuSeparator />
+          <MenuLabel>Saved views</MenuLabel>
+        </>
+      ) : null}
+      {views.map((view) => (
+        <div key={view.id} className="flex items-center gap-0.5">
+          <MenuItem
+            selected={view.id === active?.id}
+            className="min-w-0 flex-1"
+            onClick={() => choose(view.id)}
+          >
+            <span className="truncate">{view.name}</span>
+          </MenuItem>
+          <button
+            type="button"
+            aria-label={`Rename ${view.name}`}
+            className="grid size-7 shrink-0 place-items-center rounded-sm text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => openDialog({ kind: 'rename', view })}
+          >
+            <PencilIcon aria-hidden="true" className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            aria-label={`Delete ${view.name}`}
+            className="grid size-7 shrink-0 place-items-center rounded-sm text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => openDialog({ kind: 'delete', view })}
+          >
+            <Trash2Icon aria-hidden="true" className="size-3.5" />
+          </button>
+        </div>
+      ))}
+    </>
+  );
+
   return (
     <div className="flex items-center gap-1">
       <Popover open={menuOpen} onOpenChange={setMenuOpen}>
@@ -302,62 +343,43 @@ export function SavedViewSwitcher({
           className={cn(
             'overflow-y-auto',
             display
-              ? 'max-h-[min(70svh,var(--radix-popover-content-available-height))] w-80 max-w-[calc(100vw-2rem)] rounded-xl p-3'
+              ? 'max-h-[min(70svh,var(--radix-popover-content-available-height))] w-80 max-w-[calc(100vw-2rem)] rounded-xl p-2'
               : 'max-h-96 w-64',
           )}
         >
           {display ? (
             <>
               {display.layout}
-              <MenuSeparator />
-              <MenuLabel>Saved views</MenuLabel>
+              <div className="mt-1.5">
+                <MenuSection
+                  icon={BookmarkIcon}
+                  title="Saved views"
+                  summary={active?.name ?? 'All leads'}
+                >
+                  {viewItems}
+                </MenuSection>
+              </div>
             </>
-          ) : null}
-          <MenuItem selected={active === undefined} onClick={() => choose(undefined)}>
-            All leads
-          </MenuItem>
-          {!display && views.length > 0 ? (
-            <>
-              <MenuSeparator />
-              <MenuLabel>Saved views</MenuLabel>
-            </>
-          ) : null}
-          {views.map((view) => (
-            <div key={view.id} className="flex items-center gap-0.5">
-              <MenuItem
-                selected={view.id === active?.id}
-                className="min-w-0 flex-1"
-                onClick={() => choose(view.id)}
-              >
-                <span className="truncate">{view.name}</span>
-              </MenuItem>
-              <button
-                type="button"
-                aria-label={`Rename ${view.name}`}
-                className="grid size-7 shrink-0 place-items-center rounded-sm text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={() => openDialog({ kind: 'rename', view })}
-              >
-                <PencilIcon aria-hidden="true" className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                aria-label={`Delete ${view.name}`}
-                className="grid size-7 shrink-0 place-items-center rounded-sm text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={() => openDialog({ kind: 'delete', view })}
-              >
-                <Trash2Icon aria-hidden="true" className="size-3.5" />
-              </button>
-            </div>
-          ))}
+          ) : (
+            viewItems
+          )}
           {(compact || display) && saveControls ? (
-            <div className="mt-1 flex flex-col items-start gap-1 border-t pt-1">{saveControls}</div>
+            <div
+              className={
+                display
+                  ? 'flex flex-wrap gap-1 px-1 pb-1'
+                  : 'mt-1 flex flex-col items-start gap-1 border-t pt-1'
+              }
+            >
+              {saveControls}
+            </div>
           ) : null}
           {(compact || display) && message ? (
             <p role="alert" className="px-2 py-1 text-xs text-destructive">
               {message}
             </p>
           ) : null}
-          {display ? <div className="mt-3 space-y-3 border-t pt-3">{display.settings}</div> : null}
+          {display ? <div className="mt-1 border-t pt-1">{display.settings}</div> : null}
         </MenuPanel>
       </Popover>
 

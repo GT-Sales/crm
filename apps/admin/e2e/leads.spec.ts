@@ -52,6 +52,15 @@ async function openInboxMenu(page: Page, name: 'Filters' | 'Display') {
   if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
 }
 
+/** Opens Display and one of its parts, which start closed each time the menu opens. */
+async function openDisplayPart(page: Page, part: 'Saved views' | 'Columns' | 'Property columns') {
+  await openInboxMenu(page, 'Display');
+  const row = page
+    .getByRole('dialog', { name: 'Display', exact: true })
+    .getByRole('button', { name: part, exact: true });
+  if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click();
+}
+
 test('a click opens the panel at once, without the loading bar, whatever the page server does', async ({
   page,
 }) => {
@@ -542,7 +551,7 @@ test('SIM orders filter by permit type, sort by arrival ascending, add the Arriv
   await expect(page.getByRole('link', { name: 'Marco Rossi' })).toBeVisible();
 
   await openInboxMenu(page, 'Filters');
-  await page.getByLabel('Property').selectOption('permitType');
+  await page.getByLabel('Property', { exact: true }).selectOption('permitType');
   await page.getByLabel('Operator').selectOption('eq');
   await page.getByLabel('Value').selectOption('student');
   await page.getByRole('button', { name: 'Apply filter' }).click();
@@ -555,7 +564,7 @@ test('SIM orders filter by permit type, sort by arrival ascending, add the Arriv
   await expect(page.getByRole('link', { name: 'Arjun Patel' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Priya Sharma' })).toBeVisible();
 
-  await openInboxMenu(page, 'Display');
+  await openDisplayPart(page, 'Property columns');
   // The box mirrors the URL, which router.replace updates a moment after the
   // click, so check() (which reads the box straight after clicking) cannot be used.
   const arrivalColumn = page.getByRole('checkbox', { name: 'Arrival in Canada' });
@@ -699,14 +708,14 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
 
   // City is still offered as a column before it is hidden: the address's, since no lead
   // here has a landing city (named City too), and menus offer only what leads hold.
-  await openInboxMenu(page, 'Display');
+  await openDisplayPart(page, 'Property columns');
   await expect(page.getByRole('checkbox', { name: 'City', exact: true })).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'Referral code', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
 
   // Filter on the custom property: one row.
   await openInboxMenu(page, 'Filters');
-  await page.getByLabel('Property').selectOption({ label: 'Referral code' });
+  await page.getByLabel('Property', { exact: true }).selectOption({ label: 'Referral code' });
   await page.getByLabel('Operator').selectOption('contains');
   await page.getByLabel('Value').fill('R-1');
   await page.getByRole('button', { name: 'Apply filter' }).click();
@@ -749,7 +758,7 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
   await expect(rows.first().getByText('drew@example.test')).toHaveCount(0);
   const rowHeight = await rows.first().evaluate((row) => row.getBoundingClientRect().height);
   expect(rowHeight).toBeGreaterThan(36);
-  await switcher.click();
+  await openDisplayPart(page, 'Saved views');
   await expect(
     page.getByRole('dialog').getByRole('button', { name: 'Referrals', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true');
@@ -761,14 +770,14 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
   await builtins.getByRole('button', { name: 'Hide City' }).first().click();
   await expect(builtins.getByRole('button', { name: 'Show City' })).toBeVisible();
   await page.goto('/w/canadawide/leads?type=internet');
-  await openInboxMenu(page, 'Display');
+  await openDisplayPart(page, 'Property columns');
   await expect(page.getByRole('checkbox', { name: 'Referral code', exact: true })).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'City', exact: true })).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   // Clean up: the view, the value, the property and City's visibility as they were.
   // Off a saved view the switcher reads "All leads", with the unsaved-changes dot.
-  await openInboxMenu(page, 'Display');
+  await openDisplayPart(page, 'Saved views');
   await page.getByRole('dialog').getByRole('button', { name: 'Delete Referrals' }).click();
   await page
     .getByRole('dialog', { name: 'Delete view' })
@@ -854,7 +863,7 @@ test('a plan is added, an order is marked paid, filtered on, archived and restor
 
   // Filter on Payment status = Paid: the one order.
   await openInboxMenu(page, 'Filters');
-  await page.getByLabel('Property').selectOption('paymentStatus');
+  await page.getByLabel('Property', { exact: true }).selectOption('paymentStatus');
   await page.getByLabel('Operator').selectOption('eq');
   await page.getByLabel('Value').selectOption({ label: 'Paid' });
   await page.getByRole('button', { name: 'Apply filter' }).click();
@@ -1519,6 +1528,11 @@ test('lead panel tabs preserve drafts and work on desktop and mobile', async ({
   await page.keyboard.press('Escape');
   await openInboxMenu(page, 'Display');
   const displayMenu = page.getByRole('dialog', { name: 'Display', exact: true });
+  // Nothing long is open at first, so the whole menu fits without scrolling.
+  await expect(displayMenu.getByRole('checkbox')).toHaveCount(0);
+  expect(
+    await displayMenu.evaluate((element) => element.scrollHeight <= element.clientHeight + 1),
+  ).toBe(true);
   await displayMenu.screenshot({
     path: testInfo.outputPath('design-inbox-table-options.png'),
     animations: 'disabled',
@@ -1817,6 +1831,60 @@ test('board cards open the lead slider on desktop and mobile', async ({ page }) 
   expect(errors).toEqual([]);
 });
 
+test('the lead panel stays where it is from one lead to the next, and only its values change', async ({
+  page,
+}) => {
+  const errors = trackErrors(page);
+  await page.goto('/w/canadawide/leads?type=internet');
+  const panel = page.getByRole('complementary', { name: 'Lead', exact: true });
+  await page.getByRole('link', { name: 'Avery Example', exact: true }).click();
+  await expect(panel.getByRole('heading', { name: 'Avery Example', exact: true })).toBeVisible();
+  await expect(panel.getByRole('status', { name: 'Loading the lead…' })).toHaveCount(0);
+
+  /** Where each lasting part of the panel starts, by its words. */
+  const places = () =>
+    panel.evaluate((element) =>
+      ['Overview', 'Contact & customer', 'Service details', 'Service address'].map((words) => {
+        const part = [...element.querySelectorAll('h2, dt')].find(
+          (entry) => entry.textContent === words,
+        );
+        return `${words} ${String(Math.round(part?.getBoundingClientRect().top ?? -1))}`;
+      }),
+    );
+  const before = await places();
+  expect(before.join()).not.toContain('-1');
+
+  // The next lead is held on its way: its panel is laid out, and none of the last lead is left.
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const record = /\/leads\/[a-f0-9-]{36}(?:\?|$)/;
+  await page.route(record, async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await page.getByRole('link', { name: 'Drew Testcase', exact: true }).click({ force: true });
+  await expect(panel.getByText('Drew Testcase', { exact: true })).toBeVisible();
+  await expect(panel.getByText('Avery Example', { exact: true })).toHaveCount(0);
+  await expect(panel.getByText('12 Example Street')).toHaveCount(0);
+  expect(await places()).toEqual(before);
+  release();
+  await expect(panel.getByRole('status', { name: 'Loading the lead…' })).toHaveCount(0);
+  expect(await places()).toEqual(before);
+  await page.unroute(record);
+
+  // The tab in use is kept too.
+  await panel.getByRole('tab', { name: 'Notes', exact: true }).click();
+  await page.getByRole('link', { name: 'Avery Example', exact: true }).click();
+  await expect(panel.getByRole('heading', { name: 'Avery Example', exact: true })).toBeVisible();
+  await expect(panel.getByRole('tab', { name: 'Notes', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  expect(errors).toEqual([]);
+});
+
 test('the leads table reaches the bottom of the page at every window size', async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto('/w/canadawide/leads');
@@ -2045,10 +2113,15 @@ test('loading screens show layout skeletons until their data arrives', async ({
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await holdRequests(/\/leads\/[a-f0-9-]{36}(?:\?|$)/, async () => {
     await name.click();
-    const status = await checkSkeleton('Loading the lead…');
+    // The row's own words are there at once; only what it does not hold is a skeleton.
+    const panel = page.getByRole('complementary', { name: 'Lead', exact: true });
+    await expect(panel.getByRole('status', { name: 'Loading the lead…' })).toBeAttached();
+    await expect(panel.getByText('Avery Example', { exact: true })).toBeVisible();
+    await expect(panel.getByText('Service details', { exact: true })).toBeVisible();
+    await expect(panel.getByRole('tab', { name: 'Home', exact: true })).toBeVisible();
     await expect
       .poll(() =>
-        status
+        panel
           .locator('[data-slot="skeleton"]')
           .first()
           .evaluate((element) => getComputedStyle(element).animationName),

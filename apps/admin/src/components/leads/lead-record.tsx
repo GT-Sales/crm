@@ -1,7 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
 import {
   allowedStageMoves,
   defaultPropertyLayout,
@@ -14,7 +22,9 @@ import {
   stageGates,
   type EmailSkipped,
   type GetWorkspaceLeadResponse,
+  type LeadAccess,
   type LeadActivity,
+  type LeadListItem,
   type LeadTask,
   type ResolveChangeRequestResponse,
   type StaffChangeRequest,
@@ -27,6 +37,7 @@ import {
   CardContent,
   cn,
   NativeSelect,
+  Skeleton,
   Tabs,
   TabsList,
   TabsTrigger,
@@ -103,6 +114,7 @@ import { readableSource } from '../../lib/source-label';
 import { leadEssentials } from './lead-essentials';
 import {
   CollapsibleSection,
+  ValueSkeleton,
   DROPDOWN_GROUP,
   PropertyRow,
   RecordRow,
@@ -219,8 +231,89 @@ export function LeadRecord(props: LeadRecordProps) {
   return <LeadRecordContent {...props} workspace={workspace} properties={properties} />;
 }
 
+/** A lead as the list on screen has it, and what the viewer may do there. */
+export interface ListedLead {
+  lead: LeadListItem;
+  access: LeadAccess;
+}
+
+/** The rows a lead's Home had, by name and never by value. */
+interface HomeRows {
+  dateOfBirth: string | undefined;
+  plan: boolean;
+  serviceAddress: boolean;
+  places: readonly { key: string; label: string }[];
+  order: boolean;
+  campaign: boolean;
+}
+
+/** What a lead not read yet is expected to have, until one of its type has been seen. */
+const USUAL_ROWS: HomeRows = {
+  dateOfBirth: undefined,
+  plan: false,
+  serviceAddress: true,
+  places: [],
+  order: true,
+  campaign: false,
+};
+
+/** The plan's name: the order's, else the site's plan, else what the form says. */
+function planOf(
+  lead: GetWorkspaceLeadResponse['lead'],
+  essentials: ReturnType<typeof leadEssentials>,
+): string | undefined {
+  return lead.order?.plan?.name ?? lead.planName ?? essentials.plan?.value;
+}
+
+/** The record as far as the list tells it; the rest waits for the lead itself. */
+function listedRecord({ lead, access }: ListedLead): GetWorkspaceLeadResponse {
+  return {
+    lead: { ...lead, form: null },
+    activities: [],
+    tasks: [],
+    related: [],
+    identities: [],
+    documents: [],
+    allowedMoves: [],
+    changeRequest: null,
+    access,
+    requestId: '',
+  };
+}
+
+/**
+ * The record in the inbox's side panel, which stays open from lead to lead:
+ * the tab in use is kept, and a lead being read shows at once with what its
+ * row says and the last such lead's rows, so only the values change.
+ * Each lead still has its own record, so no draft follows to the next one.
+ */
+export function LeadPanelRecord(
+  props: Omit<LeadRecordProps, 'variant'> & {
+    workspace: ReturnType<typeof useLeadWorkspace>;
+    properties: ReturnType<typeof usePropertyModel>;
+    listed: ListedLead | undefined;
+  },
+) {
+  const [tab, setTab] = useState('home');
+  const [rows, setRows] = useState<Readonly<Record<string, HomeRows>>>({});
+  const onRows = useCallback((leadType: string, seen: Partial<HomeRows>) => {
+    setRows((current) => ({
+      ...current,
+      [leadType]: { ...(current[leadType] ?? USUAL_ROWS), ...seen },
+    }));
+  }, []);
+  return (
+    <LeadRecordContent
+      {...props}
+      key={props.leadId}
+      variant="panel"
+      panel={{ listed: props.listed, tab, onTab: setTab, rows, onRows }}
+    />
+  );
+}
+
 /** The inbox already owns these resources. Its panel only fetches the selected record. */
-export function LeadRecordContent({
+function LeadRecordContent({
   workspaceSlug,
   leadId,
   variant = 'page',
@@ -228,7 +321,16 @@ export function LeadRecordContent({
   onOpened,
   workspace,
   properties,
+  panel,
 }: LeadRecordProps & {
+  /** What the panel keeps from one lead to the next. */
+  panel?: {
+    listed: ListedLead | undefined;
+    tab: string;
+    onTab(tab: string): void;
+    rows: Readonly<Record<string, HomeRows>>;
+    onRows(leadType: string, seen: Partial<HomeRows>): void;
+  };
   workspace: ReturnType<typeof useLeadWorkspace>;
   properties: ReturnType<typeof usePropertyModel>;
 }) {
@@ -310,12 +412,14 @@ export function LeadRecordContent({
   const [simEmail, setSimEmail] = useState<'ask' | 'sending' | 'sent'>();
   const [simEmailMessage, setSimEmailMessage] = useState<string>();
   const [editingContact, setEditingContact] = useState(false);
-  const [panelTab, selectTab] = useState('home');
+  const [ownTab, setOwnTab] = useState('home');
+  const panelTab = panel?.tab ?? ownTab;
+  const selectTab = panel?.onTab ?? setOwnTab;
   // Counts the jumps to the order's details, which open their dropdowns.
   const [orderJumps, setOrderJumps] = useState(0);
   // Avoid mounting hidden editors and the timeline until the first visit.
   // Keep visited tabs mounted so an unsaved draft survives tab changes.
-  const [visited, setVisited] = useState<ReadonlySet<string>>(() => new Set(['home']));
+  const [visited, setVisited] = useState<ReadonlySet<string>>(() => new Set(['home', panelTab]));
   function setPanelTab(tab: string) {
     selectTab(tab);
     setVisited((previous) => (previous.has(tab) ? previous : new Set(previous).add(tab)));
@@ -337,6 +441,27 @@ export function LeadRecordContent({
     const timer = setTimeout(() => setCopied(false), 2000);
     return () => clearTimeout(timer);
   }, [copied]);
+
+  // The next lead of the type is laid out as this one while it is read.
+  const onRows = panel?.onRows;
+  const loadedLead = record.data?.lead;
+  useEffect(() => {
+    if (!onRows || !loadedLead) return;
+    const seen = leadEssentials(loadedLead.leadType, loadedLead.form?.payload ?? {}, catalog);
+    onRows(loadedLead.leadType, {
+      dateOfBirth: seen.dateOfBirth?.label,
+      plan: planOf(loadedLead, seen) !== undefined,
+      serviceAddress: seen.serviceAddress !== undefined,
+      places: seen.places.map(({ key, label }) => ({ key, label })),
+      order: loadedLead.order !== undefined,
+    });
+  }, [onRows, loadedLead, catalog]);
+  const loadedType = loadedLead?.leadType;
+  const campaignData = campaign.data;
+  useEffect(() => {
+    if (onRows && loadedType && campaignData)
+      onRows(loadedType, { campaign: hasCampaigns(campaignData) });
+  }, [onRows, loadedType, campaignData]);
 
   const inPanel = variant === 'panel';
   const Title = inPanel ? 'h2' : 'h1';
@@ -362,7 +487,8 @@ export function LeadRecordContent({
       </div>
     );
   }
-  if (!record.data || !accessToken || !workspaceId) {
+  const shownRecord = record.data ?? (panel?.listed ? listedRecord(panel.listed) : undefined);
+  if (!shownRecord || !accessToken || !workspaceId) {
     return (
       <LoadingSkeleton
         label="Loading the lead…"
@@ -373,10 +499,13 @@ export function LeadRecordContent({
     );
   }
 
-  const { lead, activities, tasks, related, identities, documents, access } = record.data;
+  // Only what the list knows is shown yet: the rest holds its place, and nothing can be changed.
+  const pending = record.data === undefined;
+  const expected = panel?.rows[shownRecord.lead.leadType] ?? USUAL_ROWS;
+  const { lead, activities, tasks, related, identities, documents, access } = shownRecord;
   const waitingChange = pendingChangeRequest(activities);
   const shownRequest =
-    record.data.changeRequest ?? (decided?.leadId === leadId ? decided.request : undefined);
+    shownRecord.changeRequest ?? (decided?.leadId === leadId ? decided.request : undefined);
   // An older backend does not say who may archive; there, whoever manages leads may.
   const canArchive = access.archive ?? access.manage;
   const canWrite = access.manage && lead.deletedAt === null;
@@ -385,8 +514,8 @@ export function LeadRecordContent({
   // The stage it is at and the moves allowed from there, in board order; the
   // catalogue's moves for a backend that sends none.
   const moves =
-    record.data.allowedMoves.length > 0
-      ? record.data.allowedMoves
+    shownRecord.allowedMoves.length > 0
+      ? shownRecord.allowedMoves
       : allowedStageMoves(lead.leadType, lead.stage);
   const stageChoices = stages.filter(
     (entry) => entry.key === lead.stage || moves.includes(entry.key),
@@ -697,14 +826,16 @@ export function LeadRecordContent({
     }));
   }
 
-  const attention = leadAttention({
-    lead,
-    formPayload: payload,
-    documents,
-    tasks,
-    changeRequestNo: record.data.changeRequest?.requestNo,
-    contacts: access.contacts,
-  });
+  const attention = pending
+    ? []
+    : leadAttention({
+        lead,
+        formPayload: payload,
+        documents,
+        tasks,
+        changeRequestNo: shownRecord.changeRequest?.requestNo,
+        contacts: access.contacts,
+      });
   // The handful of facts staff look for first, drawn from what is recorded.
   const countdownField = leadCountdownField(lead.leadType);
   const countdownDay =
@@ -714,7 +845,9 @@ export function LeadRecordContent({
   const essentials = leadEssentials(lead.leadType, payload, catalog);
   // The order's plan, else the site's plan the form matches (as the leads table names it),
   // else the plan as the form sent it.
-  const planName = lead.order?.plan?.name ?? lead.planName ?? essentials.plan?.value;
+  const planName = planOf(lead, essentials);
+  // A row may leave out a plan that only the form names.
+  const planExpected = pending && expected.plan;
   const nextTask = tasks
     .filter((task) => isActiveTaskStatus(task.status) && task.dueAt !== null)
     .sort((a, b) => (a.dueAt ?? '').localeCompare(b.dueAt ?? ''))[0];
@@ -854,6 +987,8 @@ export function LeadRecordContent({
       leadId={lead.id}
       className={inPanel ? PANEL_SELECT : 'sm:h-8 sm:w-52'}
     />
+  ) : expected.campaign && !campaign.data && !campaign.error ? (
+    <ValueSkeleton />
   ) : null;
   const assignee = lead.assignedActorId
     ? members.find((member) => member.actorId === lead.assignedActorId)
@@ -1132,20 +1267,29 @@ export function LeadRecordContent({
             <RecordRow icon={CalendarIcon} label={essentials.dateOfBirth.label}>
               {essentials.dateOfBirth.value}
             </RecordRow>
+          ) : pending && expected.dateOfBirth ? (
+            <RecordRow icon={CalendarIcon} label={expected.dateOfBirth}>
+              <ValueSkeleton className="w-20" />
+            </RecordRow>
           ) : null}
         </dl>
       )}
     </RecordSection>
   ) : null;
 
-  const { serviceAddress, places } = essentials;
+  const { serviceAddress } = essentials;
+  const places: readonly { key: string; label: string; value?: string }[] = pending
+    ? expected.places
+    : essentials.places;
+  const addressExpected = pending && expected.serviceAddress;
   const serviceSection =
-    access.contacts && (planName || serviceAddress || places.length > 0) ? (
+    access.contacts &&
+    (planName || planExpected || serviceAddress || addressExpected || places.length > 0) ? (
       <RecordSection title="Service details">
         <dl>
-          {planName ? (
+          {planName || planExpected ? (
             <RecordRow icon={PackageIcon} label="Plan">
-              {planName}
+              {planName ?? <ValueSkeleton className="w-24" />}
             </RecordRow>
           ) : null}
           {serviceAddress ? (
@@ -1163,6 +1307,11 @@ export function LeadRecordContent({
                 </span>
               ))}
             </RecordRow>
+          ) : addressExpected ? (
+            <RecordRow icon={MapPinIcon} label="Service address">
+              <ValueSkeleton className="w-40" />
+              <ValueSkeleton className="w-28" />
+            </RecordRow>
           ) : null}
           {places.map((place) => (
             <RecordRow
@@ -1171,7 +1320,7 @@ export function LeadRecordContent({
               label={place.label}
               copy={place.key === 'landingCity' ? undefined : place.value}
             >
-              {place.value}
+              {place.value ?? <ValueSkeleton className="w-20" />}
             </RecordRow>
           ))}
         </dl>
@@ -1214,6 +1363,8 @@ export function LeadRecordContent({
       // Everyone who sees the customer's details sees these (the SIN keeps its own reveal).
       canRevealSensitive={access.contacts}
       openSignal={orderJumps}
+      pending={pending}
+      orderExpected={expected.order}
       onSave={saveProperties}
     />
   ) : null;
@@ -1408,7 +1559,14 @@ export function LeadRecordContent({
       >
         {/* Who the lead is and what can be done with it stay above the sections, as a
             record's header does in Linear, Asana and Attio; the tabs stick under it. */}
-        <div className="bg-card px-4 pt-4 pb-3 sm:px-5">{header}</div>
+        <div className="bg-card px-4 pt-4 pb-3 sm:px-5" inert={pending}>
+          {header}
+        </div>
+        {pending ? (
+          <span role="status" aria-label="Loading the lead…" className="sr-only">
+            Loading the lead…
+          </span>
+        ) : null}
         <TabsList
           aria-label="Lead sections"
           className="sticky top-0 z-10 min-h-10 w-full justify-start overflow-x-auto rounded-none border-b bg-card px-3"
@@ -1456,6 +1614,7 @@ export function LeadRecordContent({
           value="home"
           hidden={activeTab !== 'home'}
           forceMount
+          inert={pending}
           className="flex flex-col gap-4 p-4 sm:px-5"
         >
           <LeadAttentionStrip items={attention} onJump={jumpTo} />
@@ -1470,7 +1629,14 @@ export function LeadRecordContent({
           {simEmailSection}
           {dropdowns}
         </TabsContent>
-        {access.contacts ? (
+        {pending && activeTab !== 'home' ? (
+          <TabsContent value={activeTab} forceMount aria-hidden="true" className="space-y-3 p-4">
+            {[0, 1, 2].map((index) => (
+              <Skeleton key={index} className="h-14 w-full" />
+            ))}
+          </TabsContent>
+        ) : null}
+        {access.contacts && !pending ? (
           <>
             {visited.has('tasks') ? (
               <TabsContent value="tasks" hidden={activeTab !== 'tasks'} forceMount className="p-4">
@@ -1498,7 +1664,7 @@ export function LeadRecordContent({
             ) : null}
           </>
         ) : null}
-        {visited.has('files') ? (
+        {!pending && visited.has('files') ? (
           <TabsContent
             value="files"
             hidden={activeTab !== 'files'}
@@ -1526,12 +1692,12 @@ export function LeadRecordContent({
             )}
           </TabsContent>
         ) : null}
-        {access.contacts && visited.has('mail') ? (
+        {access.contacts && !pending && visited.has('mail') ? (
           <TabsContent value="mail" hidden={activeTab !== 'mail'} forceMount className="p-4">
             {mailSection}
           </TabsContent>
         ) : null}
-        {access.contacts && visited.has('activity') ? (
+        {access.contacts && !pending && visited.has('activity') ? (
           <TabsContent
             value="activity"
             hidden={activeTab !== 'activity'}

@@ -235,6 +235,11 @@ describe('the side panel lead in the URL', () => {
   });
 });
 
+/** Opens one of the Display menu's parts, which start closed. */
+async function openPart(name: 'Saved views' | 'Columns' | 'Property columns') {
+  fireEvent.click(await screen.findByRole('button', { name, expanded: false }));
+}
+
 describe('LeadsInbox', () => {
   beforeEach(() => {
     navigation.replace.mockClear();
@@ -300,8 +305,10 @@ describe('LeadsInbox', () => {
       first.rerender(<LeadsInbox workspaceSlug="canadawide" />);
       fireEvent.click(await screen.findByRole('button', { name: 'Display' }));
       expect(screen.queryByRole('button', { name: 'Reset view' })).toBeNull();
+      await openPart('Columns');
       fireEvent.click(await screen.findByRole('checkbox', { name: 'Next task' }));
       first.rerender(<LeadsInbox workspaceSlug="canadawide" />);
+      await openPart('Property columns');
       // The address's City; the landing city, also named City, comes after it.
       const [city] = await screen.findAllByRole('checkbox', { name: 'City' });
       if (!city) throw new Error('expected the City column');
@@ -395,7 +402,17 @@ describe('LeadsInbox', () => {
     );
     expect(within(display).getByLabelText('Sort by')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Sort' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Columns' })).toBeNull();
+    // Each longer list waits behind its own row, which says what is chosen inside.
+    for (const [name, chosen] of [
+      ['Saved views', 'All leads'],
+      ['Columns', '9 shown'],
+      ['Property columns', '0 of 6'],
+    ] as const) {
+      const part = within(display).getByRole('button', { name, expanded: false });
+      const summary = document.getElementById(part.getAttribute('aria-describedby') ?? '');
+      expect(summary?.textContent).toBe(chosen);
+    }
+    expect(within(display).queryByRole('checkbox')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Active filters' })).toBeNull();
   });
 
@@ -408,7 +425,9 @@ describe('LeadsInbox', () => {
     navigation.search = 'type=internet&layout=board';
     render(<LeadsInbox workspaceSlug="canadawide" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Display' }));
-    expect(await screen.findByText('Display properties')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Card details', expanded: false }));
+    expect(screen.getByRole('checkbox', { name: 'Plan' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Board columns' })).toBeTruthy();
     expect(screen.queryByLabelText('Sort by')).toBeNull();
   });
 
@@ -716,6 +735,7 @@ describe('LeadsInbox', () => {
           ),
         ).toEqual(['prop.city', 'prop.state']),
       );
+      await openPart('Property columns');
       expect(screen.getByRole('checkbox', { name: 'ZIP code' })).toBeTruthy();
       expect(screen.queryByRole('checkbox', { name: 'State' })).toBeNull();
     });
@@ -1101,7 +1121,7 @@ describe('LeadsInbox', () => {
     expect(leadCell()?.className).toContain('py-2.5');
 
     fireEvent.click(screen.getByRole('button', { name: 'Display' }));
-    const compact = await screen.findByRole('checkbox', { name: 'Compact rows' });
+    const compact = await screen.findByRole('switch', { name: 'Compact rows' });
     expect(compact.getAttribute('aria-checked')).toBe('false');
     fireEvent.click(compact);
     expect(compact.getAttribute('aria-checked')).toBe('true');
@@ -1202,11 +1222,13 @@ describe('LeadsInbox', () => {
     expect(screen.queryByLabelText('Property')).toBeNull();
     expect(screen.getByLabelText('Assignee')).toBeTruthy();
     fireEvent.keyDown(screen.getByLabelText('Assignee'), { key: 'Escape' });
+    await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Filters'));
     // The table's own columns can still be hidden; property columns need contact access.
     fireEvent.click(screen.getByRole('button', { name: 'Display' }));
     expect(screen.queryByLabelText('Sort by')).toBeNull();
-    expect(await screen.findByRole('checkbox', { name: 'Source' })).toBeTruthy();
-    expect(screen.queryByText('Property columns (up to 6)')).toBeNull();
+    await openPart('Columns');
+    expect(screen.getByRole('checkbox', { name: 'Source' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Property columns' })).toBeNull();
     const leadHeader = screen.getByRole('columnheader', { name: 'Lead' });
     expect(leadHeader.getAttribute('aria-sort')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Lead' })).toBeNull();
@@ -1284,6 +1306,7 @@ describe('LeadsInbox', () => {
     expect(await screen.findByRole('columnheader', { name: 'Source' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Display' }));
+    await openPart('Columns');
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Source' }));
     expect(navigation.replace).toHaveBeenLastCalledWith(
       '/w/canadawide/leads?type=internet&hide=source',
@@ -1294,6 +1317,7 @@ describe('LeadsInbox', () => {
     await screen.findByRole('columnheader', { name: 'Stage' });
     expect(screen.queryByRole('columnheader', { name: 'Source' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Display' }));
+    await openPart('Columns');
     const source = await screen.findByRole('checkbox', { name: 'Source' });
     expect(source.getAttribute('aria-checked')).toBe('false');
     fireEvent.click(source);
@@ -1454,6 +1478,7 @@ describe('LeadsInbox', () => {
       navigation.search = 'q=blake';
       render(<LeadsInbox workspaceSlug="canadawide" />);
       fireEvent.click(await trigger('All leads'));
+      await openPart('Saved views');
       fireEvent.click(await screen.findByRole('button', { name: 'Ready to call' }));
       expect(navigation.replace).toHaveBeenLastCalledWith(
         `/w/canadawide/leads?type=internet&view=${READY.id}&assignee=me&hide=source`,
@@ -1481,6 +1506,7 @@ describe('LeadsInbox', () => {
       mocks.listSavedViews.mockResolvedValue({ views: [OLD], requestId: 'req_test' });
       render(<LeadsInbox workspaceSlug="canadawide" />);
       fireEvent.click(await trigger('All leads'));
+      await openPart('Saved views');
       fireEvent.click(await screen.findByRole('button', { name: 'Old bin' }));
       expect(navigation.replace).toHaveBeenLastCalledWith(
         `/w/canadawide/leads?archived=1&view=${OLD.id}`,
@@ -1491,6 +1517,7 @@ describe('LeadsInbox', () => {
       navigation.search = `${READY_URL}&sort=createdAt%3Adesc&page=2`;
       render(<LeadsInbox workspaceSlug="canadawide" />);
       fireEvent.click(await trigger(/Ready to call/));
+      await openPart('Saved views');
       fireEvent.click(await screen.findByRole('button', { name: 'All leads' }));
       expect(navigation.replace).toHaveBeenLastCalledWith(
         '/w/canadawide/leads?cols=city&hide=nextTask',
@@ -1510,6 +1537,7 @@ describe('LeadsInbox', () => {
       render(<LeadsInbox workspaceSlug="canadawide" />);
       fireEvent.click(await trigger('All leads'));
       expect(screen.queryByRole('tablist', { name: 'Saved views' })).toBeNull();
+      await openPart('Saved views');
       fireEvent.click(await screen.findByRole('button', { name: 'Ready to call' }));
       expect(navigation.replace).toHaveBeenLastCalledWith(`/w/canadawide/leads?${READY_URL}`);
     });
@@ -1634,6 +1662,7 @@ describe('LeadsInbox', () => {
     it('renames a view with its version', async () => {
       render(<LeadsInbox workspaceSlug="canadawide" />);
       fireEvent.click(await trigger('All leads'));
+      await openPart('Saved views');
       fireEvent.click(await screen.findByRole('button', { name: 'Rename Students' }));
       mocks.updateSavedView.mockResolvedValue({
         view: { ...STUDENTS, name: 'Mobility', version: 2 },
@@ -1652,6 +1681,7 @@ describe('LeadsInbox', () => {
       );
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       fireEvent.click(screen.getByRole('button', { name: 'Display' }));
+      await openPart('Saved views');
       expect(await screen.findByRole('button', { name: 'Mobility' })).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Students' })).toBeNull();
     });
@@ -1661,6 +1691,7 @@ describe('LeadsInbox', () => {
       mocks.deleteSavedView.mockResolvedValue({ viewId: READY.id, requestId: 'req_test' });
       render(<LeadsInbox workspaceSlug="canadawide" />);
       fireEvent.click(await trigger(/Ready to call/));
+      await openPart('Saved views');
       fireEvent.click(await screen.findByRole('button', { name: 'Delete Ready to call' }));
       const dialog = await screen.findByRole('dialog', { name: 'Delete view' });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Delete view' }));
@@ -1678,6 +1709,7 @@ describe('LeadsInbox', () => {
       navigation.search = 'type=internet&view=40000000-0000-4000-8000-0000000000ff';
       const view = render(<LeadsInbox workspaceSlug="canadawide" />);
       fireEvent.click(await trigger(/All leads/));
+      await openPart('Saved views');
       // The list is here once it names the views.
       await screen.findByRole('button', { name: 'Ready to call' });
       fireEvent.keyDown(screen.getByRole('button', { name: 'Ready to call' }), { key: 'Escape' });
@@ -1724,6 +1756,7 @@ describe('LeadsInbox', () => {
 
       const view = render(<LeadsInbox workspaceSlug="canadawide" />);
       fireEvent.click(await trigger('All leads'));
+      await openPart('Saved views');
       fireEvent.click(await screen.findByRole('button', { name: 'Calgary installs' }));
 
       const url = navigation.replace.mock.lastCall?.[0];

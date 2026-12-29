@@ -29,6 +29,9 @@ import {
   type LeadTableColumn,
   type SavedView,
   type SavedViewState,
+  type LeadAccess,
+  type LeadBoardResponse,
+  type LeadListItem,
 } from '@gt-sales/contracts';
 import {
   Button,
@@ -44,18 +47,25 @@ import {
   Popover,
   PopoverTrigger,
   Skeleton,
+  Switch,
 } from '@gt-sales/ui';
 import { TableSkeleton } from '../crm/loading-skeleton';
 import {
   ArchiveIcon,
+  ArrowDownIcon,
   ArrowUpDownIcon,
+  ArrowUpIcon,
   BellRingIcon,
+  Columns3Icon,
   DownloadIcon,
   ExternalLinkIcon,
   FilterIcon,
   KanbanSquareIcon,
+  ListPlusIcon,
   RotateCcwIcon,
+  Rows3Icon,
   SearchIcon,
+  SquareStackIcon,
   TableIcon,
   XIcon,
 } from 'lucide-react';
@@ -87,7 +97,7 @@ import {
   sortedByLabel,
 } from './lead-fields';
 import { LeadExportDialog } from './lead-export-dialog';
-import { LeadRecordContent } from './lead-record';
+import { LeadPanelRecord, type ListedLead } from './lead-record';
 import { SegmentedControl } from '../affect/segmented-control-clean';
 import { LeadStepButtons, leadSteps, type LeadListing, type LeadStep } from './lead-steps';
 import { LeadsBoard } from './leads-board';
@@ -115,6 +125,8 @@ import {
 import {
   ActiveFilterChip,
   CheckRow,
+  MenuSection,
+  PropertyColumnList,
   Count,
   TOOLBAR_BUTTON,
   TOOLBAR_ICON,
@@ -202,6 +214,9 @@ function countedLeads(accessToken: string, workspaceId: string, dueBy: string) {
  * filters and saved views. A table or (for one lead type) a board follows.
  * The URL holds the view and filters. Search text stays in page state (#83).
  */
+/** The most property columns a list may ask the backend for. */
+const MAX_PROPERTY_COLUMNS = 6;
+
 /** Each site's one lead type (or none), as last seen this session: see `soleType`. */
 const soleTypeBySite = new Map<string, string | undefined>();
 
@@ -295,6 +310,8 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   // Previous and Next in the panel follow the list on screen; a step onto
   // another page of the table opens its lead once that page is here.
   const [listing, setListing] = useState<LeadListing>();
+  // The rows on screen, which the panel opens with while it reads the whole lead.
+  const [listed, setListed] = useState<ReadonlyMap<string, ListedLead>>(() => new Map());
   const pendingStep = useRef<Extract<LeadStep, { kind: 'page' }> | undefined>(undefined);
   function openStep(step: LeadStep) {
     if (step.kind === 'lead') {
@@ -724,13 +741,13 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     const current = latestQuery.current.columns ?? [];
     const next = current.includes(key)
       ? current.filter((item) => item !== key)
-      : current.length < 6
+      : current.length < MAX_PROPERTY_COLUMNS
         ? [...current, key]
         : current;
     rememberColumns((choice) => ({
       ...choice,
       columns: next.includes(key)
-        ? [...choice.columns.filter((item) => item !== key), key].slice(-6)
+        ? [...choice.columns.filter((item) => item !== key), key].slice(-MAX_PROPERTY_COLUMNS)
         : choice.columns.filter((item) => item !== key),
     }));
     update({ columns: next.length > 0 ? next : undefined });
@@ -1133,6 +1150,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     <SegmentedControl<'table' | 'board'>
       aria-label="Layout"
       variant="tray"
+      fullWidth
       value={onBoard ? 'board' : 'table'}
       onChange={(layout) =>
         update(
@@ -1161,17 +1179,21 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     />
   );
 
+  const shownOf = (total: number, hidden: number) => `${String(total - hidden)} shown`;
+  const tableColumns = TABLE_COLUMNS.filter((col) => !(query.type && col.key === 'type'));
+  const offeredColumns = canUseProperties ? offeredWith(selectedColumns) : [];
   const displaySettings = (
     <>
       {canSort ? (
-        <div className="space-y-2">
-          <label className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-3 text-xs">
-            <span className="flex items-center gap-1.5 text-muted-foreground">
-              <ArrowUpDownIcon className="size-3.5" aria-hidden="true" />
-              Ordering
-            </span>
+        <div className="flex min-h-9 items-center gap-2.5 px-2">
+          <ArrowUpDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="shrink-0 text-[13px] font-medium" aria-hidden="true">
+            Sort by
+          </span>
+          <div className="ml-auto flex min-w-0 items-center gap-1">
             <NativeSelect
               aria-label="Sort by"
+              className="h-8 w-40 px-2 md:text-[13px]"
               value={sort.field ?? ''}
               onChange={(event) => {
                 const selected = sortFields.find((entry) => entry.field === event.target.value);
@@ -1186,78 +1208,99 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
                 </option>
               ))}
             </NativeSelect>
-          </label>
-          <label className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-3 text-xs">
-            <span className="text-muted-foreground">Direction</span>
-            <NativeSelect
-              aria-label="Sort direction"
-              value={sort.direction ?? 'desc'}
-              disabled={!sort.field}
-              onChange={(event) => {
-                if (sort.field) update({ sort: `${sort.field}:${event.target.value}` });
-              }}
-            >
-              <option value="asc">Ascending</option>
-              <option value="desc">Descending</option>
-            </NativeSelect>
-          </label>
+            {sort.field ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="size-8 shrink-0"
+                aria-label={
+                  sort.direction === 'asc'
+                    ? 'Ascending, change to descending'
+                    : 'Descending, change to ascending'
+                }
+                title={sort.direction === 'asc' ? 'Ascending' : 'Descending'}
+                onClick={() =>
+                  update({
+                    sort: `${sort.field ?? ''}:${sort.direction === 'asc' ? 'desc' : 'asc'}`,
+                  })
+                }
+              >
+                {sort.direction === 'asc' ? (
+                  <ArrowUpIcon aria-hidden="true" />
+                ) : (
+                  <ArrowDownIcon aria-hidden="true" />
+                )}
+              </Button>
+            ) : null}
+          </div>
         </div>
       ) : null}
       {onBoard ? (
         <>
-          <div className="space-y-2 border-t pt-3">
-            <h3 className="text-xs font-medium text-muted-foreground">Display properties</h3>
-            <div className="flex flex-wrap gap-1.5">
-              {BOARD_CARD_FIELDS.map((field) => (
+          <MenuSection
+            icon={SquareStackIcon}
+            title="Card details"
+            summary={shownOf(
+              BOARD_CARD_FIELDS.length,
+              BOARD_CARD_FIELDS.filter((field) => boardHiddenFields.includes(field.key)).length,
+            )}
+          >
+            {BOARD_CARD_FIELDS.map((field) => (
+              <CheckRow
+                key={field.key}
+                id={`board-field-${field.key}`}
+                label={field.label}
+                checked={!boardHiddenFields.includes(field.key)}
+                onToggle={() => toggleListEntry(boardHiddenFields, setBoardHiddenFields, field.key)}
+              />
+            ))}
+          </MenuSection>
+          <MenuSection
+            icon={Columns3Icon}
+            title="Board columns"
+            summary={shownOf(
+              stages.length,
+              stages.filter((stage) => boardHidden.includes(stage.key)).length,
+            )}
+          >
+            {stages.map((stage) => {
+              const visible = !boardHidden.includes(stage.key);
+              const count = stages.filter((entry) => !boardHidden.includes(entry.key)).length;
+              return (
                 <CheckRow
-                  key={field.key}
-                  id={`board-field-${field.key}`}
-                  label={field.label}
-                  checked={!boardHiddenFields.includes(field.key)}
-                  onToggle={() =>
-                    toggleListEntry(boardHiddenFields, setBoardHiddenFields, field.key)
-                  }
+                  key={stage.key}
+                  id={`board-stage-${stage.key}`}
+                  label={stage.label}
+                  checked={visible}
+                  disabled={visible && count <= 1}
+                  onToggle={() => toggleListEntry(boardHidden, setBoardHidden, stage.key)}
                 />
-              ))}
-            </div>
-          </div>
-          <div className="space-y-2 border-t pt-3">
-            <h3 className="text-xs font-medium text-muted-foreground">Board columns</h3>
-            <div className="flex flex-wrap gap-1.5">
-              {stages.map((stage) => {
-                const visible = !boardHidden.includes(stage.key);
-                const count = stages.filter((entry) => !boardHidden.includes(entry.key)).length;
-                return (
-                  <CheckRow
-                    key={stage.key}
-                    id={`board-stage-${stage.key}`}
-                    label={stage.label}
-                    checked={visible}
-                    disabled={visible && count <= 1}
-                    onToggle={() => toggleListEntry(boardHidden, setBoardHidden, stage.key)}
-                  />
-                );
-              })}
-            </div>
-          </div>
+              );
+            })}
+          </MenuSection>
         </>
       ) : (
         <>
-          <div className="space-y-2 border-t pt-3">
-            <h3 className="text-xs font-medium text-muted-foreground">Rows</h3>
-            <div className="flex flex-wrap gap-1.5">
-              <CheckRow
-                id="table-density-compact"
-                label="Compact rows"
-                checked={density === 'compact'}
-                onToggle={() => setDensity(density === 'compact' ? 'comfortable' : 'compact')}
-              />
-            </div>
-          </div>
-          <div className="space-y-2 border-t pt-3">
-            <h3 className="text-xs font-medium text-muted-foreground">Table columns</h3>
-            <div className="flex flex-wrap gap-1.5">
-              {TABLE_COLUMNS.filter((col) => !(query.type && col.key === 'type')).map((col) => (
+          <label className="flex min-h-9 items-center gap-2.5 rounded-md px-2 text-[13px] hover:bg-accent pointer-coarse:min-h-10">
+            <Rows3Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span className="font-medium">Compact rows</span>
+            <Switch
+              className="ml-auto"
+              checked={density === 'compact'}
+              onCheckedChange={(compact) => setDensity(compact ? 'compact' : 'comfortable')}
+            />
+          </label>
+          <MenuSection
+            icon={Columns3Icon}
+            title="Columns"
+            summary={shownOf(
+              tableColumns.length,
+              tableColumns.filter((col) => query.hide.includes(col.key)).length,
+            )}
+          >
+            <div className="grid grid-cols-2">
+              {tableColumns.map((col) => (
                 <CheckRow
                   key={col.key}
                   id={`table-column-${col.key}`}
@@ -1267,28 +1310,20 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
                 />
               ))}
             </div>
-          </div>
-          {canUseProperties && offeredWith(selectedColumns).length > 0 ? (
-            <div className="space-y-2 border-t pt-3">
-              <h3 className="text-xs font-medium text-muted-foreground">
-                Property columns (up to 6)
-              </h3>
-              <div className="flex flex-wrap gap-1.5">
-                {offeredWith(selectedColumns).map((prop) => {
-                  const checked = selectedColumns.includes(prop.key);
-                  return (
-                    <CheckRow
-                      key={prop.key}
-                      id={`property-column-${prop.key}`}
-                      label={prop.label}
-                      checked={checked}
-                      disabled={!checked && selectedColumns.length >= 6}
-                      onToggle={() => togglePropertyColumn(prop.key)}
-                    />
-                  );
-                })}
-              </div>
-            </div>
+          </MenuSection>
+          {offeredColumns.length > 0 ? (
+            <MenuSection
+              icon={ListPlusIcon}
+              title="Property columns"
+              summary={`${String(selectedColumns.length)} of ${String(MAX_PROPERTY_COLUMNS)}`}
+            >
+              <PropertyColumnList
+                properties={offeredColumns}
+                selected={selectedColumns}
+                max={MAX_PROPERTY_COLUMNS}
+                onToggle={togglePropertyColumn}
+              />
+            </MenuSection>
           ) : null}
         </>
       )}
@@ -1298,7 +1333,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
       boardCollapsed.length > 0 ||
       boardHidden.length > 0 ||
       boardHiddenFields.length > 0 ? (
-        <div className="border-t pt-2">
+        <div className="mt-1 border-t pt-1">
           <MenuItem
             onClick={() => {
               if (workspaceId && !query.view) rememberTableColumns(workspaceId, undefined);
@@ -1414,10 +1449,13 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   function onTableLoaded(info: {
     total: number;
     rowIds: readonly string[];
+    leads: readonly LeadListItem[];
+    access: LeadAccess;
     page: number;
     pageSize: number;
   }) {
     setTableTotal(info.total);
+    setListed(new Map(info.leads.map((lead) => [lead.id, { lead, access: info.access }])));
     setPageRowIds(info.rowIds);
     setListing({
       layout: 'table',
@@ -1433,7 +1471,14 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     const lead = step.edge === 'first' ? info.rowIds[0] : info.rowIds.at(-1);
     if (lead && latestQuery.current.lead) setPanelLead(lead);
   }
-  const onBoardLoaded = useCallback((ids: readonly string[]) => {
+  const onBoardLoaded = useCallback((ids: readonly string[], board: LeadBoardResponse) => {
+    setListed(
+      new Map(
+        board.columns.flatMap((column) =>
+          column.leads.map((lead) => [lead.id, { lead, access: board.access }] as const),
+        ),
+      ),
+    );
     setListing({ layout: 'board', ids, offset: 0, total: ids.length, page: 1, pages: 1 });
   }, []);
   const tickedCount = selection.allMatching ? (tableTotal ?? 0) : selection.selected.size;
@@ -1806,13 +1851,12 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
         }
       >
         {query.lead ? (
-          <LeadRecordContent
-            key={query.lead}
+          <LeadPanelRecord
+            listed={listed.get(query.lead)}
             workspace={workspace}
             properties={properties}
             workspaceSlug={workspaceSlug}
             leadId={query.lead}
-            variant="panel"
             onChange={refreshInbox}
             onOpened={leadOpened}
           />
