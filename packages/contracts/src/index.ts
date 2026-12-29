@@ -977,6 +977,7 @@ export * from './ai-conversations';
 export * from './ai-models';
 
 export * from './ai-automations';
+export * from './ai-mail';
 
 export * from './analytics';
 export * from './hiring';

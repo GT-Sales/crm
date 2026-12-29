@@ -1,8 +1,11 @@
 import type {
+  AiMailRequest,
+  AiMailResponse,
   AnalyticsQueryInput,
   AnalyticsResponse,
   MailboxQuery,
   MailboxResponse,
+  SearchMailboxRequest,
   WebAnalyticsQuery,
   WebAnalyticsResponse,
   AiAutomationDraft,
@@ -367,6 +370,16 @@ export async function getAiCapabilities(
   workspaceId: string,
 ): Promise<AiCapabilitiesResponse> {
   return client(accessToken).staff.aiCapabilities(workspaceId);
+}
+
+/** Ask AI inside Mail: a draft, a changed draft or a summary. Nothing is saved or sent. */
+export async function assistAiMail(
+  accessToken: string,
+  workspaceId: string,
+  body: AiMailRequest,
+  options?: { signal?: AbortSignal },
+): Promise<AiMailResponse> {
+  return client(accessToken, { quiet: true }).staff.assistAiMail(workspaceId, body, options);
 }
 
 /**
@@ -1300,6 +1313,15 @@ export async function listMailbox(
   query?: MailboxQuery,
 ): Promise<MailboxResponse> {
   return client(accessToken).staff.listMailbox(workspaceId, query);
+}
+
+/** Mail, searched by a customer's name or email, or by words in their mails. */
+export async function searchMailbox(
+  accessToken: string,
+  workspaceId: string,
+  body: SearchMailboxRequest,
+): Promise<MailboxResponse> {
+  return client(accessToken).staff.searchMailbox(workspaceId, body);
 }
 
 /** A download link, or with `inline` one that opens the file in a tab of its own. */

@@ -25,6 +25,7 @@ import {
 } from '../ai/conversation-store.js';
 import type { AiUsageStore } from '../ai/usage-store.js';
 import { createAiConversationRoutes } from './ai-conversations.js';
+import { createAiMailRoutes, mayUseMailAssist } from './ai-mail.js';
 import { createAiModelRoutes } from './ai-models.js';
 import type { AiModelCatalogue } from '../ai/model-catalogue.js';
 import type { AiModelSettingsStore, StoredAiModelSettings } from '../ai/model-settings-store.js';
@@ -378,6 +379,7 @@ function capabilityDocument(
   plainTasks = false,
   cardActions: readonly string[] = [],
   models?: ReturnType<typeof pickableModels>,
+  mail?: AiCapabilitiesResponse['mail'],
 ): AiCapabilitiesResponse {
   return aiCapabilitiesResponseSchema.parse({
     available: unavailable === undefined,
@@ -411,6 +413,7 @@ function capabilityDocument(
     ...(unavailable === undefined && cardActions.length > 0
       ? { cardActions: [...cardActions] }
       : {}),
+    ...(mail && unavailable === undefined ? { mail } : {}),
     ...(unavailable === undefined ? {} : { reason: unavailable }),
     site: { id: site.siteId, slug: site.slug, name: site.name },
     leadTypes: [...site.leadTypes],
@@ -449,6 +452,14 @@ const activeTurns = new Set<AbortController>();
 /** Aborts every in-flight assistant turn; called by the shutdown handler. */
 export function abortActiveAssistantTurns(): void {
   for (const controller of activeTurns) controller.abort();
+}
+
+/** Counts a turn among the in-flight ones; call the answer when it ends. */
+export function trackAssistantTurn(controller: AbortController): () => void {
+  activeTurns.add(controller);
+  return () => {
+    activeTurns.delete(controller);
+  };
 }
 
 /** Ends waiting promptly; database statements retain their own server deadline. */
@@ -751,6 +762,7 @@ export function createAiAssistantRoutes(dependencies: AiAssistantRouteDependenci
   router.use(createAiAutomationRoutes(dependencies));
   router.use(createAiConversationRoutes(dependencies));
   router.use(createAiModelRoutes(dependencies));
+  router.use(createAiMailRoutes({ ...dependencies, mailbox: dependencies.wideReads?.mailbox }));
 
   async function refuseDisabled(res: Response, requestId: string): Promise<void> {
     sendDomainError(res, requestId, 'ai_unavailable', 503);
@@ -832,6 +844,13 @@ export function createAiAssistantRoutes(dependencies: AiAssistantRouteDependenci
           plainTasks,
           cardKindsHere(access, workspaceId.data),
           models,
+          dependencies.engine && mayUseMailAssist(access)
+            ? {
+                reads:
+                  dependencies.config.mailText === true &&
+                  dependencies.wideReads?.mailbox !== undefined,
+              }
+            : undefined,
         ),
       );
     } catch (error) {

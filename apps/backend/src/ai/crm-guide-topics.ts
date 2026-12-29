@@ -152,10 +152,17 @@ export const CRM_GUIDE_TOPICS: readonly CrmGuideTopic[] = [
     body: text(
       'Mail tab: open the lead and choose Mail (on the full page, the "Emails to the customer" card). It lists every email sent to this customer, newest first, with who sent it and how it went (Sending, Sent, Delivered, Bounced, Not sent). Click one to read it. Older emails show their name only.',
       'To write one: press "New email", fill in Subject and Message, press "Send email". It goes to the lead’s address within a minute. A customer’s reply shows in the same conversation if replies are set up for the site; else it goes to the reply-to mailbox.',
-      'The Mail page in the sidebar shows sent email by customer: pick a customer on the left to read every email sent to them, and write the next one in the box underneath. "New email" finds a customer to write to. "Write with AI" asks Ask AI for a draft you can edit and send.',
       'SIM number: save the number in the lead’s details, then press "Email the customer" when asked, or "Email it to the customer" later.',
       'Ask AI can also prepare an email: edit the draft card and press "Send".',
       'Sending needs a role that works leads, a customer email address, and Settings → Email set up; otherwise the lead says what is missing. Emails on stage moves come from automations.',
+    ),
+  },
+  {
+    id: 'mail-page',
+    summary: 'The Mail page: conversations, replies, search, writing and answering with AI',
+    body: text(
+      'The Mail page in the sidebar lists conversations, customer replies first. Filter by Replies or Not delivered, or search a name, email or words. Open one to read it, then press "Reply". "New email" finds a customer to write to.',
+      'AI on the Mail page: in the writing box say what to write and press "Write", or use Shorter, Fix grammar and the others on your own text; "Undo AI" puts it back. Where it is switched on, "Reply with AI" and "Summarize" read the conversation. Nothing is sent until you press "Send".',
     ),
   },
   {

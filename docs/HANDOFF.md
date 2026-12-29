@@ -145,6 +145,10 @@ ENV.md and set on Railway, Coolify or GitHub.
 
 - **Central admin (GCS-168 and GCS-173)**. Applied migrations 0060–0063 on GT Sales on 2026-12-21. One approved operator was provisioned and audited. Verified grant lookup, assigned sites and shared defaults in SQL. Signed-in browser verification remains outstanding. See the [database runbook](RUNBOOKS/database.md#0060-and-0061-central-admin-authorization).
 
+- **Ask AI in Mail** may read customer emails, for suggested replies and
+  summaries: Takib agreed on 2026-12-29. `AI_MAIL_TEXT_ENABLED=true` on
+  Railway; ENV.md says what is sent, and removing it switches this off.
+
 ## 3. Waiting for the owner
 
 - **Migration 0048**. Not applied: the tool asked for the owner's confirmation

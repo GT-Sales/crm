@@ -50,7 +50,7 @@ export function dayStart(day: string): SQL {
 }
 
 /** `%term%` for ILIKE, with the term's own wildcards escaped. */
-function likePattern(term: string): string {
+export function likePattern(term: string): string {
   return `%${term.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
 }
 
