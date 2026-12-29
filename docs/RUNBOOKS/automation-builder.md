@@ -9,7 +9,7 @@ Open **Automations** inside the intended website. The list says what each automa
 4. **Test** runs it on a made-up lead and says what each step would do. No email is sent unless you tick the box, and then only to your own sign-in address. A test cannot prove document rules, delivery or real waiting.
 5. **Turn on** makes it live and starts it. When customers can get email it asks first and names the emails. It acts on what happens from then on, never on earlier leads.
 6. Edits to an automation that is on wait until **Make changes live**; until then it runs as before. **Discard changes** drops them. The **⋯** menu holds rename, earlier versions, archive and, for a ready-made one, going back to the original.
-7. **History** shows each lead it ran for and what every step did.
+7. **History** shows each lead it ran for and what every step did. **Nothing was sent** means it ran to its end but every email was skipped, with the reason beside it: often a detail in the email that the lead does not have. When an automation stops for a lead because of a fault, the website's owners get an email with the lead's link, at most once a day for each automation. A skipped email does not send that mail.
 
 Behind the screens an automation is still a flow with one draft and one active version. **Turn on** activates the draft (when there is one) and sets the switch, in that order; the switch in the list only sets the switch and leaves the draft alone.
 

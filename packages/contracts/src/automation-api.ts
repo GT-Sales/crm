@@ -15,6 +15,7 @@ import {
   flowIssueSchema,
   flowOverlapWarningSchema,
   flowTriggerSchema,
+  type FlowStepKind,
 } from './automation-flows';
 import { isoDateTimeSchema, requestIdSchema } from './common';
 import { emailFillInNameSchema, emailTemplateKeySchema } from './customer-email';
@@ -230,6 +231,27 @@ export const flowRunSchema = z.object({
   steps: z.array(flowStepRunSchema).max(200),
 });
 export type FlowRun = z.infer<typeof flowRunSchema>;
+
+/** Steps that only pass time or choose a side: a run of nothing else did nothing for its lead. */
+const QUIET_STEP_KINDS: ReadonlySet<FlowStepKind> = new Set([
+  'if_else',
+  'wait',
+  'wait_until',
+  'wait_for',
+]);
+
+/**
+ * The step that says why a run which reached its end did nothing for its lead:
+ * its first one skipped or failed, when no step sent or did anything. Null for
+ * every other run, also for one whose check led to a side without steps, as
+ * nothing was meant to happen there.
+ */
+export function runDidNothing(run: Pick<FlowRun, 'status' | 'steps'>): FlowStepRun | null {
+  if (run.status !== 'completed') return null;
+  const acted = run.steps.filter((step) => !QUIET_STEP_KINDS.has(step.stepKind));
+  if (acted.some((step) => step.outcome === 'done')) return null;
+  return acted.find((step) => step.outcome === 'skipped' || step.outcome === 'failed') ?? null;
+}
 
 /** `GET …/automations/:key/runs?before=<runId>`: the newest runs before that one. */
 export const listFlowRunsQuerySchema = z.object({ before: z.uuid().optional() }).strict();
