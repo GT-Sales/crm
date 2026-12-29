@@ -551,7 +551,7 @@ test('SIM orders filter by permit type, sort by arrival ascending, add the Arriv
   await expect(page.getByRole('link', { name: 'Marco Rossi' })).toBeVisible();
 
   await openInboxMenu(page, 'Filters');
-  await page.getByLabel('Property').selectOption('permitType');
+  await page.getByLabel('Property', { exact: true }).selectOption('permitType');
   await page.getByLabel('Operator').selectOption('eq');
   await page.getByLabel('Value').selectOption('student');
   await page.getByRole('button', { name: 'Apply filter' }).click();
@@ -715,7 +715,7 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
 
   // Filter on the custom property: one row.
   await openInboxMenu(page, 'Filters');
-  await page.getByLabel('Property').selectOption({ label: 'Referral code' });
+  await page.getByLabel('Property', { exact: true }).selectOption({ label: 'Referral code' });
   await page.getByLabel('Operator').selectOption('contains');
   await page.getByLabel('Value').fill('R-1');
   await page.getByRole('button', { name: 'Apply filter' }).click();
@@ -863,7 +863,7 @@ test('a plan is added, an order is marked paid, filtered on, archived and restor
 
   // Filter on Payment status = Paid: the one order.
   await openInboxMenu(page, 'Filters');
-  await page.getByLabel('Property').selectOption('paymentStatus');
+  await page.getByLabel('Property', { exact: true }).selectOption('paymentStatus');
   await page.getByLabel('Operator').selectOption('eq');
   await page.getByLabel('Value').selectOption({ label: 'Paid' });
   await page.getByRole('button', { name: 'Apply filter' }).click();
