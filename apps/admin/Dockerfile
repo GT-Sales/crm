@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1
 #
-# The staff admin's production image for Coolify (application `crm-admin`).
+# Builds the staff admin. CI runs this on GitHub and saves the result; the
+# owner's server only downloads it (apps/admin/deploy.Dockerfile), because a
+# build there can take every site on that server down (2026-12-30).
 # Build context is the repository root, since the admin imports workspace
 # packages (`@gt-sales/*`).
 #
@@ -46,11 +48,15 @@ ENV ADMIN_STANDALONE=1 NEXT_TELEMETRY_DISABLED=1
 # RUN sh scripts/disk-guard.sh 330000000
 RUN pnpm --filter admin build
 
+# The files a deployment runs, alone, for CI to save (`--target files`).
+FROM scratch AS files
+COPY --from=build --chown=root:root /repo/apps/admin/.next/standalone /
+COPY --from=build --chown=root:root /repo/apps/admin/.next/static /apps/admin/.next/static
+
 FROM node:22.24.0-alpine AS runtime
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 WORKDIR /app
-COPY --from=build --chown=root:root /repo/apps/admin/.next/standalone ./
-COPY --from=build --chown=root:root /repo/apps/admin/.next/static ./apps/admin/.next/static
+COPY --from=files --chown=root:root / ./
 USER node
 EXPOSE 3000
 CMD ["node", "apps/admin/server.js"]

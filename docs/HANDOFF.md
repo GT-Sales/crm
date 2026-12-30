@@ -29,10 +29,16 @@ live) → this file → [ARCHITECTURE.md](ARCHITECTURE.md) (how it works) →
   `https://crm-production-cf2e.up.railway.app`, `PORT` 4000. In the
   developer's personal Railway workspace for now.
 - **Admin**: Coolify on the owner's VPS (`40.160.152.71`), project
-  `GT Sales`, application `crm-admin`, built from `apps/admin/Dockerfile`,
-  deploys every push to the `live` branch through the `coolifyvpsgtsales`
-  GitHub App. CI's `release` job moves `live` to a commit on `main` only after
-  `verify` passes for it; never push to `live` by hand.
+  `GT Sales`, application `crm-admin`, deploys every push to the `live` branch
+  through the `coolifyvpsgtsales` GitHub App. CI's `release` job moves `live`
+  to a commit on `main` only after `verify` passes for it; never push to `live`
+  by hand. CI also builds the admin (`apps/admin/Dockerfile`) and saves the
+  files on the `admin-builds` release of this repository; the server only
+  downloads them. A build on the server took every site there down for 8
+  minutes on 30 December 2026. Coolify settings this needs: Dockerfile location
+  `/apps/admin/deploy.Dockerfile`, and "Include Source Commit in Build" on. To
+  build on the server again, set the location back to `/apps/admin/Dockerfile`.
+  The release keeps the ten newest commits.
   The app is public so it can be installed on both accounts: on the GT-Sales
   organization with access to `crm` only (added 13 Dec 2026; before that no
   push reached Coolify and every admin deploy was started by hand), and on
