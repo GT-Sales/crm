@@ -206,7 +206,8 @@ roles that see a lead's details (`lead.manage`, `order.manage` or
 Never sent: a contact's email, phone and address (they stay searchable and
 appear only on cards in the browser); values of hidden or sensitive
 properties and of email, phone and address properties; documents, file ids,
-download links; a mail's or a reply's words (and a reply's subject); sealed
+download links; a mail's or a reply's words (and a reply's subject), but for
+Mail's own AI where the owner switched that on (below); sealed
 identities; tracking numbers, activation numbers and accounts; a documents
 override's reason; a change request's values; job payloads; the email
 settings' logo and site links; anything about a restricted (erasure-requested)
@@ -233,6 +234,21 @@ decoded text in a labelled block, and the files of earlier messages within the
 per-turn limits and the member's daily file budget ([ai-chat.md](ai-chat.md)
 §7 and §9). The member chooses to
 send it; nothing of the CRM's own is attached for them.
+
+### Mail
+
+The Mail page has its own small endpoint, `POST …/ai/mail`
+(`routes/ai-mail.ts`, `ai/mail-assist.ts`), apart from the chat: one request,
+one text back, no tools, nothing stored. It drafts a reply or a new mail,
+improves the member's draft, or summarises a conversation. It needs
+`lead.manage` as sending does, spends the chat's rate limits, uses the site's
+default model and writes an `ai_turns` row with counts only. The model gets
+the site's name, the lead's name, reference, type and stage, and the member's
+words. Only with `AI_MAIL_TEXT_ENABLED=true` does it also get the newest 6
+mails, as JSON lines in the user message, without email addresses and long
+numbers; without it `reply` and `summary` answer `feature_not_ready` and the
+page does not offer them (`capabilities.mail.reads`). A person sends every
+mail; text the model left in square brackets must be filled in first.
 
 ## 7. Limits (constants in `AI_ASSISTANT_LIMITS`)
 

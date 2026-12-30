@@ -17,6 +17,7 @@ import {
   stageGates,
   type AssignableMember,
   type LeadBoardColumn,
+  type LeadBoardResponse,
   type LeadListItem,
   type UpdateWorkspaceLeadResponse,
 } from '@gt-sales/contracts';
@@ -57,6 +58,7 @@ import {
   PersonChip,
   stageDotClass,
 } from './lead-display';
+import { TagSummary } from './lead-tags';
 import { useRowPress } from './use-row-press';
 import { DUE_TONE_CLASS } from './leads-table';
 import { emailSkippedText, stageMoveRefusal } from './stage-move-dialog';
@@ -211,7 +213,7 @@ export function LeadsBoard({
   /** A freshly loaded board can restore focus to the card that opened a panel. */
   onReady?(): void;
   /** Told which leads the board shows, column by column, whenever that changes. */
-  onLoaded?(leadIds: readonly string[]): void;
+  onLoaded?(leadIds: readonly string[], board: LeadBoardResponse): void;
   stageTable?: {
     href(stage: string): string;
     onOpen(stage: string): void;
@@ -292,10 +294,11 @@ export function LeadsBoard({
     .filter((column) => !hidden.includes(column.stage) && !collapsed.includes(column.stage))
     .flatMap((column) => column.leads.map((lead) => lead.id))
     .join(',');
-  const boardLoaded = board.data !== undefined;
+  const loadedBoard = board.data;
   useEffect(() => {
-    if (boardLoaded) reportLoaded.current?.(shownIds === '' ? [] : shownIds.split(','));
-  }, [boardLoaded, shownIds]);
+    if (loadedBoard)
+      reportLoaded.current?.(shownIds === '' ? [] : shownIds.split(','), loadedBoard);
+  }, [loadedBoard, shownIds]);
   const boardId = useId();
   const [scrollPosition, setScrollPosition] = useState({
     left: 0,
@@ -804,6 +807,7 @@ export function LeadsBoard({
                               </DropdownMenu>
                             ) : null}
                           </div>
+                          <TagSummary tags={lead.tags} className="mt-1" />
                           {!hiddenFields.includes('contact') &&
                           (lead.contact.phone ?? lead.contact.email) ? (
                             <p className="mt-0.5 truncate text-xs text-muted-foreground">

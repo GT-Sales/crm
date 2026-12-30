@@ -19,6 +19,14 @@ This idea waits 2 days after a lead comes in and then emails it only if its stat
 
 It trusts the status in the CRM. Do not turn it on for a website whose staff still work leads somewhere else: every lead there still looks New, so all of them would be emailed.
 
+## Start an automation with a tag
+
+1. In the automation, choose **A lead gets a tag** as the start and pick or type the tag.
+2. Turn it on.
+3. Add the tag on a lead, or tick up to 100 leads in **Leads** and press **Add tag**.
+
+Every automation set for that tag starts, also when others already run. Removing the tag stops the emails it started. **Update the lead** can add or remove a tag as a step.
+
 ## See how many leads are in an automation
 
 - **Campaigns** compares them: in it now, came in today, and the last 14 days with a small bar for each day. Every bar on the page has the same scale.
@@ -85,4 +93,4 @@ Turning a campaign off takes every lead in it out for good, so the page asks fir
 
 The **Send to another app** step needs migrations 0070 and 0071, applied to production on 2026-12-24. On a database without them the step says it is not set up, and everything else works.
 
-Campaigns need migrations 0078 and 0079, and pausing one needs 0080, applied before the backend that uses them. Nothing else here needs a migration. Update backend and worker readers before exposing the new builder. A stage entry definition without `fromStage` retains the original semantics. New change definitions use `fromStage` with an exact stage or `any`. Older readers may reject these definitions. Before rolling back, check for new definitions in saved drafts and versions and retain compatible readers. Do not remove the source constraint as a workaround because that changes who enters the flow.
+Campaigns need migrations 0078 and 0079, and pausing one needs 0080, applied before the backend that uses them. Tags need 0081 applied before the backend that uses them, and 0082 after it is live ([database.md](database.md)). Nothing else here needs a migration. Update backend and worker readers before exposing the new builder. A stage entry definition without `fromStage` retains the original semantics. New change definitions use `fromStage` with an exact stage or `any`. Older readers may reject these definitions. Before rolling back, check for new definitions in saved drafts and versions and retain compatible readers. Do not remove the source constraint as a workaround because that changes who enters the flow.

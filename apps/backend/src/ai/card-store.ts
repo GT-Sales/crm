@@ -8,9 +8,12 @@ import {
   type TenantTransaction,
 } from '@gt-sales/db';
 import {
+  LEAD_TAGS_MAX,
   aiLeadEditChangesSchema,
   applyCustomValueEdits,
   applyLeadFormEdit,
+  editLeadTags,
+  hasLeadTag,
   isFilled,
   triggerMatchesEvent,
   emailTemplateLabel,
@@ -26,6 +29,7 @@ import {
   stageGates,
   updateWorkspaceLeadRequestSchema,
   type AiLeadEditChanges,
+  type LeadTagSummary,
   type AiLeadEditContext,
   type AiOrderDetailField,
   type AiStageMoveNeed,
@@ -43,6 +47,7 @@ import {
   storedTrigger,
   type LiveFlow,
 } from '../automations/engine.js';
+import { readLeadTags } from '../leads/lead-tags.js';
 import { emailsInLongestPath } from '../automations/campaign-store.js';
 import { readEmailTemplate } from '../email/settings-store.js';
 import {
@@ -114,6 +119,7 @@ interface LeadEditState {
   payload: unknown;
   customValues: unknown;
   orderDetails: unknown;
+  tags: readonly string[];
 }
 
 /**
@@ -134,6 +140,8 @@ export function leadEditVersion(state: LeadEditState, changes: AiLeadEditChanges
         order: objectOf(state.orderDetails),
         form: pick(form, Object.keys(changes.form ?? {})),
         custom: pick(custom, Object.keys(changes.customValues ?? {})),
+        // Only on a card about tags, so the digest of any other card stays as it was.
+        ...(changes.addTags || changes.removeTags ? { tags: [...state.tags].sort() } : {}),
       }),
     )
     .digest('hex');
@@ -179,7 +187,11 @@ function stepWords(
     case 'update_lead':
       return step.change.kind === 'stage'
         ? `${verb('moves', 'move')} the lead to ${leadStageLabel(leadType, step.change.stage)}`
-        : `${verb('changes', 'change')} a lead property`;
+        : step.change.kind === 'property'
+          ? `${verb('changes', 'change')} a lead property`
+          : step.change.kind === 'add_tag'
+            ? `${verb('adds', 'add')} the tag “${step.change.tag}”, which may start other automations`
+            : `${verb('removes', 'remove')} the tag “${step.change.tag}”`;
     case 'notify_staff':
       return `${verb('emails', 'email')} staff`;
     case 'send_data':
@@ -495,6 +507,64 @@ async function detailEffects(
   return [...runs, ...later];
 }
 
+/** What a card's tags start and stop, by the rules `applyLeadUpdate` saves them with. */
+async function tagEffects(
+  tx: TenantTransaction,
+  workspaceId: string,
+  lead: LeadEditState & { id: string; leadType: string },
+  changes: AiLeadEditChanges,
+): Promise<string[]> {
+  const { added, removed } = editLeadTags(lead.tags, {
+    add: changes.addTags,
+    remove: changes.removeTags,
+  });
+  const effects: string[] = [];
+  if (removed.length > 0) {
+    const running = await tx.execute<{ name: string; tag: string | null }>(sql`
+      select coalesce(a.name, a.key) as name, v.definition #>> '{trigger,tag}' as tag
+      from app.campaign_leads c
+      join app.automations a on a.workspace_id = c.workspace_id and a.id = c.automation_id
+      join app.automation_runs r on r.workspace_id = c.workspace_id and r.id = c.run_id
+      join app.automation_versions v on v.workspace_id = r.workspace_id and v.id = r.version_id
+      where c.workspace_id = ${workspaceId} and c.lead_id = ${lead.id}
+        and c.status in ('scheduled', 'active') and r.trigger_kind = 'tag_added'
+      order by c.id
+    `);
+    for (const { name, tag } of running) {
+      if (tag !== null && hasLeadTag(removed, tag)) {
+        effects.push(`Stops “${name.slice(0, 80)}” for this lead: no more emails from it.`);
+      }
+    }
+  }
+  if (added.length > 0) {
+    if (lead.status === 'incomplete' && changes.stage === undefined) {
+      effects.push('No automation runs: the customer has not finished the form yet.');
+      return effects;
+    }
+    const names = new Map<string, string>();
+    let runs = 0;
+    for (const flow of await readLiveFlows(tx, workspaceId)) {
+      const trigger = storedTrigger(flow.definition);
+      if (trigger?.kind !== 'tag_added') continue;
+      if (
+        !triggerMatchesEvent(trigger, {
+          kind: 'tag_added',
+          leadType: lead.leadType,
+          stage: changes.stage ?? lead.stage,
+          tags: added,
+        })
+      )
+        continue;
+      runs += 1;
+      effects.push(
+        await runSentence(tx, workspaceId, names, flow, lead.leadType, trigger.when !== null),
+      );
+    }
+    if (runs === 0) effects.push('No automation runs for this tag.');
+  }
+  return effects;
+}
+
 /** An active plan's name for the lead's type, or undefined when there is none by that id. */
 async function activePlanName(
   tx: TenantTransaction,
@@ -529,6 +599,7 @@ export async function leadEditEffects(
   if (changes.stage !== undefined && changes.stage !== lead.stage)
     effects.push(...(await stageMoveEffects(tx, workspaceId, lead, changes.stage)));
   effects.push(...(await detailEffects(tx, workspaceId, lead, changes, catalog)));
+  effects.push(...(await tagEffects(tx, workspaceId, lead, changes)));
   const planId = changes.order?.planId;
   if (planId === null) effects.push('Clears the order’s plan and its frozen price.');
   else if (planId !== undefined) {
@@ -704,6 +775,7 @@ export interface AiCardStore {
   stageEffects(input: Scope & { leadId: string; stage: string }): Promise<string[] | undefined>;
   /** The active plans of the lead's type, as choices (names only, never prices). */
   planChoices(input: Scope & { leadType: string }): Promise<{ planId: string; name: string }[]>;
+  tagChoices?(input: Scope): Promise<LeadTagSummary[]>;
 }
 
 type CardDatabase = Pick<DatabaseClient, 'withTenantTx'>;
@@ -724,6 +796,13 @@ export class DatabaseAiCardStore implements AiCardStore {
         limit 50
       `);
       return rows.map((row) => ({ planId: row.id, name: row.name }));
+    });
+  }
+
+  tagChoices(input: Scope): Promise<LeadTagSummary[]> {
+    return this.database.withTenantTx(input, async (tx) => {
+      await tx.execute(sql`set local statement_timeout = '5s'`);
+      return readLeadTags(tx, input.workspaceId);
     });
   }
 
@@ -785,7 +864,7 @@ export class DatabaseAiCardStore implements AiCardStore {
         LeadEditState & { [key: string]: unknown; leadType: string; trashed: boolean }
       >(sql`
         select l.lead_type as "leadType", l.stage, l.status, l.payload,
-          l.custom_values as "customValues", l.order_details as "orderDetails",
+          l.custom_values as "customValues", l.order_details as "orderDetails", l.tags,
           l.deleted_at is not null as trashed
         from app.leads l
         where l.workspace_id = ${input.workspaceId} and l.id = ${input.leadId}
@@ -947,6 +1026,20 @@ export class DatabaseAiCardStore implements AiCardStore {
           after: shown(property, value),
         });
       }
+      const tagEdit = editLeadTags(lead.tags, {
+        add: changes.addTags,
+        remove: changes.removeTags,
+      });
+      if (tagEdit.added.length > 0 && tagEdit.tags.length > LEAD_TAGS_MAX)
+        return { status: 'invalid', field: 'tags' };
+      if (tagEdit.added.length > 0 || tagEdit.removed.length > 0) {
+        rows.push({
+          key: 'tags',
+          label: 'Tags',
+          before: lead.tags.join(', ').slice(0, 1000) || null,
+          after: tagEdit.tags.join(', ').slice(0, 1000) || null,
+        });
+      }
       // T2: a row is on the card only when it changes, or when the move requires it.
       const shownRows = rows.filter(
         (row) => row.key === 'stage' || required.has(row.key) || row.before !== row.after,
@@ -1030,6 +1123,8 @@ export class DatabaseAiCardStore implements AiCardStore {
             ...(body.data.customValues === undefined
               ? {}
               : { customValues: body.data.customValues }),
+            ...(body.data.addTags === undefined ? {} : { addTags: body.data.addTags }),
+            ...(body.data.removeTags === undefined ? {} : { removeTags: body.data.removeTags }),
           },
         );
         // Throwing rolls back any partial work (a rescue's freeze included).

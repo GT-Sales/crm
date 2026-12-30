@@ -1,8 +1,11 @@
 import type {
+  AiMailRequest,
+  AiMailResponse,
   AnalyticsQueryInput,
   AnalyticsResponse,
   MailboxQuery,
   MailboxResponse,
+  SearchMailboxRequest,
   WebAnalyticsQuery,
   WebAnalyticsResponse,
   AiAutomationDraft,
@@ -48,6 +51,7 @@ import {
   type FlowLeadCountsResponse,
   type FlowStatsResponse,
   type LeadCampaignResponse,
+  type LeadTagsResponse,
   type AutomationKey,
   type ActivateFlowRequest,
   type ArchiveConnectionResponse,
@@ -367,6 +371,16 @@ export async function getAiCapabilities(
   workspaceId: string,
 ): Promise<AiCapabilitiesResponse> {
   return client(accessToken).staff.aiCapabilities(workspaceId);
+}
+
+/** Ask AI inside Mail: a draft, a changed draft or a summary. Nothing is saved or sent. */
+export async function assistAiMail(
+  accessToken: string,
+  workspaceId: string,
+  body: AiMailRequest,
+  options?: { signal?: AbortSignal },
+): Promise<AiMailResponse> {
+  return client(accessToken, { quiet: true }).staff.assistAiMail(workspaceId, body, options);
 }
 
 /**
@@ -926,6 +940,15 @@ export async function addCampaignAudience(
   return client(accessToken).staff.addCampaignAudience(workspaceId, key, body);
 }
 
+/** The tags in use on the site, with what each one starts. */
+export async function listLeadTags(
+  accessToken: string,
+  workspaceId: string,
+  options?: { quiet?: boolean },
+): Promise<LeadTagsResponse> {
+  return client(accessToken, options).staff.listLeadTags(workspaceId);
+}
+
 export async function getLeadCampaign(
   accessToken: string,
   workspaceId: string,
@@ -941,8 +964,13 @@ export async function pickLeadCampaign(
   workspaceId: string,
   leadId: string,
   campaign: AutomationKey | null,
+  /** With no campaign: the one the lead leaves, instead of all of them. */
+  from?: AutomationKey,
 ): Promise<LeadCampaignResponse> {
-  return client(accessToken).staff.pickLeadCampaign(workspaceId, leadId, { campaign });
+  return client(accessToken).staff.pickLeadCampaign(workspaceId, leadId, {
+    campaign,
+    ...(from ? { from } : {}),
+  });
 }
 
 export async function listAutomationRuns(
@@ -1300,6 +1328,15 @@ export async function listMailbox(
   query?: MailboxQuery,
 ): Promise<MailboxResponse> {
   return client(accessToken).staff.listMailbox(workspaceId, query);
+}
+
+/** Mail, searched by a customer's name or email, or by words in their mails. */
+export async function searchMailbox(
+  accessToken: string,
+  workspaceId: string,
+  body: SearchMailboxRequest,
+): Promise<MailboxResponse> {
+  return client(accessToken).staff.searchMailbox(workspaceId, body);
 }
 
 /** A download link, or with `inline` one that opens the file in a tab of its own. */

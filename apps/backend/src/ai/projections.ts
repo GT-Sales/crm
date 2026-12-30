@@ -75,6 +75,8 @@ export interface LeadProjection {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly archived: boolean;
+  /** The lead's tags; absent when it has none. */
+  readonly tags?: readonly string[];
 }
 
 export interface TaskProjection {
@@ -250,6 +252,7 @@ export const leadRowSchema = z.object({
   created_at: z.coerce.date(),
   updated_at: z.coerce.date(),
   deleted_at: z.coerce.date().nullable(),
+  tags: z.array(z.string()).optional(),
 });
 
 export type LeadRow = z.infer<typeof leadRowSchema>;
@@ -303,6 +306,9 @@ export function projectLead(row: LeadRow): LeadProjection {
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
     archived: row.deleted_at !== null,
+    ...(row.tags && row.tags.length > 0
+      ? { tags: row.tags.flatMap((tag) => inertRecordText(tag) ?? []) }
+      : {}),
   };
 }
 

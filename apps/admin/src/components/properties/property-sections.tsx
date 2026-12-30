@@ -161,6 +161,7 @@ function PropertySection({
   canEdit,
   canRevealSensitive,
   openSignal,
+  pending,
   onSave,
 }: {
   label: string;
@@ -172,6 +173,7 @@ function PropertySection({
   canEdit: boolean;
   canRevealSensitive: boolean;
   openSignal?: number;
+  pending: boolean;
   onSave(edits: PropertyEdits): Promise<string | undefined>;
 }) {
   const [editing, setEditing] = useState(false);
@@ -197,7 +199,8 @@ function PropertySection({
   const missing = new Set(nothingRecorded ? editable.map((property) => property.key) : []);
   const shown = nothingRecorded ? editable : rows;
   const frozenPlan = order ? <FrozenPlan plan={order.plan} /> : null;
-  if (rows.length === 0 && extras.length === 0 && editable.length === 0) return null;
+  if (pending ? properties.length === 0 : rows.length + extras.length + editable.length === 0)
+    return null;
 
   async function save(edits: PropertyEdits) {
     setSaving(true);
@@ -211,7 +214,7 @@ function PropertySection({
   return (
     <CollapsibleSection
       title={label}
-      summary={fieldCount(rows.length + extras.length)}
+      summary={pending ? undefined : fieldCount(rows.length + extras.length)}
       openSignal={openSignal}
       action={
         editable.length > 0 && !editing ? (
@@ -304,6 +307,10 @@ export function PropertySections(props: {
   canRevealSensitive: boolean;
   /** Changes when something on the page points here: every section opens. */
   openSignal?: number;
+  /** The values are still being read: the sections show as closed rows that count nothing yet. */
+  pending?: boolean;
+  /** While pending: whether the order's section is expected, so it can hold its place. */
+  orderExpected?: boolean;
   onSave(edits: {
     form?: Record<string, PropertyValue | null>;
     customValues?: Record<string, PropertyValue | null>;
@@ -311,7 +318,8 @@ export function PropertySections(props: {
   }): Promise<string | undefined>;
 }): JSX.Element {
   const { leadType, layout, catalog, form } = props;
-  const hasOrder = props.order !== undefined;
+  const pending = props.pending === true;
+  const hasOrder = pending ? props.orderExpected !== false : props.order !== undefined;
   const sections = useMemo(
     () =>
       renderPropertyLayout(layout, leadType, catalog).map((section) =>
@@ -347,6 +355,7 @@ export function PropertySections(props: {
           canEdit={props.canEdit}
           canRevealSensitive={props.canRevealSensitive}
           openSignal={props.openSignal}
+          pending={pending}
           onSave={props.onSave}
         />
       ))}

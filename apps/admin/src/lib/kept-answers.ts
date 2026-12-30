@@ -15,6 +15,11 @@ interface ReadAhead<T> {
 
 const stores = new Set<{ clear(): void }>();
 
+/** Anything else held in memory for the signed-in person, emptied with the kept answers. */
+export function clearWithKeptAnswers(store: { clear(): void }): void {
+  stores.add(store);
+}
+
 /**
  * What one kind of screen last showed, by key, so opening it again draws at
  * once while the CRM is asked again behind it (`useResource`). A backend read

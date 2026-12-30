@@ -40,7 +40,10 @@
  * `POST /__e2e/colleague-role` (`{ "role": "leads" | "orders" }`), changes the
  * seeded colleague's role on CanadaWide in the database, as an owner would in
  * the admin, so a journey can take a permission away while a card is open.
- * It is mounted in front of the real app here and nowhere else.
+ * It is mounted in front of the real app here and nowhere else. Beside it,
+ * `POST /__e2e/mail` gives Get Canada Sim five customers with emails, three of
+ * whom wrote back, through the stores the app itself uses; only the delivery
+ * states a mail provider would report are inserted.
  *
  * Never imported by the deployed server: tsup bundles only `src/server.ts`.
  */
@@ -65,6 +68,7 @@ import { DatabaseFlowStore } from '../../src/automations/flow-store.js';
 import { DatabaseDocumentContextResolver } from '../../src/documents/resolver.js';
 import { DocumentService } from '../../src/documents/service.js';
 import { DatabaseDocumentStore } from '../../src/documents/store.js';
+import { DatabaseInboundReplyStore } from '../../src/email/inbound.js';
 import { DatabaseEmailSettingsStore } from '../../src/email/settings-store.js';
 import { STARTER_TEMPLATES } from '../../src/email/starters.js';
 import { DatabaseLeadStore } from '../../src/leads/store.js';
@@ -506,6 +510,26 @@ await seed();
 const assistantEngine: AssistantEngine = {
   kind: 'fake',
   async *stream(input) {
+    // Ask AI inside Mail (ai/mail-assist.ts): fixed texts by what was asked.
+    if (input.system.startsWith('You summarise a customer email conversation')) {
+      yield {
+        type: 'text',
+        text: '- Wants to know when the SIM arrives; flies on November 27.\n- We confirmed the order and said it ships this week.\n- Next: send the delivery date and how to activate it.',
+      };
+      yield { type: 'finish', outputTokens: 40 };
+      return;
+    }
+    if (input.system.startsWith('You write customer emails')) {
+      const asked = input.messages.at(-1)?.text ?? '';
+      const text = asked.includes('Write our reply')
+        ? 'Hi Priya,\n\nThank you for your message. Your SIM is on its way and should reach you by [delivery date], before you fly.\n\nTo activate it, put the SIM in your phone when you land and turn it on. Your Canadian number works within a few minutes.\n\nBest regards,\nGet Canada Sim'
+        : asked.startsWith('Rewrite')
+          ? 'Hi Priya,\n\nYour SIM arrives November 20, before you fly. Put it in your phone when you land and turn it on.\n\nBest regards,\nGet Canada Sim'
+          : 'Subject: Your SIM ships tomorrow\n\nHello,\n\nYour SIM ships tomorrow.\n\nBest regards,\nGet Canada Sim';
+      yield { type: 'text', text };
+      yield { type: 'finish', outputTokens: 60 };
+      return;
+    }
     // With a lead open, the person's message starts with the record's labelled
     // data block (prompt.ts `openLeadDataBlock`); the question follows it.
     const question = (input.messages.at(-1)?.text ?? '').replace(
@@ -920,6 +944,7 @@ const app = createApp({
         signingKey: 'synthetic-e2e-signing-key',
         automationWorkspaceIds: new Set([WORKSPACE_ID, SIM_WORKSPACE_ID]),
         workspaceIds: new Set([WORKSPACE_ID, SIM_WORKSPACE_ID]),
+        mailText: true,
         // High effort offered, served by a synthetic id (the engine is the fake one).
         highEffort: { modelId: 'synthetic/high-effort', reasoning: 'medium' },
       },
@@ -982,6 +1007,97 @@ harness.post('/__e2e/owner-photo', express.json(), async (req, res) => {
   if (!photo.success) return res.sendStatus(400);
   await setOwnerPhoto(roles, photo.data.present);
   return res.sendStatus(204);
+});
+
+harness.post('/__e2e/mail', async (_req, res) => {
+  const scope = { workspaceId: SIM_WORKSPACE_ID, actorId: OWNER_ID };
+  const leads = new DatabaseLeadStore();
+  const work = new DatabaseLeadWorkStore();
+  const inbound = new DatabaseInboundReplyStore();
+  const customers = [
+    {
+      name: 'Priya Sharma',
+      status: 'delivered',
+      sent: [
+        'Your order is confirmed',
+        'Hi Priya,\n\nThank you for your order. Your SIM ships this week.',
+      ],
+      reply: [
+        'Re: Your order is confirmed',
+        'Hi,\n\nI fly to Toronto on November 27. Will the SIM arrive before that? And how do I activate it when I land?\n\nThanks,\nPriya',
+      ],
+    },
+    {
+      name: 'Mateo Garcia',
+      status: 'delivered',
+      sent: ['Your visa document', 'Hi Mateo,\n\nPlease send us a clearer photo of your visa.'],
+      reply: ['Re: Your visa document', 'Sorry about that, here is a better one.'],
+    },
+    {
+      name: 'Chloe Martin',
+      status: 'delivered',
+      sent: ['Your eSIM is ready', 'Hi Chloe,\n\nScan the code to install your eSIM.'],
+      reply: ['Re: Your eSIM is ready', 'It works, thank you!'],
+    },
+    {
+      name: 'Kenji Tanaka',
+      status: 'bounced',
+      sent: ['Your SIM is on its way', 'Hi Kenji,\n\nYour SIM was mailed today.'],
+    },
+    {
+      name: 'Amara Okafor',
+      status: 'delivered',
+      sent: [
+        'Welcome to Canada',
+        'Hi Amara,\n\nYour number is active. Tell us if you need anything.',
+      ],
+    },
+  ] as const;
+  for (const customer of customers) {
+    const made = await leads.createLead({
+      workspaceId: SIM_WORKSPACE_ID,
+      actorId: WEBSITE_ACTOR_ID,
+      requestId: crypto.randomUUID(),
+      attribution: {},
+      consentVersion: 'gcs-e2e-2026-10',
+      leadType: 'sim_order',
+      contact: {
+        fullName: customer.name,
+        email: `${customer.name.split(' ')[0]?.toLowerCase()}.mail@example.test`,
+      },
+      form: { schemaVersion: 1, payload: {} },
+      submit: false,
+    });
+    const leadId = made.lead.id;
+    const [subject, body] = customer.sent;
+    const sent = await work.queueWrittenEmail({
+      ...scope,
+      requestId: crypto.randomUUID(),
+      leadId,
+      subject,
+      body,
+    });
+    if (sent.status !== 'queued') throw new Error(`seed mail: ${sent.status}`);
+    await roles`
+      insert into app.email_messages (workspace_id, message_id, template, message_class, lead_id, contact_hash, status)
+      select workspace_id, message_id, payload ->> 'template', 'transactional', ${leadId}, 'e2e', ${customer.status}
+      from app.outbox_jobs
+      where workspace_id = ${SIM_WORKSPACE_ID} and id = (
+        select (data ->> 'jobId')::uuid from app.lead_activities where id = ${sent.activity.id}
+      )
+    `;
+    if ('reply' in customer) {
+      const [replySubject, text] = customer.reply;
+      await inbound.record({
+        workspaceId: SIM_WORKSPACE_ID,
+        leadId,
+        inboundId: `in_${crypto.randomUUID()}`,
+        subject: replySubject,
+        text,
+      });
+    }
+  }
+  res.sendStatus(204);
 });
 
 harness.use(app);

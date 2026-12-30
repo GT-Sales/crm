@@ -546,6 +546,8 @@ export const leads = appSchema
        * parses each value by its property's kind before it is stored.
        */
       customValues: jsonb('custom_values').notNull().default({}),
+      /** The tags staff and automations put on it (contracts `leadTagSchema`), in the order added. */
+      tags: text('tags').array().notNull().default([]),
       /**
        * An order lead's order (`sim_order`, `internet`, `mobility`): the plan
        * link, the plan frozen at submission, `quantity`, `paymentStatus` and
@@ -2117,6 +2119,7 @@ const automationTriggerKindList = quotedList([
   'property_changed',
   'date_near',
   'customer_replied',
+  'tag_added',
 ]);
 /** Must match contracts' `AUTOMATION_VERSION_STATUSES`. */
 const automationVersionStatusList = quotedList(['draft', 'active', 'retired', 'discarded']);
@@ -2882,8 +2885,10 @@ export const campaignLeads = appSchema
       endedAt: timestamp('ended_at', { withTimezone: true, mode: 'date' }),
     },
     (table) => [
-      uniqueIndex('campaign_leads_one_at_a_time')
-        .on(table.workspaceId, table.leadId)
+      // Once per campaign. A tag may start one beside another; every other start
+      // is refused while the lead is in one (`joinCampaign`).
+      uniqueIndex('campaign_leads_once_per_campaign')
+        .on(table.workspaceId, table.automationId, table.leadId)
         .where(sql`${table.status} in ('scheduled', 'active')`),
       foreignKey({
         name: 'campaign_leads_workspace_automation_fk',

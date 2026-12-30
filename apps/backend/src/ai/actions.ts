@@ -196,6 +196,8 @@ const leadEditToolInputSchema = z
         z.union([z.string().max(1000), z.number(), z.boolean(), z.null()]),
       )
       .optional(),
+    addTags: z.array(z.string().max(80)).max(20).optional(),
+    removeTags: z.array(z.string().max(80)).max(20).optional(),
   })
   .strict();
 
@@ -367,6 +369,8 @@ export function createActionProposalTools(input: {
   /** The site's property catalogue, for the lead edit options. */
   catalog?: () => Promise<PropertyCatalog>;
   planChoices?: (leadType: string) => Promise<{ planId: string; name: string }[]>;
+  /** The site's tags, with the automations each one starts. */
+  tagChoices?: () => Promise<{ tag: string; automations: string[] }[]>;
   templateEmailPreview?: (
     leadId: string,
     template: z.infer<typeof aiTemplateEmailKeySchema>,
@@ -952,10 +956,11 @@ export function createActionProposalTools(input: {
     if (!(await allowed('lead_edit'))) return 'Not available';
     const hint = await input.reads.leadHint(input.scope, leadId).catch(() => undefined);
     if (!hint) return JSON.stringify({ status: 'not_available' });
-    const [stages, catalog, plans] = await Promise.all([
+    const [stages, catalog, plans, tags] = await Promise.all([
       input.leadUpdatePreview?.(leadId, 'stage').catch(() => undefined),
       input.catalog?.().catch(() => undefined),
       input.planChoices?.(hint.leadType).catch(() => []),
+      input.tagChoices?.().catch(() => []),
     ]);
     const fields = (catalog?.forType(hint.leadType) ?? [])
       // Never a hidden or sensitive property: the lead page masks a sensitive
@@ -1002,6 +1007,23 @@ export function createActionProposalTools(input: {
           name: inertRecordText(plan.name) ?? 'Plan',
         })),
         fields,
+        tags: (tags ?? []).slice(0, 40).flatMap(({ tag, automations }) => {
+          const name = inertRecordText(tag);
+          return name === null
+            ? []
+            : [
+                {
+                  tag: name,
+                  ...(automations.length > 0
+                    ? {
+                        starts: automations
+                          .slice(0, 5)
+                          .map((flow) => inertRecordText(flow) ?? 'an automation'),
+                      }
+                    : {}),
+                },
+              ];
+        }),
         notice: RECORD_DATA_NOTICE,
       }),
     );
@@ -1017,7 +1039,7 @@ export function createActionProposalTools(input: {
 
   /** A lead edit from the model: its order edit keeps to what the model may propose. */
   function leadEditDraftOf(raw: z.infer<typeof leadEditToolInputSchema>): AiCardDraft {
-    const { leadId, stage, order, form, customValues } = raw;
+    const { leadId, stage, order, form, customValues, addTags, removeTags } = raw;
     return {
       kind: 'lead_edit',
       leadId,
@@ -1026,6 +1048,8 @@ export function createActionProposalTools(input: {
         ...(order === undefined ? {} : { order: leadOrderEditSchema.parse(order) }),
         ...(form === undefined ? {} : { form }),
         ...(customValues === undefined ? {} : { customValues }),
+        ...(addTags === undefined || addTags.length === 0 ? {} : { addTags }),
+        ...(removeTags === undefined || removeTags.length === 0 ? {} : { removeTags }),
       }),
     };
   }
@@ -1097,7 +1121,7 @@ export function createActionProposalTools(input: {
     }),
     prepareLeadEdit: tool({
       description:
-        'Prepare one card that changes one lead: its stage, order details (plan, quantity, payment status, carrier commission, courier, tracking number, dispatch and activation dates the person gave), form fields and custom values, together. Use getLeadEditOptions first for stages, plan ids and field keys; pass form and custom values by their key without the form./custom. prefix. A move to Delivered needs a courier: include the one the person gave, or leave it for them to type on the card. Activation numbers and accounts are typed by the person on the card, never proposed. Never a documents override and never the customer’s email. The person reviews every change and its side effects and confirms; no write occurs here.',
+        'Prepare one card that changes one lead: its stage, order details (plan, quantity, payment status, carrier commission, courier, tracking number, dispatch and activation dates the person gave), form fields, custom values and tags (addTags, removeTags), together. Use getLeadEditOptions first for stages, plan ids, field keys and the tags in use; reuse a tag that fits before making a new one, and say what an added tag starts; pass form and custom values by their key without the form./custom. prefix. A move to Delivered needs a courier: include the one the person gave, or leave it for them to type on the card. Activation numbers and accounts are typed by the person on the card, never proposed. Never a documents override and never the customer’s email. The person reviews every change and its side effects and confirms; no write occurs here.',
       inputSchema: leadEditToolInputSchema,
       execute: prepareLeadEdit,
     }),

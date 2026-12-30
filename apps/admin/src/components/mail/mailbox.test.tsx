@@ -3,31 +3,35 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mailboxResponseSchema } from '@gt-sales/contracts';
 
 import { BackendError } from '../../lib/api';
+import { clearKeptAnswers } from '../../lib/kept-answers';
 import { Mailbox } from './mailbox';
 
 const mocks = vi.hoisted(() => ({
+  listLeadTags: vi.fn(),
   listMailbox: vi.fn(),
+  searchMailbox: vi.fn(),
+  assistAiMail: vi.fn(),
+  toast: vi.fn(),
+  push: vi.fn(),
   getStaffLeads: vi.fn(),
   emailLeadCustomer: vi.fn(),
   replace: vi.fn(),
   // An empty text stands for no `?lead=`.
   lead: { current: '' },
-  assistant: {
-    open: vi.fn(),
-    send: vi.fn<(text: string) => boolean>(),
-    newChat: vi.fn(),
-    available: true,
-    load: 'idle',
-  },
+  ai: vi.fn<() => { reads: boolean } | undefined>(),
 }));
 vi.mock('../../lib/api', async (original) => ({
   ...(await original<typeof import('../../lib/api')>()),
+  listLeadTags: mocks.listLeadTags,
   listMailbox: mocks.listMailbox,
+  searchMailbox: mocks.searchMailbox,
+  assistAiMail: mocks.assistAiMail,
   getStaffLeads: mocks.getStaffLeads,
   emailLeadCustomer: mocks.emailLeadCustomer,
 }));
+vi.mock('../../lib/toast', () => ({ toast: mocks.toast }));
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: mocks.replace }),
+  useRouter: () => ({ replace: mocks.replace, push: mocks.push }),
   usePathname: () => '/w/getcanadasim/mail',
   useSearchParams: () => ({
     get: (name: string) => (name === 'lead' && mocks.lead.current ? mocks.lead.current : null),
@@ -35,15 +39,7 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('../ai/assistant-provider', () => ({
   useOptionalAssistant: () => ({
-    capabilities: { status: 'ready', data: { available: mocks.assistant.available } },
-    open: mocks.assistant.open,
-    send: mocks.assistant.send,
-    newChat: mocks.assistant.newChat,
-    conversations: {
-      get load() {
-        return { status: mocks.assistant.load };
-      },
-    },
+    capabilities: { status: 'ready', data: { available: true, mail: mocks.ai() } },
   }),
 }));
 const SELF = '20000000-0000-4000-8000-000000000001';
@@ -67,11 +63,9 @@ vi.mock('../leads/use-lead-workspace', () => ({
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  clearKeptAnswers();
   mocks.lead.current = '';
-  mocks.assistant.available = true;
-  mocks.assistant.load = 'idle';
-  mocks.assistant.send.mockReset();
-  mocks.assistant.send.mockReturnValue(true);
+  mocks.ai.mockReset();
 });
 
 const NOW = '2026-11-13T10:00:00.000Z';
@@ -157,7 +151,7 @@ describe('Mailbox', () => {
     answer();
     render(<Mailbox workspaceSlug="getcanadasim" />);
 
-    const list = await screen.findByRole('list', { name: 'Customers written to' });
+    const list = await screen.findByRole('list', { name: 'Conversations' });
     expect(mocks.listMailbox).toHaveBeenCalledWith('staff-token', WORKSPACE, { page: 1 });
     const rows = within(list).getAllByRole('listitem');
     expect(rows).toHaveLength(2);
@@ -171,12 +165,13 @@ describe('Mailbox', () => {
     const first = rows[0];
     if (!first) throw new Error('expected a customer');
     fireEvent.click(within(first).getByRole('button'));
-    expect(mocks.replace).toHaveBeenCalledWith(`/w/getcanadasim/mail?lead=${NADIA}`, {
+    // A step of its own, so the browser's Back returns to the list.
+    expect(mocks.push).toHaveBeenCalledWith(`/w/getcanadasim/mail?lead=${NADIA}`, {
       scroll: false,
     });
   });
 
-  it('shows the chosen customer’s emails oldest first, with the writing box under them', async () => {
+  it('shows the chosen customer’s emails oldest first and sends from the reply composer', async () => {
     mocks.lead.current = NADIA;
     answer();
     mocks.emailLeadCustomer.mockResolvedValue({ activity: { id: 'x' } });
@@ -196,7 +191,15 @@ describe('Mailbox', () => {
         .getAttribute('href'),
     ).toBe(`/w/getcanadasim/leads/${NADIA}`);
 
+    expect(within(conversation).queryByRole('form', { name: 'New email' })).toBeNull();
+    fireEvent.click(within(conversation).getByRole('button', { name: 'Reply' }));
     const form = within(conversation).getByRole('form', { name: 'New email' });
+    // It answers the last mail, so only the message is left to write.
+    expect(within(form).getByLabelText('Subject')).toHaveProperty(
+      'value',
+      'Re: Your SIM is on its way',
+    );
+    expect(within(form).getByLabelText('Message')).toBe(document.activeElement);
     const send = within(form).getByRole('button', { name: 'Send' });
     expect(send).toHaveProperty('disabled', true);
     fireEvent.change(within(form).getByLabelText('Subject'), { target: { value: ' Hello ' } });
@@ -209,66 +212,167 @@ describe('Mailbox', () => {
         body: 'All set.',
       }),
     );
-    // The box empties and both the conversation and the list are read again.
-    await waitFor(() => expect(within(form).getByLabelText('Message')).toHaveProperty('value', ''));
+    // The box closes, says so, and both the conversation and the list are read again.
+    await waitFor(() =>
+      expect(within(conversation).queryByRole('form', { name: 'New email' })).toBeNull(),
+    );
+    expect(mocks.toast).toHaveBeenCalledWith('Email to Nadia Khan is on its way.');
+    fireEvent.click(within(conversation).getByRole('button', { name: 'Reply' }));
+    expect(within(conversation).getByLabelText('Message')).toHaveProperty('value', '');
     await waitFor(() => expect(mocks.listMailbox.mock.calls.length).toBeGreaterThan(before + 1));
   });
 
-  it('hands a brief to Ask AI, which drafts the email for this customer', async () => {
+  it('keeps an unsent draft when closing and reopening the composer', async () => {
     mocks.lead.current = NADIA;
     answer();
     render(<Mailbox workspaceSlug="getcanadasim" />);
-    const conversation = await screen.findByRole('region', { name: 'Emails to Nadia Khan' });
-
-    fireEvent.click(within(conversation).getByRole('button', { name: 'Write with AI' }));
-    const ask = within(conversation).getByRole('form', { name: 'Write with AI' });
-    fireEvent.change(within(ask).getByLabelText('What should the email say?'), {
-      target: { value: 'Say the SIM ships tomorrow.' },
-    });
-    fireEvent.click(within(ask).getByRole('button', { name: 'Write the draft' }));
-
-    expect(mocks.assistant.open).toHaveBeenCalled();
-    expect(mocks.assistant.send).toHaveBeenCalledWith(
-      'Write an email to this customer (Nadia Khan). Say the SIM ships tomorrow.',
+    const conversation = within(
+      await screen.findByRole('region', { name: 'Emails to Nadia Khan' }),
     );
-    // Nothing was sent by the page itself.
+    fireEvent.click(conversation.getByRole('button', { name: 'Reply' }));
+    fireEvent.change(conversation.getByLabelText('Message'), { target: { value: 'A draft' } });
+    fireEvent.click(conversation.getByRole('button', { name: 'Close composer' }));
+    expect(conversation.queryByRole('form', { name: 'New email' })).toBeNull();
+    const reply = conversation.getByRole('button', { name: 'Continue draft' });
+    expect(reply).toBe(document.activeElement);
+    fireEvent.click(reply);
+    expect(conversation.getByLabelText('Message')).toHaveProperty('value', 'A draft');
     expect(mocks.emailLeadCustomer).not.toHaveBeenCalled();
   });
 
-  it('keeps the brief when Ask AI could not take it, and starts a new chat when the open one is not usable', async () => {
+  it('keeps a draft while another conversation is open, and marks it in the list', async () => {
     mocks.lead.current = NADIA;
     answer();
-    render(<Mailbox workspaceSlug="getcanadasim" />);
-    const conversation = await screen.findByRole('region', { name: 'Emails to Nadia Khan' });
-    fireEvent.click(within(conversation).getByRole('button', { name: 'Write with AI' }));
-    const ask = within(conversation).getByRole('form', { name: 'Write with AI' });
-    const box = within(ask).getByLabelText('What should the email say?');
-    fireEvent.change(box, { target: { value: 'Say the SIM ships tomorrow.' } });
+    const view = render(<Mailbox workspaceSlug="getcanadasim" />);
+    const first = within(await screen.findByRole('region', { name: 'Emails to Nadia Khan' }));
+    fireEvent.click(first.getByRole('button', { name: 'Reply' }));
+    fireEvent.change(first.getByLabelText('Message'), { target: { value: 'Half written' } });
 
-    // An answer is still coming: nothing is sent and the brief stays.
-    mocks.assistant.send.mockReturnValue(false);
-    fireEvent.click(within(ask).getByRole('button', { name: 'Write the draft' }));
-    expect(box).toHaveProperty('value', 'Say the SIM ships tomorrow.');
-    expect(mocks.assistant.newChat).not.toHaveBeenCalled();
+    const list = screen.getByRole('list', { name: 'Conversations' });
+    fireEvent.click(within(list).getByRole('button', { name: /Marco Rossi/ }));
+    mocks.lead.current = MARCO;
+    view.rerender(<Mailbox workspaceSlug="getcanadasim" />);
+    expect(within(list).getByText('Draft')).toBeTruthy();
 
-    // The open conversation is gone: a new chat takes the brief.
-    mocks.assistant.load = 'not_found';
-    mocks.assistant.send.mockReturnValueOnce(false).mockReturnValueOnce(true);
-    fireEvent.click(within(ask).getByRole('button', { name: 'Write the draft' }));
-    expect(mocks.assistant.newChat).toHaveBeenCalledTimes(1);
-    expect(mocks.assistant.send).toHaveBeenLastCalledWith(
-      'Write an email to this customer (Nadia Khan). Say the SIM ships tomorrow.',
-    );
-    expect(within(conversation).queryByRole('form', { name: 'Write with AI' })).toBeNull();
+    fireEvent.click(within(list).getByRole('button', { name: /Nadia Khan/ }));
+    mocks.lead.current = NADIA;
+    view.rerender(<Mailbox workspaceSlug="getcanadasim" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue draft' }));
+    expect(screen.getByLabelText('Message')).toHaveProperty('value', 'Half written');
   });
 
-  it('offers no AI button where Ask AI is not available', async () => {
+  /** Nadia's conversation with her question last. */
+  const asked = () => {
     mocks.lead.current = NADIA;
-    mocks.assistant.available = false;
+    const question = {
+      id: '92000000-0000-4000-8000-000000000009',
+      createdAt: '2026-11-13T12:00:00.000Z',
+      actorId: SELF,
+      direction: 'in',
+      subject: 'Re: Your SIM is on its way',
+      text: 'When will it arrive?',
+      lead: nadia,
+    };
+    mocks.listMailbox.mockImplementation(async (_token, _site, query: { leadId?: string }) =>
+      query.leadId ? page([question, ...thread().items], 3, true) : page([question], 1, true),
+    );
+  };
+
+  it('writes from a few words into the box, and undoes it', async () => {
+    mocks.lead.current = NADIA;
+    mocks.ai.mockReturnValue({ reads: false });
     answer();
+    mocks.assistAiMail.mockResolvedValue({
+      draft: { subject: 'Shipping', body: 'It ships tomorrow.' },
+    });
     render(<Mailbox workspaceSlug="getcanadasim" />);
-    await screen.findByRole('region', { name: 'Emails to Nadia Khan' });
-    expect(screen.queryByRole('button', { name: 'Write with AI' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Reply' }));
+    // This site's AI may not read mail: nothing offers to.
+    expect(screen.queryByRole('button', { name: 'Suggest a reply' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Summarize with AI' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'mine' } });
+    fireEvent.change(screen.getByLabelText('What should the email say?'), {
+      target: { value: 'ships tomorrow' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Write' }));
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Message')).toHaveProperty('value', 'It ships tomorrow.'),
+    );
+    expect(mocks.assistAiMail.mock.calls[0]?.[2]).toEqual({
+      task: 'write',
+      leadId: NADIA,
+      instruction: 'ships tomorrow',
+    });
+    // The subject being answered stays.
+    expect(screen.getByLabelText('Subject')).toHaveProperty('value', 'Re: Your SIM is on its way');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo AI' }));
+    expect(screen.getByLabelText('Message')).toHaveProperty('value', 'mine');
+    expect(mocks.emailLeadCustomer).not.toHaveBeenCalled();
+  });
+
+  it('suggests a reply in one press, and holds Send until its gaps are filled', async () => {
+    asked();
+    mocks.ai.mockReturnValue({ reads: true });
+    mocks.assistAiMail.mockResolvedValueOnce({ draft: { body: 'It arrives [delivery date].' } });
+    render(<Mailbox workspaceSlug="getcanadasim" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Reply with AI' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText('Message')).toHaveProperty(
+        'value',
+        'It arrives [delivery date].',
+      ),
+    );
+    expect(mocks.assistAiMail.mock.calls[0]?.[2]).toEqual({ task: 'reply', leadId: NADIA });
+    const send = screen.getByRole('button', { name: 'Send' });
+    expect(send).toHaveProperty('disabled', true);
+    expect(screen.getByText(/Fill in or remove \[delivery date\]/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'It arrives Friday.' } });
+    expect(send).toHaveProperty('disabled', false);
+
+    mocks.assistAiMail.mockResolvedValueOnce({ draft: { body: 'Friday.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Shorter' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText('Message')).toHaveProperty('value', 'Friday.'),
+    );
+    expect(mocks.assistAiMail.mock.calls[1]?.[2]).toEqual({
+      task: 'improve',
+      leadId: NADIA,
+      change: 'shorter',
+      body: 'It arrives Friday.',
+    });
+  });
+
+  it('keeps the text and says so when AI fails', async () => {
+    asked();
+    mocks.ai.mockReturnValue({ reads: true });
+    mocks.assistAiMail.mockRejectedValue(new BackendError('ai_rate_limited', 429, NOW));
+    render(<Mailbox workspaceSlug="getcanadasim" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Reply' }));
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'mine' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Fix grammar' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('too many requests');
+    expect(screen.getByLabelText('Message')).toHaveProperty('value', 'mine');
+  });
+
+  it('summarizes the conversation above it', async () => {
+    asked();
+    mocks.ai.mockReturnValue({ reads: true });
+    mocks.assistAiMail.mockResolvedValue({ summary: '- Wants a delivery date.' });
+    render(<Mailbox workspaceSlug="getcanadasim" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Summarize with AI' }));
+    const summary = screen.getByRole('region', { name: 'AI summary' });
+    expect(await within(summary).findByText('- Wants a delivery date.')).toBeTruthy();
+    fireEvent.click(within(summary).getByRole('button', { name: 'Close summary' }));
+    expect(screen.queryByRole('region', { name: 'AI summary' })).toBeNull();
+  });
+
+  it('offers no AI where Ask AI is not available', async () => {
+    asked();
+    render(<Mailbox workspaceSlug="getcanadasim" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Reply' }));
+    expect(screen.queryByRole('form', { name: 'Write with AI' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reply with AI' })).toBeNull();
   });
 
   it('finds a customer to write to with New email', async () => {
@@ -282,8 +386,8 @@ describe('Mailbox', () => {
         },
       ],
     });
-    render(<Mailbox workspaceSlug="getcanadasim" />);
-    await screen.findByRole('list', { name: 'Customers written to' });
+    const view = render(<Mailbox workspaceSlug="getcanadasim" />);
+    await screen.findByRole('list', { name: 'Conversations' });
 
     fireEvent.click(screen.getByRole('button', { name: 'New email' }));
     fireEvent.change(screen.getByLabelText('Write to'), { target: { value: 'priya' } });
@@ -294,10 +398,14 @@ describe('Mailbox', () => {
       pageSize: 6,
     });
     fireEvent.click(within(found).getByRole('button', { name: /Priya Sharma/ }));
-    expect(mocks.replace).toHaveBeenCalledWith(
+    expect(mocks.push).toHaveBeenCalledWith(
       '/w/getcanadasim/mail?lead=90000000-0000-4000-8000-000000000003',
       { scroll: false },
     );
+    mocks.lead.current = '90000000-0000-4000-8000-000000000003';
+    view.rerender(<Mailbox workspaceSlug="getcanadasim" />);
+    expect(await screen.findByRole('form', { name: 'New email' })).toBeTruthy();
+    expect(screen.getByLabelText('Subject')).toBe(document.activeElement);
   });
 
   it('shows the customer’s reply in the conversation, set apart from the site’s mails', async () => {
@@ -327,7 +435,7 @@ describe('Mailbox', () => {
     expect(mails[2]?.textContent).toContain('Thanks, got it.');
     expect(mails[1]?.getAttribute('data-direction')).toBe('out');
     // The list marks a customer who had the last word.
-    const list = screen.getByRole('list', { name: 'Customers written to' });
+    const list = screen.getByRole('list', { name: 'Conversations' });
     expect(within(list).getByLabelText('Replied')).toBeTruthy();
   });
 
@@ -344,69 +452,105 @@ describe('Mailbox', () => {
     );
   });
 
-  it('filters the loaded customers by name as you type, with no new request', async () => {
+  it('searches every conversation on the server, and clears from the box', async () => {
     answer();
+    const [, marco] = people().items;
+    if (!marco) throw new Error('expected Marco');
+    mocks.searchMailbox.mockResolvedValue(page([{ ...marco }]));
     render(<Mailbox workspaceSlug="getcanadasim" />);
-    const list = await screen.findByRole('list', { name: 'Customers written to' });
-    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
-    const calls = mocks.listMailbox.mock.calls.length;
-
-    const search = screen.getByRole('textbox', { name: 'Search customers' });
+    await screen.findByRole('list', { name: 'Conversations' });
+    const search = screen.getByRole('textbox', { name: 'Search conversations' });
     fireEvent.change(search, { target: { value: ' marc ' } });
-    const narrowed = screen.getByRole('list', { name: 'Customers written to' });
-    expect(within(narrowed).getAllByRole('listitem')).toHaveLength(1);
-    expect(narrowed.textContent).toContain('Marco Rossi');
-    expect(mocks.listMailbox.mock.calls.length).toBe(calls);
+    await waitFor(() =>
+      expect(mocks.searchMailbox).toHaveBeenCalledWith('staff-token', WORKSPACE, {
+        page: 1,
+        q: 'marc',
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Nadia Khan/ })).toBeNull());
+    expect(screen.getByRole('button', { name: /Marco Rossi/ })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
     expect(search).toHaveProperty('value', '');
-    expect(
-      within(screen.getByRole('list', { name: 'Customers written to' })).getAllByRole('listitem'),
-    ).toHaveLength(2);
-    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+    expect(await screen.findByRole('button', { name: /Nadia Khan/ })).toBeTruthy();
   });
 
-  it('says no customers match, and clears the search from there', async () => {
+  it('says no conversations match, and shows all from there', async () => {
     answer();
+    mocks.searchMailbox.mockResolvedValue(page([]));
     render(<Mailbox workspaceSlug="getcanadasim" />);
-    await screen.findByRole('list', { name: 'Customers written to' });
-    fireEvent.change(screen.getByRole('textbox', { name: 'Search customers' }), {
+    await screen.findByRole('list', { name: 'Conversations' });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search conversations' }), {
       target: { value: 'zzz' },
     });
-    expect(screen.getByText('No customers match')).toBeTruthy();
-    expect(screen.queryByRole('list', { name: 'Customers written to' })).toBeNull();
-    // The input's own clear button and the empty state's.
-    const clear = screen.getAllByRole('button', { name: 'Clear search' });
-    expect(clear).toHaveLength(2);
-    const emptyStateClear = clear[1];
-    if (!emptyStateClear) throw new Error('expected the empty state button');
-    fireEvent.click(emptyStateClear);
-    expect(screen.getByRole('list', { name: 'Customers written to' })).toBeTruthy();
+    expect(await screen.findByText('No conversations match')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(await screen.findByRole('list', { name: 'Conversations' })).toBeTruthy();
+  });
+
+  it('shows the site’s own counts and narrows to replies', async () => {
+    mocks.listMailbox.mockImplementation(async (_token, _site, query: { box?: string }) => ({
+      ...(query.box ? page([]) : people()),
+      counts: { all: 120, replies: 7, problems: 3 },
+    }));
+    render(<Mailbox workspaceSlug="getcanadasim" />);
+    const replies = await screen.findByRole('radio', { name: /Replies/ });
+    expect(replies.textContent).toContain('7');
+    // The group counts every page too, not the two rows here.
+    expect(screen.getByRole('button', { name: /Sent mail/ }).textContent).toContain('113');
+    fireEvent.click(replies);
+    expect(await screen.findByText('No replies are waiting')).toBeTruthy();
+    expect(mocks.listMailbox).toHaveBeenLastCalledWith('staff-token', WORKSPACE, {
+      page: 1,
+      box: 'replies',
+    });
+  });
+
+  it('narrows to a tag, and says so when nobody with it has emails', async () => {
+    mocks.listLeadTags.mockResolvedValue({
+      tags: [{ tag: 'VIP', leads: 1, automations: [] }],
+      requestId: 'req-1',
+    });
+    mocks.listMailbox.mockImplementation(async (_token, _site, query: { tag?: string }) =>
+      query.tag ? page([]) : people(),
+    );
+    render(<Mailbox workspaceSlug="getcanadasim" />);
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Tag' }), {
+      target: { value: 'VIP' },
+    });
+    expect(await screen.findByText('No customer tagged “VIP” has emails here.')).toBeTruthy();
+    expect(mocks.listMailbox).toHaveBeenLastCalledWith('staff-token', WORKSPACE, {
+      page: 1,
+      tag: 'VIP',
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect((await screen.findAllByText('Nadia Khan')).length).toBeGreaterThan(0);
   });
 
   it('offers no search while there is nothing to search', async () => {
     mocks.listMailbox.mockResolvedValueOnce(page([]));
     render(<Mailbox workspaceSlug="getcanadasim" />);
     await screen.findByText('No emails have been sent to customers yet.');
-    expect(screen.queryByRole('textbox', { name: 'Search customers' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Search conversations' })).toBeNull();
     expect(screen.getByText('Press New email to write the first one.')).toBeTruthy();
   });
 
-  it('puts a way to start a new email in the empty right pane', async () => {
+  it('groups sent mail and lets staff collapse or reopen the group', async () => {
     answer();
-    mocks.getStaffLeads.mockResolvedValue({ leads: [] });
     render(<Mailbox workspaceSlug="getcanadasim" />);
-    await screen.findByRole('list', { name: 'Customers written to' });
-    expect(screen.getByText('Choose a customer to read their emails')).toBeTruthy();
-    expect(screen.getByText(/Customer replies go to this site/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Write an email' }));
-    expect(screen.getByLabelText('Write to')).toBeTruthy();
+    const group = await screen.findByRole('button', { name: /Sent mail/ });
+    expect(group.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(group);
+    expect(group.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: /Nadia Khan/ })).toBeNull();
+    fireEvent.click(group);
+    expect(screen.getByRole('button', { name: /Nadia Khan/ })).toBeTruthy();
   });
 
   it('on a phone shows the list first, then the thread with a way back', async () => {
     answer();
     const first = render(<Mailbox workspaceSlug="getcanadasim" />);
-    await screen.findByRole('list', { name: 'Customers written to' });
+    await screen.findByRole('list', { name: 'Conversations' });
     // No customer open: the list pane is not hidden, no thread.
     expect(screen.getByRole('complementary', { name: 'Customers' }).className).not.toContain(
       'hidden',

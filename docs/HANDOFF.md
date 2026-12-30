@@ -145,8 +145,17 @@ ENV.md and set on Railway, Coolify or GitHub.
 
 - **Central admin (GCS-168 and GCS-173)**. Applied migrations 0060–0063 on GT Sales on 2026-12-21. One approved operator was provisioned and audited. Verified grant lookup, assigned sites and shared defaults in SQL. Signed-in browser verification remains outstanding. See the [database runbook](RUNBOOKS/database.md#0060-and-0061-central-admin-authorization).
 
+- **Ask AI in Mail** may read customer emails, for suggested replies and
+  summaries: Takib agreed on 2026-12-29. `AI_MAIL_TEXT_ENABLED=true` on
+  Railway; ENV.md says what is sent, and removing it switches this off.
+
 ## 3. Waiting for the owner
 
+- **Tags on leads** (built 2026-12-29, ARCHITECTURE 6.8a). The release needs
+  Takib's yes. Order: apply 0081, deploy the backend, then the admin, then apply 0082. The backend before it names the index 0082 drops, so 0082 must wait;
+  until it is applied a second campaign started by a tag is skipped
+  (`in_other_campaign`). CanadaWide's four campaigns are off and still start
+  only from the Campaigns page: offer to switch their start to a tag.
 - **Migration 0048**. Not applied: the tool asked for the owner's confirmation
   and got no answer. Nothing breaks without it; a rescued Get Canada Sim order
   whose name or email is completed later is still not copied to the old admin.

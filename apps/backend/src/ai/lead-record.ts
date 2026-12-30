@@ -92,6 +92,7 @@ const SYSTEM_EVENT_WORDS: Readonly<Record<string, string>> = {
   restored: 'restored',
   opened: 'opened',
   submitted: 'submitted',
+  tags_changed: 'tags changed',
   // The fields are named by their labels; the customer's values are never projected.
   draft_saved: 'customer changed their unfinished form',
   customer_emailed: 'email sent',

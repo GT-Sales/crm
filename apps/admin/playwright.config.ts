@@ -17,6 +17,7 @@ export default defineConfig({
     'connected-apps.spec.ts',
     // Last on purpose (zz-): its leads must not change the counts the others assert.
     'zz-ai-wide-cards.spec.ts',
+    'zz-mail.spec.ts',
   ],
   workers: 1,
   use: {

@@ -252,11 +252,11 @@ function CampaignPeople({
   const names = catalog ? namesFromCatalog(catalog) : namesFromCode();
 
   async function takeOut(leadId: string) {
-    if (!accessToken || !workspaceId) return;
+    if (!accessToken || !workspaceId || !key) return;
     setBusy(leadId);
     setProblem(undefined);
     try {
-      await pickLeadCampaign(accessToken, workspaceId, leadId, null);
+      await pickLeadCampaign(accessToken, workspaceId, leadId, null, key);
       toast('Taken out. No more emails from this campaign.');
       await reload();
       onChanged();
@@ -332,7 +332,7 @@ function CampaignPeople({
           className="rounded-xl border bg-card py-8"
           icon={<UsersIcon />}
           title="No leads here"
-          text="Pick a campaign on a lead, or add many leads at once."
+          text="Put its tag on a lead, or add many leads at once."
         />
       ) : (
         <div className={FRAME}>

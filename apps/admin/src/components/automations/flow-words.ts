@@ -201,6 +201,10 @@ export function describeTrigger(trigger: FlowTrigger | FlowDraftTrigger, names: 
       const after = trigger.after === null ? 'Some time' : capitalize(durationText(trigger.after));
       return `${after} after ${typesInWords(trigger.leadTypes, names)} comes in`;
     }
+    case 'tag_added':
+      return `When ${typesInWords(trigger.leadTypes, names)} gets ${
+        trigger.tag === null ? 'a tag' : `the tag “${trigger.tag}”`
+      }`;
     case 'campaign_picked':
       return `When someone picks this campaign for ${typesInWords(trigger.leadTypes, names)}`;
     case 'customer_replied':
@@ -360,6 +364,8 @@ export function describeStep(step: FlowStep | FlowDraftStep, names: FlowNames): 
       if (step.change === null) return 'Change something on the lead';
       if (step.change.kind === 'stage')
         return `Move the lead to ${names.stage('', step.change.stage)}`;
+      if (step.change.kind === 'add_tag') return `Add the tag “${step.change.tag}”`;
+      if (step.change.kind === 'remove_tag') return `Remove the tag “${step.change.tag}”`;
       return step.change.value === null
         ? `Clear ${names.property(step.change.key)}`
         : `Set ${names.property(step.change.key)} to ${propertyValueText(

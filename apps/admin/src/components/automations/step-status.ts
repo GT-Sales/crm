@@ -39,6 +39,9 @@ export function triggerGap(trigger: FlowTrigger | FlowDraftTrigger | null): stri
     case 'campaign_picked':
     case 'customer_replied':
       return trigger.leadTypes.length === 0 ? 'Choose which leads' : null;
+    case 'tag_added':
+      if (trigger.leadTypes.length === 0) return 'Choose which leads';
+      return trigger.tag === null ? 'Choose a tag' : null;
     case 'property_changed':
       if (trigger.leadTypes.length === 0) return 'Choose which leads';
       return trigger.key === null ? 'Choose a detail' : null;
