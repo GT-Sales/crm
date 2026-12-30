@@ -272,6 +272,7 @@ function Conversation({
     [accessToken, workspaceId, person.leadId, version],
   );
   const thread = useResource(load);
+  const canReply = Boolean(thread.data || thread.error);
   const readingPane = useRef<HTMLDivElement>(null);
   const replyButton = useRef<HTMLButtonElement>(null);
   const restoreReplyFocus = useRef(false);
@@ -294,11 +295,11 @@ function Conversation({
     if (composing && pane) pane.scrollTop = pane.scrollHeight;
   }, [composing]);
   useEffect(() => {
-    if (!composing && restoreReplyFocus.current) {
+    if (!composing && canReply && restoreReplyFocus.current) {
       replyButton.current?.focus();
       restoreReplyFocus.current = false;
     }
-  }, [composing]);
+  }, [composing, canReply]);
   const leadType = person.leadType ?? mails[0]?.lead.leadType;
   // A conversation opened by its link has no row to read the name from: the mails carry it.
   const name = mails[0]?.lead.name ?? person.name;
@@ -466,7 +467,7 @@ function Conversation({
           ) : null}
         </div>
       </div>
-      {!composing ? (
+      {!composing && canReply ? (
         <div className="flex shrink-0 items-center justify-end gap-2 border-t px-3 py-2.5 sm:px-5">
           {ai?.reads && answering && !drafted ? (
             <Button type="button" size="sm" variant="outline" onClick={() => onCompose(true)}>
