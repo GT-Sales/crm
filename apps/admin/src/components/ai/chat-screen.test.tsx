@@ -236,6 +236,9 @@ const originalReplace = window.history.replaceState.bind(window.history);
 
 beforeEach(() => {
   for (const mock of Object.values(mocks)) mock.mockReset();
+  // The browser owns preview URLs. Vitest's Node bridge cannot read a jsdom 31 File.
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:https://crm.example.test/preview');
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
   files.steps.length = 0;
   files.put.mockReset();
   files.hash.mockReset();
@@ -270,6 +273,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.mocked(URL.createObjectURL).mockRestore();
+  vi.mocked(URL.revokeObjectURL).mockRestore();
   window.history.pushState = originalPush;
   window.history.replaceState = originalReplace;
   vi.useRealTimers();
