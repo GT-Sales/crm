@@ -610,8 +610,9 @@ fill-in is refused on save. The backend renders a mail when it queues it, so
 the outbox job only sends it. A button or link may also be a phone number
 (`tel:+…`). A template that holds `[layout: cards]` on its own line is drawn,
 in the `hero` style, with its card look (values on one left edge, boxed and
-joined steps, a larger opening line, and the site's logo, when it has one, on
-a white row above the band); other templates are unchanged. Three
+joined steps, a larger opening line; when the site has a logo, a white opening
+with the logo above the heading in place of the brand band); other templates
+are unchanged. Three
 emails are **always sent** when the site
 has a sender, with no flow controlling them: `tracking_code`,
 `change_approved` and `change_rejected`.

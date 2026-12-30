@@ -247,7 +247,7 @@ describe('the hero card look ([layout: cards])', () => {
     const { html, text } = rendered(body);
     expect(html).not.toContain('layout: cards');
     expect(text).not.toContain('layout: cards');
-    expect(band(html)).toContain('font-size:16px;line-height:1.55;font-weight:600');
+    expect(html).toContain('font-size:16px;line-height:1.55;font-weight:600');
     expect(content(html)).toContain('width="84"');
     expect(content(html)).not.toContain('text-align:right');
     expect(content(html)).toContain('border-radius:16px;padding:20px 22px;');
@@ -265,14 +265,17 @@ describe('the hero card look ([layout: cards])', () => {
     expect(content(html)).not.toContain('border-radius:16px;padding:20px 22px;');
   });
 
-  it('shows the logo on white above the band, which then drops the name', () => {
+  it('opens on white with the logo above the greeting, and no band', () => {
     const { html } = rendered(body);
     const logo = `src="${branding.logoUrl}"`;
     expect(html.match(/<img /g)).toHaveLength(1);
     expect(html.indexOf(logo)).toBeGreaterThan(-1);
-    expect(html.indexOf(logo)).toBeLessThan(html.indexOf('class="gt-pad" bgcolor="#0966ff"'));
-    expect(band(html)).not.toContain(`>${branding.siteName}</td>`);
-    expect(band(html)).toContain('Order received');
+    expect(html.indexOf(logo)).toBeLessThan(html.indexOf('<h1 '));
+    expect(html).not.toContain('linear-gradient(135deg');
+    expect(html).not.toContain(`>${branding.siteName}</td>`);
+    expect(html).toContain('Order received');
+    // Dark ink on white, never the band's white words.
+    expect(html).toMatch(/<h1 style="[^"]*color:#(?!ffffff)/);
   });
 
   it('keeps the name on the band when the site has no logo', () => {
