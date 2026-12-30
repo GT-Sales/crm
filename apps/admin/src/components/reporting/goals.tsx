@@ -169,7 +169,8 @@ function Settings({ api, workspaceId, data, reload }: Common & { data: Admin }) 
         </p>
         <h2 className="mt-1 font-semibold">Conversion stages</h2>
         <p className="text-sm text-muted-foreground">
-          Only future stage changes count. Each lead earns credit once. Reversing a conversion
+          Only future stage changes count. Each lead earns credit once. Mark every stage that comes
+          after a sale as Convert too, or an earlier sale can count again. Reversing a conversion
           leaves paid amounts untouched.
         </p>
         {Object.entries(leadTypeCatalog).map(([type, def]) => (

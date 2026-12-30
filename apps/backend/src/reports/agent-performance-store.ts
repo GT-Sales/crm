@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, isNull, lt, lte, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import {
   agentPerformanceSettingsSchema,
   commissionTermsSchema,
@@ -160,10 +161,15 @@ function financial(
   };
 }
 
+const storedRulesSchema = z.record(
+  z.string(),
+  z.object({ qualifying: z.array(z.string()), reversals: z.array(z.string()) }),
+);
+
 /** Saved rules may name a stage or lead type that has since been removed; skip those on read. */
 function knownStageRules(stored: unknown) {
   const catalog = new Map(Object.entries(leadTypeCatalog));
-  const saved = stored as AgentPerformanceSettings['rules'];
+  const saved = storedRulesSchema.parse(stored);
   return Object.fromEntries(
     Object.entries(saved).flatMap(([type, { qualifying, reversals }]) => {
       const definition = catalog.get(type);
