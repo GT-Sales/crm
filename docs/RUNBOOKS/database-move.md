@@ -159,8 +159,9 @@ be at a computer: Supabase asks them to confirm destructive SQL within a minute.
 5. Point everything at the new project:
    - Railway `crm`: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
      `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `R2_REGION`.
-   - Coolify `crm-admin`: `NEXT_PUBLIC_SUPABASE_URL`,
-     `NEXT_PUBLIC_SUPABASE_ANON_KEY`; rebuild.
+   - Admin: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` in the
+     `admin-build` job of `.github/workflows/ci.yml` (Coolify `crm-admin` until
+     30 December 2026); merge.
    - Coolify `getcanadasim-web`: `NEXT_PUBLIC_SUPABASE_URL` (its blog
      pictures follow it) and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; rebuild.
    - Railway CanadaWide site: `SUPABASE_URL`, `SUPABASE_ANON_KEY`.

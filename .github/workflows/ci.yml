@@ -201,25 +201,67 @@ jobs:
             apps/admin/test-results
           retention-days: 7
 
-  # The one check to look at: green only when both jobs above passed. Keep this
+  # The admin's production files, built here because a build on the server that
+  # also runs the other sites can take them all down (2026-12-30). `release`
+  # saves them for that server to download (apps/admin/deploy.Dockerfile).
+  admin-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # Not secrets: the admin sends each of these to every browser that opens
+      # its sign-in page. Change them here, not in Coolify (docs/ENV.md).
+      NEXT_PUBLIC_SUPABASE_URL: https://jituvmyewayfmbyuyhwx.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_cVmEIju3c1nl2N2iiphe8Q_EQAhZRJa
+      NEXT_PUBLIC_API_BASE_URL: https://crm-production-cf2e.up.railway.app
+      NEXT_PUBLIC_GOOGLE_SIGN_IN: 'true'
+      NEXT_PUBLIC_DEPLOYMENT_ENV: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the admin
+        run: |
+          docker build -f apps/admin/Dockerfile --target files \
+            --build-arg NEXT_PUBLIC_SUPABASE_URL \
+            --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY \
+            --build-arg NEXT_PUBLIC_API_BASE_URL \
+            --build-arg NEXT_PUBLIC_GOOGLE_SIGN_IN \
+            --build-arg NEXT_PUBLIC_DEPLOYMENT_ENV \
+            --output type=tar,dest=admin.tar .
+          gzip admin.tar
+          mv admin.tar.gz "admin-$GITHUB_SHA.tar.gz"
+          ls -l "admin-$GITHUB_SHA.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: admin-build
+          path: admin-${{ github.sha }}.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  # The one check to look at: green only when every job above passed. Keep this
   # name; `release` and any branch rule go by it.
   verify:
-    needs: [tests, browser]
+    needs: [tests, browser, admin-build]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Both jobs passed
+      - name: Every job passed
         env:
           TESTS: ${{ needs.tests.result }}
           BROWSER: ${{ needs.browser.result }}
+          ADMIN_BUILD: ${{ needs.admin-build.result }}
         run: |
-          echo "tests: $TESTS, browser: $BROWSER"
-          test "$TESTS" = success && test "$BROWSER" = success
+          echo "tests: $TESTS, browser: $BROWSER, admin-build: $ADMIN_BUILD"
+          test "$TESTS" = success && test "$BROWSER" = success && test "$ADMIN_BUILD" = success
 
   # Hosting deploys the `live` branch, not `main`. This job moves `live` to a
   # commit on `main` only after every check above passed for it, so a commit
-  # that fails never reaches the site. Never push to `live` by hand.
+  # that fails never reaches the site. It first saves that commit's admin files
+  # on the `admin-builds` release, because moving `live` makes the server
+  # download them. Never push to `live` by hand.
   release:
     needs: verify
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -227,6 +269,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      actions: read
     # One release at a time: two runs must not race to move `live`.
     concurrency:
       group: release-live
@@ -234,12 +277,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Move `live` to this commit
+      - name: Save the admin's files, then move `live` to this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if git rev-parse --verify --quiet origin/live && git merge-base --is-ancestor "$GITHUB_SHA" origin/live; then
             echo "live already contains $GITHUB_SHA; a newer commit was released first."
             exit 0
           fi
+          gh release view admin-builds > /dev/null 2>&1 || gh release create admin-builds \
+            --prerelease --title 'Admin builds' \
+            --notes 'The built staff admin of the latest commits, saved by CI for the server to download.'
+          gh run download "$GITHUB_RUN_ID" --name admin-build
+          gh release upload admin-builds "admin-$GITHUB_SHA.tar.gz" --clobber
           git push origin "$GITHUB_SHA:refs/heads/live"
+          # Keep the ten newest; an older commit can be built again by CI.
+          gh release view admin-builds --json assets \
+            --jq '.assets | sort_by(.createdAt) | reverse | .[10:][].name' |
+            while read -r name; do gh release delete-asset admin-builds "$name" --yes; done
 
 # No production credentials. The owner selects all releases by merging to `main`.

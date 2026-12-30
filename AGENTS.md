@@ -291,7 +291,7 @@ The full domain rules are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §6.
 ## Git
 
 Feature branches (`claude/<topic>`), PR into `main`. CI must be green. Pushing
-`main` is a release (Railway builds the backend image, Coolify builds the
-admin), so push there only with the owner's say-so. Migrations are applied deliberately
+`main` is a release (Railway builds the backend image; CI builds the admin and
+Coolify downloads it), so push there only with the owner's say-so. Migrations are applied deliberately
 (docs/RUNBOOKS/database.md), not by the deploy. Commit messages explain the
 why; one change per commit.
