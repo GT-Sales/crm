@@ -11,14 +11,12 @@ concurrency:
   # build:affected only diffs the newest push (github.event.before).
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  # The checks run as two jobs side by side, each on the smallest runner. That
-  # finishes sooner than one bigger runner and uses fewer minutes: the browser
-  # tests run one at a time, so extra cores barely speed them up.
+  # The checks run as two jobs side by side, which finishes sooner than one.
+  # GitHub's own runners cost nothing while this repository is public. If it
+  # turns private, their free minutes are limited (they ran at Blacksmith until
+  # 30 December 2026).
   tests:
-    # Blacksmith runner: its minutes don't count against GitHub Free's 2,000 a
-    # month for private repos (GCS-152). CI holds no production secrets; the
-    # backup jobs stay on GitHub-hosted runners.
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/gt_sales_crm_test
@@ -131,7 +129,7 @@ jobs:
   browser:
     # The app builds and the browser tests. Lint and format are here only so the
     # two jobs take about as long. Same runner choice as `tests`.
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       # The lead journeys' backend harness migrates and seeds this database itself.
