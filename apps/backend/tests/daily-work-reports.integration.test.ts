@@ -226,6 +226,23 @@ databaseTest('daily work reports on Postgres', () => {
     });
     const detail = await reports.member({ ...owner, memberId: AGENT, date: old.day });
     expect(detail.day.status).toBe('overdue');
+
+    // Once they have left they cannot check out, so today no longer lists them.
+    await admin`
+      update app.memberships set status = 'revoked', revoked_at = now() - interval '3 days'
+        where workspace_id = ${SITE} and user_id = ${AGENT}
+    `;
+    try {
+      const after = await reports.team(owner);
+      expect(after.members.find((member) => member.actorId === AGENT)).toBeUndefined();
+      const past = await reports.team({ ...owner, date: old.day });
+      expect(past.members.find((member) => member.actorId === AGENT)?.day.status).toBe('overdue');
+    } finally {
+      await admin`
+        update app.memberships set status = 'active', revoked_at = null
+          where workspace_id = ${SITE} and user_id = ${AGENT}
+      `;
+    }
   });
   it('keeps goal terms private and restores the original conversion without clawing back a payment', async () => {
     const store = new AgentPerformanceStore(db);
