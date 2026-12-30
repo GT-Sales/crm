@@ -326,6 +326,10 @@ export type TrackingCodeScrubbedPayload = z.infer<typeof trackingCodeScrubbedPay
  */
 export const STAFF_NOTIFICATION_JOB_TYPE = 'staff_notification_email';
 
+/** Why a run failed, as the mail about it says: a step did, or it could not go on after a wait. */
+export const RUN_FAILURES = ['step_failed', 'resume_failed'] as const;
+export type RunFailure = (typeof RUN_FAILURES)[number];
+
 /**
  * The payload of a `staff_notification_email` job. For a member it carries no
  * address (P8): the handler reads the member's notification address when it
@@ -344,6 +348,8 @@ export const staffNotificationJobPayloadSchema = z
     leadId: z.uuid(),
     leadPath: z.string().regex(/^\/w\/[a-z0-9-]{1,64}\/leads\/[0-9a-f-]{36}$/),
     note: z.string().max(300),
+    /** The mail says that the flow failed for this lead, and why, instead of asking to look at it. */
+    failure: z.enum(RUN_FAILURES).optional(),
   })
   .strict()
   .refine((payload) => (payload.actorId === undefined) !== (payload.toAddress === undefined), {

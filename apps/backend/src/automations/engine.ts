@@ -37,6 +37,7 @@ import {
   type FlowTrigger,
   type LeadActivity,
   type PropertyCatalog,
+  type RunFailure,
 } from '@gt-sales/contracts';
 
 import type { CustomerEmailEnvironment } from '../email/senders.js';
@@ -73,6 +74,7 @@ import {
   insertStepRun,
   StepRunShapeError,
 } from './records.js';
+import { mailRunFailure } from './run-failure-mail.js';
 import { readAutomationLead } from './run.js';
 import { loadFlowSite } from './site.js';
 import type { StaffNotificationEnvironment } from './staff-notification.js';
@@ -620,7 +622,7 @@ export async function startFlowRun(
     triggerKind: start.triggerKind,
   };
   const ran = await runSteps(tx, fire, run, []);
-  await closeRun(tx, workspaceId, runId, ran.ended);
+  await closeRun(tx, workspaceId, runId, ran.ended, new Date(clock(fire)));
   return { skipped: ran.skipped, activities: ran.activities, runId };
 }
 
@@ -630,16 +632,30 @@ async function closeRun(
   workspaceId: string,
   runId: string,
   ended: Ended,
+  now: Date,
 ): Promise<void> {
   if (ended === 'waiting') return;
   if (typeof ended === 'object') {
     await finishRun(tx, workspaceId, runId, { status: 'cancelled', reason: ended.stopped });
     return;
   }
-  await finishRun(tx, workspaceId, runId, {
-    status: ended,
-    ...(ended === 'failed' ? { reason: 'step_failed' as const } : {}),
-  });
+  if (ended === 'failed') {
+    await failRun(tx, workspaceId, runId, 'step_failed', now);
+    return;
+  }
+  await finishRun(tx, workspaceId, runId, { status: ended });
+}
+
+/** Ends a run as failed and tells the site's owners. */
+async function failRun(
+  tx: TenantTransaction,
+  workspaceId: string,
+  runId: string,
+  reason: RunFailure,
+  now: Date,
+): Promise<void> {
+  await finishRun(tx, workspaceId, runId, { status: 'failed', reason });
+  await mailRunFailure(tx, workspaceId, runId, reason, now);
 }
 
 export function siteOf(tx: TenantTransaction, fire: FireFlowsContext): Promise<FlowSite> {
@@ -1722,7 +1738,7 @@ export async function resumeRun(
       await countingRuns(savepoint, fire, async (counted) => {
         const ran = await runSteps(savepoint, counted, state, position);
         if (hooks.collect) mergeInto(hooks.collect, ran);
-        await closeRun(savepoint, workspaceId, wait.runId, ran.ended);
+        await closeRun(savepoint, workspaceId, wait.runId, ran.ended, now);
       });
     });
     return 'resumed';
@@ -1792,7 +1808,7 @@ async function noteResumeFailure(
         reason: 'resume_failed',
       });
     }
-    await finishRun(tx, workspaceId, wait.runId, { status: 'failed', reason: 'resume_failed' });
+    await failRun(tx, workspaceId, wait.runId, 'resume_failed', now);
   }
 }
 

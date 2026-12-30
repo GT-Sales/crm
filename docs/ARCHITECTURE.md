@@ -629,6 +629,13 @@ sequence) and `wait`. The campaign triggers and steps are in 6.8b.
 - A **run** is one firing for one lead and occurrence (`waiting`,
   `completed`, `skipped`, `failed`, `cancelled`); runs are pruned 90 days
   after they finish. A waiting run continues on the version it started with.
+  A `completed` run whose every sending or doing step was skipped is shown as
+  "Nothing was sent" with the first step's reason (`runDidNothing`, read from
+  the steps, so older runs show it too).
+- A run that ends `failed` (a step threw, or a wait could not go on after five
+  tries) mails the site's owners through a `staff_notification_email` job with
+  `failure`, at most once a day for each flow
+  (`automations/run-failure-mail.ts`).
 - Time triggers never back-fill. A flow's stage move may set off other
   flows, at most 3 deep (`chain_too_deep`) and never the same flow twice in
   one chain (`loop_prevented`).
