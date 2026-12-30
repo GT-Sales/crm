@@ -2,6 +2,9 @@
 
 ## Decision on 16 December 2026
 
+Replaced on 28 December 2026: the database moved to Singapore, beside the
+backend ([database-move.md](database-move.md)).
+
 Keep the Railway backend in Singapore, admin on Coolify and shared database in
 Mumbai. Moving the database would affect Get Canada Sim. The handoff estimates
 58 ms per inter-region round trip. The measured effect of moving compute is

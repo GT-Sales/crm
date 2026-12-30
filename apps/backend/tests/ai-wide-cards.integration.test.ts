@@ -1003,10 +1003,11 @@ databaseTest('Ask AI: wider cards (WRITES)', () => {
           payload: unknown;
           customValues: unknown;
           orderDetails: unknown;
+          tags: string[];
         }[]
       >`
         select stage, status, payload, custom_values as "customValues",
-          order_details as "orderDetails"
+          order_details as "orderDetails", tags
         from app.leads where id = ${leadId}
       `;
       if (!state) throw new Error('lead');

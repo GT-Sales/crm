@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { leadCounts, leadCountsAnswer } from './lead-counts.fixture';
 import type {
   FlowCatalogResponse,
   FlowDefinition,
@@ -28,6 +29,8 @@ const mocks = vi.hoisted(() => {
     getAutomation: vi.fn(),
     getAutomationCatalog: vi.fn(),
     getAutomationRun: vi.fn(),
+    getAutomationStats: vi.fn(),
+    getAutomationLeadCounts: vi.fn(),
     listAutomationRuns: vi.fn(),
     listAutomations: vi.fn(),
     updateAutomation: vi.fn(),
@@ -106,6 +109,7 @@ const summary = (overrides: Partial<FlowSummary> = {}): FlowSummary => ({
   description: null,
   enabled: false,
   archived: false,
+  paused: false,
   trigger: definition.trigger,
   activeVersion: 1,
   hasDraft: true,
@@ -181,6 +185,8 @@ beforeEach(() => {
     mocks.getAutomation,
     mocks.getAutomationCatalog,
     mocks.getAutomationRun,
+    mocks.getAutomationStats,
+    mocks.getAutomationLeadCounts,
     mocks.listAutomationRuns,
     mocks.listAutomations,
     mocks.updateAutomation,
@@ -207,6 +213,8 @@ beforeEach(() => {
   }
   mocks.getAutomation.mockResolvedValue(detail());
   mocks.getAutomationCatalog.mockResolvedValue(catalog);
+  mocks.getAutomationStats.mockRejectedValue(new mocks.FakeBackendError('not_found'));
+  mocks.getAutomationLeadCounts.mockRejectedValue(new mocks.FakeBackendError('not_found'));
   mocks.listAutomations.mockResolvedValue({
     automations: [summary()],
     nextBefore: null,
@@ -295,6 +303,71 @@ async function menu(item: string) {
   fireEvent.keyDown(await screen.findByRole('button', { name: 'More' }), { key: 'Enter' });
   fireEvent.click(await screen.findByRole('menuitem', { name: item }));
 }
+
+describe('its leads', () => {
+  const counted = () =>
+    mocks.getAutomationLeadCounts.mockResolvedValue(
+      leadCountsAnswer([
+        leadCounts(FLOW, {
+          inside: 24,
+          startingLater: 40,
+          lately: [10, 20, 5],
+          outcomes: { inside: 24, finished: 6, nothingDone: 2, switchedOff: 3 },
+        }),
+      ]),
+    );
+
+  it('shows those in it now, today’s, each day’s, and how they ended', async () => {
+    counted();
+    open();
+    const leads = await screen.findByRole('region', { name: 'Leads' });
+    const text = leads.textContent ?? '';
+    expect(text).toContain('In it now24and 40 starting later');
+    expect(text).toContain('Came in today5');
+    expect(text).toContain('In 14 days35');
+    const days = within(leads).getAllByRole('listitem');
+    expect(days).toHaveLength(14);
+    expect(days.at(-2)?.textContent).toContain('Dec 27: 20 leads');
+    expect(days.at(-1)?.textContent).toContain('Today: 5 leads');
+    expect(text).toContain('24 still in it');
+    expect(text).toContain('2 finished, but nothing was sent or done');
+    expect(text).toContain('3 taken out when it was turned off');
+    expect(text).not.toContain('stopped by an error');
+    expect(text).toContain('Days follow Toronto time.');
+  });
+
+  it('reads them again after it is turned off', async () => {
+    counted();
+    mocks.getAutomation.mockResolvedValue(
+      detail({
+        draft: null,
+        automation: summary({ enabled: true, hasDraft: false }),
+      }),
+    );
+    mocks.updateAutomation.mockResolvedValue({
+      automation: summary({ enabled: false, hasDraft: false }),
+    });
+    open();
+    await screen.findByRole('region', { name: 'Leads' });
+    expect(mocks.getAutomationLeadCounts).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(await status()).getByRole('button', { name: 'Turn off' }));
+    await waitFor(() => expect(mocks.getAutomationLeadCounts).toHaveBeenCalledTimes(2));
+  });
+
+  it('says on a phone, too, how many leads wait at a step', async () => {
+    mocks.getAutomationStats.mockResolvedValue({
+      started: 9,
+      steps: [{ stepId: 's_wait', done: 2, waiting: 7, missed: 0 }],
+      requestId: 'req_test',
+    });
+    open();
+    const list = await steps();
+    await waitFor(() => expect(list.textContent).toContain('9 started'));
+    expect(within(list).getByRole('button', { name: /^Wait/ }).textContent).toContain(
+      '7 waiting now · 2 passed',
+    );
+  });
+});
 
 describe('reading it', () => {
   it('reads from top to bottom, with both answers of a check', async () => {
@@ -396,6 +469,36 @@ describe('turning it on', () => {
     expect(mocks.updateAutomation.mock.calls[0]?.[3]).toMatchObject({ enabled: true });
     expect(mocks.activateAutomation).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('offers a pause before a campaign with leads in it is turned off', async () => {
+    const series: FlowDefinition = {
+      ...definition,
+      campaign: { stopOnReply: true, stopOnStatusChange: true, goalStages: [], allowAgain: false },
+    };
+    const on = { enabled: true, hasDraft: false };
+    mocks.getAutomation.mockResolvedValue(
+      detail({ automation: summary(on), draft: null, active: { version: 1, definition: series } }),
+    );
+    mocks.updateAutomation.mockResolvedValueOnce({ automation: summary({ ...on, paused: true }) });
+    open();
+    fireEvent.click(within(await status()).getByRole('button', { name: 'Turn off' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Pause it, or turn it off?' });
+    expect(dialog.textContent).toContain('takes every lead in it out for good');
+    expect(mocks.updateAutomation).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Pause' }));
+    expect(await within(await status()).findByText('Paused')).toBeTruthy();
+    expect(mocks.updateAutomation.mock.calls[0]?.[3]).toMatchObject({
+      enabled: true,
+      paused: true,
+    });
+    mocks.updateAutomation.mockResolvedValueOnce({ automation: summary(on) });
+    fireEvent.click(within(await status()).getByRole('button', { name: 'Start again' }));
+    expect(await within(await status()).findByText('It runs by itself.')).toBeTruthy();
+    expect(mocks.updateAutomation.mock.calls[1]?.[3]).toMatchObject({
+      enabled: true,
+      paused: false,
+    });
   });
 
   it('makes a never-live automation live and turns it on with one press', async () => {

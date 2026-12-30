@@ -27,6 +27,10 @@ files exist on `main`. Then merge, then the first run (step 7). If the setup
 cannot happen before the merge, disable the three workflows in the Actions
 tab (each workflow → ⋯ → Disable workflow) and enable them again at step 7.
 
+> Since 28 December 2026 the backup reads `gtsales-crm-singapore`
+> (`jituvmyewayfmbyuyhwx`). `backup.yml` replaces the project and region in the
+> saved login itself, so the secrets below still name Mumbai.
+
 ## 1. Facts checked on 2026-10-29
 
 Read on 2026-10-29 from Supabase project `gtsales-crm`

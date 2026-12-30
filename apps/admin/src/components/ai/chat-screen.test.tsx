@@ -236,6 +236,9 @@ const originalReplace = window.history.replaceState.bind(window.history);
 
 beforeEach(() => {
   for (const mock of Object.values(mocks)) mock.mockReset();
+  // The browser owns preview URLs. Vitest's Node bridge cannot read a jsdom 31 File.
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:https://crm.example.test/preview');
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
   files.steps.length = 0;
   files.put.mockReset();
   files.hash.mockReset();
@@ -270,6 +273,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.mocked(URL.createObjectURL).mockRestore();
+  vi.mocked(URL.revokeObjectURL).mockRestore();
   window.history.pushState = originalPush;
   window.history.replaceState = originalReplace;
   vi.useRealTimers();
@@ -679,6 +684,42 @@ describe('Ask AI full page: a stored conversation', () => {
       await screen.findByRole('heading', { name: 'What would you like to know?' }),
     ).toBeTruthy();
     expect(window.location.pathname).toBe(BASE);
+  });
+
+  it('a new chat started the moment the page draws keeps the new address', async () => {
+    go(`${BASE}/${id(7)}`);
+    const ready = deferred<AiCapabilitiesResponse>();
+    mocks.getAiCapabilities.mockReturnValue(ready.promise);
+    mocks.getAiConversation.mockRejectedValue(
+      new BackendError('conversation_not_found', 404, 'req'),
+    );
+    // A slow device: every look at the clock is 10 ms later, so React hands
+    // control back between a draw and its effects, and a press can land there.
+    let clock = performance.now();
+    const slow = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 10));
+    let pressed = false;
+    const observer = new MutationObserver(() => {
+      const button = screen.queryByRole('button', { name: 'Start a new chat' });
+      if (button === null || pressed) return;
+      pressed = true;
+      button.click();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    try {
+      render(<Screen />);
+      ready.resolve(capabilities());
+      await waitFor(() => {
+        expect(pressed).toBe(true);
+      });
+      expect(
+        await screen.findByRole('heading', { name: 'What would you like to know?' }),
+      ).toBeTruthy();
+      await flush();
+      expect(window.location.pathname).toBe(BASE);
+    } finally {
+      observer.disconnect();
+      slow.mockRestore();
+    }
   });
 
   it('ignores a late answer after switching to another conversation', async () => {

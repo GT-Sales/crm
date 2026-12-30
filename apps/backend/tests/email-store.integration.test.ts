@@ -445,6 +445,36 @@ describe.skipIf(!migrationUrl)('email persistence with restricted runtime RLS', 
       vi.unstubAllGlobals();
     }
   });
+  it('keeps an unanswered mail waiting, says when it was first tried, and gives up for staff', async () => {
+    const message = {
+      workspaceId: A,
+      actorId: ACTOR,
+      messageId: crypto.randomUUID(),
+    };
+    const prepare = () =>
+      store.prepareDelivery({
+        ...message,
+        template: 'order_status',
+        messageClass: 'transactional',
+        contactHash: hashContact('outage@example.test', 'integration-contact-hash-secret'),
+        provider: 'resend',
+        providerAccount: 'account-a',
+      });
+    const shown = async () =>
+      (await store.listDelivery(A, ACTOR)).find((row) => row.messageId === message.messageId);
+    const first = await prepare();
+    await store.recordDeliveryResult({
+      ...message,
+      result: { status: 'unanswered', errorCode: 'resend_http_503' },
+    });
+    expect(await shown()).toMatchObject({ status: 'queued', lastErrorCode: 'resend_http_503' });
+    expect(await prepare()).toEqual(first);
+    await store.recordDeliveryResult({
+      ...message,
+      result: { status: 'uncertain', errorCode: 'resend_http_503' },
+    });
+    expect(await shown()).toMatchObject({ status: 'uncertain' });
+  });
   it('does not create permanent suppression for temporary bounces', async () => {
     const hash = hashContact('temporary@example.test', 'integration-contact-hash-secret');
     const messageId = crypto.randomUUID();

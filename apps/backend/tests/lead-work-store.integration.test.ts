@@ -11,7 +11,7 @@ import {
 } from '@gt-sales/contracts';
 
 import { DatabaseInboundReplyStore } from '../src/email/inbound.js';
-import { DatabaseMailbox } from '../src/email/mailbox.js';
+import { DatabaseMailbox, type MailboxView } from '../src/email/mailbox.js';
 import { resetReplyAddressingForTests } from '../src/email/queue.js';
 import { loadReplyAddressing } from '../src/email/reply-address.js';
 import { hashContact } from '../src/email/hash.js';
@@ -1669,6 +1669,37 @@ databaseTest('DatabaseLeadWorkStore', () => {
       otherSender: true,
       mails: 4,
     });
+
+    // The Mail page's view: who replied last comes first, narrowed, searched and counted.
+    const mailPage = (view: MailboxView) =>
+      mailbox.list({ workspaceId: OTHER_WORKSPACE, actorId: ACTOR }, { page: 1, view });
+    const all = await mailPage({});
+    expect(all.items[0]?.direction).toBe('in');
+    const firstSent = all.items.findIndex((item) => item.direction === 'out');
+    if (firstSent !== -1)
+      expect(all.items.slice(firstSent).every((item) => item.direction === 'out')).toBe(true);
+    expect(all.counts?.all).toBe(all.total);
+    const replies = await mailPage({ box: 'replies' });
+    expect(replies.total).toBe(all.counts?.replies);
+    expect(replies.items.map((item) => item.lead.id)).toContain(leadId);
+    const problems = await mailPage({ box: 'problems' });
+    expect(problems.items.map((item) => item.lead.id)).not.toContain(leadId);
+    expect(problems.counts).toEqual(all.counts);
+    // By name, by address, and by words of an older mail; the row stays the latest mail.
+    for (const search of ['mail pers', 'mail.person@', 'SIM ships tomorrow']) {
+      const found = await mailPage({ search });
+      const row = found.items.find((item) => item.lead.id === leadId);
+      expect(row).toMatchObject({ subject: 'Fwd: About your order', mails: 4 });
+      expect(found.counts?.all).toBe(found.total);
+    }
+    // By a tag of the lead, whatever its capitals.
+    await admin`update app.leads set tags = '{"Mail tag"}' where id = ${leadId}`;
+    const tagged = await mailPage({ tag: 'MAIL TAG' });
+    expect(tagged.items.map((item) => item.lead.id)).toEqual([leadId]);
+    expect(tagged.counts?.all).toBe(1);
+    expect((await mailPage({ tag: 'Mail' })).total).toBe(0);
+    // The search's own wildcards are plain characters.
+    expect((await mailPage({ search: 'mail%person' })).total).toBe(0);
 
     // With replies configured, a mail to a lead answers to the lead's own address.
     const before = {

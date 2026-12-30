@@ -17,8 +17,15 @@ declare
 begin
   select value into v_secret_hash from public.canadawide_fallback_config
   where name = 'fallback_key_sha256';
-  if v_secret_hash is null or p_key is null
-    or encode(sha256(convert_to(p_key, 'UTF8')), 'hex') <> v_secret_hash then
+  -- The Railway storefront holds its own key; canadawide_fallback_lead accepts
+  -- both. Checking only the first refused every lead of an outage (42501).
+  if p_key is null
+    or (encode(sha256(convert_to(p_key, 'UTF8')), 'hex') is distinct from v_secret_hash
+      and not exists (
+        select 1 from public.canadawide_railway_fallback_key k
+        where k.singleton
+          and k.key_sha256 = encode(sha256(convert_to(p_key, 'UTF8')), 'hex')
+      )) then
     raise exception 'forbidden' using errcode = '42501';
   end if;
   if p_lead_type is null or p_lead_type not in ('internet', 'mobility')

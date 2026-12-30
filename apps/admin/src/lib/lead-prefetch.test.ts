@@ -34,6 +34,15 @@ it('counts a read still on its way as loading only once it is wanted', async () 
   expect(isBusy()).toBe(false);
 });
 
+it('leaves the loading bar alone for a quiet click', async () => {
+  let answer!: (value: GetWorkspaceLeadResponse) => void;
+  prefetchLead('a', () => new Promise((resolve) => (answer = resolve)));
+  const taken = takePrefetchedLead('a', async () => record('now'), { quiet: true });
+  expect(isBusy()).toBe(false);
+  answer(record('ahead'));
+  expect(await taken).toEqual(record('ahead'));
+});
+
 it('reads again for another lead, after five seconds, after a change and after a failure', async () => {
   const now = async () => record('now');
   const ahead = async () => record('ahead');

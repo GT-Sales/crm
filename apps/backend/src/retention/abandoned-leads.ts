@@ -64,6 +64,7 @@ function erasedLeadFields(trimAttribution: boolean) {
     countryCode: null,
     payload: null,
     customValues: sql`'{}'::jsonb`,
+    tags: [],
     contactId: null,
     ...(trimAttribution
       ? {
@@ -369,6 +370,7 @@ async function restrictedWithLeftovers(
           or ${leads.countryCode} is not null
           or ${leads.payload} is not null
           or ${leads.customValues} <> '{}'::jsonb
+          or ${leads.tags} <> '{}'::text[]
           or jsonb_exists_any(${leads.orderDetails}, ${sql.raw(textArray(ERASED_ORDER_KEYS))})
           ${attributionExtras}
           or exists (select 1 from app.files f where f.workspace_id = ${leads.workspaceId}

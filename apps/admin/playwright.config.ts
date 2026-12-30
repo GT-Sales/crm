@@ -9,6 +9,7 @@ export default defineConfig({
   testIgnore: [
     'central-admin.spec.ts',
     'staff-profile.spec.ts',
+    'lead-clicks.spec.ts',
     'leads.spec.ts',
     'ai-assistant.spec.ts',
     'ai-chat.spec.ts',
@@ -16,6 +17,7 @@ export default defineConfig({
     'connected-apps.spec.ts',
     // Last on purpose (zz-): its leads must not change the counts the others assert.
     'zz-ai-wide-cards.spec.ts',
+    'zz-mail.spec.ts',
   ],
   workers: 1,
   use: {

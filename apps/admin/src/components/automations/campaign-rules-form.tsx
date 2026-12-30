@@ -42,7 +42,7 @@ export function CampaignRulesForm({ editor }: { editor: FlowStepsEditor }): JSX.
       >
         <span className="font-medium">This is a campaign</span>
         <span className="block text-muted-foreground">
-          You can see which leads are in it. A lead is in one campaign at a time.
+          You can see which leads are in it, and choose what ends it early.
         </span>
       </CheckRow>
       {rules ? (

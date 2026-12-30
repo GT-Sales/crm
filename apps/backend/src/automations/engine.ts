@@ -37,6 +37,7 @@ import {
   type FlowTrigger,
   type LeadActivity,
   type PropertyCatalog,
+  type RunFailure,
 } from '@gt-sales/contracts';
 
 import type { CustomerEmailEnvironment } from '../email/senders.js';
@@ -73,6 +74,7 @@ import {
   insertStepRun,
   StepRunShapeError,
 } from './records.js';
+import { mailRunFailure } from './run-failure-mail.js';
 import { readAutomationLead } from './run.js';
 import { loadFlowSite } from './site.js';
 import type { StaffNotificationEnvironment } from './staff-notification.js';
@@ -90,7 +92,7 @@ import { dateOccurrence, occurrenceDate } from './occurrences.js';
  */
 
 export interface FlowEvent {
-  kind: 'lead_submitted' | 'stage_entered' | 'property_changed' | 'customer_replied';
+  kind: 'lead_submitted' | 'stage_entered' | 'property_changed' | 'customer_replied' | 'tag_added';
   leadId: string;
   leadType: string;
   stage: string;
@@ -103,6 +105,8 @@ export interface FlowEvent {
   at: Date;
   /** `property_changed`: every detail the write changed, with its new value (null: cleared). */
   changed?: Readonly<Record<string, unknown>>;
+  /** `tag_added`: the tags the write added. */
+  tags?: readonly string[];
 }
 
 /** The site snapshot, read once per write and only when a flow's trigger matches (P23). */
@@ -157,6 +161,8 @@ export interface LiveFlow {
   version: number;
   activatedBy: string | null;
   definition: unknown;
+  /** A paused campaign: leads still come in and keep their place, and nothing runs. */
+  paused: boolean;
 }
 
 export interface RunState {
@@ -211,6 +217,7 @@ interface LiveFlowRow {
   version: number;
   activatedBy: string | null;
   definition: unknown;
+  paused: boolean;
 }
 
 /**
@@ -224,7 +231,8 @@ export async function readLiveFlows(
 ): Promise<LiveFlow[]> {
   const rows = await tx.execute<LiveFlowRow>(sql`
     select a.id, a.key, a.name, a.origin, a.created_at as "createdAt",
-      v.id as "versionId", v.version, v.activated_by as "activatedBy", v.definition
+      v.id as "versionId", v.version, v.activated_by as "activatedBy", v.definition,
+      a.paused_at is not null as paused
     from app.automations a
     join app.automation_versions v
       on v.workspace_id = a.workspace_id and v.id = a.active_version_id
@@ -248,6 +256,7 @@ export async function readLiveFlows(
       version: Number(row.version),
       activatedBy: row.activatedBy,
       definition: row.definition,
+      paused: row.paused,
       createdAt: new Date(row.createdAt).getTime(),
     });
   }
@@ -457,6 +466,17 @@ async function fireFlow(
     chain: event.chain,
     parentRunId: event.parentRunId,
     triggerKind: trigger.kind,
+    // Every automation of a tag runs: its campaign starts beside any other. A person's
+    // own tag starts it again, as picking the campaign by hand does.
+    ...(trigger.kind === 'tag_added'
+      ? {
+          join: {
+            source: event.depth === 0 ? ('staff' as const) : ('auto' as const),
+            addedBy: fire.actorId,
+            alongside: true,
+          },
+        }
+      : {}),
   });
 }
 
@@ -493,7 +513,7 @@ export async function startFlowRun(
       flow,
       event: start,
       triggerKind: start.triggerKind,
-      ...(skipped ? { skipped } : { queued: fire.queued !== undefined }),
+      ...(skipped ? { skipped } : { queued: fire.queued !== undefined || flow.paused }),
     });
 
   const parsed = flowDefinitionSchemaFor(flow.origin).safeParse(flow.definition);
@@ -584,9 +604,10 @@ export async function startFlowRun(
     }
   }
   fire.startedRuns?.push(runId);
-  if (fire.queued) {
+  if (fire.queued || flow.paused) {
     await queueStart(tx, fire, { runId, automationId: flow.id, leadId: start.leadId });
-    fire.queued.push(runId);
+    // A paused campaign's start waits for it to go on; the scheduler runs it then.
+    if (!flow.paused) fire.queued?.push(runId);
     return { ...emptyResult(), runId };
   }
   const run: RunState = {
@@ -601,7 +622,7 @@ export async function startFlowRun(
     triggerKind: start.triggerKind,
   };
   const ran = await runSteps(tx, fire, run, []);
-  await closeRun(tx, workspaceId, runId, ran.ended);
+  await closeRun(tx, workspaceId, runId, ran.ended, new Date(clock(fire)));
   return { skipped: ran.skipped, activities: ran.activities, runId };
 }
 
@@ -611,16 +632,30 @@ async function closeRun(
   workspaceId: string,
   runId: string,
   ended: Ended,
+  now: Date,
 ): Promise<void> {
   if (ended === 'waiting') return;
   if (typeof ended === 'object') {
     await finishRun(tx, workspaceId, runId, { status: 'cancelled', reason: ended.stopped });
     return;
   }
-  await finishRun(tx, workspaceId, runId, {
-    status: ended,
-    ...(ended === 'failed' ? { reason: 'step_failed' as const } : {}),
-  });
+  if (ended === 'failed') {
+    await failRun(tx, workspaceId, runId, 'step_failed', now);
+    return;
+  }
+  await finishRun(tx, workspaceId, runId, { status: ended });
+}
+
+/** Ends a run as failed and tells the site's owners. */
+async function failRun(
+  tx: TenantTransaction,
+  workspaceId: string,
+  runId: string,
+  reason: RunFailure,
+  now: Date,
+): Promise<void> {
+  await finishRun(tx, workspaceId, runId, { status: 'failed', reason });
+  await mailRunFailure(tx, workspaceId, runId, reason, now);
 }
 
 export function siteOf(tx: TenantTransaction, fire: FireFlowsContext): Promise<FlowSite> {
@@ -670,7 +705,10 @@ export async function runSteps(
 ): Promise<FireFlowsResult & { ended: Ended }> {
   const result = emptyResult();
   const { steps } = run.definition;
-  const held = await weighHeldMail(tx, context, run, startAt);
+  const back = await movedDate(tx, context, run, startAt);
+  const held = back
+    ? { from: back, passed: false }
+    : await weighHeldMail(tx, context, run, startAt);
   if (held === 'waiting' || 'stopped' in held) return { ...result, ended: held };
   const from = held.passed ? held.from : await branchStillHolds(tx, context, run, held.from);
   const ended = await runSequence(tx, context, run, steps, from, result, held.passed);
@@ -774,6 +812,17 @@ async function runSequence(
       });
       continue;
     }
+    // Back at a date that moved: customers and staff hear of the new day, but a
+    // task or a change to the lead that was done stays done once.
+    if (
+      step.kind !== 'send_email' &&
+      step.kind !== 'write_email' &&
+      step.kind !== 'notify_staff' &&
+      dateBefore(run.definition, step.id) &&
+      (await stepDone(tx, context.workspaceId, run.id, step.id))
+    ) {
+      continue;
+    }
     const mails = step.kind === 'send_email' || step.kind === 'write_email';
     if (mails && run.definition.campaign) {
       const gate = await campaignMailGate(tx, {
@@ -821,6 +870,78 @@ function stepAt(steps: readonly FlowStep[], position: StepPosition): FlowStep | 
   const step = steps[index];
   if (branch === undefined) return step;
   return step?.kind === 'if_else' ? stepAt(branch === 0 ? step.then : step.else, rest) : undefined;
+}
+
+type DateStep = Extract<FlowStep, { kind: 'wait_until' }>;
+
+/** The date steps a run at `position` has behind it, oldest first, on its own way through the branches. */
+function dateStepsBefore(
+  steps: readonly FlowStep[],
+  position: StepPosition,
+): { step: DateStep; at: StepPosition }[] {
+  const [index, branch, ...rest] = position;
+  if (index === undefined) return [];
+  const found = steps
+    .slice(0, index)
+    .flatMap((step, at) => (step.kind === 'wait_until' ? [{ step, at: [at] }] : []));
+  const here = steps[index];
+  if (branch === undefined || here?.kind !== 'if_else') return found;
+  const inside = dateStepsBefore(branch === 0 ? here.then : here.else, rest);
+  return [...found, ...inside.map(({ step, at }) => ({ step, at: [index, branch, ...at] }))];
+}
+
+/** The date step whose date the step `stepId` goes by: the last one before it. */
+function dateBefore(
+  definition: Pick<FlowDefinition, 'steps'>,
+  stepId: string,
+): DateStep | undefined {
+  const position = positionAfter(definition.steps, stepId);
+  return position && dateStepsBefore(definition.steps, position).at(-1)?.step;
+}
+
+async function stepDone(
+  tx: TenantTransaction,
+  workspaceId: string,
+  runId: string,
+  stepId: string,
+): Promise<boolean> {
+  const rows = await tx.execute(sql`
+    select 1 from app.automation_step_runs
+    where workspace_id = ${workspaceId} and run_id = ${runId} and step_id = ${stepId}
+      and outcome = 'done'
+    limit 1
+  `);
+  return rows.length > 0;
+}
+
+/**
+ * Where a resumed run goes back to when the date it goes by has moved: a date
+ * step it already passed now lies ahead, which only a later date explains. It
+ * goes back to the first of them whose moment is not long gone, so the
+ * customer is reminded of the new day as of the old one. Undefined when the
+ * run just goes on. Steps that go by another date are never gone back over:
+ * their own moments may be gone by the time the run returns to them.
+ */
+async function movedDate(
+  tx: TenantTransaction,
+  context: FireFlowsContext,
+  run: RunState,
+  startAt: StepPosition,
+): Promise<StepPosition | undefined> {
+  const { steps } = run.definition;
+  const behind = dateStepsBefore(steps, startAt);
+  const here = stepAt(steps, startAt);
+  const key = here?.kind === 'wait_until' ? here.key : behind.at(-1)?.step.key;
+  if (behind.length === 0 || key === undefined) return undefined;
+  const other = behind.findLastIndex(({ step }) => step.key !== key);
+  const value = await detailOfLead(tx, context, run, key);
+  const { timeZone } = await readCampaignSettings(tx, context.workspaceId);
+  const now = new Date(clock(context));
+  const arrivals = behind
+    .slice(other + 1)
+    .map(({ step, at }) => ({ at, kind: dateArrival(value, step, timeZone, now).kind }));
+  if (!arrivals.some(({ kind }) => kind === 'later')) return undefined;
+  return arrivals.find(({ kind }) => kind !== 'passed')?.at;
 }
 
 /** The date a mail is meant for: the last one its run waited for, or the one that started the run. */
@@ -1224,6 +1345,7 @@ export async function startScheduledCampaign(
     (live) => live.id === place.automationId,
   );
   if (!flow) return stop('flow_switched_off');
+  if (flow.paused) return 'skipped';
   const parsed = flowDefinitionSchemaFor(flow.origin).safeParse(flow.definition);
   if (!parsed.success || !parsed.data.campaign) return stop('campaign_unavailable');
   // The version live now may be for other leads than the one the group was added to.
@@ -1327,7 +1449,16 @@ async function runAction(
   try {
     outcome = await tx.transaction(async (savepoint) => {
       const lead = await readAutomationLead(savepoint, context.workspaceId, run.leadId);
-      const ctx: StepContext = { tx: savepoint, fire: context, run, lead, site };
+      const date = dateBefore(run.definition, step.id);
+      const meantFor = date && storedDetail(lead, site.catalog, date.key);
+      const ctx: StepContext = {
+        tx: savepoint,
+        fire: context,
+        run,
+        lead,
+        site,
+        ...(typeof meantFor === 'string' ? { meantFor } : {}),
+      };
       return runActionStep(ctx, step);
     });
   } catch (error) {
@@ -1484,6 +1615,7 @@ interface VersionedFlow {
   origin: string;
   enabled: boolean;
   archived: boolean;
+  paused: boolean;
   versionId: string;
   version: number;
   activatedBy: string | null;
@@ -1540,7 +1672,7 @@ async function readVersionedFlow(
 ): Promise<(LiveFlow & { enabled: boolean; archived: boolean }) | undefined> {
   const [row] = await tx.execute<VersionedFlow>(sql`
     select a.id, a.key, a.name, a.origin, a.enabled, a.archived_at is not null as archived,
-      v.id as "versionId", v.version, v.activated_by as "activatedBy", v.definition
+      a.paused_at is not null as paused, v.id as "versionId", v.version, v.activated_by as "activatedBy", v.definition
     from app.automations a
     join app.automation_versions v on v.workspace_id = a.workspace_id and v.automation_id = a.id
     where a.workspace_id = ${workspaceId} and a.id = ${automationId} and v.id = ${versionId}
@@ -1559,6 +1691,7 @@ async function readVersionedFlow(
     definition: row.definition,
     enabled: row.enabled,
     archived: row.archived,
+    paused: row.paused,
   };
 }
 
@@ -1639,6 +1772,8 @@ export async function resumeRun(
   await holdFlowSwitch(tx, workspaceId, wait.automationId);
   const flow = await readVersionedFlow(tx, workspaceId, wait.automationId, run.versionId);
   if (!flow || !flow.enabled || flow.archived) return cancel('flow_switched_off');
+  // Paused while a tick held this wait: it stays pending and runs when the campaign goes on.
+  if (flow.paused) return 'skipped';
   // A reply or a move may have ended the campaign while a tick held this wait.
   const over = await campaignEnded(tx, workspaceId, wait.runId);
   if (over) return cancel(over);
@@ -1698,7 +1833,7 @@ export async function resumeRun(
       await countingRuns(savepoint, fire, async (counted) => {
         const ran = await runSteps(savepoint, counted, state, position);
         if (hooks.collect) mergeInto(hooks.collect, ran);
-        await closeRun(savepoint, workspaceId, wait.runId, ran.ended);
+        await closeRun(savepoint, workspaceId, wait.runId, ran.ended, now);
       });
     });
     return 'resumed';
@@ -1768,7 +1903,7 @@ async function noteResumeFailure(
         reason: 'resume_failed',
       });
     }
-    await finishRun(tx, workspaceId, wait.runId, { status: 'failed', reason: 'resume_failed' });
+    await failRun(tx, workspaceId, wait.runId, 'resume_failed', now);
   }
 }
 
@@ -1889,6 +2024,7 @@ export async function fireTimer(
     (live) => live.id === timer.automationId,
   );
   if (!flow) return settle('void');
+  if (flow.paused) return 'skipped';
   const trigger = storedTrigger(flow.definition);
   if (!trigger || trigger.kind !== timer.triggerKind) return settle('void');
   if (trigger.kind === 'time_in_stage') {

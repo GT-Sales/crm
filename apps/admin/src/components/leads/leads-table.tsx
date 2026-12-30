@@ -10,6 +10,7 @@ import {
   leadTypeLabel,
   stageGates,
   type AssignableMember,
+  type LeadAccess,
   type LeadListItem,
   type LeadTableColumn,
   type PropertyCatalog,
@@ -74,6 +75,7 @@ import {
   PersonChip,
   StageBadge,
 } from './lead-display';
+import { TagSummary } from './lead-tags';
 import { useRowPress } from './use-row-press';
 import { propertyColumnLabel, propertyColumnProperty } from './lead-fields';
 import { readableSource } from '../../lib/source-label';
@@ -320,6 +322,8 @@ export function LeadsTable({
   onLoaded?(info: {
     total: number;
     rowIds: readonly string[];
+    leads: readonly LeadListItem[];
+    access: LeadAccess;
     page: number;
     pageSize: number;
   }): void;
@@ -404,6 +408,8 @@ export function LeadsTable({
       reportLoaded.current?.({
         total: loadedPage.page.total,
         rowIds: loadedPage.leads.map((lead) => lead.id),
+        leads: loadedPage.leads,
+        access: loadedPage.access,
         page: loadedPage.page.page,
         pageSize: loadedPage.page.pageSize,
       });
@@ -546,7 +552,7 @@ export function LeadsTable({
   }
 
   return (
-    <div className="@container/lead-table flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
+    <div className="@container/lead-table flex min-w-0 grow flex-col overflow-hidden rounded-xl border bg-card">
       {initialLoading ? (
         <span role="status" aria-label="Loading leads…" className="sr-only">
           Loading leads…
@@ -586,7 +592,11 @@ export function LeadsTable({
         role="region"
         aria-label="Lead table"
         tabIndex={0}
-        className="max-h-[max(16rem,calc(100dvh-18rem-var(--crm-preview-height,0px)))] overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        // The rows ask for 16rem and grow into what the window has left, whatever is above
+        // and below them. The page scrolls only when a short window has less than that.
+        // `relative` keeps each row's screen-reader text ("New") inside: placed from the page,
+        // it made the page itself scroll as far as the last such row.
+        className="relative min-h-64 grow basis-0 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         <table
           className="w-full border-separate border-spacing-0 text-[13px] md:min-w-[760px]"
@@ -742,11 +752,12 @@ export function LeadsTable({
                     className="group/row cursor-pointer transition-colors hover:bg-muted/40 data-[selected=true]:bg-primary/5 aria-[current=true]:bg-primary/10 [&:not(:last-child)>td]:border-b"
                     {...press.rowProps(lead.id)}
                     onClick={(event) => {
-                      // Let a real link, a modifier-click or a text selection behave natively;
-                      // the checkbox cell ticks the row and opens nothing.
+                      // Let a real link or a text selection behave natively. The checkbox
+                      // cell and the row's own menus open nothing; the space around a menu
+                      // is part of the row.
                       if (
-                        event.target instanceof HTMLElement &&
-                        event.target.closest('a, [data-row-select]')
+                        event.target instanceof Element &&
+                        event.target.closest('a, button, [data-row-select]')
                       ) {
                         return;
                       }
@@ -780,7 +791,11 @@ export function LeadsTable({
                         <Link
                           href={leadHref(lead)}
                           data-lead-id={lead.id}
+                          data-opens-in-place={panel ? true : undefined}
                           title={leadDisplayName(lead.contact)}
+                          // A link is dragged by a pointer that moves while pressed, and a
+                          // drag is no click: the name must open its lead all the same.
+                          draggable={false}
                           // The panel opens in the browser: a page read ahead per row is wasted.
                           prefetch={panel ? false : undefined}
                           className={cn(
@@ -794,6 +809,7 @@ export function LeadsTable({
                               return;
                             }
                             event.preventDefault();
+                            if (press.selectedText(event)) return;
                             panel.onOpen(lead.id);
                           }}
                         >
@@ -819,6 +835,7 @@ export function LeadsTable({
                           .filter(Boolean)
                           .join(' · ')}
                       </span>
+                      <TagSummary tags={lead.tags} className="mt-1" />
                     </td>
                     {query.type || !showCol('type') ? null : (
                       <td
@@ -832,10 +849,7 @@ export function LeadsTable({
                       </td>
                     )}
                     {showCol('stage') ? (
-                      <td
-                        className={cn(cell, WIDE)}
-                        {...(canQuickEdit ? { 'data-row-select': true } : {})}
-                      >
+                      <td className={cn(cell, WIDE)}>
                         {canQuickEdit && allowedStageMoves(lead.leadType, lead.stage).length > 0 ? (
                           <DropdownMenu>
                             <DropdownMenuTrigger
@@ -874,10 +888,7 @@ export function LeadsTable({
                       </td>
                     ) : null}
                     {showCol('assignee') ? (
-                      <td
-                        className={cn(cell, WIDE, 'max-w-[180px]')}
-                        {...(canQuickEdit ? { 'data-row-select': true } : {})}
-                      >
+                      <td className={cn(cell, WIDE, 'max-w-[180px]')}>
                         {canQuickEdit ? (
                           <LeadAssigneeMenu
                             lead={lead}

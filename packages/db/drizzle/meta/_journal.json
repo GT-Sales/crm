@@ -561,6 +561,27 @@
       "when": 1798260311931,
       "tag": "0079_campaigns_runtime",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1798458355125,
+      "tag": "0080_campaign_pause",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1798514440815,
+      "tag": "0081_lead_tags",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1798514442606,
+      "tag": "0082_campaign_leads_once_per_campaign",
+      "breakpoints": true
     }
   ]
 }

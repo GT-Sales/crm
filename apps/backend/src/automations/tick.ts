@@ -7,7 +7,7 @@ import { withActorTx, withTenantTx, type DatabaseClient } from '@gt-sales/db';
 import type { CustomerEmailEnvironment } from '../email/senders.js';
 import { sanitizeLogIdentifier } from '../http/logger.js';
 import type { SchedulerRunInput } from '../scheduler.js';
-import { spaceOutGroups } from './campaigns.js';
+import { notPaused, spaceOutGroups } from './campaigns.js';
 import {
   errorCode,
   fireTimer,
@@ -178,6 +178,7 @@ export async function runAutomationTick(
         select id from app.automation_waits
         where workspace_id = ${workspaceId} and status = 'pending'
           and resume_at <= ${now.toISOString()}::timestamptz
+          and ${notPaused(workspaceId)}
           and not (id = any(${`{${skip.join(',')}}`}::uuid[]))
         order by resume_at, id
         limit ${batch}
@@ -186,6 +187,7 @@ export async function runAutomationTick(
         select id from app.automation_timers
         where workspace_id = ${workspaceId} and status = 'pending'
           and due_at <= ${now.toISOString()}::timestamptz
+          and ${notPaused(workspaceId)}
           and not (id = any(${`{${skip.join(',')}}`}::uuid[]))
         order by due_at, id
         limit ${batch}
@@ -196,6 +198,7 @@ export async function runAutomationTick(
         select id from app.campaign_leads
         where workspace_id = ${workspaceId} and status = 'scheduled'
           and starts_at <= ${now.toISOString()}::timestamptz
+          and ${notPaused(workspaceId)}
           and not (id = any(${`{${skip.join(',')}}`}::uuid[]))
         order by starts_at, id
         limit ${batch}
@@ -318,10 +321,12 @@ export async function runAutomationTick(
           select
             (select count(*)::int from app.automation_waits
               where workspace_id = ${workspaceId} and status = 'pending'
-                and resume_at <= ${now.toISOString()}::timestamptz) as waits,
+                and resume_at <= ${now.toISOString()}::timestamptz
+                and ${notPaused(workspaceId)}) as waits,
             (select count(*)::int from app.automation_timers
               where workspace_id = ${workspaceId} and status = 'pending'
-                and due_at <= ${now.toISOString()}::timestamptz) as timers
+                and due_at <= ${now.toISOString()}::timestamptz
+                and ${notPaused(workspaceId)}) as timers
         `),
     );
     const waits = remaining?.waits ?? 0;

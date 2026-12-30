@@ -16,7 +16,7 @@ are cited from code comments, so keep them stable.
 | 2   | **This repo** holds the backend, the admin and the shared packages. Each website stays in its own repo.                                                                     | Backend and admin change together; websites rarely touch the API.                               |
 | 3   | **Every SIM order is also a lead** in the shared inbox.                                                                                                                     | An order is a lead carrying order tools.                                                        |
 | 4   | **People are merged by email** across sites.                                                                                                                                | Trimmed and lower-cased. Email only, never name or phone.                                       |
-| 5   | **The database stays where it is**: the Get Canada Sim Supabase project (Mumbai, `ap-south-1`).                                                                             | Additive changes only.                                                                          |
+| 5   | **The database is in Singapore** (`ap-southeast-1`), beside the backend. It was the Get Canada Sim project in Mumbai until 28 December 2026.                                | Additive changes only.                                                                          |
 | 6   | **Copied and adapted from the Canadian Plans platform** (the owner's own code).                                                                                             | Its structure, auth, admin shell and tooling were reused; its business data and brand were not. |
 | 7   | **Drizzle over a pooled Postgres connection with row-level security**, **Supabase Auth for staff**, **a service credential per website**, **S3-compatible object storage**. |                                                                                                 |
 | 8   | **One product, built from this repository, deployed per business** (2026-10-28).                                                                                            | Stages, payment status and carrier commission are separate properties.                          |
@@ -143,7 +143,7 @@ next website ──────┘                                   ▲        
 ```
 
 Hosting: the backend on Railway in Singapore (`asia-southeast1`), the region
-nearest the Mumbai database, because every staff request is a chain of
+of the database since 28 December 2026, because every staff request is a chain of
 sequential database round trips; the admin on Coolify (VPS); database, Auth and
 Storage in the one Supabase project. Details: [HANDOFF.md](HANDOFF.md) §1 and
 [ARCHITECTURE.md](ARCHITECTURE.md).
@@ -388,7 +388,9 @@ sentences, read and edited from top to bottom. **Superseded again
 that builds and switches automations on. A wide window shows our own drawn
 canvas (`flow-canvas.tsx`, no canvas library) with the steps to add and the
 settings beside it; phones and narrow windows keep the list. Campaigns run on
-the same engine ([ARCHITECTURE.md](ARCHITECTURE.md) 6.8b), one per lead.
+the same engine ([ARCHITECTURE.md](ARCHITECTURE.md) 6.8b), one per lead. **Tags
+(2026-12-29):** Takib chose tags over the lead's Campaign field, kept simple: a
+tag starts every automation set for it (6.8a), with no one-at-a-time rule.
 Controller ruling (2026-10-31): a
 rescued checkout moved into a closing stage stays unsubmitted and fires
 nothing; if the customer then submits it, it is submitted afresh at Pending

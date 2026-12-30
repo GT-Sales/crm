@@ -142,6 +142,9 @@ export interface UpdateLeadWorkInput extends WriteScope {
   catalog: PropertyCatalog;
   /** Order details of an order lead type: a new `planId` re-freezes the plan, null clears it. */
   order?: LeadOrderEdit;
+  /** Tags to put on and take off; the lead's others stay. */
+  addTags?: readonly string[];
+  removeTags?: readonly string[];
   /**
    * Why the stage move goes ahead without the plan's documents approved. The
    * route admits it only from an actor with `order.override`; the store

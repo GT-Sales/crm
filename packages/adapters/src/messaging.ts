@@ -98,11 +98,20 @@ export type ProviderDeliveryResult =
 
 /**
  * A send's outcome. `refused` is the provider's definite answer that it took
- * nothing and asks to be called again later (Resend's HTTP 429), so the job is
- * retried with the same idempotency key; `uncertain` (a timeout, a 5xx) may
- * have been sent and is never retried automatically.
+ * nothing and asks to be called again later (Resend's HTTP 429). `unanswered`
+ * (a timeout, no connection, a 5xx) may have been sent. Both are retried with
+ * the same idempotency key, which the provider sends at most once within
+ * {@link EMAIL_IDEMPOTENCY_MS}. `uncertain` is any other answer; it waits for
+ * staff and is never retried automatically.
  */
-export type EmailDeliveryResult = ProviderDeliveryResult | { status: 'refused'; errorCode: string };
+export type EmailDeliveryResult =
+  ProviderDeliveryResult | { status: 'refused' | 'unanswered'; errorCode: string };
+
+/**
+ * How long after its first try a mail may be sent again under its key. Resend
+ * keeps a key for 24 hours; the hour in hand covers clocks and a slow send.
+ */
+export const EMAIL_IDEMPOTENCY_MS = 23 * 3_600_000;
 
 export interface EmailAdapter {
   send(message: EmailMessage): Promise<EmailDeliveryResult>;
@@ -182,8 +191,8 @@ export class ResendEmailAdapter implements EmailAdapter {
       sender: SenderIdentity;
       apiUrl?: string;
       /**
-       * Upper bound per send. A timeout is an "uncertain" outcome, which is not
-       * retried automatically; only a 429 ("refused") is, with the same idempotency key.
+       * Upper bound per send. A timeout is `unanswered`: it is sent again with
+       * the same idempotency key.
        */
       timeoutMs?: number;
     },
@@ -227,6 +236,15 @@ export class ResendEmailAdapter implements EmailAdapter {
       });
       // A 429 is a refusal before anything was accepted: safe to send again.
       if (response.status === 429) return { status: 'refused', errorCode: 'resend_http_429' };
+      // Down, or still busy with the first try under this key: ask again later.
+      if (
+        response.status >= 500 ||
+        response.status === 408 ||
+        (response.status === 409 &&
+          (await errorName(response)) === 'concurrent_idempotent_requests')
+      ) {
+        return { status: 'unanswered', errorCode: `resend_http_${response.status}` };
+      }
       if (!response.ok) {
         return { status: 'uncertain', errorCode: `resend_http_${response.status}` };
       }
@@ -236,14 +254,20 @@ export class ResendEmailAdapter implements EmailAdapter {
       }
       return { status: 'delivered', providerId: parsed.data.id };
     } catch (error) {
-      // A thrown network error after the request left the process is
-      // ambiguous — the message may already be queued by Resend — so this is
-      // uncertain, not failed, and the outbox/job layer decides whether to
-      // retry or reconcile.
+      // The message may already be queued by Resend, so the job layer sends it
+      // again only under the same key and only while Resend remembers it.
       const errorCode = error instanceof Error ? error.name : 'resend_send_error';
-      return { status: 'uncertain', errorCode };
+      return { status: 'unanswered', errorCode };
     }
   }
+}
+
+/** The `name` in a Resend error body; undefined when it has none. */
+async function errorName(response: Response): Promise<string | undefined> {
+  const parsed = z
+    .object({ name: z.string() })
+    .safeParse(await response.json().catch(() => undefined));
+  return parsed.success ? parsed.data.name : undefined;
 }
 
 /**

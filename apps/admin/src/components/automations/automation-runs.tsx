@@ -1,7 +1,12 @@
 'use client';
 
 import { useState, type JSX } from 'react';
-import type { FlowDefinition, FlowDraft, FlowRun } from '@gt-sales/contracts';
+import {
+  runDidNothing,
+  type FlowDefinition,
+  type FlowDraft,
+  type FlowRun,
+} from '@gt-sales/contracts';
 import { Button, EmptyState, cn } from '@gt-sales/ui';
 import {
   AlertCircleIcon,
@@ -32,6 +37,7 @@ const MARKS: Readonly<Record<string, { icon: LucideIcon; tone: string }>> = {
   completed: { icon: CheckCircle2Icon, tone: 'text-(--crm-success)' },
   done: { icon: CheckCircle2Icon, tone: 'text-(--crm-success)' },
   waiting: { icon: ClockIcon, tone: 'text-(--crm-warning)' },
+  nothing: { icon: AlertCircleIcon, tone: 'text-(--crm-warning)' },
   failed: { icon: AlertCircleIcon, tone: 'text-destructive' },
 };
 const QUIET = { icon: MinusCircleIcon, tone: 'text-muted-foreground' };
@@ -117,7 +123,7 @@ export function AutomationRuns({
           return (
             <li key={run.id} className="px-4 py-3">
               <div className="flex items-start gap-3">
-                <Mark of={shown.status} />
+                <Mark of={runDidNothing(shown) ? 'nothing' : shown.status} />
                 <div className="min-w-0 flex-1">
                   <Link
                     className="font-medium break-words underline-offset-2 hover:underline"

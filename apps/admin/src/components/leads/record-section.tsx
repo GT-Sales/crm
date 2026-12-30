@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { CheckIcon, ChevronDownIcon, CopyIcon, type LucideIcon } from 'lucide-react';
-import { cn } from '@gt-sales/ui';
+import { cn, Skeleton } from '@gt-sales/ui';
 
 import { toast } from '../../lib/toast';
 
@@ -57,6 +57,15 @@ const ROW =
 /** A row's icon and name, which light up while the row is pointed at or in use. */
 const ROW_NAME =
   'text-muted-foreground transition-colors group-focus-within/row:text-foreground group-hover/row:text-foreground';
+
+/** Holds a value's place, at a text line's height, while the value is read. */
+export function ValueSkeleton({ className }: { className?: string }) {
+  return (
+    <span className="flex h-5 items-center" aria-hidden="true">
+      <Skeleton className={cn('h-3 w-32 max-w-full', className)} />
+    </span>
+  );
+}
 
 /**
  * One fact in a `<dl>`: icon, label, value and, with `copy`, a copy button.

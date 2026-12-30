@@ -289,7 +289,7 @@ export function createHiringRoutes(dependencies: HiringRouteDependencies): Route
         return;
       }
       // Only a submitted application's files: a started one is not staff's yet.
-      if (!(await store.getApplication(ctx, applicationId))) {
+      if (!(await store.applicationExists(ctx, applicationId))) {
         sendDomainError(res, req.id, 'application_not_found', 404);
         return;
       }

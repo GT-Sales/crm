@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState, type JSX } from 'react';
-import type { LeadCampaignResponse } from '@gt-sales/contracts';
+import type { CampaignLead, LeadCampaignResponse } from '@gt-sales/contracts';
 import {
   Button,
   Dialog,
@@ -10,135 +10,110 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  NativeSelect,
 } from '@gt-sales/ui';
 
-import { BackendError, getLeadCampaign, pickLeadCampaign } from '../../lib/api';
+import { getLeadCampaign, pickLeadCampaign } from '../../lib/api';
 import { describeError } from '../../lib/error-text';
 import { toast } from '../../lib/toast';
 import { useResource, type Resource } from '../../lib/use-resource';
-import { nextText, progressText, refusalText } from '../automations/campaign-words';
+import { nextText, progressText } from '../automations/campaign-words';
 
-/** The lead's campaign, read again whenever `stamp` (its last change) moves. */
+/** The lead's campaigns, read again whenever `stamp` (its last change) moves. */
 export function useLeadCampaign(
   accessToken: string | undefined,
   workspaceId: string | undefined,
   leadId: string,
   stamp: string,
+  /** Leave the top loading bar alone. */
+  quiet = false,
 ): Resource<LeadCampaignResponse> {
   const load = useMemo(
     () =>
       accessToken && workspaceId
         ? () => {
             void stamp;
-            return getLeadCampaign(accessToken, workspaceId, leadId);
+            return quiet
+              ? getLeadCampaign(accessToken, workspaceId, leadId, { quiet })
+              : getLeadCampaign(accessToken, workspaceId, leadId);
           }
         : undefined,
-    [accessToken, workspaceId, leadId, stamp],
+    [accessToken, workspaceId, leadId, stamp, quiet],
   );
   return useResource(load);
 }
 
-/** Whether there is anything to show: a campaign to pick, or one it was in. */
-export const hasCampaigns = (data: LeadCampaignResponse | undefined): boolean =>
-  data !== undefined &&
-  (data.current !== null || data.past.length > 0 || (data.canPick && data.choices.length > 0));
+/** The campaigns running for the lead now; a tag may have started several. */
+const runningCampaigns = (data: LeadCampaignResponse): readonly CampaignLead[] =>
+  data.running ?? (data.current ? [data.current] : []);
 
 /**
- * The Campaign field: which email series the lead is in, how far it is, and a
- * choice to start, switch or stop it. It asks first, because a campaign's
- * first email can go out at once.
+ * How far the lead's campaigns are, one short line each, with a way to stop
+ * them. Tags (or an automation's own start) put a lead in; nothing is picked here.
  */
-export function LeadCampaignField({
+export function LeadCampaigns({
   resource,
   accessToken,
   workspaceId,
   leadId,
-  className,
 }: {
   resource: Resource<LeadCampaignResponse>;
   accessToken: string | undefined;
   workspaceId: string;
   leadId: string;
-  className?: string;
 }): JSX.Element | null {
   const { data, mutate } = resource;
-  const [asking, setAsking] = useState<string>();
+  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   if (!data) return null;
-  const { current, past, choices, canPick } = data;
-  const last = current ?? past[0];
-  const chosen = choices.find((choice) => choice.key === asking);
-  // The campaign it is in can be off by now; it is still where the lead is.
-  const listed =
-    !current || choices.some((choice) => choice.key === current.campaignKey)
-      ? choices
-      : [{ key: current.campaignKey, name: current.campaignName }, ...choices];
+  const running = runningCampaigns(data);
+  const shown = running.length > 0 ? running : data.past.slice(0, 1);
+  if (shown.length === 0) return null;
 
-  async function confirm() {
+  async function stop() {
     if (!accessToken || busy) return;
     setBusy(true);
     setError(undefined);
     try {
-      const next = await pickLeadCampaign(accessToken, workspaceId, leadId, chosen?.key ?? null);
+      const next = await pickLeadCampaign(accessToken, workspaceId, leadId, null);
       mutate(() => next);
-      toast(chosen ? `Added to ${chosen.name}.` : 'Taken out of the campaign.');
-      setAsking(undefined);
+      toast('The emails are stopped.');
+      setAsking(false);
     } catch (caught) {
-      setError(
-        (caught instanceof BackendError ? refusalText(caught.details?.why) : undefined) ??
-          describeError(caught, 'change the campaign'),
-      );
+      setError(describeError(caught, 'stop the emails'));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
-      {canPick ? (
-        <NativeSelect
-          aria-label="Campaign"
-          className={className}
-          value={current?.campaignKey ?? ''}
-          onChange={(event) => {
+    <div role="group" aria-label="Campaigns" className="flex min-w-0 flex-col items-start gap-0.5">
+      {shown.map((entry) => (
+        <span key={entry.id} className="text-xs text-muted-foreground">
+          {entry.campaignName}: {progressText(entry)}
+          {nextText(entry) ? `. Next: ${nextText(entry)}` : ''}
+        </span>
+      ))}
+      {running.length > 0 && data.canPick ? (
+        <button
+          type="button"
+          className="rounded-sm text-xs text-muted-foreground underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => {
             setError(undefined);
-            setAsking(event.target.value);
+            setAsking(true);
           }}
         >
-          <option value="">No campaign</option>
-          {listed.map((choice) => (
-            <option key={choice.key} value={choice.key}>
-              {choice.name}
-            </option>
-          ))}
-        </NativeSelect>
-      ) : (
-        <span>{current?.campaignName ?? 'No campaign'}</span>
-      )}
-      {last ? (
-        <span className="text-xs text-muted-foreground">
-          {current ? '' : `${last.campaignName}: `}
-          {progressText(last)}
-          {nextText(last) ? `. Next: ${nextText(last)}` : ''}
-        </span>
+          Stop these emails
+        </button>
       ) : null}
-      <Dialog
-        open={asking !== undefined}
-        onOpenChange={(open) => !open && !busy && setAsking(undefined)}
-      >
+      <Dialog open={asking} onOpenChange={(open) => !open && !busy && setAsking(false)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>
-              {chosen ? `Start “${chosen.name}” for this lead?` : 'Stop the campaign?'}
-            </DialogTitle>
+            <DialogTitle>Stop these emails?</DialogTitle>
             <DialogDescription>
-              {chosen
-                ? `The customer starts getting its emails, the first one within the sending hours.${
-                    current ? ` “${current.campaignName}” stops.` : ''
-                  }`
-                : 'The customer gets no more emails from it.'}
+              The customer gets no more emails from{' '}
+              {running.map((entry) => `“${entry.campaignName}”`).join(' and ')}. The tags stay on
+              the lead.
             </DialogDescription>
           </DialogHeader>
           {error ? (
@@ -147,16 +122,11 @@ export function LeadCampaignField({
             </p>
           ) : null}
           <DialogFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={busy}
-              onClick={() => setAsking(undefined)}
-            >
+            <Button type="button" variant="ghost" disabled={busy} onClick={() => setAsking(false)}>
               Cancel
             </Button>
-            <Button type="button" disabled={busy} onClick={() => void confirm()}>
-              {busy ? 'Saving…' : chosen ? 'Start' : 'Stop'}
+            <Button type="button" disabled={busy} onClick={() => void stop()}>
+              {busy ? 'Stopping…' : 'Stop'}
             </Button>
           </DialogFooter>
         </DialogContent>

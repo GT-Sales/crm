@@ -65,9 +65,11 @@ The numbers are cited from code comments ("AGENTS.md rule 7"); keep them.
 6. **Side effects go through the outbox** (`app.outbox_jobs`), never straight
    from a request handler: emails, analytics, alerts. Dedupe on
    `(workspace, job_type, dedupe_key)`. A mail the provider refuses outright
-   (HTTP 429) is retried with backoff under the same idempotency key; a
-   timeout or a 5xx may have been sent, so it ends `uncertain` and waits for
-   staff.
+   (HTTP 429) is retried with backoff under the same idempotency key. A
+   timeout or a 5xx may have been sent, so it is retried only under that key
+   and only within 23 hours of the first try (Resend drops a repeat for 24);
+   after about two and a half hours it ends `uncertain` and waits for staff.
+   Never send such a mail again under a new key.
 7. **No PII in logs or URLs; audit `before`/`after` may be redacted to null
    and never rewritten; email tables store a keyed `contact_hash`, never the
    address.** Customer text is kept in exactly one kind of place, a timeline
