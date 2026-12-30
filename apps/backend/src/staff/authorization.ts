@@ -11,6 +11,10 @@ const actionNames = tuple(
   'workspace.read',
   'daily_reports.own',
   'daily_reports.team',
+  'agent_performance.leaderboard',
+  'agent_performance.personal',
+  'agent_performance.goals',
+  'agent_performance.admin',
   'lead.manage',
   // Archiving and restoring leads: the owner and managers (owner, 24 Dec 2026).
   'lead.archive',
@@ -56,13 +60,19 @@ export type StaffAction = (typeof actionNames)[number];
 const actions = (...values: StaffAction[]): ReadonlySet<StaffAction> => new Set(values);
 
 const roleActions = {
-  owner: actions(...actionNames.filter((action) => action !== 'daily_reports.own')),
+  owner: actions(
+    ...actionNames.filter(
+      (action) => action !== 'daily_reports.own' && action !== 'agent_performance.personal',
+    ),
+  ),
   // Runs the site's leads, plans, hiring and agents; no export, money, settings
   // or role changes. `staff.invite` and `staff.remove` reach agents only
   // (`mayGiveRoles` and staff/store.ts).
   manager: actions(
     'workspace.read',
     'daily_reports.own',
+    'agent_performance.leaderboard',
+    'agent_performance.goals',
     'lead.manage',
     'lead.archive',
     'order.manage',
@@ -78,6 +88,8 @@ const roleActions = {
   leads: actions(
     'workspace.read',
     'daily_reports.own',
+    'agent_performance.leaderboard',
+    'agent_performance.personal',
     'lead.manage',
     'order.manage',
     'document.download',

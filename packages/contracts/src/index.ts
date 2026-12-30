@@ -989,3 +989,4 @@ export * from './hiring';
 export * from './site-branding';
 
 export * from './daily-reports';
+export * from './agent-performance';

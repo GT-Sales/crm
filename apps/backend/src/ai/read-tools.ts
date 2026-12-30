@@ -189,6 +189,10 @@ export const wideReadInputSchemas = {
 const ACTION_WORDS: Readonly<Record<StaffAction, string>> = {
   'workspace.read': 'see this site in the CRM',
   'daily_reports.own': 'check in and submit your daily work report',
+  'agent_performance.leaderboard': 'view agent conversion rankings',
+  'agent_performance.personal': 'view your goal and earned commission',
+  'agent_performance.goals': 'assign goals and view progress',
+  'agent_performance.admin': 'configure and mark agent commissions paid',
   'daily_reports.team': 'view the team’s daily work reports',
   'lead.manage': 'work leads: move stages, assign, edit, add notes and tasks, email customers',
   'lead.archive': 'archive and restore leads',

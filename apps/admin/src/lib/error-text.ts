@@ -236,6 +236,9 @@ const KNOWN: Record<string, string | ((action: string) => string)> = {
   work_session_not_found: 'This work report is unavailable. Refresh Reporting and try again.',
   work_session_closed:
     'This work session has already been checked out. Refresh Reporting to see it.',
+  agent_performance_not_found: 'This agent, goal, or conversion is unavailable.',
+  goal_period_conflict: 'This goal overlaps another goal or a recurring schedule for this agent.',
+  goal_state_conflict: 'This goal is no longer eligible for that change.',
   daily_reports_unavailable: 'Reporting is temporarily unavailable. Try again later.',
   // Tracking
   tracking_expired: 'The tracking session expired. Start again.',

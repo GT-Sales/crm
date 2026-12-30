@@ -1,4 +1,29 @@
 import {
+  agentCommissionOverrideSchema,
+  agentGoalAdministrationResponseSchema,
+  agentLeaderboardQuerySchema,
+  agentLeaderboardResponseSchema,
+  agentPerformanceResponseSchema,
+  agentPerformanceSettingsSchema,
+  agentTeamGoalsResponseSchema,
+  goalCreateSchema,
+  goalEditSchema,
+  goalPaymentSchema,
+  goalMutationResponseSchema,
+  manualConversionCreditSchema,
+  type AgentCommissionOverride,
+  type AgentGoalAdministrationResponse,
+  type AgentLeaderboardQuery,
+  type AgentLeaderboardResponse,
+  type AgentPerformanceResponse,
+  type AgentPerformanceSettings,
+  type AgentTeamGoalsResponse,
+  type GoalCreate,
+  type GoalEdit,
+  type GoalMutationResponse,
+  type ManualConversionCredit,
+} from './agent-performance';
+import {
   campaignAudienceRequestSchema,
   campaignAudienceResponseSchema,
   campaignLeadsResponseSchema,
@@ -832,6 +857,39 @@ export interface BackendClient {
       workspaceId: string,
       query?: DailyReportDateQuery,
     ): Promise<MyDailyReportResponse>;
+    agentLeaderboard(
+      workspaceId: string,
+      query: AgentLeaderboardQuery,
+    ): Promise<AgentLeaderboardResponse>;
+    myAgentPerformance(workspaceId: string): Promise<AgentPerformanceResponse>;
+    agentTeamGoals(workspaceId: string): Promise<AgentTeamGoalsResponse>;
+    agentGoalAdministration(workspaceId: string): Promise<AgentGoalAdministrationResponse>;
+    createAgentGoal(workspaceId: string, body: GoalCreate): Promise<GoalMutationResponse>;
+    editAgentGoal(
+      workspaceId: string,
+      goalId: string,
+      body: GoalEdit,
+    ): Promise<GoalMutationResponse>;
+    stopAgentGoalRenewal(workspaceId: string, goalId: string): Promise<GoalMutationResponse>;
+    payAgentGoal(
+      workspaceId: string,
+      goalId: string,
+      body: { expectedMinor: number },
+    ): Promise<GoalMutationResponse>;
+    saveAgentPerformanceSettings(
+      workspaceId: string,
+      body: AgentPerformanceSettings,
+    ): Promise<GoalMutationResponse>;
+    saveAgentCommissionOverride(
+      workspaceId: string,
+      actorId: string,
+      body: AgentCommissionOverride,
+    ): Promise<GoalMutationResponse>;
+    assignAgentConversionCredit(
+      workspaceId: string,
+      leadId: string,
+      body: ManualConversionCredit,
+    ): Promise<GoalMutationResponse>;
     dailyReportCheckIn(workspaceId: string): Promise<DailyReportCheckInResponse>;
     saveDailyReportDraft(
       workspaceId: string,
@@ -1910,6 +1968,79 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           path: `/api/v1/staff/workspaces/${encode(workspaceId)}/reports/daily/mine`,
           query: { date: query?.date },
           responseSchema: myDailyReportResponseSchema,
+        }),
+      agentLeaderboard: (workspaceId, query) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/reports/performance/leaderboard`,
+          query: agentLeaderboardQuerySchema.parse(query),
+          responseSchema: agentLeaderboardResponseSchema,
+        }),
+      myAgentPerformance: (workspaceId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/reports/performance/mine`,
+          responseSchema: agentPerformanceResponseSchema,
+        }),
+      agentTeamGoals: (workspaceId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/reports/performance/team`,
+          responseSchema: agentTeamGoalsResponseSchema,
+        }),
+      agentGoalAdministration: (workspaceId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/reports/performance/administration`,
+          responseSchema: agentGoalAdministrationResponseSchema,
+        }),
+      createAgentGoal: (workspaceId, body) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/reports/performance/goals`,
+          body: goalCreateSchema.parse(body),
+          responseSchema: goalMutationResponseSchema,
+        }),
+      editAgentGoal: (workspaceId, goalId, body) =>
+        call({
+          method: 'PATCH',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/reports/performance/goals/${encode(goalId)}`,
+          body: goalEditSchema.parse(body),
+          responseSchema: goalMutationResponseSchema,
+        }),
+      stopAgentGoalRenewal: (workspaceId, goalId) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/reports/performance/goals/${encode(goalId)}/stop-renewal`,
+          responseSchema: goalMutationResponseSchema,
+        }),
+      payAgentGoal: (workspaceId, goalId, body) =>
+        call({
+          body: goalPaymentSchema.parse(body),
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/reports/performance/goals/${encode(goalId)}/mark-paid`,
+          responseSchema: goalMutationResponseSchema,
+        }),
+      saveAgentPerformanceSettings: (workspaceId, body) =>
+        call({
+          method: 'PUT',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/reports/performance/settings`,
+          body: agentPerformanceSettingsSchema.parse(body),
+          responseSchema: goalMutationResponseSchema,
+        }),
+      saveAgentCommissionOverride: (workspaceId, actorId, body) =>
+        call({
+          method: 'PUT',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/reports/performance/settings/agents/${encode(actorId)}`,
+          body: agentCommissionOverrideSchema.parse(body),
+          responseSchema: goalMutationResponseSchema,
+        }),
+      assignAgentConversionCredit: (workspaceId, leadId, body) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/reports/performance/conversions/${encode(leadId)}/credit`,
+          body: manualConversionCreditSchema.parse(body),
+          responseSchema: goalMutationResponseSchema,
         }),
       dailyReportCheckIn: (workspaceId) =>
         call({

@@ -551,3 +551,9 @@ With an explicitly authorized staging operator, verify the initial 30-day window
 Apply the generated schema migration and runtime grants together through the usual migration process. These changes add the work sessions and private draft tables, plus reporting indexes on the lead timeline and audit history. Schedule the migration with capacity for those index builds.
 
 Verify both tables force RLS. Confirm an agent can write their own draft, an owner can read team session summaries without reading active drafts, and a submitted report cannot be updated by the runtime role. An older backend can run with the migrations applied. A newer backend returns a temporary unavailable response for daily-report endpoints while the schema or grants are absent.
+
+### Agent goals (0085 and 0086)
+
+Apply 0085 and 0086 in order after the Daily Reports migrations, before releasing the backend and then the admin. Confirm all four agent tables force row-level security, the backup role can read them and the lead conversion trigger exists. On a test workspace, configure one qualifying stage and one reversal stage, then check a lead conversion, reversal and restoration. Check that the manager can assign a goal without financial access and that marking a closed goal paid requires the owner and the current amount.
+
+Before rollout, have owners choose the qualifying and reversal stages and CAD terms. No existing leads are backfilled. Monitor lead write failures and performance endpoint errors after rollout. Application rollback can retain these tables. The trigger remains active until rules are cleared. Clearing rules stops future changes to conversion counts and preserves recorded payments.

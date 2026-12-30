@@ -969,6 +969,140 @@ export const auditEvents = appSchema
   .enableRLS();
 
 /** Check-in/checkout history, with employee-authored notes published at checkout. */
+/** Workspace rules used when a lead enters a qualifying or reversal stage. */
+export const agentPerformanceSettings = appSchema
+  .table(
+    'agent_performance_settings',
+    {
+      workspaceId: uuid('workspace_id')
+        .primaryKey()
+        .references(() => workspaces.id, { onDelete: 'cascade' }),
+      stageRules: jsonb('stage_rules').default({}).notNull(),
+      defaultModel: text('default_model').default('per_conversion').notNull(),
+      defaultAmountMinor: integer('default_amount_minor').default(0).notNull(),
+    },
+    (table) => [
+      check(
+        'agent_performance_settings_rules_check',
+        sql`jsonb_typeof(${table.stageRules}) = 'object'`,
+      ),
+      check(
+        'agent_performance_settings_terms_check',
+        sql`${table.defaultAmountMinor} between 0 and 10000000 and ${table.defaultModel} in ('per_conversion', 'unlock_all', 'above_target', 'fixed_bonus')`,
+      ),
+      tenantPolicy('agent_performance_settings_tenant_policy', table.workspaceId),
+      backupReadPolicy('agent_performance_settings'),
+    ],
+  )
+  .enableRLS();
+
+/** Optional commission terms overriding the workspace defaults for one agent. */
+export const agentCommissionSettings = appSchema
+  .table(
+    'agent_commission_settings',
+    {
+      workspaceId: uuid('workspace_id')
+        .notNull()
+        .references(() => workspaces.id, { onDelete: 'cascade' }),
+      actorId: uuid('actor_id').notNull(),
+      model: text('model').notNull(),
+      amountMinor: integer('amount_minor').notNull(),
+    },
+    (table) => [
+      unique('agent_commission_settings_workspace_actor_unique').on(
+        table.workspaceId,
+        table.actorId,
+      ),
+      check(
+        'agent_commission_settings_terms_check',
+        sql`${table.amountMinor} between 0 and 10000000 and ${table.model} in ('per_conversion', 'unlock_all', 'above_target', 'fixed_bonus')`,
+      ),
+      tenantPolicy('agent_commission_settings_tenant_policy', table.workspaceId),
+      backupReadPolicy('agent_commission_settings'),
+    ],
+  )
+  .enableRLS();
+
+/** The first qualifying transition pins the attribution and reporting period. */
+export const agentConversions = appSchema
+  .table(
+    'agent_conversions',
+    {
+      workspaceId: uuid('workspace_id')
+        .notNull()
+        .references(() => workspaces.id, { onDelete: 'cascade' }),
+      // Keep the sales record after lead removal. No contact information is copied.
+      leadId: uuid('lead_id').notNull(),
+      leadType: text('lead_type').notNull(),
+      stage: text('stage').notNull(),
+      actorId: uuid('actor_id'),
+      convertedAt: timestamp('converted_at', { withTimezone: true, mode: 'date' }).notNull(),
+      reversedAt: timestamp('reversed_at', { withTimezone: true, mode: 'date' }),
+    },
+    (table) => [
+      unique('agent_conversions_workspace_lead_unique').on(table.workspaceId, table.leadId),
+      index('agent_conversions_workspace_actor_time_idx')
+        .on(table.workspaceId, table.actorId, table.convertedAt)
+        .where(sql`${table.reversedAt} is null`),
+      index('agent_conversions_workspace_time_idx')
+        .on(table.workspaceId, table.convertedAt)
+        .where(sql`${table.reversedAt} is null`),
+      tenantPolicy('agent_conversions_tenant_policy', table.workspaceId),
+      backupReadPolicy('agent_conversions'),
+    ],
+  )
+  .enableRLS();
+
+export const agentGoals = appSchema
+  .table(
+    'agent_goals',
+    {
+      id: uuid('id').defaultRandom().primaryKey(),
+      workspaceId: uuid('workspace_id')
+        .notNull()
+        .references(() => workspaces.id, { onDelete: 'cascade' }),
+      actorId: uuid('actor_id').notNull(),
+      target: integer('target').notNull(),
+      period: text('period').notNull(),
+      startDay: date('start_day').notNull(),
+      endDay: date('end_day').notNull(),
+      /** Effective range is [startsAt, endsAt), no matter the agent's local clock. */
+      startsAt: timestamp('starts_at', { withTimezone: true, mode: 'date' }).notNull(),
+      endsAt: timestamp('ends_at', { withTimezone: true, mode: 'date' }).notNull(),
+      renew: boolean('renew').notNull(),
+      model: text('model').notNull(),
+      amountMinor: integer('amount_minor').notNull(),
+      paidAt: timestamp('paid_at', { withTimezone: true, mode: 'date' }),
+      paidMinor: bigint('paid_minor', { mode: 'number' }),
+    },
+    (table) => [
+      index('agent_goals_workspace_actor_period_idx').on(
+        table.workspaceId,
+        table.actorId,
+        table.startsAt,
+        table.endsAt,
+      ),
+      index('agent_goals_workspace_renew_idx')
+        .on(table.workspaceId, table.endsAt)
+        .where(sql`${table.renew}`),
+      check(
+        'agent_goals_period_check',
+        sql`${table.startDay} < ${table.endDay} and ${table.startsAt} < ${table.endsAt} and ${table.period} in ('daily', 'weekly', 'monthly', 'custom')`,
+      ),
+      check(
+        'agent_goals_terms_check',
+        sql`${table.target} between 1 and 100000 and ${table.amountMinor} between 0 and 10000000 and ${table.model} in ('per_conversion', 'unlock_all', 'above_target', 'fixed_bonus')`,
+      ),
+      check(
+        'agent_goals_payment_check',
+        sql`(${table.paidAt} is null and ${table.paidMinor} is null) or (${table.paidAt} >= ${table.endsAt} and ${table.paidMinor} >= 0 and ${table.paidMinor} is not null and ${table.paidAt} is not null)`,
+      ),
+      tenantPolicy('agent_goals_tenant_policy', table.workspaceId),
+      backupReadPolicy('agent_goals'),
+    ],
+  )
+  .enableRLS();
+
 export const staffWorkSessions = appSchema
   .table(
     'staff_work_sessions',
@@ -3759,6 +3893,10 @@ export const schema = {
   auditEvents,
   centralReportSettings,
   staffSignIns,
+  agentPerformanceSettings,
+  agentCommissionSettings,
+  agentConversions,
+  agentGoals,
   staffWorkSessions,
   staffWorkReportDrafts,
   staffPhotos,

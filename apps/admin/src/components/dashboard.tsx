@@ -80,6 +80,7 @@ import {
 } from './analytics/insight-charts';
 import { arrivalsOf, outcomesOf, winRatesOf } from './analytics/insight-layout';
 import { usePropertyModel } from './properties/use-property-model';
+import { AgentDashboard } from './reporting/performance';
 import { DashboardFiltersSkeleton, LoadingSkeleton } from './crm/loading-skeleton';
 import { leadDisplayName } from './leads/lead-display';
 import { SourceReport } from './reports/source-report';
@@ -300,6 +301,22 @@ export function Dashboard({ workspaceSlug }: { workspaceSlug: string }) {
         </div>
       ) : null}
 
+      {accessToken &&
+      workspaceId &&
+      workspaces.some(
+        (w) =>
+          w.id === workspaceId &&
+          w.roles.includes('leads') &&
+          !w.roles.includes('manager') &&
+          !w.roles.includes('owner'),
+      ) ? (
+        <AgentDashboard
+          key={workspaceId}
+          workspaceSlug={workspaceSlug}
+          workspaceId={workspaceId}
+          token={accessToken}
+        />
+      ) : null}
       {/* What to do today leads the page; the period's figures follow. */}
       <FollowUpsDue workspaceSlug={workspaceSlug} due={followUps} />
 
