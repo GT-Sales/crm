@@ -10,7 +10,7 @@ import type {
 } from '@gt-sales/contracts';
 import { Button, cn } from '@gt-sales/ui';
 import { dailyReportsClient } from '../../lib/api';
-import { useResource } from '../../lib/use-resource';
+import { errorReason, useResource } from '../../lib/use-resource';
 import { StaffAvatar } from '../staff-photos';
 import { ReportLoadError, reportDay, useReportRefresh } from './report-elements';
 
@@ -112,9 +112,7 @@ export function Leaderboard({ api, workspaceId }: PerformanceProps) {
           ))}
         </div>
       </header>
-      {report.error ? (
-        <ReportLoadError resource={report} action="load the leaderboard" />
-      ) : report.data?.period === period ? (
+      {report.data?.period === period ? (
         <div className={card}>
           <div className="flex justify-between border-b pb-3 text-xs text-muted-foreground">
             <span>Rank &nbsp; · &nbsp; Agent</span>
@@ -122,6 +120,8 @@ export function Leaderboard({ api, workspaceId }: PerformanceProps) {
           </div>
           <Rankings entries={report.data.entries} />
         </div>
+      ) : report.error ? (
+        <ReportLoadError resource={report} action="load the leaderboard" />
       ) : (
         <p role="status">Loading rankings…</p>
       )}
@@ -140,12 +140,22 @@ export function AgentDashboard({
 }) {
   const api = useMemo(() => dailyReportsClient(token), [token]);
   const report = useResource(
-    useCallback(() => api.myAgentPerformance(workspaceId), [api, workspaceId]),
+    useCallback(
+      () =>
+        api.myAgentPerformance(workspaceId).catch((error: unknown) => {
+          // Before the database update for goals is applied, the Dashboard has no card.
+          if (errorReason(error) === 'feature_not_ready') return null;
+          throw error;
+        }),
+      [api, workspaceId],
+    ),
   );
   useReportRefresh(report.reload, true);
-  if (report.error) return <ReportLoadError resource={report} action="load personal performance" />;
+  if (report.data === null) return null;
   if (!report.data)
-    return (
+    return report.error ? (
+      <ReportLoadError resource={report} action="load personal performance" />
+    ) : (
       <p className="text-sm text-muted-foreground" role="status">
         Loading performance…
       </p>

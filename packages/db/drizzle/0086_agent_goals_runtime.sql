@@ -45,7 +45,10 @@ BEGIN
     UPDATE app.agent_conversions
        SET reversed_at = clock_timestamp()
      WHERE workspace_id = NEW.workspace_id AND lead_id = NEW.id AND reversed_at IS NULL;
-  ELSIF (rules -> 'qualifying') ? NEW.stage THEN
+  -- A lead already at a qualifying stage made its sale earlier: moving it to the next
+  -- one is not a new conversion, also when that sale predates these rules.
+  ELSIF (rules -> 'qualifying') ? NEW.stage
+    AND NOT (TG_OP = 'UPDATE' AND (rules -> 'qualifying') ? OLD.stage) THEN
     PERFORM pg_advisory_xact_lock(hashtextextended('agent-goals:' || NEW.workspace_id::text, 0));
     INSERT INTO app.agent_conversions (workspace_id, lead_id, lead_type, stage, actor_id, converted_at)
     VALUES (

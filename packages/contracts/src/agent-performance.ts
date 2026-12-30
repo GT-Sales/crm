@@ -90,6 +90,8 @@ export const agentLeaderboardResponseSchema = z.object({
 const goalSchema = z.object({
   id: idSchema,
   actorId: idSchema,
+  // Also set for someone who is no longer an agent, so a payment still shows whom it is for.
+  agentName: z.string().nullable(),
   period: goalPeriodSchema,
   startDay: dateSchema,
   throughDay: dateSchema,

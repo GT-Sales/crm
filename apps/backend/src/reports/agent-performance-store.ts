@@ -3,6 +3,7 @@ import {
   agentPerformanceSettingsSchema,
   commissionTermsSchema,
   goalPeriodSchema,
+  leadTypeCatalog,
   type AgentGoal,
   type AgentGoalAdministrationResponse,
   type AgentGoalWithCommission,
@@ -121,10 +122,16 @@ function goalStatus(goal: Goal, now: Date): AgentGoal['status'] {
   return 'active';
 }
 
-function progress(goal: Goal, conversions: number, now: Date): AgentGoal {
+function progress(
+  goal: Goal,
+  conversions: number,
+  now: Date,
+  agentName: string | null = null,
+): AgentGoal {
   return {
     id: goal.id,
     actorId: goal.actorId,
+    agentName,
     period: goalPeriodSchema.parse(goal.period),
     startDay: goal.startDay,
     throughDay: addDays(goal.endDay, -1),
@@ -137,15 +144,35 @@ function progress(goal: Goal, conversions: number, now: Date): AgentGoal {
   };
 }
 
-function financial(goal: Goal, conversions: number, now: Date): AgentGoalWithCommission {
+function financial(
+  goal: Goal,
+  conversions: number,
+  now: Date,
+  agentName: string | null = null,
+): AgentGoalWithCommission {
   const terms = commissionTermsSchema.parse({ model: goal.model, amountMinor: goal.amountMinor });
   return {
-    ...progress(goal, conversions, now),
+    ...progress(goal, conversions, now, agentName),
     terms,
     earnedMinor: goal.paidMinor ?? commissionAmount(terms, conversions, goal.target),
     paidAt: goal.paidAt?.toISOString() ?? null,
     paidMinor: goal.paidMinor,
   };
+}
+
+/** Saved rules may name a stage or lead type that has since been removed; skip those on read. */
+function knownStageRules(stored: unknown) {
+  const catalog = new Map(Object.entries(leadTypeCatalog));
+  const saved = stored as AgentPerformanceSettings['rules'];
+  return Object.fromEntries(
+    Object.entries(saved).flatMap(([type, { qualifying, reversals }]) => {
+      const definition = catalog.get(type);
+      if (!definition) return [];
+      const known = new Set(definition.stages.map(({ key }) => String(key)));
+      const keep = (keys: string[]) => keys.filter((key) => known.has(key));
+      return [[type, { qualifying: keep(qualifying), reversals: keep(reversals) }]];
+    }),
+  );
 }
 
 async function settings(tx: Tx, workspaceId: string): Promise<AgentPerformanceSettings> {
@@ -155,7 +182,7 @@ async function settings(tx: Tx, workspaceId: string): Promise<AgentPerformanceSe
     .where(eq(agentPerformanceSettings.workspaceId, workspaceId));
   return row
     ? agentPerformanceSettingsSchema.parse({
-        rules: row.stageRules,
+        rules: knownStageRules(row.stageRules),
         defaultCommission: { model: row.defaultModel, amountMinor: row.defaultAmountMinor },
       })
     : defaults;
@@ -181,9 +208,17 @@ function countedGoals(tx: Tx, workspaceId: string, actorId?: string) {
   return tx
     .select({
       goal: agentGoals,
+      agentName: memberships.displayName,
       conversions: sql<number>`count(${agentConversions.leadId})::integer`,
     })
     .from(agentGoals)
+    .leftJoin(
+      memberships,
+      and(
+        eq(memberships.workspaceId, agentGoals.workspaceId),
+        eq(memberships.userId, agentGoals.actorId),
+      ),
+    )
     .leftJoin(
       agentConversions,
       and(
@@ -200,7 +235,7 @@ function countedGoals(tx: Tx, workspaceId: string, actorId?: string) {
         actorId === undefined ? undefined : eq(agentGoals.actorId, actorId),
       ),
     )
-    .groupBy(agentGoals.id)
+    .groupBy(agentGoals.id, memberships.displayName)
     .orderBy(desc(agentGoals.startsAt), asc(agentGoals.actorId));
 }
 
@@ -373,7 +408,7 @@ export class AgentPerformanceStore {
       await requireAgent(tx, workspaceId, actorId);
       await renewExpiredGoals(tx, workspaceId, now, actorId);
       const items = (await countedGoals(tx, workspaceId, actorId)).map((row) =>
-        financial(row.goal, row.conversions, now),
+        financial(row.goal, row.conversions, now, row.agentName),
       );
       const goal = items.find((item) => item.status === 'active') ?? null;
       const entries = await leaderboard(tx, workspaceId, 'monthly', now);
@@ -399,8 +434,8 @@ export class AgentPerformanceStore {
       await renewExpiredGoals(tx, workspaceId, now);
       return {
         agents: await roster(tx, workspaceId),
-        goals: (await countedGoals(tx, workspaceId)).map(({ goal, conversions }) =>
-          progress(goal, conversions, now),
+        goals: (await countedGoals(tx, workspaceId)).map(({ goal, conversions, agentName }) =>
+          progress(goal, conversions, now, agentName),
         ),
       };
     });
@@ -428,8 +463,8 @@ export class AgentPerformanceStore {
         .orderBy(desc(agentConversions.convertedAt));
       return {
         agents: agents.map((agent) => ({ ...agent, override: byAgent.get(agent.actorId) ?? null })),
-        goals: (await countedGoals(tx, workspaceId)).map(({ goal, conversions }) =>
-          financial(goal, conversions, now),
+        goals: (await countedGoals(tx, workspaceId)).map(({ goal, conversions, agentName }) =>
+          financial(goal, conversions, now, agentName),
         ),
         settings: await settings(tx, workspaceId),
         uncredited: uncredited.map((credit) => ({

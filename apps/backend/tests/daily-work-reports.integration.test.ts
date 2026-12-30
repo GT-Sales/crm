@@ -332,4 +332,31 @@ databaseTest('daily work reports on Postgres', () => {
     expect(renewed.goals).toHaveLength(3);
     expect(renewed.goals.filter((g) => g.renew)).toHaveLength(1);
   }, 30000);
+
+  it('does not count a sale made before its stages were set up', async () => {
+    const store = new AgentPerformanceStore(db);
+    const lead = '36000000-0000-4000-8000-00000000f805';
+    await admin`delete from app.agent_performance_settings where workspace_id = ${SITE}`;
+    await admin`
+      insert into app.leads (id, workspace_id, lead_type, status, stage, consent_version)
+      values (${lead}, ${SITE}, 'internet', 'submitted', 'won', 'test')
+    `;
+    await store.saveSettings(owner, {
+      rules: { internet: { qualifying: ['won', 'installed'], reversals: ['lost'] } },
+      defaultCommission: { model: 'per_conversion', amountMinor: 500 },
+    });
+    const move = (stage: string) =>
+      db.withTenantTx(owner, (tx) =>
+        tx.execute(sql`update app.leads set stage = ${stage} where id = ${lead}`),
+      );
+    const conversions = () => admin`
+      select lead_id from app.agent_conversions where workspace_id = ${SITE} and lead_id = ${lead}
+    `;
+    await move('installed');
+    expect(await conversions()).toHaveLength(0);
+    // Leaving the sale and making it again is a new conversion.
+    await move('lost');
+    await move('won');
+    expect(await conversions()).toHaveLength(1);
+  });
 });

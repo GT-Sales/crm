@@ -362,8 +362,9 @@ export function Goals(props: PerformanceProps & { owner: boolean; settings: bool
   const [payment, setPayment] = useState<AgentGoalWithCommission>();
   const [filter, setFilter] = useState('current');
   useReportRefresh(resource.reload, !settings && editor === undefined && !payment);
-  if (resource.error) return <ReportLoadError resource={resource} action="load goals" />;
   const data = resource.data;
+  // A failed refresh keeps the goals that were already on screen.
+  if (resource.error && !data) return <ReportLoadError resource={resource} action="load goals" />;
   if (!data)
     return (
       <p className="p-6 text-sm" role="status">
@@ -371,9 +372,14 @@ export function Goals(props: PerformanceProps & { owner: boolean; settings: bool
       </p>
     );
   const common = { ...props, reload: resource.reload };
-  const name = (id: string) =>
-    agentName(data.agents.find((a) => a.actorId === id) ?? { name: null, actorId: id });
   const goals: (Team['goals'][number] | AgentGoalWithCommission)[] = data.goals;
+  const name = (id: string) =>
+    agentName(
+      data.agents.find((a) => a.actorId === id) ?? {
+        name: goals.find((g) => g.actorId === id)?.agentName ?? null,
+        actorId: id,
+      },
+    );
   const rows = goals.filter((g) =>
     filter === 'current'
       ? g.status !== 'ended'
