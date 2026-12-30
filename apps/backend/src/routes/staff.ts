@@ -78,6 +78,8 @@ import { DatabaseHiringStore, type HiringStore } from '../hiring/store.js';
 import { createPropertyRoutes } from './properties.js';
 import { createAnalyticsRoutes } from './analytics.js';
 import { createLeadExportRoutes } from './lead-export.js';
+import { DailyWorkReportsStore } from '../reports/work-sessions.js';
+import { createDailyReportRoutes, type DailyReportRouteStore } from './daily-reports.js';
 import { createReportRoutes } from './reports.js';
 import { loadAiAssistantConfig, type AiAssistantConfig } from '../ai/config.js';
 import { createGatewayEngine, type AssistantEngine } from '../ai/engine.js';
@@ -133,6 +135,7 @@ export interface StaffRouteDependencies {
   hiringStore?: HiringStore;
   /** The site's reports (counts only); omitted in route tests that do not reach them. */
   reportStore?: ReportStore;
+  dailyReportStore?: DailyReportRouteStore;
   /** The analytics dashboard's figures; omitted in route tests that do not reach them. */
   analyticsStore?: AnalyticsStore;
   /** The site's automation flows, their versions and runs; omitted in route tests that do not reach them. */
@@ -218,6 +221,7 @@ export function createDefaultStaffRouteDependencies(): StaffRouteDependencies {
     planStore: new DatabasePlanStore(),
     hiringStore: new DatabaseHiringStore({ email: customerEmailEnvironmentFromEnv() }),
     reportStore: new DatabaseReportStore(),
+    dailyReportStore: new DailyWorkReportsStore(),
     analyticsStore: new DatabaseAnalyticsStore(),
     flowStore: new DatabaseFlowStore(),
     emailSettingsStore: new DatabaseEmailSettingsStore(),
@@ -569,6 +573,14 @@ export function createStaffRouter(dependencies: StaffRouteDependencies): Router 
   router.use(
     createReportRoutes({
       store: dependencies.reportStore ?? unconfiguredReportStore,
+      decide,
+      reportFailure,
+    }),
+  );
+
+  router.use(
+    createDailyReportRoutes({
+      store: dependencies.dailyReportStore ?? new DailyWorkReportsStore(),
       decide,
       reportFailure,
     }),

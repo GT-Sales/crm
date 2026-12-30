@@ -329,6 +329,12 @@ seconds per token (owner decision, 2026-10-27): a session signed out in Auth
 can keep working that long, while a removed membership stops at the next
 request.
 
+### Daily work reports
+
+Reporting is workspace-scoped. Agents and managers open their own work sessions. Owners see the team's reports from an active owner membership. Each employee can have one open session per site and can submit several sessions on the same Toronto reporting date. An overnight shift belongs to its check-in date. Open sessions of 16 hours or longer are flagged for checkout.
+
+The reporting service reads employee-attributed lead timeline events and task audit records within each session. It counts distinct lead IDs separately from stage transitions and other recorded actions. It excludes page opens, customer or machine actions, and automated writes. A report counts queued outbound emails and uses recorded calls only. Checkout freezes committed activity counts and retains an activity list containing identifiers, timestamps and stage keys. It does not copy customer text. The employee's optional challenges and next steps stay in an author-only draft until checkout publishes them with the session in one transaction.
+
 ## 5. How a website integrates
 
 For new server-side final submissions see the [v1 intake pilot](RUNBOOKS/site-intake.md).

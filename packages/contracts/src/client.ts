@@ -459,6 +459,23 @@ import {
   type ExportLeadsRequest,
 } from './lead-export';
 import {
+  dailyReportCheckoutResponseSchema,
+  dailyReportCheckInResponseSchema,
+  dailyReportMemberResponseSchema,
+  dailyReportNotesSchema,
+  dailyReportSaveDraftResponseSchema,
+  dailyReportTeamResponseSchema,
+  myDailyReportResponseSchema,
+  type DailyReportCheckoutResponse,
+  type DailyReportCheckInResponse,
+  type DailyReportDateQuery,
+  type DailyReportMemberResponse,
+  type DailyReportNotes,
+  type DailyReportSaveDraftResponse,
+  type DailyReportTeamResponse,
+  type MyDailyReportResponse,
+} from './daily-reports';
+import {
   sourceReportResponseSchema,
   type SourceReportQuery,
   type SourceReportResponse,
@@ -811,6 +828,30 @@ export interface BackendClient {
     leadsSummary(workspaceId: string, query?: LeadsSummaryQuery): Promise<LeadsSummaryResponse>;
     leadStats(workspaceId: string, query: LeadStatsQuery): Promise<LeadStatsResponse>;
     sourceReport(workspaceId: string, query: SourceReportQuery): Promise<SourceReportResponse>;
+    myDailyReport(
+      workspaceId: string,
+      query?: DailyReportDateQuery,
+    ): Promise<MyDailyReportResponse>;
+    dailyReportCheckIn(workspaceId: string): Promise<DailyReportCheckInResponse>;
+    saveDailyReportDraft(
+      workspaceId: string,
+      sessionId: string,
+      notes: DailyReportNotes,
+    ): Promise<DailyReportSaveDraftResponse>;
+    dailyReportCheckout(
+      workspaceId: string,
+      sessionId: string,
+      notes: DailyReportNotes,
+    ): Promise<DailyReportCheckoutResponse>;
+    dailyReportTeam(
+      workspaceId: string,
+      query?: DailyReportDateQuery,
+    ): Promise<DailyReportTeamResponse>;
+    dailyReportMember(
+      workspaceId: string,
+      employeeId: string,
+      date: string,
+    ): Promise<DailyReportMemberResponse>;
     analytics(workspaceId: string, query: AnalyticsQueryInput): Promise<AnalyticsResponse>;
     leadBoard(
       workspaceId: string,
@@ -1862,6 +1903,47 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           path: `/api/v1/staff/workspaces/${encode(workspaceId)}/reports/sources`,
           query: { leadType: query.leadType, days: query.days },
           responseSchema: sourceReportResponseSchema,
+        }),
+      myDailyReport: (workspaceId, query) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/reports/daily/mine`,
+          query: { date: query?.date },
+          responseSchema: myDailyReportResponseSchema,
+        }),
+      dailyReportCheckIn: (workspaceId) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/reports/daily/check-in`,
+          responseSchema: dailyReportCheckInResponseSchema,
+        }),
+      saveDailyReportDraft: (workspaceId, sessionId, notes) =>
+        call({
+          method: 'PATCH',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/reports/daily/sessions/${encode(sessionId)}/draft`,
+          body: dailyReportNotesSchema.parse(notes),
+          responseSchema: dailyReportSaveDraftResponseSchema,
+        }),
+      dailyReportCheckout: (workspaceId, sessionId, notes) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/reports/daily/sessions/${encode(sessionId)}/checkout`,
+          body: dailyReportNotesSchema.parse(notes),
+          responseSchema: dailyReportCheckoutResponseSchema,
+        }),
+      dailyReportTeam: (workspaceId, query) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/reports/daily/team`,
+          query: { date: query?.date },
+          responseSchema: dailyReportTeamResponseSchema,
+        }),
+      dailyReportMember: (workspaceId, employeeId, date) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/reports/daily/team/${encode(employeeId)}`,
+          query: { date },
+          responseSchema: dailyReportMemberResponseSchema,
         }),
       leadBoard: (workspaceId, query) => {
         const where =

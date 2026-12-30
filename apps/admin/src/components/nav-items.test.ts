@@ -29,6 +29,7 @@ describe('what a member may open', () => {
       'mail',
       'hiring',
       'analytics',
+      'reporting',
       'automations',
       'settings',
     ]);

@@ -987,3 +987,5 @@ export * from './hiring';
 
 // Settings → Branding: a site's accent colour and logo inside the admin
 export * from './site-branding';
+
+export * from './daily-reports';

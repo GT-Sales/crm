@@ -9,6 +9,8 @@ const tuple = <const Values extends readonly string[]>(...values: Values): Value
 
 const actionNames = tuple(
   'workspace.read',
+  'daily_reports.own',
+  'daily_reports.team',
   'lead.manage',
   // Archiving and restoring leads: the owner and managers (owner, 24 Dec 2026).
   'lead.archive',
@@ -54,12 +56,13 @@ export type StaffAction = (typeof actionNames)[number];
 const actions = (...values: StaffAction[]): ReadonlySet<StaffAction> => new Set(values);
 
 const roleActions = {
-  owner: actions(...actionNames),
+  owner: actions(...actionNames.filter((action) => action !== 'daily_reports.own')),
   // Runs the site's leads, plans, hiring and agents; no export, money, settings
   // or role changes. `staff.invite` and `staff.remove` reach agents only
   // (`mayGiveRoles` and staff/store.ts).
   manager: actions(
     'workspace.read',
+    'daily_reports.own',
     'lead.manage',
     'lead.archive',
     'order.manage',
@@ -74,6 +77,7 @@ const roleActions = {
   // Shown as "Agent".
   leads: actions(
     'workspace.read',
+    'daily_reports.own',
     'lead.manage',
     'order.manage',
     'document.download',

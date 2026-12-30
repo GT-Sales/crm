@@ -159,7 +159,7 @@ describe('AppSidebar', () => {
     expect(groupsOf()).toEqual([
       { heading: null, links: ['Dashboard'] },
       { heading: 'Work', links: ['Leads', 'My tasks', 'Mail'] },
-      { heading: 'Insights', links: ['Analytics'] },
+      { heading: 'Insights', links: ['Analytics', 'Reporting'] },
       { heading: 'Setup', links: ['Automations', 'Settings'] },
     ]);
     expect(screen.queryByRole('link', { name: /documents/i })).toBeNull();
@@ -200,6 +200,7 @@ describe('AppSidebar', () => {
             'My tasks',
             'Mail',
             'Analytics',
+            'Reporting',
             'Automations',
             'Hiring',
             'Settings',
