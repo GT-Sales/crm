@@ -6,6 +6,7 @@ import { createDatabaseClient, type DatabaseClient } from '@gt-sales/db';
 import { applyMigrations } from '@gt-sales/db/migrations';
 import { getDisposableTestDatabaseUrl, TEST_RUNTIME_PASSWORD } from '@gt-sales/db/test-helpers';
 
+import { AgentPerformanceStore } from '../src/reports/agent-performance-store.js';
 import { DailyWorkReportsStore } from '../src/reports/work-sessions.js';
 
 const migrationUrl = getDisposableTestDatabaseUrl();
@@ -226,4 +227,92 @@ databaseTest('daily work reports on Postgres', () => {
     const detail = await reports.member({ ...owner, memberId: AGENT, date: old.day });
     expect(detail.day.status).toBe('overdue');
   });
+  it('keeps goal terms private and restores the original conversion without clawing back a payment', async () => {
+    const store = new AgentPerformanceStore(db);
+    const manager = { workspaceId: SITE, actorId: MANAGER };
+    const terms = { model: 'per_conversion', amountMinor: 500 } as const;
+    await store.saveSettings(owner, {
+      rules: { internet: { qualifying: ['won', 'converted_t'], reversals: ['lost'] } },
+      defaultCommission: terms,
+    });
+    const goal = { actorId: AGENT, period: 'monthly', target: 20, renew: false } as const;
+    const results = await Promise.allSettled([
+      store.createGoal(manager, goal),
+      store.createGoal(manager, goal),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const move = async (stage: string) =>
+      db.withTenantTx(owner, async (tx) => {
+        await tx.execute(sql`update app.leads set stage=${stage} where id=${LEAD}`);
+      });
+    await admin`update app.leads set assigned_actor_id=${AGENT} where id=${LEAD}`;
+    await move('won');
+    await move('converted_t');
+    await move('installed');
+    const mine = await store.getMyPerformance(staff);
+    expect(mine).toMatchObject({
+      estimatedMinor: 500,
+      rank: 1,
+      goal: { conversions: 1 },
+      chart: { current: 1 },
+    });
+    expect((await store.getLeaderboard(owner, 'weekly')).entries).toHaveLength(1);
+    expect(
+      (await store.getLeaderboard({ ...owner, workspaceId: ELSEWHERE }, 'all_time')).entries[0]
+        ?.conversions,
+    ).toBe(0);
+    const team = await store.getTeamGoals(manager);
+    expect(team.goals[0]).not.toHaveProperty('terms');
+    expect(team.goals[0]).not.toHaveProperty('earnedMinor');
+    if (!mine.goal) throw new Error('missing goal');
+    const id = mine.goal.id;
+    await store.editGoal(owner, id, {
+      target: 1,
+      commission: { model: 'fixed_bonus', amountMinor: 800 },
+    });
+    expect((await store.getMyPerformance(staff)).estimatedMinor).toBe(800);
+    await expect(store.payGoal(owner, id, 800)).rejects.toMatchObject({ status: 409 });
+    await admin`update app.agent_goals set ends_at=clock_timestamp() where id=${id}`;
+    expect((await store.getMyPerformance(staff)).pendingMinor).toBe(800);
+    await expect(store.payGoal(owner, id, 500)).rejects.toMatchObject({ status: 409 });
+    await store.payGoal(owner, id, 800);
+    await admin`update app.leads set assigned_actor_id=null where id=${LEAD}`;
+    await move('lost');
+    expect((await store.getLeaderboard(owner, 'monthly')).entries[0]?.conversions).toBe(0);
+    expect((await store.getMyPerformance(staff)).paidMinor).toBe(800);
+    await move('won');
+    expect(await store.getMyPerformance(staff)).toMatchObject({
+      paidMinor: 800,
+      pendingMinor: 0,
+      top: [{ actorId: AGENT, conversions: 1 }],
+    });
+  }, 30000);
+
+  it('requires explicit credit for unassigned leads and starts a later goal at zero', async () => {
+    const store = new AgentPerformanceStore(db);
+    const site = { workspaceId: ELSEWHERE, actorId: OWNER };
+    const person = { ...site, actorId: AGENT };
+    const terms = { model: 'unlock_all', amountMinor: 100 } as const;
+    await store.saveSettings(site, {
+      rules: { internet: { qualifying: ['won'], reversals: ['lost'] } },
+      defaultCommission: terms,
+    });
+    await admin`update app.leads set stage='won' where id=${OTHER_LEAD}`;
+    expect((await store.getAdministration(site)).uncredited).toHaveLength(1);
+    await store.saveOverride(site, AGENT, { ...terms, amountMinor: 200 });
+    await store.createGoal(site, { actorId: AGENT, period: 'daily', target: 1, renew: true });
+    await store.assignCredit(site, OTHER_LEAD, AGENT);
+    await expect(store.assignCredit(site, OTHER_LEAD, AGENT)).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(await store.getMyPerformance(person)).toMatchObject({
+      goal: { terms: { amountMinor: 200 }, conversions: 0 },
+      estimatedMinor: 0,
+      top: [{ conversions: 1 }],
+    });
+    await admin`update app.agent_goals set start_day=start_day-2,end_day=end_day-2,starts_at=starts_at-interval '2 days',ends_at=ends_at-interval '2 days' where workspace_id=${ELSEWHERE}`;
+    const renewed = await store.getTeamGoals(site);
+    expect(renewed.goals).toHaveLength(3);
+    expect(renewed.goals.filter((g) => g.renew)).toHaveLength(1);
+  }, 30000);
 });

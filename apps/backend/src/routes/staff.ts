@@ -78,6 +78,7 @@ import { DatabaseHiringStore, type HiringStore } from '../hiring/store.js';
 import { createPropertyRoutes } from './properties.js';
 import { createAnalyticsRoutes } from './analytics.js';
 import { createLeadExportRoutes } from './lead-export.js';
+import { createAgentPerformanceRoutes } from './agent-performance.js';
 import { DailyWorkReportsStore } from '../reports/work-sessions.js';
 import { createDailyReportRoutes, type DailyReportRouteStore } from './daily-reports.js';
 import { createReportRoutes } from './reports.js';
@@ -577,6 +578,8 @@ export function createStaffRouter(dependencies: StaffRouteDependencies): Router 
       reportFailure,
     }),
   );
+
+  router.use(createAgentPerformanceRoutes({ decide, reportFailure }));
 
   router.use(
     createDailyReportRoutes({

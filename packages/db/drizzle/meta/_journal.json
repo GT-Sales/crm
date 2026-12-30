@@ -596,6 +596,20 @@
       "when": 1798637838150,
       "tag": "0084_daily_work_reports_runtime",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1798647137176,
+      "tag": "0085_agent_goals",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1798647144578,
+      "tag": "0086_agent_goals_runtime",
+      "breakpoints": true
     }
   ]
 }
