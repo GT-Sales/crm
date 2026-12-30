@@ -217,7 +217,7 @@ describe('Mailbox', () => {
       expect(within(conversation).queryByRole('form', { name: 'New email' })).toBeNull(),
     );
     expect(mocks.toast).toHaveBeenCalledWith('Email to Nadia Khan is on its way.');
-    fireEvent.click(within(conversation).getByRole('button', { name: 'Reply' }));
+    fireEvent.click(await within(conversation).findByRole('button', { name: 'Reply' }));
     expect(within(conversation).getByLabelText('Message')).toHaveProperty('value', '');
     await waitFor(() => expect(mocks.listMailbox.mock.calls.length).toBeGreaterThan(before + 1));
   });
@@ -229,7 +229,7 @@ describe('Mailbox', () => {
     const conversation = within(
       await screen.findByRole('region', { name: 'Emails to Nadia Khan' }),
     );
-    fireEvent.click(conversation.getByRole('button', { name: 'Reply' }));
+    fireEvent.click(await conversation.findByRole('button', { name: 'Reply' }));
     fireEvent.change(conversation.getByLabelText('Message'), { target: { value: 'A draft' } });
     fireEvent.click(conversation.getByRole('button', { name: 'Close composer' }));
     expect(conversation.queryByRole('form', { name: 'New email' })).toBeNull();
@@ -245,7 +245,7 @@ describe('Mailbox', () => {
     answer();
     const view = render(<Mailbox workspaceSlug="getcanadasim" />);
     const first = within(await screen.findByRole('region', { name: 'Emails to Nadia Khan' }));
-    fireEvent.click(first.getByRole('button', { name: 'Reply' }));
+    fireEvent.click(await first.findByRole('button', { name: 'Reply' }));
     fireEvent.change(first.getByLabelText('Message'), { target: { value: 'Half written' } });
 
     const list = screen.getByRole('list', { name: 'Conversations' });
@@ -277,6 +277,24 @@ describe('Mailbox', () => {
       query.leadId ? page([question, ...thread().items], 3, true) : page([question], 1, true),
     );
   };
+
+  it('waits for the thread before opening a reply with its subject', async () => {
+    mocks.lead.current = NADIA;
+    let finish: () => void = () => undefined;
+    const pending = new Promise<ReturnType<typeof thread>>((resolve) => {
+      finish = () => resolve(thread());
+    });
+    mocks.listMailbox.mockImplementation(async (_token, _site, query: { leadId?: string }) =>
+      query.leadId ? pending : people(),
+    );
+    render(<Mailbox workspaceSlug="getcanadasim" />);
+
+    await screen.findByRole('region', { name: 'Emails to Nadia Khan' });
+    expect(screen.queryByRole('button', { name: 'Reply' })).toBeNull();
+    finish();
+    fireEvent.click(await screen.findByRole('button', { name: 'Reply' }));
+    expect(screen.getByLabelText('Subject')).toHaveProperty('value', 'Re: Your SIM is on its way');
+  });
 
   it('writes from a few words into the box, and undoes it', async () => {
     mocks.lead.current = NADIA;

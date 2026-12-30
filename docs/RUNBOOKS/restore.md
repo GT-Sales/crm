@@ -194,9 +194,9 @@ Only for a real incident, after steps 1–4 passed:
    Variables: `DATABASE_URL` (`app_runtime.<target ref>` with its new
    password, transaction pooler port 6543), `SUPABASE_URL`,
    `SUPABASE_ANON_KEY` and the storage variables ([ENV.md](../ENV.md)
-   "Documents"). Coolify → `GT Sales` → `crm-admin` → Environment Variables:
-   `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Redeploy
-   both.
+   "Documents"). Admin: `NEXT_PUBLIC_SUPABASE_URL` and
+   `NEXT_PUBLIC_SUPABASE_ANON_KEY` in the `admin-build` job of
+   `.github/workflows/ci.yml`; merging deploys it. Redeploy the backend.
 3. **Get Canada Sim's own site and admin** read its `public` tables straight
    from Supabase with their own keys; point them at the target too.
 4. **Staff sign in afresh.** The new project has new signing keys, so every
