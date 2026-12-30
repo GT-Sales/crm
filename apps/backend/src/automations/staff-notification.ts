@@ -214,7 +214,14 @@ export async function notifyStaffStep(
       .values({
         workspaceId: fire.workspaceId,
         jobType: STAFF_NOTIFICATION_JOB_TYPE,
-        dedupeKey: `${run.leadId}:${run.flow.key}:${run.occurrence}:${step.id}:${recipientKey}`,
+        dedupeKey: [
+          run.leadId,
+          run.flow.key,
+          run.occurrence,
+          step.id,
+          ...(ctx.meantFor === undefined ? [] : [ctx.meantFor]),
+          recipientKey,
+        ].join(':'),
         payload,
       })
       .onConflictDoNothing({

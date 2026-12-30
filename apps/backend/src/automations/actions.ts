@@ -61,6 +61,8 @@ export interface StepContext {
   run: RunState;
   lead: AutomationLead;
   site: FlowSite;
+  /** The date the step goes by, as the lead has it now; absent for a step after no date step. */
+  meantFor?: string;
 }
 
 export interface StepResult {
@@ -401,10 +403,15 @@ export async function updateLeadStep(
   return updateOutcome(outcome, change.kind === 'property' ? change.key : undefined);
 }
 
-/** A send step's dedupe key: phase 4's exactly for the built-ins' `main`, else with the step id. */
-export function sendDedupeKey(run: RunState, stepId: string): string {
+/**
+ * A send step's dedupe key: phase 4's exactly for the built-ins' `main`, else
+ * with the step id. A mail after a date step also carries the date it is for,
+ * so it goes once for each date: again when the date moved, never twice for one.
+ */
+export function sendDedupeKey(run: RunState, stepId: string, meantFor?: string): string {
   const base = `${run.leadId}:${run.flow.key}:${run.occurrence}`;
-  return stepId === BUILT_IN_STEP_ID ? base : `${base}:${stepId}`;
+  const key = stepId === BUILT_IN_STEP_ID ? base : `${base}:${stepId}`;
+  return meantFor === undefined ? key : `${key}:${meantFor}`;
 }
 
 const unsubscribeLink = unsubscribeLinkFromEnv();
@@ -509,7 +516,7 @@ export async function sendEmailStep(
     actorId: fire.actorId,
     requestId: fire.requestId,
     leadId: run.leadId,
-    dedupeKey: sendDedupeKey(run, step.id),
+    dedupeKey: sendDedupeKey(run, step.id, ctx.meantFor),
     payload,
     automation: {
       key: run.flow.key,
