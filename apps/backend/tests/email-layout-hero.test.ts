@@ -271,13 +271,13 @@ describe('the hero card look ([layout: cards])', () => {
     expect(html.match(/<img /g)).toHaveLength(1);
     expect(html.indexOf(logo)).toBeGreaterThan(-1);
     expect(html.indexOf(logo)).toBeLessThan(html.indexOf('class="gt-pad" bgcolor="#0966ff"'));
-    expect(band(html)).not.toContain('text-transform:uppercase');
+    expect(band(html)).not.toContain(`>${branding.siteName}</td>`);
     expect(band(html)).toContain('Order received');
   });
 
   it('keeps the name on the band when the site has no logo', () => {
     const { html } = rendered(body, { logoUrl: null });
     expect(html).not.toContain('<img ');
-    expect(band(html)).toContain('text-transform:uppercase');
+    expect(band(html)).toContain(`>${branding.siteName}</td>`);
   });
 });
