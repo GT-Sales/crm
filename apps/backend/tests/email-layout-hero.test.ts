@@ -264,4 +264,20 @@ describe('the hero card look ([layout: cards])', () => {
     expect(content(html)).not.toContain('width="84"');
     expect(content(html)).not.toContain('border-radius:16px;padding:20px 22px;');
   });
+
+  it('shows the logo on white above the band, which then drops the name', () => {
+    const { html } = rendered(body);
+    const logo = `src="${branding.logoUrl}"`;
+    expect(html.match(/<img /g)).toHaveLength(1);
+    expect(html.indexOf(logo)).toBeGreaterThan(-1);
+    expect(html.indexOf(logo)).toBeLessThan(html.indexOf('class="gt-pad" bgcolor="#0966ff"'));
+    expect(band(html)).not.toContain('text-transform:uppercase');
+    expect(band(html)).toContain('Order received');
+  });
+
+  it('keeps the name on the band when the site has no logo', () => {
+    const { html } = rendered(body, { logoUrl: null });
+    expect(html).not.toContain('<img ');
+    expect(band(html)).toContain('text-transform:uppercase');
+  });
 });
