@@ -68,6 +68,7 @@ export async function simulateAutomation(
       (trigger.kind !== 'property_changed' ||
         trigger.value === null ||
         scenario.properties[trigger.key] === trigger.value) &&
+      // The test plays a lead that just got the tag.
       (trigger.kind !== 'date_near' || Boolean(scenario.properties[trigger.key])) &&
       (trigger.kind !== 'stage_entered' ||
         ((trigger.fromStage === undefined ||

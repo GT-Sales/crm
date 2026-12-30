@@ -602,6 +602,17 @@ export async function runFlowTest(
               detail: step.change.stage,
               at,
             });
+          } else if (step.change.kind !== 'property') {
+            // The sample has no tags of its own; the step always goes through.
+            steps.push({
+              stepId: step.id,
+              stepKind: 'update_lead',
+              outcome: 'done',
+              branch: null,
+              reason: null,
+              detail: step.change.tag,
+              at,
+            });
           } else {
             const prop = site.catalog.get(step.change.key);
             if (!prop || prop.sensitive) {

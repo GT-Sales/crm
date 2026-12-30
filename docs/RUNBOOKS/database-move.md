@@ -7,8 +7,11 @@ it is. Most staff work from Bangladesh. This replaces decision 5 in
 same day and dropped before anything was copied; the owner deleted its empty
 project.
 
-- Live today: `xykrphbgpwisqacpyeiv`, Mumbai.
-- New: `jituvmyewayfmbyuyhwx` (`gtsales-crm-singapore`).
+**Done on 28 December 2026.** The CRM was paused from 17:00:32 to 17:15:32 UTC.
+
+- Live: `jituvmyewayfmbyuyhwx` (`gtsales-crm-singapore`).
+- Old: `xykrphbgpwisqacpyeiv`, Mumbai: read-only for `app_runtime`, its `pg_cron` jobs
+  off. Keep it until at least 11 January 2027 and write nothing to it.
 
 ## The test copy
 
@@ -43,6 +46,7 @@ Two things to repeat on every fresh copy:
 ```sql
 revoke all on table public.canadawide_fallback_config,
   public.canadawide_railway_fallback_key from anon, authenticated;
+revoke all on table public.mobility_leads_status from anon, authenticated;
 revoke all on table public.mobility_id_uploads from anon;
 revoke execute on all functions in schema public from authenticated;
 revoke execute on function
@@ -60,14 +64,33 @@ revoke execute on function
   `dispatch_email`, its Vault secret and the three `pg_cron` jobs. Leave the
   jobs out until the switch, or customers' leads are emailed twice.
 - The passwords of `app_runtime` and `backup_reader`, the Auth settings
-  (Google, SMTP, URLs) and the edge function `cleanup-orphan-docs`.
+  (Google, SMTP, URLs).
+- The edge function `cleanup-orphan-docs`: a one-off that deletes two fixed
+  files. Leave it behind.
 - `SENSITIVE_FIELDS_KEY` and `EMAIL_CONTACT_HASH_SECRET` are backend settings:
   they must stay exactly as they are.
 
-## The live switch (plan, not approved yet)
+## The live switch, as it went
 
-The switch needs the owner's yes on the day. Nothing in this section has been
-run; the parts marked **to build** do not exist yet.
+The plan below is kept for a next move. What differed on the day:
+
+- **Do not stop the Railway service** (step 3). Its address then answers 404,
+  which the websites read as a refusal, so they would lose leads. The CRM was
+  paused with `alter role app_runtime set default_transaction_read_only = on`
+  in Mumbai and by ending its connections. The copy carries that setting:
+  reset it on the new project.
+- **The roles already exist** on a second copy, and the job creates them.
+  Rename them first, move the password hashes to the new roles afterwards,
+  then drop the old ones (`grant … to postgres with inherit true, set true`
+  first).
+- **Railway skipped the release**, because an unrelated check on the same
+  commit had failed (the hourly backup monitor). Deploy that commit by hand.
+- The first backup of the new project succeeded at 17:31 UTC (run 52347851350).
+- 33,640 rows and 731 files matched. `late-rows` had nothing to add.
+- CanadaWide's outage path refused one lead (42501): the receipt function did
+  not know the Railway site's key. The customer sent it again and it was saved.
+  Fixed in [canadawide-receipt-fallback.sql](manual/canadawide-receipt-fallback.sql),
+  applied to Singapore on 28 December 2026.
 
 ### 1. Before the day, no effect on the live CRM
 
@@ -80,10 +103,18 @@ The owner enters every secret; nobody else types, reads or is sent one.
 | Site URL, redirect URLs, sign-ups, confirmation and TOTP as in HANDOFF §1                                                                                | Session, owner watching |
 | `app_runtime` password, then `NEXT_DATABASE_URL` on Railway `crm` (transaction pooler, port 6543; confirm the cluster in the dashboard)                  | Owner                   |
 | Storage S3 key for the backend: `NEXT_R2_ACCESS_KEY_ID`, `NEXT_R2_SECRET_ACCESS_KEY` on Railway `crm`                                                    | Owner                   |
-| Secret key for `getcanadasim-web`, as a Coolify shared variable                                                                                          | Owner                   |
 | Vault secret `n8n_email_lead_webhook_token_v1`                                                                                                           | Owner                   |
 | `alter role app_runtime set idle_in_transaction_session_timeout = '30s'` ([database.md](database.md))                                                    | Session                 |
-| `dispatch_email`, edge function `cleanup-orphan-docs`                                                                                                    | Session                 |
+| `dispatch_email`                                                                                                                                         | Session                 |
+
+**State, 28 December 2026:** the owner's rows are entered. Sign-up,
+confirmation, TOTP, rate limit and URL settings, the code length (6) and the
+Confirm sign up, Magic link and Reset password templates equal the live
+project. A Google sign-in kept the owner's user id, and a recovery email was
+delivered. Not tested: opening the CRM itself on the new project. The Vault secret's
+fingerprint and `dispatch_email` equal the live ones; no `pg_cron` job exists
+on the new project yet. Get Canada Sim runs without a database key since then
+(`SITE_DATABASE=off`), so it needs no secret key here.
 
 The `NEXT_*` names are unused by the code, so adding them changes nothing. At
 the switch the real variables are set to refer to them (`${{NEXT_DATABASE_URL}}`)
@@ -96,26 +127,31 @@ accounts can be created on the new project from the copied memberships, with
 the **same user ids** (memberships and central grants refer to them) and a
 confirmed address. Supabase then links Google by address on the first sign-in.
 One person signs in with a password only and must use "Forgot password". The
-seventh login has no membership and is left out. Test one account first:
+seventh login has no membership and is left out. **The six accounts were created
+on 28 December 2026** (ids and addresses match the live ones). Staff added
+before the switch need the same. Test one account first:
 the same id after a Google sign-in, and the right site opens.
 
-**Backups.** Run **Database move** with the step `backup-login`: it gives
+**Backups.** Done on 28 December 2026: the step `backup-login` gave
 `backup_reader` on the new project the password already in
-`SOURCE_DATABASE_URL`, so the owner has nothing to enter. **To build:** a
-`backup.yml` that reads the new project with that login and the
-`TARGET_STORAGE_*` key; merge it at the switch, not before.
+`SOURCE_DATABASE_URL`, so the owner has nothing to enter. The pull request that
+points `backup.yml` at the new project uses that login and the
+`TARGET_STORAGE_*` key. Merge it at the switch, right after step 6, not before:
+until then the live data is in Mumbai. A fresh copy keeps the login, because it
+does not remove roles; if a backup cannot sign in, run the step again.
 
 ### 2. The switch
 
 Pick a quiet hour for the websites. Staff cannot use the CRM during it.
+The quietest staff hour is 5 PM in Dhaka, and 6 PM is busy again. The owner must
+be at a computer: Supabase asks them to confirm destructive SQL within a minute.
 
 1. Take a manual backup and wait for its success. Get the owner's yes.
 2. Note the Mumbai job commands, then unschedule `cw-intake-fallback-sync`
    there, so a lead saved during the pause is not imported into the old CRM.
 3. Stop the Railway `crm` service. Get Canada Sim and USA Wide now keep orders
    on their own server and resend them; CanadaWide saves its leads in Mumbai's
-   `public` tables. Get Canada Sim's blog, partner and admin pages still write
-   to Mumbai directly: nobody edits them until step 7.
+   `public` tables. Get Canada Sim no longer writes to the database.
 4. Empty `app`, `public`, `drizzle` and `supabase_migrations` on the **new**
    project only (check the ref twice) and recreate what the test copy needed.
    Lift the bucket lists, run **Database move**, then restore the lists and
@@ -125,8 +161,8 @@ Pick a quiet hour for the websites. Staff cannot use the CRM during it.
      `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `R2_REGION`.
    - Coolify `crm-admin`: `NEXT_PUBLIC_SUPABASE_URL`,
      `NEXT_PUBLIC_SUPABASE_ANON_KEY`; rebuild.
-   - Coolify `getcanadasim-web`: `NEXT_PUBLIC_SUPABASE_URL`,
-     `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`; rebuild.
+   - Coolify `getcanadasim-web`: `NEXT_PUBLIC_SUPABASE_URL` (its blog
+     pictures follow it) and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; rebuild.
    - Railway CanadaWide site: `SUPABASE_URL`, `SUPABASE_ANON_KEY`.
      `SENSITIVE_FIELDS_KEY` and `EMAIL_CONTACT_HASH_SECRET` stay as they are.
 6. With CanadaWide already on the new project, run **Database move** with the
@@ -145,11 +181,13 @@ Pick a quiet hour for the websites. Staff cannot use the CRM during it.
   the new project, so nothing is lost. Reschedule the fallback job.
 - **After step 6:** new leads exist only in Singapore. Going back means
   carrying them to Mumbai first, so decide on the checks of step 7 at once.
+  Mumbai also lacks every migration from 0080 on: apply those there first.
 - Keep the Mumbai project, unused, for at least two weeks. Both projects are
   billed until the owner deletes it.
 
 ### 4. Afterwards
 
 Update decision 5 in PLAN.md, HANDOFF.md, ENV.md and google-sign-in.md, delete
-the **Database move** workflow and the secrets it alone uses, and start the
+the **Database move** workflow and `TARGET_DATABASE_PASSWORD` (the backup keeps
+using `TARGET_STORAGE_*`), and start the
 owner's key rotation.

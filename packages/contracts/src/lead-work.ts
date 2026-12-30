@@ -19,6 +19,7 @@ import { documentChecklistKeySchema } from './domain';
 import { fileReviewDecisionSchema, leadDocumentSchema } from './files';
 import { leadFormEditSchema } from './lead-fields';
 import { leadIdentitySchema } from './lead-identity';
+import { LEAD_TAG_MAX_LENGTH, leadTagListSchema } from './lead-tags';
 import {
   leadAccessSchema,
   leadDueBySchema,
@@ -179,6 +180,7 @@ export const leadActivitySchema = z.discriminatedUnion('kind', [
       'change_approved',
       'change_rejected',
       'documents_override',
+      'tags_changed',
       'unknown',
     ]),
     /** For `customer_emailed`: the template sent (the flow that queued it is `automation`; absent when staff sent it by hand). */
@@ -201,6 +203,9 @@ export const leadActivitySchema = z.discriminatedUnion('kind', [
     missing: z.array(documentChecklistKeySchema).min(1).max(16).optional(),
     /** For `documents_override`: why staff moved the order on without them. */
     reason: documentsOverrideReasonSchema.optional(),
+    /** For `tags_changed`: what was put on and taken off. */
+    tagsAdded: z.array(z.string().min(1).max(LEAD_TAG_MAX_LENGTH)).optional(),
+    tagsRemoved: z.array(z.string().min(1).max(LEAD_TAG_MAX_LENGTH)).optional(),
     requestNo: z.int().positive().optional(),
     /** For a change request made through the CRM's tracking (`app.change_requests`): its id. */
     changeRequestId: z.uuid().optional(),
@@ -395,6 +400,9 @@ export const updateWorkspaceLeadRequestSchema = z
       .optional(),
     /** Order details of an order lead type; a new `planId` re-freezes the plan. */
     order: leadOrderEditSchema.optional(),
+    /** Tags to put on or take off; the others stay, so two people never undo each other. */
+    addTags: leadTagListSchema.optional(),
+    removeTags: leadTagListSchema.optional(),
     /**
      * With `stage`: why the order moves on without its required documents
      * approved (`order.override`). Not trimmed or required here: a blank reason
@@ -418,7 +426,9 @@ export const updateWorkspaceLeadRequestSchema = z
       value.contact !== undefined ||
       value.form !== undefined ||
       value.customValues !== undefined ||
-      value.order !== undefined,
+      value.order !== undefined ||
+      value.addTags !== undefined ||
+      value.removeTags !== undefined,
     { message: 'nothing to change' },
   );
 export type UpdateWorkspaceLeadRequest = z.infer<typeof updateWorkspaceLeadRequestSchema>;

@@ -43,7 +43,7 @@ async function openSection(section: Locator) {
 }
 
 /** Icon menus retain their contents while a setting changes. */
-async function openInboxMenu(page: Page, name: 'Filters' | 'View options' | 'Saved views') {
+async function openInboxMenu(page: Page, name: 'Filters' | 'Display') {
   // The Filters button says how many filters are applied: "Filters, 2 applied".
   const button = page.getByRole('button', {
     name: name === 'Filters' ? /^Filters(, \d+ applied)?$/ : name,
@@ -52,7 +52,16 @@ async function openInboxMenu(page: Page, name: 'Filters' | 'View options' | 'Sav
   if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
 }
 
-test('a click opens the panel at once, with one loading bar, whatever the page server does', async ({
+/** Opens Display and one of its parts, which start closed each time the menu opens. */
+async function openDisplayPart(page: Page, part: 'Saved views' | 'Columns' | 'Property columns') {
+  await openInboxMenu(page, 'Display');
+  const row = page
+    .getByRole('dialog', { name: 'Display', exact: true })
+    .getByRole('button', { name: part, exact: true });
+  if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click();
+}
+
+test('a click opens the panel at once, without the loading bar, whatever the page server does', async ({
   page,
 }) => {
   await page.goto('/w/canadawide/leads?type=internet');
@@ -106,11 +115,10 @@ test('a click opens the panel at once, with one loading bar, whatever the page s
     panel.getByRole('heading', { name: 'Contact & customer', exact: true }),
   ).toBeVisible();
   await opened;
-  await expect(bar).toHaveAttribute('data-phase', 'idle');
-  // Long enough for a second bar to have shown itself.
+  // Long enough for a bar to have shown itself.
   await page.waitForTimeout(400);
   const phases = await page.evaluate((): unknown => Reflect.get(window, 'barPhases'));
-  expect(phases).toEqual(['loading', 'finishing', 'fading', 'idle']);
+  expect(phases).toEqual([]);
   expect(inboxRequests).toBe(0);
 });
 
@@ -314,7 +322,7 @@ test('a lead is assigned, noted and given a task, which then shows in My tasks',
   await page.getByRole('link', { name: 'Open full page' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Avery Example' })).toBeVisible();
   await expect(
-    page.getByRole('region', { name: 'Service address' }).getByText('12 Example Street'),
+    page.getByRole('region', { name: 'Service details' }).getByText('12 Example Street'),
   ).toBeVisible();
   const timeline = page.getByRole('region', { name: 'Timeline' });
   await expect(timeline).toContainText('moved this from New to Qualified');
@@ -523,7 +531,7 @@ test('the archive hides a lead and restores it', async ({ page }) => {
   await page.goto('/w/canadawide/leads');
   await expect(page.getByRole('tab', { name: /All leads\s*4/ })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Blake Sample' })).toHaveCount(0);
-  await page.getByRole('tab', { name: /Archive\s*1/ }).click();
+  await page.goto('/w/canadawide/leads?archived=1');
   await page.getByRole('link', { name: 'Blake Sample' }).click();
   await page.getByRole('button', { name: 'Restore' }).click();
   await expect(page.getByLabel('Stage')).toBeVisible();
@@ -543,7 +551,7 @@ test('SIM orders filter by permit type, sort by arrival ascending, add the Arriv
   await expect(page.getByRole('link', { name: 'Marco Rossi' })).toBeVisible();
 
   await openInboxMenu(page, 'Filters');
-  await page.getByLabel('Property').selectOption('permitType');
+  await page.getByLabel('Property', { exact: true }).selectOption('permitType');
   await page.getByLabel('Operator').selectOption('eq');
   await page.getByLabel('Value').selectOption('student');
   await page.getByRole('button', { name: 'Apply filter' }).click();
@@ -556,7 +564,7 @@ test('SIM orders filter by permit type, sort by arrival ascending, add the Arriv
   await expect(page.getByRole('link', { name: 'Arjun Patel' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Priya Sharma' })).toBeVisible();
 
-  await openInboxMenu(page, 'View options');
+  await openDisplayPart(page, 'Property columns');
   // The box mirrors the URL, which router.replace updates a moment after the
   // click, so check() (which reads the box straight after clicking) cannot be used.
   const arrivalColumn = page.getByRole('checkbox', { name: 'Arrival in Canada' });
@@ -698,15 +706,16 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
   await expect(panel).toHaveCount(0);
   await expect(page).not.toHaveURL(/lead=/);
 
-  // City is still offered as a column before it is hidden.
-  await openInboxMenu(page, 'View options');
+  // City is still offered as a column before it is hidden: the address's, since no lead
+  // here has a landing city (named City too), and menus offer only what leads hold.
+  await openDisplayPart(page, 'Property columns');
   await expect(page.getByRole('checkbox', { name: 'City', exact: true })).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'Referral code', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
 
   // Filter on the custom property: one row.
   await openInboxMenu(page, 'Filters');
-  await page.getByLabel('Property').selectOption({ label: 'Referral code' });
+  await page.getByLabel('Property', { exact: true }).selectOption({ label: 'Referral code' });
   await page.getByLabel('Operator').selectOption('contains');
   await page.getByLabel('Value').fill('R-1');
   await page.getByRole('button', { name: 'Apply filter' }).click();
@@ -723,20 +732,20 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
   await expect(leadHeader).toHaveAttribute('aria-sort', 'ascending');
 
   // Save as new view, then reload: the view is selected with its chip and row.
-  await openInboxMenu(page, 'Saved views');
+  await openInboxMenu(page, 'Display');
   await page.getByRole('button', { name: 'Save as new view' }).click();
   const saveDialog = page.getByRole('dialog', { name: 'Save as new view' });
   await saveDialog.getByLabel('View name').fill('Referrals');
   await saveDialog.getByRole('button', { name: 'Save view' }).click();
   await expect(saveDialog).toHaveCount(0);
   await expect(page).toHaveURL(/view=/);
-  await expect(page.getByRole('button', { name: 'Saved views' })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Display' })).toHaveAttribute(
     'title',
-    'Saved views: Referrals',
+    'Display · Referrals',
   );
 
   await page.reload();
-  const switcher = page.getByRole('button', { name: 'Saved views', exact: true });
+  const switcher = page.getByRole('button', { name: 'Display', exact: true });
   await expect(switcher).toBeVisible();
   await expect(page.getByRole('button', { name: 'Save as new view' })).toHaveCount(0);
   await expect(page.getByText('contains R-1')).toBeVisible();
@@ -749,26 +758,26 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
   await expect(rows.first().getByText('drew@example.test')).toHaveCount(0);
   const rowHeight = await rows.first().evaluate((row) => row.getBoundingClientRect().height);
   expect(rowHeight).toBeGreaterThan(36);
-  await switcher.click();
+  await openDisplayPart(page, 'Saved views');
   await expect(
     page.getByRole('dialog').getByRole('button', { name: 'Referrals', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
 
-  // Settings → hide the built-in City: the inbox columns menu no longer offers it.
+  // Settings → hide the address's City, listed first: the inbox columns menu no longer offers it.
   await page.goto('/w/canadawide/settings/properties');
   const builtins = page.getByRole('list', { name: 'Built-in properties' });
-  await builtins.getByRole('button', { name: 'Hide City' }).click();
+  await builtins.getByRole('button', { name: 'Hide City' }).first().click();
   await expect(builtins.getByRole('button', { name: 'Show City' })).toBeVisible();
   await page.goto('/w/canadawide/leads?type=internet');
-  await openInboxMenu(page, 'View options');
+  await openDisplayPart(page, 'Property columns');
   await expect(page.getByRole('checkbox', { name: 'Referral code', exact: true })).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'City', exact: true })).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   // Clean up: the view, the value, the property and City's visibility as they were.
   // Off a saved view the switcher reads "All leads", with the unsaved-changes dot.
-  await openInboxMenu(page, 'Saved views');
+  await openDisplayPart(page, 'Saved views');
   await page.getByRole('dialog').getByRole('button', { name: 'Delete Referrals' }).click();
   await page
     .getByRole('dialog', { name: 'Delete view' })
@@ -788,7 +797,7 @@ test('a custom property is set in the side panel, filtered on, saved as a view, 
 
   await page.goto('/w/canadawide/settings/properties');
   await builtins.getByRole('button', { name: 'Show City' }).click();
-  await expect(builtins.getByRole('button', { name: 'Hide City' })).toBeVisible();
+  await expect(builtins.getByRole('button', { name: 'Hide City' })).toHaveCount(2);
   await page.getByRole('button', { name: 'Delete Referral code' }).click();
   await page.getByRole('button', { name: 'Delete property' }).click();
   await expect(page.getByText('No custom properties yet.')).toBeVisible();
@@ -854,7 +863,7 @@ test('a plan is added, an order is marked paid, filtered on, archived and restor
 
   // Filter on Payment status = Paid: the one order.
   await openInboxMenu(page, 'Filters');
-  await page.getByLabel('Property').selectOption('paymentStatus');
+  await page.getByLabel('Property', { exact: true }).selectOption('paymentStatus');
   await page.getByLabel('Operator').selectOption('eq');
   await page.getByLabel('Value').selectOption({ label: 'Paid' });
   await page.getByRole('button', { name: 'Apply filter' }).click();
@@ -864,7 +873,7 @@ test('a plan is added, an order is marked paid, filtered on, archived and restor
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('Nadia Khan');
 
-  // Archived from the side panel, it leaves the list for the Archive tab.
+  // Archived from the side panel, it leaves the active list.
   await page.getByRole('link', { name: 'Nadia Khan' }).click();
   await panel.getByRole('button', { name: 'Archive' }).click();
   await expect(panel.getByText(/This lead is archived \(since /)).toBeVisible();
@@ -872,7 +881,7 @@ test('a plan is added, an order is marked paid, filtered on, archived and restor
   await panel.getByRole('button', { name: 'Close panel' }).click();
   await expect(page.getByRole('link', { name: 'Nadia Khan' })).toHaveCount(0);
 
-  await page.getByRole('tab', { name: /Archive\s*1/ }).click();
+  await page.goto(new URL('?archived=1', page.url()).href);
   await expect(page).toHaveURL(
     (url) => url.searchParams.get('archived') === '1' && !url.searchParams.has('lead'),
   );
@@ -1492,8 +1501,8 @@ test('lead panel tabs preserve drafts and work on desktop and mobile', async ({
   }
   await page.goto('/w/canadawide/leads?type=internet');
   await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Saved views', exact: true })).toBeVisible();
-  for (const name of ['Filters', 'View options', 'Saved views']) {
+  await expect(page.getByRole('button', { name: 'Display', exact: true })).toBeVisible();
+  for (const name of ['Filters', 'Display']) {
     const dimensions = await page.getByRole('button', { name, exact: true }).evaluate((button) => ({
       width: button.getBoundingClientRect().width,
       height: button.getBoundingClientRect().height,
@@ -1517,25 +1526,28 @@ test('lead panel tabs preserve drafts and work on desktop and mobile', async ({
     .getByRole('dialog', { name: 'Filters', exact: true })
     .screenshot({ path: testInfo.outputPath('design-inbox-filters.png'), animations: 'disabled' });
   await page.keyboard.press('Escape');
-  await openInboxMenu(page, 'View options');
-  const displayMenu = page.getByRole('dialog', { name: 'View options', exact: true });
+  await openInboxMenu(page, 'Display');
+  const displayMenu = page.getByRole('dialog', { name: 'Display', exact: true });
+  // Nothing long is open at first, so the whole menu fits without scrolling.
+  await expect(displayMenu.getByRole('checkbox')).toHaveCount(0);
+  expect(
+    await displayMenu.evaluate((element) => element.scrollHeight <= element.clientHeight + 1),
+  ).toBe(true);
   await displayMenu.screenshot({
     path: testInfo.outputPath('design-inbox-table-options.png'),
     animations: 'disabled',
   });
-  await page.keyboard.press('Escape');
-  // Table and Board sit in the toolbar itself, not in the menu.
-  const layout = page.getByRole('radiogroup', { name: 'Layout', exact: true });
+  const layout = displayMenu.getByRole('radiogroup', { name: 'Layout', exact: true });
   await layout.getByRole('radio', { name: 'Board', exact: true }).click();
   await expect(page).toHaveURL(/layout=board/);
-  await openInboxMenu(page, 'View options');
+  await openInboxMenu(page, 'Display');
   await expect(displayMenu.getByText('Board columns', { exact: true })).toBeVisible();
   await displayMenu.screenshot({
     path: testInfo.outputPath('design-inbox-board-options.png'),
     animations: 'disabled',
   });
-  await page.keyboard.press('Escape');
   await layout.getByRole('radio', { name: 'Table', exact: true }).click();
+  await page.keyboard.press('Escape');
   await expect(page).not.toHaveURL(/layout=board/);
   await changeAppearance(page, 'Light');
   await expect(page.locator('html')).not.toHaveClass(/dark/);
@@ -1819,6 +1831,147 @@ test('board cards open the lead slider on desktop and mobile', async ({ page }) 
   expect(errors).toEqual([]);
 });
 
+test('the lead panel stays where it is from one lead to the next, and only its values change', async ({
+  page,
+}) => {
+  const errors = trackErrors(page);
+  await page.goto('/w/canadawide/leads?type=internet');
+  const panel = page.getByRole('complementary', { name: 'Lead', exact: true });
+  await page.getByRole('link', { name: 'Avery Example', exact: true }).click();
+  await expect(panel.getByRole('heading', { name: 'Avery Example', exact: true })).toBeVisible();
+  await expect(panel.getByRole('status', { name: 'Loading the lead…' })).toHaveCount(0);
+
+  /** Where each lasting part of the panel starts, by its words. */
+  const places = () =>
+    panel.evaluate((element) =>
+      ['Overview', 'Contact & customer', 'Service details', 'Service address'].map((words) => {
+        const part = [...element.querySelectorAll('h2, dt')].find(
+          (entry) => entry.textContent === words,
+        );
+        return `${words} ${String(Math.round(part?.getBoundingClientRect().top ?? -1))}`;
+      }),
+    );
+  const before = await places();
+  expect(before.join()).not.toContain('-1');
+
+  // The next lead is held on its way: its panel is laid out, and none of the last lead is left.
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const record = /\/leads\/[a-f0-9-]{36}(?:\?|$)/;
+  await page.route(record, async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await page.getByRole('link', { name: 'Drew Testcase', exact: true }).click({ force: true });
+  await expect(panel.getByText('Drew Testcase', { exact: true })).toBeVisible();
+  await expect(panel.getByText('Avery Example', { exact: true })).toHaveCount(0);
+  await expect(panel.getByText('12 Example Street')).toHaveCount(0);
+  expect(await places()).toEqual(before);
+  release();
+  await expect(panel.getByRole('status', { name: 'Loading the lead…' })).toHaveCount(0);
+  expect(await places()).toEqual(before);
+  await page.unroute(record);
+
+  // The tab in use is kept too.
+  await panel.getByRole('tab', { name: 'Notes', exact: true }).click();
+  await page.getByRole('link', { name: 'Avery Example', exact: true }).click();
+  await expect(panel.getByRole('heading', { name: 'Avery Example', exact: true })).toBeVisible();
+  await expect(panel.getByRole('tab', { name: 'Notes', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  expect(errors).toEqual([]);
+});
+
+test('the leads table reaches the bottom of the page at every window size', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('/w/canadawide/leads');
+  const table = page.getByRole('region', { name: 'Lead table' });
+  await expect(page.getByRole('link', { name: 'Avery Example', exact: true })).toBeVisible();
+
+  /** What is left under the table's card inside the page, beyond the page's own padding. */
+  const gap = () =>
+    page.evaluate(() => {
+      const main = document.querySelector('#main-content');
+      const card = document.querySelector('[aria-label="Lead table"]')?.parentElement;
+      if (!main || !card) return Infinity;
+      const padding = parseFloat(getComputedStyle(main).paddingBottom);
+      return main.getBoundingClientRect().bottom - padding - card.getBoundingClientRect().bottom;
+    });
+  const pageScrolls = () =>
+    page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight + 1);
+  const rowsHeight = async () => (await table.boundingBox())?.height ?? 0;
+  /** The page's frame itself ends at the window's bottom, less its thin margin and border. */
+  const frameGap = () =>
+    page.evaluate(
+      () =>
+        window.innerHeight -
+        (document.querySelector('#main-content')?.getBoundingClientRect().bottom ?? 0),
+    );
+  const expectFilled = async (fits = true) => {
+    await expect.poll(async () => Math.abs(await gap())).toBeLessThanOrEqual(1);
+    await expect.poll(pageScrolls).toBe(!fits);
+    if (fits) await expect.poll(async () => Math.abs(await frameGap())).toBeLessThanOrEqual(10);
+    expect(await rowsHeight()).toBeGreaterThanOrEqual(255);
+  };
+
+  // Wide, ordinary, zoomed in (a smaller window to the page) and a phone: a few leads,
+  // then more than any window holds, which scroll inside the table.
+  const windows = [
+    { width: 2560, height: 1300 },
+    { width: 1680, height: 950 },
+    { width: 1440, height: 900 },
+    { width: 1024, height: 640 },
+    { width: 390, height: 844 },
+  ];
+  for (const size of windows) {
+    await page.setViewportSize(size);
+    await expectFilled();
+  }
+  await page.addStyleTag({
+    content: '[aria-label="Lead table"] tbody tr { height: 600px; }',
+  });
+  for (const size of windows) {
+    await page.setViewportSize(size);
+    await expectFilled();
+    expect(await table.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
+      true,
+    );
+  }
+  // Too short for a useful table: the rows keep their least height and the page scrolls.
+  await page.setViewportSize({ width: 1024, height: 420 });
+  await expectFilled(false);
+
+  // The bar for ticked leads takes its room from the rows, not from below the page.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expectFilled();
+  const before = await rowsHeight();
+  await page.getByRole('checkbox', { name: 'Select Avery Example' }).click();
+  await expect(page.getByRole('group', { name: 'Selected leads' })).toBeVisible();
+  await expectFilled();
+  expect(await rowsHeight()).toBeLessThan(before);
+  await page.getByRole('checkbox', { name: 'Select Avery Example' }).click();
+
+  // An open lead lies over the table and changes nothing under it.
+  await page.getByRole('link', { name: 'Avery Example', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Lead', exact: true });
+  await expect(panel.getByRole('heading', { name: 'Avery Example', exact: true })).toBeVisible();
+  await expectFilled();
+  await panel.getByRole('button', { name: 'Close panel' }).click();
+  await expect(page).not.toHaveURL(/lead=/);
+
+  // One type's tab, and a search that finds nobody.
+  await page.goto('/w/canadawide/leads?type=mobility');
+  await expect(table).toBeVisible();
+  await expectFilled();
+  await page.getByRole('searchbox', { name: 'Search leads' }).fill('nobody by this name');
+  await expect(page.getByText('No leads match these filters.')).toBeVisible();
+  await expectFilled();
+  expect(errors).toEqual([]);
+});
+
 test('board horizontal navigation stays at the bottom of the viewport', async ({ page }) => {
   const errors = trackErrors(page);
   await page.setViewportSize({ width: 1100, height: 700 });
@@ -1960,10 +2113,15 @@ test('loading screens show layout skeletons until their data arrives', async ({
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await holdRequests(/\/leads\/[a-f0-9-]{36}(?:\?|$)/, async () => {
     await name.click();
-    const status = await checkSkeleton('Loading the lead…');
+    // The row's own words are there at once; only what it does not hold is a skeleton.
+    const panel = page.getByRole('complementary', { name: 'Lead', exact: true });
+    await expect(panel.getByRole('status', { name: 'Loading the lead…' })).toBeAttached();
+    await expect(panel.getByText('Avery Example', { exact: true })).toBeVisible();
+    await expect(panel.getByText('Service details', { exact: true })).toBeVisible();
+    await expect(panel.getByRole('tab', { name: 'Home', exact: true })).toBeVisible();
     await expect
       .poll(() =>
-        status
+        panel
           .locator('[data-slot="skeleton"]')
           .first()
           .evaluate((element) => getComputedStyle(element).animationName),

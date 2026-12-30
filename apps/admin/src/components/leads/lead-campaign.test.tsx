@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CampaignLead, LeadCampaignResponse } from '@gt-sales/contracts';
 
-import { LeadCampaignField, hasCampaigns, useLeadCampaign } from './lead-campaign';
+import { LeadCampaigns, useLeadCampaign } from './lead-campaign';
 
 const WORKSPACE = '10000000-0000-4000-8000-000000000001';
 const LEAD = '90000000-0000-4000-8000-000000000001';
@@ -40,6 +40,7 @@ const active: CampaignLead = {
   emailsSent: 2,
   runStatus: 'waiting',
   nextAt: '2026-12-30T17:00:00.000Z',
+  paused: false,
   startedAt: '2026-12-26T17:00:00.000Z',
   endedAt: null,
 };
@@ -52,74 +53,62 @@ const answer = (patch: Partial<LeadCampaignResponse> = {}): LeadCampaignResponse
   ...patch,
 });
 
-function Field() {
+function Lines() {
   const resource = useLeadCampaign('token', WORKSPACE, LEAD, 'stamp');
   return (
-    <LeadCampaignField
-      resource={resource}
-      accessToken="token"
-      workspaceId={WORKSPACE}
-      leadId={LEAD}
-    />
+    <LeadCampaigns resource={resource} accessToken="token" workspaceId={WORKSPACE} leadId={LEAD} />
   );
 }
 
-beforeEach(() => {
-  mocks.getLeadCampaign.mockResolvedValue(answer());
-});
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
 });
 
-describe('the Campaign field of a lead', () => {
-  it('asks before it starts a campaign, then shows it', async () => {
-    mocks.pickLeadCampaign.mockResolvedValue(answer({ current: active }));
-    render(<Field />);
-    const field = await screen.findByRole('combobox', { name: 'Campaign' });
-    fireEvent.change(field, { target: { value: 'flow_aaaaaaaaaaaaaaaa' } });
-    const dialog = await screen.findByRole('dialog', {
-      name: 'Start “Didn’t answer” for this lead?',
-    });
-    expect(mocks.pickLeadCampaign).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Start' }));
-    await waitFor(() =>
-      expect(mocks.pickLeadCampaign).toHaveBeenCalledWith(
-        'token',
-        WORKSPACE,
-        LEAD,
-        'flow_aaaaaaaaaaaaaaaa',
-      ),
-    );
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(screen.getByText(/2 emails sent/)).toBeTruthy();
+const offer: CampaignLead = {
+  ...active,
+  id: '91000000-0000-4000-8000-000000000002',
+  campaignKey: 'flow_bbbbbbbbbbbbbbbb',
+  campaignName: 'Offer',
+  emailsSent: 0,
+};
+
+describe('the campaigns of a lead', () => {
+  it('shows every campaign that runs, side by side', async () => {
+    mocks.getLeadCampaign.mockResolvedValue(answer({ current: active, running: [active, offer] }));
+    render(<Lines />);
+    expect(await screen.findByText(/Didn’t answer: .*2 emails sent/)).toBeTruthy();
+    expect(screen.getByText(/^Offer: /)).toBeTruthy();
   });
 
-  it('changes nothing when the question is cancelled', async () => {
-    mocks.getLeadCampaign.mockResolvedValue(answer({ current: active }));
-    render(<Field />);
-    const field = await screen.findByRole('combobox', { name: 'Campaign' });
-    fireEvent.change(field, { target: { value: '' } });
-    const dialog = await screen.findByRole('dialog', { name: 'Stop the campaign?' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  it('asks before it stops the emails', async () => {
+    mocks.getLeadCampaign.mockResolvedValue(answer({ current: active, running: [active, offer] }));
+    mocks.pickLeadCampaign.mockResolvedValue(answer({ running: [] }));
+    render(<Lines />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop these emails' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Stop these emails?' });
+    expect(within(dialog).getByText(/“Didn’t answer” and “Offer”/)).toBeTruthy();
     expect(mocks.pickLeadCampaign).not.toHaveBeenCalled();
-    expect(screen.getByRole('combobox', { name: 'Campaign' })).toHaveProperty(
-      'value',
-      'flow_aaaaaaaaaaaaaaaa',
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stop' }));
+    await waitFor(() =>
+      expect(mocks.pickLeadCampaign).toHaveBeenCalledWith('token', WORKSPACE, LEAD, null),
     );
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Campaigns' })).toBeNull());
   });
 
   it('only reads for someone who may not change leads', async () => {
-    mocks.getLeadCampaign.mockResolvedValue(answer({ current: active, canPick: false }));
-    render(<Field />);
-    expect(await screen.findByText('Didn’t answer')).toBeTruthy();
-    expect(screen.queryByRole('combobox')).toBeNull();
+    mocks.getLeadCampaign.mockResolvedValue(
+      answer({ current: active, running: [active], canPick: false }),
+    );
+    render(<Lines />);
+    expect(await screen.findByText(/Didn’t answer/)).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('stays away from a lead with no campaign to pick', () => {
-    expect(hasCampaigns(undefined)).toBe(false);
-    expect(hasCampaigns(answer({ choices: [] }))).toBe(false);
-    expect(hasCampaigns(answer())).toBe(true);
+  it('shows nothing on a lead that was never in one', async () => {
+    mocks.getLeadCampaign.mockResolvedValue(answer({ running: [] }));
+    const { container } = render(<Lines />);
+    await waitFor(() => expect(mocks.getLeadCampaign).toHaveBeenCalled());
+    expect(container.textContent).toBe('');
   });
 });

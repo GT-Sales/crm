@@ -12,6 +12,7 @@ import {
 import { aiModelChoiceSchema, aiModelIdSchema, AI_MODEL_LIMITS } from './ai-models';
 import { automationKeySchema } from './automation-keys';
 import { leadFormEditSchema } from './lead-fields';
+import { leadTagListSchema } from './lead-tags';
 import { leadOrderEditSchema } from './plans';
 
 /**
@@ -271,6 +272,12 @@ export const aiCapabilitiesResponseSchema = z.object({
    * Absent from an older backend.
    */
   cardActions: z.array(z.string().min(1).max(40)).max(20).optional(),
+  /**
+   * Ask AI inside Mail (`ai-mail.ts`), for a member who may email customers;
+   * `reads` says it may read a conversation, for replies and summaries.
+   * Absent from an older backend.
+   */
+  mail: z.object({ reads: z.boolean() }).optional(),
   reason: aiUnavailableReasonSchema.optional(),
   site: z.object({
     id: z.uuid(),
@@ -767,6 +774,8 @@ export const aiLeadEditChangesSchema = z
         leadEditValueSchema,
       )
       .optional(),
+    addTags: leadTagListSchema.optional(),
+    removeTags: leadTagListSchema.optional(),
   })
   .strict()
   .refine(
@@ -774,7 +783,9 @@ export const aiLeadEditChangesSchema = z
       changes.stage !== undefined ||
       changes.order !== undefined ||
       changes.form !== undefined ||
-      changes.customValues !== undefined,
+      changes.customValues !== undefined ||
+      changes.addTags !== undefined ||
+      changes.removeTags !== undefined,
     { message: 'nothing to change' },
   )
   .refine(
@@ -782,7 +793,9 @@ export const aiLeadEditChangesSchema = z
       (changes.stage === undefined ? 0 : 1) +
         Object.keys(changes.order ?? {}).length +
         Object.keys(changes.form ?? {}).length +
-        Object.keys(changes.customValues ?? {}).length <=
+        Object.keys(changes.customValues ?? {}).length +
+        (changes.addTags ?? []).length +
+        (changes.removeTags ?? []).length <=
       AI_CARD_LIMITS.maxLeadEditFields,
     { message: 'too many fields for one card' },
   );

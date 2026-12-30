@@ -57,6 +57,12 @@ It stays out of the serial lead journeys because a serial retry reruns the
 whole file against data the first pass already changed: one slow step there
 would fail journeys that cannot pass a second time.
 
+## Mail (`zz-mail.spec.ts`)
+
+Included in `test:e2e:leads`, last. It makes its own customers and emails
+(`POST /__e2e/mail` on the harness): replies first, search by an email's
+words, the AI summary and reply, a kept draft, sending, and the phone layout.
+
 ## Ask AI's wider cards (`zz-ai-wide-cards.spec.ts`)
 
 Included in `test:e2e:leads` (and kept out of the shell config). One journey

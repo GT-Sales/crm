@@ -133,6 +133,11 @@ line gives the routes and the action needed.
   `/web-analytics`, `/mail`; `workspace.read` (the sent box also needs contact
   access)). Counts only. Money keys are left out without `revenue.view`. Web
   analytics is read from Umami, cached 60 s.
+- **Mail page** (`GET /mail`, `POST /mail/search`, `POST /ai/mail`). One row
+  per customer, their latest mail; customers whose reply is the latest come
+  first on every page, narrowed by `box` (`replies`, `problems`) with counts
+  for the whole site. Search covers name, email and the words of every kept
+  mail, with the text in the body. AI: design/ai-assistant.md, "Mail".
 - **Team, keys, jobs** (`/invitations`, `/memberships/:id`,
   `/service-credentials[/:id]`, `/jobs`, `/jobs/:id/{retry,resolve}`;
   `staff.invite`, `staff.remove`, `integration.manage`). A manager may invite,
@@ -410,9 +415,18 @@ registry adds payload schemas and intake rules.
 | `partner_application` | Get Canada Sim | `new`, `contacted`, `approved`, `declined`                                                                                       |
 | `contact_message`     | Get Canada Sim | `new`, `replied`, `closed`                                                                                                       |
 
-To **archive** a lead is to soft-delete it (`deleted_at`); it can be
-restored. Contacts are merged by normalized email across sites; the backend
-exposes a contact only through a lead of the current site.
+The inbox toolbar groups search, Filter and Display beside the active lead
+types. Display contains Table, Board, saved views and the current layout’s
+settings; its longer lists (views, columns, card details) start closed, each
+behind a row that says what is chosen. Export is available from the table’s
+selected-lead actions. The side panel stays mounted from lead to lead: it shows
+what the row holds at once and fills in the rest, in the same places, when the
+lead arrives.
+
+To **archive** a lead is to soft-delete it (`deleted_at`). Staff can restore
+it from its record or the archived list at `/w/<workspace>/leads?archived=1`.
+Contacts are merged by normalized email across sites. The backend exposes a
+contact only through a lead of the current site.
 
 ### 6.2 Properties, plans, order details
 
@@ -596,9 +610,9 @@ entry.
 
 A **flow** is a trigger and ordered steps. Triggers: `lead_submitted`,
 `stage_entered`, and the time triggers `time_in_stage` (once per stay),
-`task_overdue` and `after_submitted`. Steps: `send_email`, `create_task`,
-`assign_lead`, `update_lead` (a property, or the stage through the same
-gates a person passes), `notify_staff`, `if_else` (two branches, last in its
+`task_overdue`, `after_submitted` and `tag_added` (6.8a). Steps: `send_email`,
+`create_task`, `assign_lead`, `update_lead` (a property, a tag put on or taken
+off, or the stage through the same gates a person passes), `notify_staff`, `if_else` (two branches, last in its
 sequence) and `wait`. The campaign triggers and steps are in 6.8b.
 
 - A flow lives in `app.automations` (at most 50 not archived per site,
@@ -615,6 +629,13 @@ sequence) and `wait`. The campaign triggers and steps are in 6.8b.
 - A **run** is one firing for one lead and occurrence (`waiting`,
   `completed`, `skipped`, `failed`, `cancelled`); runs are pruned 90 days
   after they finish. A waiting run continues on the version it started with.
+  A `completed` run whose every sending or doing step was skipped is shown as
+  "Nothing was sent" with the first step's reason (`runDidNothing`, read from
+  the steps, so older runs show it too).
+- A run that ends `failed` (a step threw, or a wait could not go on after five
+  tries) mails the site's owners through a `staff_notification_email` job with
+  `failure`, at most once a day for each flow
+  (`automations/run-failure-mail.ts`).
 - Time triggers never back-fill. A flow's stage move may set off other
   flows, at most 3 deep (`chain_too_deep`) and never the same flow twice in
   one chain (`loop_prevented`).
@@ -651,6 +672,33 @@ Developers section (`components/developers`), one site at a time; they call the
 site's own routes, which need `integration.manage`. The Message log is the
 `app_event` jobs, so it holds no customer value.
 
+**Lead counts** (`automations/lead-counts.ts`, `GET …/automations/lead-counts`):
+for every flow, the leads inside now (pending waits), those that came in on
+each of the last 14 days, and how those ended. Read from the runs, so plain
+automations and campaigns count alike and no table was added. A lead counts
+once a day; a `skipped` run never took its lead in. A run that reached its end
+with nothing sent or done is told apart from one that finished, and a lead the
+switch took out from one that left by itself. Days follow the site's campaign
+time zone.
+
+### 6.8a Tags
+
+A lead carries up to 20 **tags** (`leads.tags`, migration 0081): free text of
+up to 40 characters, no commas. Capitals do not make another tag; the first
+spelling stays. There is no tag table: `GET /lead-tags` lists the tags on the
+site's leads and those its live automations name, with what each one starts.
+
+- `PATCH /leads/:id` takes `addTags` and `removeTags`, not a whole list, so two
+  people never undo each other. The change is a `tags_changed` line on the
+  timeline; the audit row holds only counts. Erasure empties the tags.
+- **`tag_added`** starts every live flow set for the tag. A campaign it starts
+  runs beside any other campaign of the lead. Taking the tag off stops the
+  campaigns that tag started. A tag on an unfinished checkout starts nothing.
+- A tag a flow adds may start other flows, within the same chain limits.
+- Leads filter by the own filter key `tag` (`in`), Mail by `tag`, and Ask AI by
+  the `tag` of `findLeads`. Ask AI changes tags on the lead edit card, which
+  names what an added tag starts and a removed one stops.
+
 ### 6.8b Campaigns
 
 A **campaign** is a flow whose definition has `campaign` rules: an email
@@ -664,8 +712,10 @@ module has five pages: Campaigns, Automations, Templates, History, Settings.
   kept in the flow), `wait_until` (a date on the lead), `wait_for` (a detail
   the team fills in; the run ends when nobody does in time) and
   `move_campaign`.
-- **One campaign per lead** at a time (`app.campaign_leads`). Picking
-  another stops the first. A lead enters once by itself; a person may put it
+- **One campaign per lead** at a time (`app.campaign_leads`), except those a
+  tag starts, which run side by side (migration 0082: once per campaign).
+  Leads are put in by hand from the Campaigns page. Picking another stops the
+  first. A lead enters once by itself; a person may put it
   in again. A lead put in by hand must have a status the campaign accepts.
 - **Before each email** the engine reads the lead again: the stop rules
   (reply, status), the unsubscribe list, the archive and restriction
@@ -673,6 +723,14 @@ module has five pages: Campaigns, Automations, Templates, History, Settings.
   `date_near` that started it), also when it was held for the sending hours
   and whatever steps ran in between. A date that moved moves the email; a
   date that passed skips it.
+- **A date that moves after its reminder went out** takes the run back to the
+  first date step that is not long gone for the new date (`movedDate` in
+  `engine.ts`), so the customer hears of the new day as of the old one.
+  Nothing is stored for it: a date step the run passed lies ahead again only
+  when the date moved. Mails and team alerts after a date step carry the date
+  in their dedupe key, so each goes once for each date; a task or a change to
+  the lead is done once. The run never goes back over a step for another date,
+  and one that has ended stays ended.
 - **Site rules** (`app.campaign_settings`): sending hours, time zone and the
   most campaign emails one lead may get in a day. Bulk adding spreads leads
   over time in groups, a day apart by when each really starts
@@ -692,6 +750,13 @@ module has five pages: Campaigns, Automations, Templates, History, Settings.
   `List-Unsubscribe` headers, so it needs an https `BACKEND_PUBLIC_URL` (or
   the Railway domain) and `EMAIL_CONTACT_HASH_SECRET`; without them it is
   skipped with `no_unsubscribe_link`.
+- **Pause** (`automations.paused_at`, migration 0080) holds a campaign that is
+  on: its waits, timers and scheduled groups stay as they are and the scheduler
+  leaves them alone, so they count as neither backlog nor overdue. New leads
+  come in and wait at the start. Replies, unsubscribes and status changes still
+  end a lead's place. When it goes on, what fell due runs at the next tick; a
+  reminder whose day passed is left out. Turning a campaign off still takes
+  every lead out, and the page asks first when there are any.
 - Turning a campaign on puts nobody in it. Publishing a change affects leads
   that enter later; those inside finish on their version.
 - Ask AI writes campaigns as drafts and prepares the `automation_on` and

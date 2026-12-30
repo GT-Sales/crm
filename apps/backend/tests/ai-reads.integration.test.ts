@@ -781,6 +781,7 @@ databaseTest('the assistant’s database reads (ai/read-service)', () => {
       'lead_type',
       'stage',
       'status',
+      'tags',
       'updated_at',
     ]);
     expect(dupRow.assignee_name).toBe('Ava Owner');

@@ -1,7 +1,15 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type ReactNode,
+} from 'react';
 import {
   PanelLeftIcon,
   PanelLeftOpenIcon,
@@ -222,8 +230,10 @@ export function ChatScreen({ workspaceSlug }: { workspaceSlug: string }) {
 
   // Conversation → address: a new chat that was just given its id moves the
   // address there in place. Only the step from no conversation to one counts.
+  // Before the page paints: a New chat pressed on what it shows must come
+  // after this, or this would put the old conversation's address back.
   const previousActive = useRef(activeId);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const before = previousActive.current;
     previousActive.current = activeId;
     if (!enabled || before !== undefined || activeId === undefined) return;

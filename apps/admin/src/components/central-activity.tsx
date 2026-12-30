@@ -39,6 +39,8 @@ const ACTIONS: ReadonlyMap<string, string> = new Map([
   ['plan.updated', 'Changed plan'],
   ['automation.created', 'Created automation'],
   ['automation.renamed', 'Renamed automation'],
+  ['automation.paused', 'Paused campaign'],
+  ['automation.resumed', 'Started campaign again'],
   ['automation.activated', 'Published automation'],
   ['automation.tested', 'Tested automation'],
   ['automation.archived', 'Archived automation'],

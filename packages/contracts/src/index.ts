@@ -461,6 +461,8 @@ export {
   type ListSiteEmailTemplatesResponse,
   type SiteEmailTemplate,
   type SiteEmailTemplateResponse,
+  RUN_FAILURES,
+  type RunFailure,
   type StaffNotificationJobPayload,
   SITE_TEMPLATE_KEY_PATTERN,
   emailTemplateKeySchema,
@@ -781,6 +783,7 @@ export {
 } from './files';
 export * from './document-review';
 export * from './mailbox';
+export * from './lead-tags';
 export * from './web-analytics';
 export * from './lead-export';
 
@@ -977,6 +980,7 @@ export * from './ai-conversations';
 export * from './ai-models';
 
 export * from './ai-automations';
+export * from './ai-mail';
 
 export * from './analytics';
 export * from './hiring';

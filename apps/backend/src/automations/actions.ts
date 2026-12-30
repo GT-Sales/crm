@@ -61,6 +61,8 @@ export interface StepContext {
   run: RunState;
   lead: AutomationLead;
   site: FlowSite;
+  /** The date the step goes by, as the lead has it now; absent for a step after no date step. */
+  meantFor?: string;
 }
 
 export interface StepResult {
@@ -337,7 +339,7 @@ export async function assignLeadStep(
 }
 
 /**
- * A stage, or one custom property or editable form field, set through the
+ * A stage, a tag put on or taken off, or one custom property or editable form field, set through the
  * staff `PATCH`'s own path: every allowed-move and gate check applies and
  * the documents override never does. A stage move at the deepest chain
  * level is skipped (P5).
@@ -352,17 +354,30 @@ export async function updateLeadStep(
     return NOT_ALLOWED;
   }
   const { change } = step;
-  if (change.kind === 'stage' && run.depth >= AUTOMATION_MAX_CHAIN_DEPTH) {
-    return { outcome: 'skipped', reason: 'chain_too_deep', detail: change.stage };
+  if (
+    (change.kind === 'stage' || change.kind === 'add_tag') &&
+    run.depth >= AUTOMATION_MAX_CHAIN_DEPTH
+  ) {
+    return {
+      outcome: 'skipped',
+      reason: 'chain_too_deep',
+      detail: change.kind === 'stage' ? change.stage : 'tag',
+    };
   }
   let edit:
     | { stage: string }
     | { customValues: Record<string, string | number | boolean | null> }
     | {
         form: Record<string, string | number | boolean | null>;
-      };
+      }
+    | { addTags: string[] }
+    | { removeTags: string[] };
   if (change.kind === 'stage') {
     edit = { stage: change.stage };
+  } else if (change.kind === 'add_tag') {
+    edit = { addTags: [change.tag] };
+  } else if (change.kind === 'remove_tag') {
+    edit = { removeTags: [change.tag] };
   } else {
     const property = ctx.site.catalog.get(change.key);
     if (!property || property.sensitive) {
@@ -388,10 +403,15 @@ export async function updateLeadStep(
   return updateOutcome(outcome, change.kind === 'property' ? change.key : undefined);
 }
 
-/** A send step's dedupe key: phase 4's exactly for the built-ins' `main`, else with the step id. */
-export function sendDedupeKey(run: RunState, stepId: string): string {
+/**
+ * A send step's dedupe key: phase 4's exactly for the built-ins' `main`, else
+ * with the step id. A mail after a date step also carries the date it is for,
+ * so it goes once for each date: again when the date moved, never twice for one.
+ */
+export function sendDedupeKey(run: RunState, stepId: string, meantFor?: string): string {
   const base = `${run.leadId}:${run.flow.key}:${run.occurrence}`;
-  return stepId === BUILT_IN_STEP_ID ? base : `${base}:${stepId}`;
+  const key = stepId === BUILT_IN_STEP_ID ? base : `${base}:${stepId}`;
+  return meantFor === undefined ? key : `${key}:${meantFor}`;
 }
 
 const unsubscribeLink = unsubscribeLinkFromEnv();
@@ -496,7 +516,7 @@ export async function sendEmailStep(
     actorId: fire.actorId,
     requestId: fire.requestId,
     leadId: run.leadId,
-    dedupeKey: sendDedupeKey(run, step.id),
+    dedupeKey: sendDedupeKey(run, step.id, ctx.meantFor),
     payload,
     automation: {
       key: run.flow.key,

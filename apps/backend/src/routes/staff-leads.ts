@@ -455,6 +455,8 @@ export function createStaffLeadRoutes(context: StaffRouteContext): Router {
         form: body.data.form,
         customValues: body.data.customValues,
         order: body.data.order,
+        addTags: body.data.addTags,
+        removeTags: body.data.removeTags,
         documentsOverrideReason: body.data.documentsOverrideReason,
         catalog: await siteCatalog(req, params.workspaceId, actor.actorId),
       });

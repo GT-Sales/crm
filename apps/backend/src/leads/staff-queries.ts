@@ -62,6 +62,7 @@ export interface LeadRow {
   contactId: string | null;
   assignedActorId: string | null;
   externalRef: string | null;
+  tags: string[];
   attribution: unknown;
   consentVersion: string | null;
   openTaskCount: number;
@@ -111,6 +112,7 @@ export const LEAD_COLUMNS = sql.raw(`
   l.contact_id as "contactId",
   l.assigned_actor_id as "assignedActorId",
   l.external_ref as "externalRef",
+  l.tags,
   l.attribution,
   l.consent_version as "consentVersion",
   coalesce(t.open_count, 0)::int as "openTaskCount",
@@ -251,6 +253,7 @@ export function toLeadListItem(
     assignedActorId: row.assignedActorId,
     externalRef: row.externalRef,
     source: deriveSource(attribution),
+    tags: [...row.tags],
     attribution,
     consentVersion: row.consentVersion,
     openTaskCount: row.openTaskCount,

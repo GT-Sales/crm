@@ -7,6 +7,7 @@ import {
   apiErrorResponseSchema,
   campaignListResponseSchema,
   leadCampaignResponseSchema,
+  leadTagsResponseSchema,
 } from '@gt-sales/contracts';
 
 import type { CampaignStore } from '../src/automations/campaign-store.js';
@@ -38,6 +39,9 @@ function memoryStore() {
       leadId === LEAD ? { current: null, past: [], choices: [] } : undefined,
     ),
     pick: vi.fn<CampaignStore['pick']>(async () => ({ status: 'ok' })),
+    tags: vi.fn<CampaignStore['tags']>(async () => [
+      { tag: 'VIP', leads: 2, automations: ['Offer'] },
+    ]),
     addMany: vi.fn<CampaignStore['addMany']>(async () => ({ status: 'not_found' })),
     saveSettings: vi.fn<CampaignStore['saveSettings']>(async (_ctx, settings) => settings),
   } satisfies CampaignStore;
@@ -104,6 +108,7 @@ describe('campaign routes', () => {
       expect.objectContaining({ workspaceId: SITE, actorId: ACTOR }),
       LEAD,
       KEY,
+      undefined,
     );
     for (const response of [
       await call('POST', `/campaigns/${KEY}/audience`, AUDIENCE),
@@ -114,6 +119,15 @@ describe('campaign routes', () => {
     }
     expect(store.addMany).not.toHaveBeenCalled();
     expect(store.saveSettings).not.toHaveBeenCalled();
+  });
+
+  it('list the site’s tags for anyone who works there', async () => {
+    roles = ['leads'];
+    const answer = await call('GET', '/lead-tags');
+    expect(answer.status).toBe(200);
+    expect(leadTagsResponseSchema.parse(await answer.json()).tags).toEqual([
+      { tag: 'VIP', leads: 2, automations: ['Offer'] },
+    ]);
   });
 
   it('refuse a pick from someone who does not work leads', async () => {

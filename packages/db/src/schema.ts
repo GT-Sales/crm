@@ -546,6 +546,8 @@ export const leads = appSchema
        * parses each value by its property's kind before it is stored.
        */
       customValues: jsonb('custom_values').notNull().default({}),
+      /** The tags staff and automations put on it (contracts `leadTagSchema`), in the order added. */
+      tags: text('tags').array().notNull().default([]),
       /**
        * An order lead's order (`sim_order`, `internet`, `mobility`): the plan
        * link, the plan frozen at submission, `quantity`, `paymentStatus` and
@@ -2117,6 +2119,7 @@ const automationTriggerKindList = quotedList([
   'property_changed',
   'date_near',
   'customer_replied',
+  'tag_added',
 ]);
 /** Must match contracts' `AUTOMATION_VERSION_STATUSES`. */
 const automationVersionStatusList = quotedList(['draft', 'active', 'retired', 'discarded']);
@@ -2414,7 +2417,8 @@ export const emailTemplateVersions = appSchema
  * a `revision` every draft save, discard, reset and activation bumps (the
  * editor's `expectedRevision`), and when it last ran and how many times. A
  * built-in's `name` may be null (it reads as its label; the conversion and the
- * seeding fill it). An archived flow is custom and off.
+ * seeding fill it). An archived flow is custom and off. A paused campaign is on
+ * with `paused_at` set: its leads keep their place and nothing runs.
  */
 export const automations = appSchema
   .table(
@@ -2438,6 +2442,7 @@ export const automations = appSchema
       updatedBy: uuid('updated_by').notNull(),
       updatedAt: updatedAt(),
       archivedAt: timestamp('archived_at', { withTimezone: true, mode: 'date' }),
+      pausedAt: timestamp('paused_at', { withTimezone: true, mode: 'date' }),
     },
     (table) => [
       unique('automations_workspace_key_unique').on(table.workspaceId, table.key),
@@ -2454,6 +2459,7 @@ export const automations = appSchema
         'automations_archived_check',
         sql`${table.archivedAt} is null or (${table.origin} = 'custom' and not ${table.enabled})`,
       ),
+      check('automations_paused_check', sql`${table.pausedAt} is null or ${table.enabled}`),
       check(
         'automations_name_check',
         sql`(${table.name} is null and ${table.origin} = 'builtin') or (${table.name} is not null and char_length(btrim(${table.name})) between 1 and 80)`,
@@ -2879,8 +2885,10 @@ export const campaignLeads = appSchema
       endedAt: timestamp('ended_at', { withTimezone: true, mode: 'date' }),
     },
     (table) => [
-      uniqueIndex('campaign_leads_one_at_a_time')
-        .on(table.workspaceId, table.leadId)
+      // Once per campaign. A tag may start one beside another; every other start
+      // is refused while the lead is in one (`joinCampaign`).
+      uniqueIndex('campaign_leads_once_per_campaign')
+        .on(table.workspaceId, table.automationId, table.leadId)
         .where(sql`${table.status} in ('scheduled', 'active')`),
       foreignKey({
         name: 'campaign_leads_workspace_automation_fk',

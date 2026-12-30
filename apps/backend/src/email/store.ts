@@ -126,8 +126,8 @@ export class DatabaseEmailStore implements EmailStore {
 
   async prepareDelivery(
     input: QueueEmailMessageInput & { provider: string; providerAccount: string },
-  ): Promise<void> {
-    await this.database.withTenantTx(
+  ): Promise<{ firstTriedAt: Date }> {
+    return this.database.withTenantTx(
       { workspaceId: input.workspaceId, actorId: input.actorId },
       async (tx) => {
         if (!(await customerSubjectActive(tx, input.workspaceId, input)))
@@ -174,6 +174,7 @@ export class DatabaseEmailStore implements EmailStore {
               eq(emailMessages.messageId, input.messageId),
             ),
           );
+        return { firstTriedAt: row.createdAt };
       },
     );
   }
@@ -234,10 +235,12 @@ export class DatabaseEmailStore implements EmailStore {
           .set({
             providerId:
               input.result.status === 'delivered' ? input.result.providerId : row.providerId,
-            // A refused send took nothing: the row keeps its status, so the
-            // job's retry sends it, and only notes why it waits.
+            // A refused or unanswered send is tried again: the row keeps its
+            // status and only notes why it waits.
             status:
-              row.lastEventAt || input.result.status === 'refused'
+              row.lastEventAt ||
+              input.result.status === 'refused' ||
+              input.result.status === 'unanswered'
                 ? row.status
                 : input.result.status === 'delivered'
                   ? 'sent'

@@ -90,6 +90,8 @@ export const campaignSummarySchema = z.object({
   name: z.string().min(1).max(80),
   description: z.string().max(500).nullable(),
   enabled: z.boolean(),
+  /** On, with its leads held where they are. */
+  paused: z.boolean().default(false),
   /** Null before its first activation: nobody can be put in yet. */
   activeVersion: z.int().positive().nullable(),
   hasDraft: z.boolean(),
@@ -104,7 +106,11 @@ export const campaignSummarySchema = z.object({
     scheduled: z.int().min(0),
     active: z.int().min(0),
     finished: z.int().min(0),
+    /** Of the finished ones, those who got no email of it; absent from an older backend. */
+    finishedNoEmail: z.int().min(0).optional(),
     stopped: z.int().min(0),
+    /** Of the stopped ones, those the campaign's switch took out; absent from an older backend. */
+    switchedOff: z.int().min(0).optional(),
     replied: z.int().min(0),
     emailsSent: z.int().min(0),
   }),
@@ -136,6 +142,8 @@ export const campaignLeadSchema = z.object({
   runStatus: z.enum(AUTOMATION_RUN_STATUSES).nullable(),
   /** When the next step is due: its group's start, or the end of the wait it is at. */
   nextAt: isoDateTimeSchema.nullable(),
+  /** Its campaign is paused: nothing more happens until it goes on. */
+  paused: z.boolean().default(false),
   startedAt: isoDateTimeSchema,
   endedAt: isoDateTimeSchema.nullable(),
 });
@@ -158,6 +166,8 @@ export type CampaignLeadsResponse = z.infer<typeof campaignLeadsResponseSchema>;
 /** `GET …/leads/:leadId/campaign`: the campaign the lead is in, those before, and what it may join. */
 export const leadCampaignResponseSchema = z.object({
   current: campaignLeadSchema.nullable(),
+  /** Every campaign running for it now: tags may start several. An older backend leaves it out. */
+  running: z.array(campaignLeadSchema).max(21).optional(),
   past: z.array(campaignLeadSchema).max(20),
   choices: z.array(z.object({ key: automationKeySchema, name: z.string() })),
   canPick: z.boolean(),
@@ -167,7 +177,11 @@ export type LeadCampaignResponse = z.infer<typeof leadCampaignResponseSchema>;
 
 /** `PUT …/leads/:leadId/campaign`: a key starts or switches, null takes the lead out. */
 export const pickCampaignRequestSchema = z
-  .object({ campaign: automationKeySchema.nullable() })
+  .object({
+    campaign: automationKeySchema.nullable(),
+    /** With `campaign: null`: take the lead out of this one only, not of every one. */
+    from: automationKeySchema.optional(),
+  })
   .strict();
 export type PickCampaignRequest = z.infer<typeof pickCampaignRequestSchema>;
 

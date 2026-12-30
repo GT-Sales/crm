@@ -5,6 +5,7 @@
  */
 export {
   analyticsEventNames,
+  EMAIL_IDEMPOTENCY_MS,
   FakeAnalyticsSink,
   FakeEmailAdapter,
   FakeSuppressionLedgerPublisher,

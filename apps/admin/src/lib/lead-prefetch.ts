@@ -48,20 +48,22 @@ export function prefetchLead(key: string, load: () => Promise<GetWorkspaceLeadRe
 
 /**
  * The lead read ahead under `key`, once; otherwise `load()`. A read still on
- * its way counts as loading from here on, so the top bar shows it.
+ * its way counts as loading from here on, so the top bar shows it, unless
+ * the click is `quiet`.
  */
 export async function takePrefetchedLead(
   key: string,
   load: () => Promise<GetWorkspaceLeadResponse>,
+  options: { quiet?: boolean } = {},
 ): Promise<GetWorkspaceLeadResponse> {
   const entry = latest;
   if (!entry || !usable(entry, key)) return load();
   latest = undefined;
-  const end = beginActivity();
+  const end = options.quiet ? undefined : beginActivity();
   try {
     return (await entry.record) ?? (await load());
   } finally {
-    end();
+    end?.();
   }
 }
 

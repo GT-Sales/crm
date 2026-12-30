@@ -33,6 +33,7 @@ import {
   PencilIcon,
   PencilLineIcon,
   PlusIcon,
+  TagIcon,
   type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -41,6 +42,7 @@ import { NEW_EMAIL_KEY } from '../email/new-email-form';
 import { EmailWords } from '../email/template-editor';
 import { AutomationEmailDialog } from './automation-email-dialog';
 import { SendDataForm } from './send-data-form';
+import { TagSelect } from '../leads/lead-tags';
 import { ChoiceChips } from './choice-chips';
 import { ConditionBuilder } from './condition-builder';
 import { hourText, leadTypePlural, type FlowNames } from './flow-words';
@@ -74,6 +76,12 @@ export const TRIGGER_CHOICES: readonly {
     icon: InboxIcon,
     title: 'A new lead or order comes in',
     hint: 'Right after someone sends a form or places an order.',
+  },
+  {
+    kind: 'tag_added',
+    icon: TagIcon,
+    title: 'A lead gets a tag',
+    hint: 'For example, someone adds the tag “No answer”.',
   },
   {
     kind: 'stage_entered',
@@ -115,7 +123,7 @@ export const TRIGGER_CHOICES: readonly {
     kind: 'campaign_picked',
     icon: MegaphoneIcon,
     title: 'Someone adds a lead to it',
-    hint: 'Your team picks this campaign on the lead.',
+    hint: 'Your team adds leads on the Campaigns page.',
   },
   {
     kind: 'task_overdue',
@@ -147,6 +155,8 @@ export function triggerOfKind(
       return { kind, leadTypes: likely, after: { amount: 3, unit: 'days' }, when };
     case 'task_overdue':
       return { kind, leadTypes: [], after: null, when };
+    case 'tag_added':
+      return { kind, leadTypes: likely, tag: null, when };
     case 'campaign_picked':
     case 'customer_replied':
       return { kind, leadTypes: likely, when };
@@ -681,6 +691,14 @@ export function TriggerForm({
           value={trigger.leadTypes}
           site={site}
           onChange={(leadTypes) => onChange({ ...trigger, leadTypes })}
+        />
+      ) : null}
+      {trigger.kind === 'tag_added' ? (
+        <TagSelect
+          workspaceSlug={site.workspaceSlug}
+          label="Which tag?"
+          value={trigger.tag}
+          onChange={(tag) => onChange({ ...trigger, tag })}
         />
       ) : null}
       {trigger.kind === 'after_submitted' ? (
@@ -1350,21 +1368,31 @@ function UpdateForm({
         property.leadTypes.some((type) => leadTypes.includes(type)) ||
         (change?.kind === 'property' && change.key === property.key)),
   );
-  // "Status" picked but not which one yet: the step itself still holds nothing.
-  const [pickingStatus, setPickingStatus] = useState(false);
-  const status = change?.kind === 'stage' || (change === null && pickingStatus);
+  // Picked but not which one yet: the step itself still holds nothing.
+  const [picking, setPicking] = useState<'stage' | 'add_tag' | 'remove_tag'>();
+  const status = change?.kind === 'stage' || (change === null && picking === 'stage');
+  const tagging =
+    change?.kind === 'add_tag' || change?.kind === 'remove_tag'
+      ? change.kind
+      : change === null && picking !== 'stage'
+        ? picking
+        : undefined;
   const setChange = (next: FlowLeadChange | null) => onChange({ ...step, change: next });
 
   return (
     <>
       <FormField id={id} label="What should change?">
         <NativeSelect
-          value={status ? 'stage' : change?.kind === 'property' ? change.key : ''}
+          value={status ? 'stage' : (tagging ?? (change?.kind === 'property' ? change.key : ''))}
           onChange={(event) => {
             const picked = event.target.value;
-            setPickingStatus(picked === 'stage');
+            const later =
+              picked === 'stage' || picked === 'add_tag' || picked === 'remove_tag'
+                ? picked
+                : undefined;
+            setPicking(later);
             setChange(
-              picked === 'stage'
+              later
                 ? null
                 : {
                     kind: 'property',
@@ -1378,6 +1406,8 @@ function UpdateForm({
             Choose…
           </option>
           <option value="stage">Status</option>
+          <option value="add_tag">Add a tag</option>
+          <option value="remove_tag">Remove a tag</option>
           <optgroup label="Lead details">
             {properties.map((property) => (
               <option key={property.key} value={property.key}>
@@ -1397,6 +1427,14 @@ function UpdateForm({
           value={change?.kind === 'stage' ? change.stage : null}
           stages={stagesOf(site.catalog, leadTypes)}
           onChange={(stage) => setChange({ kind: 'stage', stage })}
+        />
+      ) : null}
+      {tagging ? (
+        <TagSelect
+          workspaceSlug={site.workspaceSlug}
+          label="Which tag?"
+          value={change?.kind === 'add_tag' || change?.kind === 'remove_tag' ? change.tag : null}
+          onChange={(tag) => setChange({ kind: tagging, tag })}
         />
       ) : null}
       {change?.kind === 'property' ? (

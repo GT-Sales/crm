@@ -214,7 +214,7 @@
 .crm-content {
   min-width: 0;
 }
-.crm-content > * {
+.crm-content > :not(.sr-only) {
   width: 100%;
 }
 .crm-content :where(h1) {

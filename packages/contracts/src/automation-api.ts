@@ -15,6 +15,7 @@ import {
   flowIssueSchema,
   flowOverlapWarningSchema,
   flowTriggerSchema,
+  type FlowStepKind,
 } from './automation-flows';
 import { isoDateTimeSchema, requestIdSchema } from './common';
 import { emailFillInNameSchema, emailTemplateKeySchema } from './customer-email';
@@ -44,6 +45,8 @@ export const flowSummarySchema = z.object({
   description: descriptionSchema.nullable(),
   enabled: z.boolean(),
   archived: z.boolean(),
+  /** A campaign that is on, with its leads held where they are. */
+  paused: z.boolean().default(false),
   /** The active version's trigger; null before the first activation. */
   trigger: flowTriggerSchema.nullable(),
   activeVersion: z.int().positive().nullable(),
@@ -163,7 +166,12 @@ export type UpdateFlowDetailsRequest = z.infer<typeof updateFlowDetailsRequestSc
  * version nobody looked at. Switching off never checks it.
  */
 export const toggleFlowRequestSchema = z
-  .object({ enabled: z.boolean(), expectedRevision: z.int().nonnegative().optional() })
+  .object({
+    enabled: z.boolean(),
+    /** With `enabled: true` on a campaign that is on: hold it, or let it go on. */
+    paused: z.boolean().optional(),
+    expectedRevision: z.int().nonnegative().optional(),
+  })
   .strict();
 export type ToggleFlowRequest = z.infer<typeof toggleFlowRequestSchema>;
 
@@ -224,6 +232,27 @@ export const flowRunSchema = z.object({
 });
 export type FlowRun = z.infer<typeof flowRunSchema>;
 
+/** Steps that only pass time or choose a side: a run of nothing else did nothing for its lead. */
+const QUIET_STEP_KINDS: ReadonlySet<FlowStepKind> = new Set([
+  'if_else',
+  'wait',
+  'wait_until',
+  'wait_for',
+]);
+
+/**
+ * The step that says why a run which reached its end did nothing for its lead:
+ * its first one skipped or failed, when no step sent or did anything. Null for
+ * every other run, also for one whose check led to a side without steps, as
+ * nothing was meant to happen there.
+ */
+export function runDidNothing(run: Pick<FlowRun, 'status' | 'steps'>): FlowStepRun | null {
+  if (run.status !== 'completed') return null;
+  const acted = run.steps.filter((step) => !QUIET_STEP_KINDS.has(step.stepKind));
+  if (acted.some((step) => step.outcome === 'done')) return null;
+  return acted.find((step) => step.outcome === 'skipped' || step.outcome === 'failed') ?? null;
+}
+
 /** `GET …/automations/:key/runs?before=<runId>`: the newest runs before that one. */
 export const listFlowRunsQuerySchema = z.object({ before: z.uuid().optional() }).strict();
 export type ListFlowRunsQuery = z.infer<typeof listFlowRunsQuerySchema>;
@@ -257,6 +286,50 @@ export const flowStatsResponseSchema = z.object({
   requestId: requestIdSchema,
 });
 export type FlowStatsResponse = z.infer<typeof flowStatsResponseSchema>;
+
+/** The days `GET …/automations/lead-counts` tells apart, today included. */
+export const FLOW_LEAD_COUNT_DAYS = 14;
+
+/**
+ * How many leads one flow holds and takes in. A lead counts once however often
+ * it came in: once a day in `cameIn`, once over all the days in `total`. The
+ * outcomes are those of its newest run among these days, so with the leads
+ * still inside they add up to `total`.
+ */
+export const flowLeadCountsSchema = z.object({
+  key: automationKeySchema,
+  /** Leads inside now, on any version, whenever they came in. */
+  inside: z.int().min(0),
+  /** Added to a campaign in daily groups, and not started yet. */
+  startingLater: z.int().min(0),
+  /** Leads that came in on each of `days`; one the start turned away did not come in. */
+  cameIn: z.array(z.int().min(0)).length(FLOW_LEAD_COUNT_DAYS),
+  total: z.int().min(0),
+  outcomes: z.object({
+    inside: z.int().min(0),
+    /** To its end, or to its goal. */
+    finished: z.int().min(0),
+    /** To its end, with nothing sent and nothing done on the way. */
+    nothingDone: z.int().min(0),
+    /** Taken out because the flow was switched off or archived. */
+    switchedOff: z.int().min(0),
+    /** Taken out for the lead's own sake: a reply, a new status, a person. */
+    leftEarly: z.int().min(0),
+    failed: z.int().min(0),
+  }),
+});
+export type FlowLeadCounts = z.infer<typeof flowLeadCountsSchema>;
+
+/** `GET …/automations/lead-counts`: every flow of the site that is not archived. */
+export const flowLeadCountsResponseSchema = z.object({
+  /** The site's time zone, which decides where a day ends. */
+  timeZone: z.string().min(1).max(60),
+  /** Oldest first; the last one is today. */
+  days: z.array(z.iso.date()).length(FLOW_LEAD_COUNT_DAYS),
+  flows: z.array(flowLeadCountsSchema).max(AUTOMATION_MAX_FLOWS),
+  requestId: requestIdSchema,
+});
+export type FlowLeadCountsResponse = z.infer<typeof flowLeadCountsResponseSchema>;
 
 export const flowRunResponseSchema = z.object({ run: flowRunSchema, requestId: requestIdSchema });
 export type FlowRunResponse = z.infer<typeof flowRunResponseSchema>;

@@ -3,12 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
 import {
   auditEvents,
+  contextWorkspaceId,
   files,
   jobApplicationNotes,
   jobApplications,
   jobPostings,
   memberships,
   outboxJobs,
+  uuidSql,
   withTenantTx,
   type DatabaseClient,
   type TenantTransaction,
@@ -151,6 +153,8 @@ export interface HiringStore {
     ctx: HiringContext,
     filter: ListJobApplicationsQuery,
   ): Promise<{ applications: JobApplicationSummary[]; nextCursor: string | null } | 'bad_cursor'>;
+  /** Whether a submitted application has this id: one short read, for its files' links. */
+  applicationExists(ctx: HiringContext, applicationId: string): Promise<boolean>;
   getApplication(
     ctx: HiringContext,
     applicationId: string,
@@ -339,10 +343,21 @@ function voiceRule(value: string): JobVoiceNoteRule {
   return value === 'required' || value === 'optional' ? value : 'off';
 }
 
+/**
+ * The reads staff wait on below carry no bind parameters (`contextWorkspaceId`,
+ * `uuidSql`, constants in the text): with prepared statements off, a statement
+ * that has any takes two round trips to the database instead of one.
+ */
+const thisApplication = (applicationId: string) =>
+  and(
+    eq(jobApplications.workspaceId, contextWorkspaceId),
+    eq(jobApplications.id, uuidSql(applicationId)),
+    sql`${jobApplications.status} = 'submitted'`,
+  );
+
 /** An application's available files (not deleted, verified). */
 async function availableFiles(
   tx: TenantTransaction,
-  workspaceId: string,
   applicationIds: string[],
 ): Promise<(JobApplicationFile & { applicationId: string })[]> {
   if (applicationIds.length === 0) return [];
@@ -359,10 +374,10 @@ async function availableFiles(
     .from(files)
     .where(
       and(
-        eq(files.workspaceId, workspaceId),
-        eq(files.recordType, 'job_application'),
-        inArray(files.recordId, applicationIds),
-        eq(files.status, 'available'),
+        eq(files.workspaceId, contextWorkspaceId),
+        sql`${files.recordType} = 'job_application'`,
+        sql`${files.recordId} in (${sql.join(applicationIds.map(uuidSql), sql`, `)})`,
+        sql`${files.status} = 'available'`,
         isNull(files.deletedAt),
       ),
     )
@@ -625,7 +640,7 @@ export class DatabaseHiringStore implements HiringStore {
         if (!open) return { kind: 'job_not_open' as const };
       }
       const present = new Set(
-        (await availableFiles(tx, ctx.workspaceId, [row.id])).map((file) => file.documentType),
+        (await availableFiles(tx, [row.id])).map((file) => file.documentType),
       );
       const missing: ('cv' | 'voice_note')[] = [];
       if (!present.has('cv')) missing.push('cv');
@@ -898,7 +913,6 @@ export class DatabaseHiringStore implements HiringStore {
         (
           await availableFiles(
             tx,
-            ctx.workspaceId,
             shown.map((row) => row.id),
           )
         )
@@ -920,27 +934,28 @@ export class DatabaseHiringStore implements HiringStore {
     ctx: HiringContext,
     applicationId: string,
   ): Promise<JobApplicationDetail | undefined> {
-    return this.tx(ctx, (tx) => this.detail(tx, ctx.workspaceId, applicationId));
+    return this.tx(ctx, (tx) => this.detail(tx, applicationId));
+  }
+
+  async applicationExists(ctx: HiringContext, applicationId: string): Promise<boolean> {
+    return this.tx(ctx, (tx) => this.exists(tx, applicationId));
+  }
+
+  private async exists(tx: TenantTransaction, applicationId: string): Promise<boolean> {
+    const rows = await tx
+      .select({ id: jobApplications.id })
+      .from(jobApplications)
+      .where(thisApplication(applicationId));
+    return rows.length > 0;
   }
 
   private async detail(
     tx: TenantTransaction,
-    workspaceId: string,
     applicationId: string,
   ): Promise<JobApplicationDetail | undefined> {
-    const [row] = await tx
-      .select()
-      .from(jobApplications)
-      .where(
-        and(
-          eq(jobApplications.workspaceId, workspaceId),
-          eq(jobApplications.id, applicationId),
-          eq(jobApplications.status, 'submitted'),
-        ),
-      )
-      .limit(1);
+    const [row] = await tx.select().from(jobApplications).where(thisApplication(applicationId));
     if (!row) return undefined;
-    const fileRows = await availableFiles(tx, workspaceId, [row.id]);
+    const fileRows = await availableFiles(tx, [row.id]);
     const notes = await tx
       .select({
         id: jobApplicationNotes.id,
@@ -958,8 +973,8 @@ export class DatabaseHiringStore implements HiringStore {
       )
       .where(
         and(
-          eq(jobApplicationNotes.workspaceId, workspaceId),
-          eq(jobApplicationNotes.applicationId, row.id),
+          eq(jobApplicationNotes.workspaceId, contextWorkspaceId),
+          eq(jobApplicationNotes.applicationId, uuidSql(row.id)),
         ),
       )
       .orderBy(desc(jobApplicationNotes.createdAt));
@@ -973,14 +988,18 @@ export class DatabaseHiringStore implements HiringStore {
       .from(jobApplications)
       .where(
         and(
-          eq(jobApplications.workspaceId, workspaceId),
-          eq(jobApplications.emailNormalized, row.emailNormalized),
-          eq(jobApplications.status, 'submitted'),
-          ne(jobApplications.id, row.id),
+          eq(jobApplications.workspaceId, contextWorkspaceId),
+          // This application's own address, read in the statement: the address
+          // itself could only travel as a bind parameter.
+          sql`${jobApplications.emailNormalized} = (
+            select mine.email_normalized from app.job_applications mine
+            where mine.workspace_id = ${contextWorkspaceId} and mine.id = ${uuidSql(row.id)}
+          )`,
+          sql`${jobApplications.status} = 'submitted'`,
+          ne(jobApplications.id, uuidSql(row.id)),
         ),
       )
-      .orderBy(desc(jobApplications.submittedAt))
-      .limit(20);
+      .orderBy(desc(jobApplications.submittedAt));
     const answers = storedAnswers(row.answers);
     return {
       ...toSummary(
@@ -997,7 +1016,7 @@ export class DatabaseHiringStore implements HiringStore {
         authorName: note.authorName,
         createdAt: note.createdAt.toISOString(),
       })),
-      alsoApplied: others.map((other) => ({
+      alsoApplied: others.slice(0, 20).map((other) => ({
         id: other.id,
         jobTitle: other.jobTitle,
         stage: stageOf(other.stage),
@@ -1022,14 +1041,7 @@ export class DatabaseHiringStore implements HiringStore {
           stage: jobApplications.stage,
         })
         .from(jobApplications)
-        .where(
-          and(
-            eq(jobApplications.workspaceId, ctx.workspaceId),
-            eq(jobApplications.id, applicationId),
-            eq(jobApplications.status, 'submitted'),
-          ),
-        )
-        .limit(1)
+        .where(thisApplication(applicationId))
         .for('update');
       if (!row) return { kind: 'not_found' as const };
       if (row.version !== input.version) return { kind: 'version_conflict' as const };
@@ -1058,7 +1070,7 @@ export class DatabaseHiringStore implements HiringStore {
           await this.queueApplicantEmail(tx, ctx, row, 'application_rejected');
         }
       }
-      const application = await this.detail(tx, ctx.workspaceId, applicationId);
+      const application = await this.detail(tx, applicationId);
       if (!application) throw new Error('application vanished in its own transaction');
       return { kind: 'updated' as const, application };
     });
@@ -1070,8 +1082,7 @@ export class DatabaseHiringStore implements HiringStore {
     body: string,
   ): Promise<JobApplicationDetail | undefined> {
     return this.tx(ctx, async (tx) => {
-      const before = await this.detail(tx, ctx.workspaceId, applicationId);
-      if (!before) return undefined;
+      if (!(await this.exists(tx, applicationId))) return undefined;
       const [note] = await tx
         .insert(jobApplicationNotes)
         .values({
@@ -1091,7 +1102,7 @@ export class DatabaseHiringStore implements HiringStore {
         requestId: ctx.requestId,
         after: { noteId: note?.id ?? null },
       });
-      return this.detail(tx, ctx.workspaceId, applicationId);
+      return this.detail(tx, applicationId);
     });
   }
 

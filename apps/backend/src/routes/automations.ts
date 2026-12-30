@@ -18,6 +18,7 @@ import {
   type AutomationKey,
   type FlowDetailResponse,
   type FlowIssue,
+  type FlowLeadCountsResponse,
   type FlowListResponse,
   type FlowSummary,
 } from '@gt-sales/contracts';
@@ -73,6 +74,7 @@ export function flowSummary(flow: StoredFlow, needsAttention: FlowIssue | null):
     description: flow.description,
     enabled: flow.enabled,
     archived: flow.archived,
+    paused: flow.paused,
     trigger: parsedActiveDefinition(flow)?.trigger ?? null,
     activeVersion: flow.activeVersion?.version ?? null,
     hasDraft: flow.draft !== null,
@@ -301,7 +303,7 @@ export function createAutomationRoutes(dependencies: AutomationRouteDependencies
     }
   });
 
-  // Before `/:key`, so the catalogue is never read as a flow key.
+  // Before `/:key`, so neither the catalogue nor the counts are read as a flow key.
   router.get(`${base}/catalog`, async (req, res) => {
     const workspaceId = workspaceIdOf(req);
     if (!workspaceId) {
@@ -312,6 +314,25 @@ export function createAutomationRoutes(dependencies: AutomationRouteDependencies
       const caller = await allowed(req, res, workspaceId, 'workspace.read');
       if (!caller) return;
       res.json({ ...(await store.catalog(caller.scope)), requestId: req.id });
+    } catch (error) {
+      failed(req, res, error);
+    }
+  });
+
+  router.get(`${base}/lead-counts`, async (req, res) => {
+    const workspaceId = workspaceIdOf(req);
+    if (!workspaceId) {
+      sendStaffAuthError(res, req.id, 'invalid_request', 400);
+      return;
+    }
+    try {
+      const caller = await allowed(req, res, workspaceId, 'workspace.read');
+      if (!caller) return;
+      const body: FlowLeadCountsResponse = {
+        ...(await store.leadCounts(caller.scope)),
+        requestId: req.id,
+      };
+      res.json(body);
     } catch (error) {
       failed(req, res, error);
     }
@@ -356,12 +377,11 @@ export function createAutomationRoutes(dependencies: AutomationRouteDependencies
       if (!caller) return;
       const key = keyOf(req, res);
       if (!key) return;
-      const outcome = await store.setEnabled(
-        caller.scope,
-        key,
-        body.data.enabled,
-        body.data.expectedRevision,
-      );
+      const { enabled, paused, expectedRevision } = body.data;
+      const outcome =
+        enabled && paused !== undefined
+          ? await store.setPaused(caller.scope, key, paused)
+          : await store.setEnabled(caller.scope, key, enabled, expectedRevision);
       if (outcome.status !== 'ok') {
         await answer(req, res, caller.scope, caller.access, outcome);
         return;

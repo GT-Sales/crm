@@ -14,9 +14,11 @@ import {
   staffNotificationJobPayloadSchema,
   type FlowStep,
   type PropertyCatalog,
+  type RunFailure,
 } from '@gt-sales/contracts';
 import {
   JobHandlerError,
+  sendEmailJob,
   type EmailDeliveryRecorder,
   type EmailEligibilityChecker,
   type JobHandler,
@@ -43,6 +45,9 @@ import { detailOf } from './records.js';
  * instead: everything the customer submitted, read when it sends, under the
  * site's own name, colour and sender (Settings → Email) where it has them. A
  * lead archived, restricted or erased since is not mailed.
+ *
+ * The same job with `failure` tells a site's owner that a flow stopped for
+ * a lead (`run-failure-mail.ts`).
  */
 
 export interface StaffNotificationEnvironment {
@@ -209,7 +214,14 @@ export async function notifyStaffStep(
       .values({
         workspaceId: fire.workspaceId,
         jobType: STAFF_NOTIFICATION_JOB_TYPE,
-        dedupeKey: `${run.leadId}:${run.flow.key}:${run.occurrence}:${step.id}:${recipientKey}`,
+        dedupeKey: [
+          run.leadId,
+          run.flow.key,
+          run.occurrence,
+          step.id,
+          ...(ctx.meantFor === undefined ? [] : [ctx.meantFor]),
+          recipientKey,
+        ].join(':'),
         payload,
       })
       .onConflictDoNothing({
@@ -249,6 +261,12 @@ export async function notifyStaffStep(
   if (duplicate) return { outcome: 'skipped', reason: 'already_sent', ...detail };
   return { outcome: 'skipped', reason: problems[0]?.reason ?? 'member_unavailable', ...detail };
 }
+
+/** Why a run failed, for the mail about it; History says which step it was. */
+const FAILURE_WORDS: Readonly<Record<RunFailure, string>> = {
+  step_failed: 'a step failed',
+  resume_failed: 'it could not carry on after the wait, after five tries',
+};
 
 const escapeHtml = (text: string) =>
   text
@@ -417,6 +435,17 @@ export function createStaffNotificationHandler(options: {
         link,
         note: payload.note,
       });
+    } else if (payload.failure) {
+      const lines = [
+        `The automation "${payload.flowName}" stopped for a lead and will not go on by itself: ${link}`,
+        `Why: ${FAILURE_WORDS[payload.failure]}.`,
+        'Other leads may have the same problem. Automations › History in the CRM lists them all. This email comes at most once a day for each automation.',
+      ];
+      rendered = {
+        subject: `${payload.siteName}: ${payload.flowName} stopped for a lead`,
+        text: lines.join('\n'),
+        html: lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('\n'),
+      };
     } else {
       const lines = [
         `The automation "${payload.flowName}" asks you to look at a lead: ${link}`,
@@ -428,32 +457,16 @@ export function createStaffNotificationHandler(options: {
         html: lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('\n'),
       };
     }
-    await options.delivery?.prepare({
-      workspaceId: job.workspaceId,
-      actorId: actor.data,
-      messageId: job.messageId,
-      contactHash,
-      template: 'staff_notification',
-      messageClass: 'transactional',
-    });
-    const result = await options.email.send({
-      workspaceId: job.workspaceId,
-      messageId: job.messageId,
-      template: 'staff_notification',
-      toAddress,
-      ...(sender ? { sender } : {}),
-      rendered,
-    });
-    await options.delivery?.recordResult({
-      workspaceId: job.workspaceId,
-      actorId: actor.data,
-      messageId: job.messageId,
-      result,
-    });
-    // Refused (a 429): nothing was sent, so the runner retries it with backoff.
-    if (result.status === 'refused') throw new JobHandlerError(result.errorCode, true);
-    return result.status === 'delivered'
-      ? { status: 'completed', providerId: result.providerId }
-      : { status: 'uncertain', errorCode: 'provider_uncertain' };
+    return sendEmailJob(
+      options,
+      job,
+      { contactHash, template: 'staff_notification', messageClass: 'transactional' },
+      {
+        template: 'staff_notification',
+        toAddress,
+        ...(sender ? { sender } : {}),
+        rendered,
+      },
+    );
   };
 }

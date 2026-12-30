@@ -8,6 +8,7 @@ import {
   flowDefinitionSchemaFor,
   flowDraftSchema,
   leadStageSchema,
+  runDidNothing,
   untilInstalledCampaign,
   zonedClock,
   zonedInstant,
@@ -193,8 +194,9 @@ databaseTest('automation edge cases', () => {
     await admin`delete from app.workspaces where id = ${SITE}`;
     await admin`insert into app.workspaces (id, slug, name) values (${SITE}, 'automation-edges-8802', 'Edge Site')`;
     await admin`
-      insert into app.memberships (workspace_id, user_id, membership_type, status)
-      values (${SITE}, ${STAFF}, 'staff', 'active')
+      insert into app.memberships
+        (workspace_id, user_id, membership_type, status, notification_email)
+      values (${SITE}, ${STAFF}, 'staff', 'active', 'owner@staff.example')
     `;
     await admin`insert into app.roles (workspace_id, name) values (${SITE}, 'owner')`;
     await admin`
@@ -597,6 +599,8 @@ databaseTest('automation edge cases', () => {
         installationKey: 'custom_installation_date',
       });
     const sign = 'Please sign your agreement';
+    const tomorrow = 'Your equipment arrives tomorrow';
+    const today = 'Your equipment arrives today. Here is how to set it up';
     const only = async (name: string, definition: unknown, run: (key: string) => Promise<void>) => {
       const key = await flow(name, definition);
       try {
@@ -624,23 +628,20 @@ databaseTest('automation edge cases', () => {
           'Your equipment arrives today. Here is how to set it up',
         ]);
       }));
-    it.fails(
-      'the date moves after "tomorrow" went out: the customer hears of the new day before it',
-      () =>
-        only('B4', until(), async () => {
-          const lead = await insertLead('contacted');
-          await update(lead, { stage: 'won' });
-          await details(lead, { custom_delivery_date: siteDay(3).day });
-          await tick(siteDay(2).at + 60_000);
-          await details(lead, { custom_delivery_date: siteDay(8).day });
-          await tick(siteDay(3).at + 60_000);
-          await tick(siteDay(7).at + 60_000);
-          expect(
-            (await subjects(lead)).filter((s) => s === 'Your equipment arrives tomorrow'),
-          ).toHaveLength(2);
-        }),
-    );
-    it.fails('the date moves after "today" went out: the new day is told', () =>
+    it('the date moves after "tomorrow" went out: the customer hears of the new day before it', () =>
+      only('B4', until(), async () => {
+        const lead = await insertLead('contacted');
+        await update(lead, { stage: 'won' });
+        await details(lead, { custom_delivery_date: siteDay(3).day });
+        await tick(siteDay(2).at + 60_000);
+        await details(lead, { custom_delivery_date: siteDay(8).day });
+        await tick(siteDay(3).at + 60_000);
+        await tick(siteDay(7).at + 60_000);
+        expect(
+          (await subjects(lead)).filter((s) => s === 'Your equipment arrives tomorrow'),
+        ).toHaveLength(2);
+      }));
+    it('the date moves after "today" went out: the new day is told', () =>
       only('B5', until(), async () => {
         const lead = await insertLead('contacted');
         await update(lead, { stage: 'won' });
@@ -650,9 +651,156 @@ databaseTest('automation edge cases', () => {
         await details(lead, { custom_delivery_date: siteDay(8).day });
         await tick(siteDay(7).at + 60_000);
         await tick(siteDay(8).at + 60_000);
-        expect((await subjects(lead)).length).toBeGreaterThan(3);
-      }),
-    );
+        expect(await subjects(lead)).toEqual([sign, tomorrow, today, tomorrow, today]);
+        const texts = (await mails(lead)).map((mail) => mail.text);
+        expect(texts[1]).not.toBe(texts[3]);
+        // Three days after the new day the campaign asks how it went, once, and ends.
+        await tick(siteDay(11).at + 60_000);
+        expect(await subjects(lead)).toEqual([
+          sign,
+          tomorrow,
+          today,
+          tomorrow,
+          today,
+          'Is your internet set up?',
+        ]);
+        expect((await place(lead))[0]?.status).toBe('finished');
+      }));
+    it('the date moves by one day on the day itself: told at once, and again on the new day', () =>
+      only('B5b', until(), async () => {
+        const lead = await insertLead('contacted');
+        await update(lead, { stage: 'won' });
+        await details(lead, { custom_delivery_date: siteDay(3).day });
+        await tick(siteDay(2).at + 60_000);
+        await tick(siteDay(3).at + 60_000);
+        await details(lead, { custom_delivery_date: siteDay(4).day });
+        await tick(siteDay(3, 11).at);
+        expect(await subjects(lead)).toEqual([sign, tomorrow, today, tomorrow]);
+        await tick(siteDay(4).at + 60_000);
+        expect(await subjects(lead)).toEqual([sign, tomorrow, today, tomorrow, today]);
+      }));
+    it('a wrong date put right again repeats nothing', () =>
+      only('B5c', until(), async () => {
+        const lead = await insertLead('contacted');
+        await update(lead, { stage: 'won' });
+        await details(lead, { custom_delivery_date: siteDay(3).day });
+        await tick(siteDay(2).at + 60_000);
+        // Read by the scheduler in between, and put right within the same morning.
+        await details(lead, { custom_delivery_date: siteDay(8).day });
+        await tick(siteDay(2, 10).at);
+        await details(lead, { custom_delivery_date: siteDay(3).day });
+        await tick(siteDay(2, 11).at);
+        await tick(siteDay(3).at + 60_000);
+        expect(await subjects(lead)).toEqual([sign, tomorrow, today]);
+      }));
+    it('a date that moves closer is not announced twice', () =>
+      only('B5d', until(), async () => {
+        const lead = await insertLead('contacted');
+        await update(lead, { stage: 'won' });
+        await details(lead, { custom_delivery_date: siteDay(8).day });
+        await tick(siteDay(7).at + 60_000);
+        await details(lead, { custom_delivery_date: siteDay(7).day });
+        await tick(siteDay(7, 10).at);
+        await tick(siteDay(8).at + 60_000);
+        expect(await subjects(lead)).toEqual([sign, tomorrow, today]);
+      }));
+    it('a date taken out and filled in later is told like a moved one', () =>
+      only('B5e', until(), async () => {
+        const lead = await insertLead('contacted');
+        await update(lead, { stage: 'won' });
+        await details(lead, { custom_installation_date: siteDay(3).day });
+        await tick(siteDay(2).at + 60_000);
+        await details(lead, { custom_installation_date: null });
+        await tick(siteDay(3).at + 60_000);
+        await details(lead, { custom_installation_date: siteDay(9).day });
+        await tick(siteDay(4).at);
+        await tick(siteDay(8).at + 60_000);
+        await tick(siteDay(9).at + 60_000);
+        expect(await subjects(lead)).toEqual([
+          sign,
+          'Your installation is tomorrow',
+          'Your installation is tomorrow',
+          'Your installation is today',
+        ]);
+      }));
+    const at = (id: string, key: string, days: number) => ({
+      id,
+      kind: 'wait_until',
+      key,
+      days,
+      hour: 9,
+    });
+    it('for a moved date the team is told again, and a task is made once', () =>
+      only(
+        'B5f',
+        series({}, [
+          at('s_before', 'custom_delivery_date', -1),
+          written('s_mail', 'Tomorrow'),
+          {
+            id: 's_team',
+            kind: 'notify_staff',
+            toAssignee: false,
+            actorIds: [],
+            emails: ['team@staff.example'],
+            note: 'Check the order',
+          },
+          {
+            id: 's_task',
+            kind: 'create_task',
+            title: 'Check the order',
+            dueInDays: null,
+            assignee: { kind: 'none' },
+          },
+          at('s_on', 'custom_delivery_date', 0),
+          written('s_mail_2', 'Today'),
+        ]),
+        async (key) => {
+          const lead = await insertLead();
+          await details(lead, { custom_delivery_date: siteDay(3).day });
+          await pick(lead, key);
+          vi.stubEnv('EMAIL_PROVIDER', 'fake');
+          vi.stubEnv('ADMIN_ORIGIN', 'https://admin.example.test');
+          try {
+            await tick(siteDay(2).at + 60_000);
+            await details(lead, { custom_delivery_date: siteDay(8).day });
+            await tick(siteDay(3).at + 60_000);
+            await tick(siteDay(7).at + 60_000);
+            await tick(siteDay(8).at + 60_000);
+          } finally {
+            vi.unstubAllEnvs();
+            stubMailEnv();
+          }
+          expect(await subjects(lead)).toEqual(['Tomorrow', 'Tomorrow', 'Today']);
+          const team = await admin`
+            select 1 from app.outbox_jobs
+            where payload ->> 'leadId' = ${lead} and job_type = 'staff_notification_email'
+          `;
+          expect(team).toHaveLength(2);
+          expect(await admin`select 1 from app.lead_tasks where lead_id = ${lead}`).toHaveLength(1);
+        },
+      ));
+    it('a moved date does not cost the lead the reminders of another date', () =>
+      only(
+        'B5g',
+        series({}, [
+          at('s_del', 'custom_delivery_date', 0),
+          written('s_mail', 'Delivery'),
+          at('s_ins', 'custom_installation_date', 0),
+          written('s_mail_2', 'Installation'),
+        ]),
+        async (key) => {
+          const lead = await insertLead();
+          await details(lead, {
+            custom_delivery_date: siteDay(2).day,
+            custom_installation_date: siteDay(5).day,
+          });
+          await pick(lead, key);
+          await tick(siteDay(2).at + 60_000);
+          await details(lead, { custom_delivery_date: siteDay(8).day });
+          await tick(siteDay(5).at + 60_000);
+          expect(await subjects(lead)).toEqual(['Delivery', 'Installation']);
+        },
+      ));
     it('a new email address is used from then on', async () => {
       const key = await flow('B6', series());
       const lead = await insertLead();
@@ -812,6 +960,195 @@ databaseTest('automation edge cases', () => {
     });
   });
 
+  describe('a paused campaign', () => {
+    const hold = (key: string, paused: boolean) => flows().setPaused(scope(), parse(key), paused);
+    const live = async (key: string) => {
+      const flow = await flows().get(scope(), parse(key));
+      return { enabled: flow?.enabled, paused: flow?.paused };
+    };
+
+    it('sends nothing, keeps every lead in place, and goes on from there', async () => {
+      const key = await flow('Pause 1', series());
+      const lead = await insertLead();
+      await pick(lead, key);
+      expect((await hold(key, true)).status).toBe('ok');
+      await tick(Date.now() + 5 * DAY);
+      expect(await subjects(lead)).toEqual(['First']);
+      expect(await place(lead)).toEqual([{ key, status: 'active', reason: null }]);
+      expect((await hold(key, false)).status).toBe('ok');
+      await tick(Date.now() + 5 * DAY);
+      // One email, not all that were due meanwhile.
+      expect(await subjects(lead)).toEqual(['First', 'Second']);
+      await tick(Date.now() + 9 * DAY);
+      expect(await subjects(lead)).toEqual(['First', 'Second', 'Third']);
+      expect((await place(lead))[0]).toMatchObject({ status: 'finished' });
+    });
+
+    it('takes new leads in without a word, and starts them when it goes on', async () => {
+      const key = await flow(
+        'Pause 2',
+        series({
+          trigger: {
+            kind: 'stage_entered',
+            leadType: 'internet',
+            stage: 'non_serviceable_address',
+            fromStage: 'any',
+            when: null,
+          },
+        }),
+      );
+      await hold(key, true);
+      const lead = await insertLead('contacted');
+      await update(lead, { stage: 'non_serviceable_address' });
+      const picked = await insertLead('non_serviceable_address');
+      expect(await pick(picked, key)).toEqual({ status: 'ok' });
+      await tick(Date.now() + 60_000);
+      expect([...(await subjects(lead)), ...(await subjects(picked))]).toEqual([]);
+      expect((await place(lead))[0]).toMatchObject({ key, status: 'active' });
+      await hold(key, false);
+      await tick(Date.now() + 120_000);
+      expect(await subjects(lead)).toEqual(['First']);
+      expect(await subjects(picked)).toEqual(['First']);
+      await turn(key, false);
+    });
+
+    it('still lets go of a lead that replies, unsubscribes or changes status', async () => {
+      const key = await flow('Pause 3', series());
+      const [replied, moved] = [await insertLead(), await insertLead()];
+      await pick(replied, key);
+      await pick(moved, key);
+      await hold(key, true);
+      await reply(replied);
+      await update(moved, { stage: 'contacted' });
+      await hold(key, false);
+      await tick(Date.now() + 9 * DAY);
+      expect((await place(replied))[0]).toMatchObject({ reason: 'customer_replied' });
+      expect((await place(moved))[0]).toMatchObject({ reason: 'status_changed' });
+      expect(await subjects(replied)).toEqual(['First']);
+      expect(await subjects(moved)).toEqual(['First']);
+    });
+
+    it('holds the daily groups of a group add, still one a day afterwards', async () => {
+      await admin`update app.leads set deleted_at = now() where workspace_id = ${SITE} and stage = 'lost'`;
+      const key = await flow(
+        'Pause 4',
+        series({ trigger: pickedIn('lost') }, [written('s_offer', 'Offer')]),
+      );
+      const leads = [await insertLead('lost'), await insertLead('lost'), await insertLead('lost')];
+      await hold(key, true);
+      const added = await campaigns.addMany(scope(), parse(key), {
+        leadType: 'internet',
+        stage: leadStageSchema.parse('lost'),
+        perDay: 1,
+        preview: false,
+      });
+      expect(added).toMatchObject({ value: { added: 3 } });
+      const sent = async () => (await Promise.all(leads.map(subjects))).flat().length;
+      await tick(siteDay(5, 12).at);
+      expect(await sent()).toBe(0);
+      await hold(key, false);
+      await tick(siteDay(5, 12).at);
+      expect(await sent()).toBe(1);
+      await tick(siteDay(6, 12).at);
+      expect(await sent()).toBe(2);
+    });
+
+    it('leaves out a reminder whose day passed while it was paused', async () => {
+      const key = await flow(
+        'Pause 5',
+        series({}, [
+          { id: 's_at', kind: 'wait_until', key: 'custom_delivery_date', days: -1, hour: 9 },
+          written('s_one', 'Tomorrow'),
+          { id: 's_after', kind: 'wait_until', key: 'custom_delivery_date', days: 3, hour: 9 },
+          written('s_two', 'How is it going?'),
+        ]),
+      );
+      const lead = await insertLead();
+      await details(lead, { custom_delivery_date: siteDay(3).day });
+      await pick(lead, key);
+      await hold(key, true);
+      await tick(siteDay(4).at);
+      await hold(key, false);
+      await tick(siteDay(4).at + 60_000);
+      await tick(siteDay(6).at + 60_000);
+      expect(await subjects(lead)).toEqual(['How is it going?']);
+    });
+
+    it('is not a backlog and needs no attention', async () => {
+      const key = await flow('Pause 6', series());
+      const lead = await insertLead();
+      await pick(lead, key);
+      await hold(key, true);
+      await admin`
+        update app.automation_waits set resume_at = now() - interval '2 days'
+        where workspace_id = ${SITE} and lead_id = ${lead} and status = 'pending'
+      `;
+      const list = await flows().list(scope(), { archived: false });
+      expect(list.needsAttention.has(parse(key))).toBe(false);
+      const shown = await campaigns.leads(scope(), parse(key), {}, { includeLeadNames: false });
+      expect(shown?.leads[0]).toMatchObject({ status: 'active', paused: true, nextAt: null });
+      await hold(key, false);
+      const after = await flows().list(scope(), { archived: false });
+      expect(after.needsAttention.get(parse(key))).toMatchObject({ code: 'work_overdue' });
+    });
+
+    it('paused while a tick holds a lead: that lead is left as it is', async () => {
+      const key = await flow('Pause 7', series());
+      const lead = await insertLead();
+      await pick(lead, key);
+      let paused: Promise<unknown> | undefined;
+      const at = Date.now() + 2 * DAY + 60_000;
+      const during = (hooks: AutomationTickDependencies['hooks']) =>
+        runAutomationTick(
+          { database, environment, now: () => new Date(at), ...(hooks ? { hooks } : {}) },
+          { authorizedWorkspaceIds: [SITE], actorId: RUNNER },
+        );
+      await during({
+        afterClaim: async () => {
+          paused ??= hold(key, true);
+          await new Promise((done) => setTimeout(done, 150));
+        },
+      });
+      await paused;
+      expect(await subjects(lead)).toEqual(['First']);
+      expect((await place(lead))[0]).toMatchObject({ status: 'active' });
+      await hold(key, false);
+      await during(undefined);
+      expect(await subjects(lead)).toEqual(['First', 'Second']);
+    });
+
+    it('stays paused when changes go live, and ends when it is turned off or archived', async () => {
+      const key = await flow('Pause 8', series());
+      const lead = await insertLead();
+      await pick(lead, key);
+      await hold(key, true);
+      expect((await publish(key, series({}, [written('s_one', 'New first')]))).status).toBe('ok');
+      expect(await live(key)).toEqual({ enabled: true, paused: true });
+      await turn(key, false);
+      expect(await live(key)).toEqual({ enabled: false, paused: false });
+      expect((await place(lead))[0]).toMatchObject({ reason: 'flow_switched_off' });
+      await turn(key, true);
+      await hold(key, true);
+      expect((await flows().archive(scope(), parse(key))).status).toBe('ok');
+      expect(await live(key)).toEqual({ enabled: false, paused: false });
+    });
+
+    it('is only for a campaign that is on, on this site', async () => {
+      const off = await flow('Pause 9', series());
+      await turn(off, false);
+      expect((await hold(off, true)).status).toBe('revision_conflict');
+      const plain = await flow('Pause 10', {
+        schemaVersion: 1,
+        trigger: { kind: 'customer_replied', leadTypes: ['internet'], when: onlyIn('lost') },
+        steps: [written('s_one', 'Thanks')],
+      });
+      expect((await hold(plain, true)).status).toBe('revision_conflict');
+      const elsewhere = { ...scope(), workspaceId: randomUUID() };
+      expect((await flows().setPaused(elsewhere, parse(plain), true)).status).toBe('not_found');
+      await turn(plain, false);
+    });
+  });
+
   describe('errors, retries and duplicates', () => {
     const tickWith = (at: number, extra: Partial<AutomationTickDependencies> = {}) =>
       runAutomationTick(
@@ -845,33 +1182,76 @@ databaseTest('automation edge cases', () => {
       await tickWith(at + 6 * 60_000);
       expect(await subjects(lead)).toEqual(['First', 'Second']);
     });
-    it.fails(
-      'five failures in a row: given up after about 75 minutes, and someone is told',
-      async () => {
-        const key = await flow('C4', series());
-        const lead = await insertLead();
-        await pick(lead, key);
-        let at = Date.now() + 2 * DAY + 60_000;
-        const alerts: string[] = [];
-        for (let i = 0; i < 6; i += 1) {
-          await tickWith(at, {
-            hooks: { insideResume: () => Promise.reject(new Error('boom')) },
-            alerts: { send: async (a) => void alerts.push(a.kind) },
-            alertState: { backlog: new Set(), unscheduled: new Set() },
-          });
-          at += 60 * 60_000;
-        }
-        expect((await place(lead))[0]).toMatchObject({
-          status: 'stopped',
-          reason: 'resume_failed',
+    /** The mails to the team that say a flow stopped for a lead. */
+    const failureMails = async (key: string) => {
+      const rows = await admin<{ payload: Record<string, unknown> }[]>`
+        select payload from app.outbox_jobs
+        where workspace_id = ${SITE} and job_type = 'staff_notification_email'
+          and payload ->> 'flowKey' = ${key} and payload ? 'failure'
+        order by created_at, id
+      `;
+      return rows.map((row) => row.payload);
+    };
+    const giveUp = async (from: number) => {
+      let at = from;
+      for (let i = 0; i < 6; i += 1) {
+        await tickWith(at, {
+          hooks: { insideResume: () => Promise.reject(new Error('boom')) },
         });
-        const list = await flows().list(scope(), { archived: false });
-        expect([
-          ...alerts.filter((a) => a !== 'automation_site_unscheduled'),
-          ...(list.needsAttention.has(parse(key)) ? ['attention'] : []),
-        ]).not.toEqual([]);
-      },
-    );
+        at += 60 * 60_000;
+      }
+    };
+    it('five failures in a row: given up after about 75 minutes, and the owner is told', async () => {
+      const key = await flow('C4', series());
+      const lead = await insertLead();
+      await pick(lead, key);
+      const at = Date.now() + 2 * DAY + 60_000;
+      for (let i = 0; i < 4; i += 1) {
+        await tickWith(at + i * 60 * 60_000, {
+          hooks: { insideResume: () => Promise.reject(new Error('boom')) },
+        });
+      }
+      // Still trying: nobody is bothered yet.
+      expect(await failureMails(key)).toEqual([]);
+      await giveUp(at + 4 * 60 * 60_000);
+      expect((await place(lead))[0]).toMatchObject({ status: 'stopped', reason: 'resume_failed' });
+      const told = await failureMails(key);
+      expect(told).toHaveLength(1);
+      expect(told[0]).toMatchObject({
+        actorId: STAFF,
+        leadId: lead,
+        failure: 'resume_failed',
+        leadPath: `/w/automation-edges-8802/leads/${lead}`,
+      });
+      // No customer detail travels in the job.
+      expect(JSON.stringify(told[0])).not.toMatch(/Nadia|example\.test/);
+    });
+    it('a fault that hits many leads on one day is one mail for each owner', async () => {
+      const key = await flow('C4b', series());
+      const many = [await insertLead(), await insertLead(), await insertLead()];
+      for (const lead of many) await pick(lead, key);
+      await giveUp(siteDay(3, 9).at);
+      for (const lead of many) {
+        expect((await place(lead))[0]).toMatchObject({ reason: 'resume_failed' });
+      }
+      expect(await failureMails(key)).toHaveLength(1);
+    });
+    it('only active owners with a sign-in address are told', async () => {
+      const key = await flow('C4c', series());
+      const lead = await insertLead();
+      await pick(lead, key);
+      await admin`update app.memberships set notification_email = null
+        where workspace_id = ${SITE} and user_id = ${STAFF}`;
+      try {
+        await giveUp(Date.now() + 2 * DAY + 60_000);
+      } finally {
+        await admin`update app.memberships set notification_email = 'owner@staff.example'
+          where workspace_id = ${SITE} and user_id = ${STAFF}`;
+      }
+      // The failure is recorded all the same.
+      expect((await place(lead))[0]).toMatchObject({ reason: 'resume_failed' });
+      expect(await failureMails(key)).toEqual([]);
+    });
     it('after ten days down, a lead gets one email, not all of them at once', async () => {
       const key = await flow('C6', series());
       const lead = await insertLead();
@@ -1039,6 +1419,17 @@ databaseTest('automation edge cases', () => {
       expect(await sends(lead)).toBe(0);
       await tick(Date.now() + 9 * DAY);
       expect((await subjects(lead)).length).toBeLessThanOrEqual(2);
+    });
+    it('a mail that cannot be made stops the campaign, and the owner is told', async () => {
+      const key = await flow('C15b', series({}, [written('s_one', 'Hello {first name}')]));
+      const lead = await insertLead();
+      await admin`update app.leads set full_name=${'N'.repeat(400)} where id=${lead}`;
+      await pick(lead, key);
+      const [run] = await admin<{ status: string }[]>`
+        select status from app.automation_runs where workspace_id = ${SITE} and lead_id = ${lead}
+      `;
+      expect(run?.status).toBe('failed');
+      expect(await failureMails(key)).toMatchObject([{ leadId: lead, failure: 'step_failed' }]);
     });
     it.fails('one mail that cannot be made: the other emails still go out', async () => {
       const key = await flow(
@@ -1289,6 +1680,7 @@ databaseTest('automation edge cases', () => {
         now: () => new Date(now),
         handlers: createJobHandlerRegistry({
           email,
+          now: () => new Date(now),
           eligibility: mailStore,
           analytics: { capture: async () => ({ status: 'delivered', providerId: 'a' }) },
         }),
@@ -1323,7 +1715,7 @@ databaseTest('automation edge cases', () => {
       expect(await state(lead)).toMatchObject([{ status: 'completed' }]);
       expect(new Set(calls).size).toBe(1);
     });
-    it.fails('provider down (503) for a moment: the email still goes out', async () => {
+    it('provider down (503) for a moment: the email still goes out', async () => {
       await clean();
       const key = await flow('P2', series({}, [written('s_one', 'Only')]));
       const lead = await insertLead();
@@ -1334,7 +1726,7 @@ databaseTest('automation edge cases', () => {
       await r.run();
       expect(await state(lead)).toMatchObject([{ status: 'completed' }]);
     });
-    it.fails('no connection to the provider: the email still goes out', async () => {
+    it('no connection to the provider: the email still goes out', async () => {
       await clean();
       const key = await flow('P3', series({}, [written('s_one', 'Only')]));
       const lead = await insertLead();
@@ -1344,6 +1736,66 @@ databaseTest('automation edge cases', () => {
       await r.run();
       await r.run();
       expect(await state(lead)).toMatchObject([{ status: 'completed' }]);
+    });
+    it('the answer is lost after the provider took it: the customer gets one email', async () => {
+      await clean();
+      const key = await flow('P6', series({}, [written('s_one', 'Only')]));
+      const lead = await insertLead();
+      await pick(lead, key);
+      // A provider that remembers its keys, as Resend does for 24 hours.
+      const taken = new Map<string, string>();
+      const calls: string[] = [];
+      const take = () => {
+        const id = taken.get(calls.at(-1)!) ?? `re_${randomUUID()}`;
+        taken.set(calls.at(-1)!, id);
+        return new Response(JSON.stringify({ id }), { status: 200 });
+      };
+      const r = await runnerWith(
+        [
+          () => {
+            take();
+            return Promise.reject(new DOMException('timed out', 'TimeoutError'));
+          },
+          () => new Response('{"name":"concurrent_idempotent_requests"}', { status: 409 }),
+          take,
+        ],
+        calls,
+      );
+      await r.run();
+      expect(await state(lead)).toMatchObject([
+        { status: 'pending', code: 'provider_unavailable' },
+      ]);
+      await r.run();
+      await r.run();
+      expect(await state(lead)).toMatchObject([{ status: 'completed', code: null }]);
+      expect(calls).toHaveLength(3);
+      expect(taken.size).toBe(1);
+    });
+    it('a customer who replies during the outage gets nothing afterwards', async () => {
+      await clean();
+      const key = await flow('P7', series({}, [written('s_one', 'Only')]));
+      const lead = await insertLead();
+      await pick(lead, key);
+      const calls: string[] = [];
+      const r = await runnerWith([() => new Response('', { status: 503 })], calls);
+      await r.run();
+      await reply(lead);
+      await r.run();
+      expect(calls).toHaveLength(1);
+      expect(await state(lead)).toMatchObject([{ status: 'completed' }]);
+    });
+    it('an outage that lasts for hours: it stops trying and waits for staff', async () => {
+      await clean();
+      const key = await flow('P8', series({}, [written('s_one', 'Only')]));
+      const lead = await insertLead();
+      await pick(lead, key);
+      const calls: string[] = [];
+      const down = Array.from({ length: 30 }, () => () => new Response('', { status: 503 }));
+      const r = await runnerWith(down, calls);
+      for (let run = 0; run < 14; run += 1) await r.run();
+      expect(calls).toHaveLength(8);
+      expect(new Set(calls).size).toBe(1);
+      expect(await state(lead)).toMatchObject([{ status: 'uncertain', code: 'resend_http_503' }]);
     });
     it('one email refused as invalid (422): no retry, no second try at another customer', async () => {
       await clean();
@@ -1394,7 +1846,7 @@ databaseTest('automation edge cases', () => {
       await tick(Date.now() + 9 * DAY);
       expect(await subjects(lead)).toEqual(['First']);
     });
-    it.fails('a skipped-only run is not shown as completed', async () => {
+    it('a skipped-only run says that nothing was sent, and why', async () => {
       const key = await flow('E5', {
         schemaVersion: 1,
         trigger: {
@@ -1408,14 +1860,14 @@ databaseTest('automation edge cases', () => {
       });
       const lead = await insertLead('contacted');
       await update(lead, { stage: 'existing_shaw' });
-      const list = await flows().list(scope(), { archived: false });
       const history = await flows().listRuns(scope(), parse(key), { includeLeadNames: false });
       await turn(key, false);
       expect(await subjects(lead)).toEqual([]);
-      expect({
-        status: history!.runs[0]!.status,
-        attention: list.needsAttention.has(parse(key)),
-      }).not.toEqual({ status: 'completed', attention: false });
+      expect(runDidNothing(history!.runs[0]!)).toMatchObject({
+        stepId: 's_one',
+        outcome: 'skipped',
+        reason: 'missing_fill_in',
+      });
     });
     it('one broken flow does not stop another in the same change', async () => {
       const trigger = {
