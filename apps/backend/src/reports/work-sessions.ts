@@ -425,9 +425,14 @@ export class DailyWorkReportsStore {
       for (const [id, person] of roster) {
         const personRows = byPerson.get(id) ?? [];
         const sessions = personRows.filter((row) => row.day === date);
-        const member = teamMember(person, date, personRows.length > 0);
+        // Someone who has left the team, or became an owner, can no longer check out, so
+        // their open shift is not carried into today. It stays on its own date.
+        const earlier =
+          person.status === 'active' && !person.owner
+            ? personRows.find((row) => row.day < date && row.checkedOutAt === null)
+            : undefined;
+        const member = teamMember(person, date, sessions.length > 0 || earlier !== undefined);
         if (!member) continue;
-        const earlier = personRows.find((row) => row.day < date && row.checkedOutAt === null);
         const summaries = await Promise.all(
           sessions.map(async (row) =>
             row.checkedOutAt
