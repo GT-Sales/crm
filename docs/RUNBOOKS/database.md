@@ -112,8 +112,8 @@ checked against their files' hashes on 2026-11-19). **0048 is not applied**
 | 0077         | `plans.currency` may be CAD or USD; apply before the backend that uses it                                                                                       | 2026-12-26              |
 | 0078, 0079   | `campaign_leads` and `campaign_settings`, the new triggers and steps, their runtime privileges and FORCE RLS; before the backend that uses them                 | 2026-12-26              |
 | 0080         | `automations.paused_at`: a paused campaign; before the backend that uses it                                                                                     | 2026-12-28 (Singapore)  |
-| 0081         | `leads.tags` and the `tag_added` start; BEFORE the backend that uses it                                                                                         | not applied yet         |
-| 0082         | a lead once per campaign instead of in one campaign; only AFTER that backend is live                                                                            | not applied yet         |
+| 0081         | `leads.tags` and the `tag_added` start; BEFORE the backend that uses it                                                                                         | 2026-12-29 (Singapore)  |
+| 0082         | a lead once per campaign instead of in one campaign; only AFTER that backend is live                                                                            | 2026-12-30 (Singapore)  |
 
 "By 2026-11-19" means the migration was found applied when the whole
 database was checked that day. What each migration contains is its SQL file
