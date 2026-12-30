@@ -582,6 +582,20 @@
       "when": 1798514442606,
       "tag": "0082_campaign_leads_once_per_campaign",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1798637776968,
+      "tag": "0083_daily_work_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1798637838150,
+      "tag": "0084_daily_work_reports_runtime",
+      "breakpoints": true
     }
   ]
 }

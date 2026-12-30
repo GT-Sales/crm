@@ -188,6 +188,8 @@ export const wideReadInputSchemas = {
 /** Every action in words, for a member asking why something is refused (TM2). */
 const ACTION_WORDS: Readonly<Record<StaffAction, string>> = {
   'workspace.read': 'see this site in the CRM',
+  'daily_reports.own': 'check in and submit your daily work report',
+  'daily_reports.team': 'view the team’s daily work reports',
   'lead.manage': 'work leads: move stages, assign, edit, add notes and tasks, email customers',
   'lead.archive': 'archive and restore leads',
   'order.manage': 'review documents',
@@ -435,8 +437,8 @@ const dataSchemas = {
       individualPermissions: z
         .array(z.object({ name: z.string(), effect: z.string() }).strict())
         .max(20),
-      allowed: z.array(z.string()).max(20),
-      notAllowed: z.array(z.string()).max(20),
+      allowed: z.array(z.string()).max(Object.keys(ACTION_WORDS).length),
+      notAllowed: z.array(z.string()).max(Object.keys(ACTION_WORDS).length),
     })
     .strict(),
   listMembers: z

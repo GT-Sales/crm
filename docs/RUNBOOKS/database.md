@@ -545,3 +545,9 @@ To disable access, revoke each active grant using the same procedure with `false
 Apply the generated table migration and its runtime companion together, in order, after 0060 and 0061. Confirm the tracker entries and table owner. Verify FORCE RLS, backup reader SELECT and no direct app_runtime table privileges. The sole runtime interface is app.central_report_defaults(uuid, integer, integer, text). A missing function causes the settings endpoint to fail closed. Keep the previous admin deployed until the API and both migrations are ready.
 
 With an explicitly authorized staging operator, verify the initial 30-day window and all statuses on an empty table. Save 7 days and Submitted, confirm another central operator sees the new revision, and verify that a write using the old revision returns 409. Restore the previous values by saving a fresh revision. Check the actor and request UUID in app.central_report_settings against the central audit. For rollback, restore the previous admin and backend in order and keep the table, its revisions and the access controls intact. No site-level setting needs restoration.
+
+### Daily work reports (0083 and 0084)
+
+Apply the generated schema migration and runtime grants together through the usual migration process. These changes add the work sessions and private draft tables, plus reporting indexes on the lead timeline and audit history. Schedule the migration with capacity for those index builds.
+
+Verify both tables force RLS. Confirm an agent can write their own draft, an owner can read team session summaries without reading active drafts, and a submitted report cannot be updated by the runtime role. An older backend can run with the migrations applied. A newer backend returns a temporary unavailable response for daily-report endpoints while the schema or grants are absent.

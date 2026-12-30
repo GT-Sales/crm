@@ -1,6 +1,7 @@
 import {
   BriefcaseBusinessIcon,
   ChartNoAxesColumnIcon,
+  ClipboardListIcon,
   LayoutDashboardIcon,
   ListTodoIcon,
   MailIcon,
@@ -33,6 +34,7 @@ export const NAV_ITEMS = [
   { section: 'tasks', label: 'My tasks', icon: ListTodoIcon },
   { section: 'mail', label: 'Mail', icon: MailIcon },
   { section: 'hiring', label: 'Hiring', icon: BriefcaseBusinessIcon },
+  { section: 'reporting', label: 'Reporting', icon: ClipboardListIcon },
   { section: 'analytics', label: 'Analytics', icon: ChartNoAxesColumnIcon },
   { section: 'automations', label: 'Automations', icon: ZapIcon },
   { section: 'settings', label: 'Settings', icon: SettingsIcon },
@@ -49,7 +51,7 @@ export interface NavGroup<Item> {
 const MAIN_LAYOUT: readonly { id: string; label?: string; sections: readonly string[] }[] = [
   { id: 'home', sections: ['dashboard', 'chat'] },
   { id: 'work', label: 'Work', sections: ['leads', 'tasks', 'mail', 'hiring'] },
-  { id: 'insights', label: 'Insights', sections: ['analytics'] },
+  { id: 'insights', label: 'Insights', sections: ['analytics', 'reporting'] },
   { id: 'setup', label: 'Setup', sections: ['automations', 'settings'] },
 ];
 
@@ -100,6 +102,7 @@ export interface NavAccess {
   readonly hiring: boolean;
   /** The sales pages (leads, tasks, mail, analytics, automations, Ask AI). */
   readonly sales: boolean;
+  readonly reporting: boolean;
 }
 
 /** The menu access of a member with `roles` on the site `slug`. */
@@ -112,11 +115,14 @@ export function navAccess(
     askAi,
     hiring: showsHiring(slug, holdsHiringRole(roles)),
     sales: worksSales(roles),
+    reporting:
+      roles?.some((role) => role === 'owner' || role === 'manager' || role === 'leads') ?? false,
   };
 }
 
 /** Whether `section` is a page this member may open. Unknown sections are left to their page. */
 export function sectionAllowed(section: string, access: NavAccess): boolean {
+  if (section === 'reporting') return access.reporting;
   if (section === 'hiring') return access.hiring;
   if (section === 'chat') return access.sales && access.askAi;
   if (SALES_SECTIONS.includes(section)) return access.sales;

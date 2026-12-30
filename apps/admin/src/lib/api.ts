@@ -365,6 +365,11 @@ export async function getSourceReport(
   return client(accessToken).staff.sourceReport(workspaceId, query);
 }
 
+/** Daily work reports share the regular staff client and its session handling. */
+export function dailyReportsClient(accessToken: string) {
+  return client(accessToken, { quiet: true }).staff;
+}
+
 /** Ask AI: whether the assistant is available for this site and caller, and its limits. */
 export async function getAiCapabilities(
   accessToken: string,

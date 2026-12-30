@@ -652,6 +652,11 @@ export const leadActivities = appSchema
         'lead_activities_body_check',
         sql`${table.body} is null or char_length(${table.body}) between 1 and 4000`,
       ),
+      index('lead_activities_workspace_actor_created_idx').on(
+        table.workspaceId,
+        table.actorId,
+        table.createdAt,
+      ),
       index('lead_activities_workspace_lead_created_idx').on(
         table.workspaceId,
         table.leadId,
@@ -945,6 +950,11 @@ export const auditEvents = appSchema
     },
     (table) => [
       unique('audit_events_workspace_id_id_unique').on(table.workspaceId, table.id),
+      index('audit_events_daily_report_idx')
+        .on(table.workspaceId, table.actorId, table.createdAt)
+        .where(
+          sql`${table.actorLabel} = 'staff actor' and ${table.action} in ('lead.created', 'lead.task_created', 'lead.task_updated')`,
+        ),
       index('audit_events_workspace_id_created_at_idx').on(table.workspaceId, table.createdAt),
       index('audit_events_workspace_id_entity_idx').on(
         table.workspaceId,
@@ -954,6 +964,133 @@ export const auditEvents = appSchema
       index('audit_events_workspace_id_request_id_idx').on(table.workspaceId, table.requestId),
       tenantPolicy('audit_events_tenant_policy', table.workspaceId),
       backupReadPolicy('audit_events'),
+    ],
+  )
+  .enableRLS();
+
+/** Check-in/checkout history, with employee-authored notes published at checkout. */
+export const staffWorkSessions = appSchema
+  .table(
+    'staff_work_sessions',
+    {
+      id: uuid('id').defaultRandom().primaryKey(),
+      workspaceId: uuid('workspace_id').notNull(),
+      actorId: uuid('actor_id').notNull(),
+      day: date('day').notNull(),
+      checkedInAt: timestamp('checked_in_at', {
+        withTimezone: true,
+        mode: 'date',
+        precision: 3,
+      }).notNull(),
+      checkedOutAt: timestamp('checked_out_at', { withTimezone: true, mode: 'date', precision: 3 }),
+      challenges: text('challenges'),
+      nextSteps: text('next_steps'),
+      summary: jsonb('summary'),
+      activity: jsonb('activity'),
+    },
+    (table) => {
+      const actor = sql`nullif((select current_setting('app.actor_id', true)), '')::uuid`;
+      const inWorkspace = sql`${table.workspaceId} = nullif((select current_setting('app.workspace_id', true)), '')::uuid`;
+      const self = sql`${inWorkspace} and ${table.actorId} = ${actor}`;
+      return [
+        unique('staff_work_sessions_workspace_id_actor_unique').on(
+          table.workspaceId,
+          table.id,
+          table.actorId,
+        ),
+        foreignKey({
+          name: 'staff_work_sessions_workspace_actor_fk',
+          columns: [table.workspaceId, table.actorId],
+          foreignColumns: [memberships.workspaceId, memberships.userId],
+        }).onDelete('cascade'),
+        uniqueIndex('staff_work_sessions_one_open_idx')
+          .on(table.workspaceId, table.actorId)
+          .where(sql`${table.checkedOutAt} is null`),
+        index('staff_work_sessions_workspace_day_idx').on(
+          table.workspaceId,
+          table.day,
+          table.actorId,
+        ),
+        index('staff_work_sessions_workspace_actor_day_idx').on(
+          table.workspaceId,
+          table.actorId,
+          table.day,
+        ),
+        check(
+          'staff_work_sessions_day_check',
+          sql`${table.day} = (${table.checkedInAt} at time zone 'America/Toronto')::date`,
+        ),
+        check(
+          'staff_work_sessions_checkout_check',
+          sql`
+          (${table.checkedOutAt} is null and ${table.challenges} is null and ${table.nextSteps} is null
+            and ${table.summary} is null and ${table.activity} is null)
+          or (${table.checkedOutAt} is not null and ${table.checkedOutAt} >= ${table.checkedInAt}
+            and ${table.challenges} is not null and char_length(${table.challenges}) <= 2000
+            and ${table.nextSteps} is not null and char_length(${table.nextSteps}) <= 2000
+            and ${table.summary} is not null and jsonb_typeof(${table.summary}) = 'object'
+            and ${table.activity} is not null and jsonb_typeof(${table.activity}) = 'array')`,
+        ),
+        pgPolicy('staff_work_sessions_read', {
+          for: 'select',
+          to: appRuntimeRole,
+          using: sql`${inWorkspace} and (${table.actorId} = ${actor} or exists (
+            select 1 from app.memberships m
+            join app.membership_roles mr on mr.workspace_id = m.workspace_id and mr.membership_id = m.id
+            join app.roles r on r.workspace_id = mr.workspace_id and r.id = mr.role_id
+            where m.workspace_id = ${table.workspaceId} and m.user_id = ${actor}
+              and m.membership_type = 'staff' and m.status = 'active' and r.name = 'owner'
+          ))`,
+        }),
+        pgPolicy('staff_work_sessions_insert', {
+          for: 'insert',
+          to: appRuntimeRole,
+          withCheck: sql`${self} and ${table.checkedOutAt} is null`,
+        }),
+        pgPolicy('staff_work_sessions_checkout', {
+          for: 'update',
+          to: appRuntimeRole,
+          using: sql`${self} and ${table.checkedOutAt} is null`,
+          withCheck: sql`${self} and ${table.checkedOutAt} is not null`,
+        }),
+        backupReadPolicy('staff_work_sessions'),
+      ];
+    },
+  )
+  .enableRLS();
+
+/** Draft text is visible to the author and is removed when the report is submitted. */
+export const staffWorkReportDrafts = appSchema
+  .table(
+    'staff_work_report_drafts',
+    {
+      id: uuid('id').defaultRandom().primaryKey(),
+      workspaceId: uuid('workspace_id').notNull(),
+      sessionId: uuid('session_id').notNull(),
+      actorId: uuid('actor_id').notNull(),
+      challenges: text('challenges').notNull(),
+      nextSteps: text('next_steps').notNull(),
+    },
+    (table) => [
+      unique('staff_work_report_drafts_workspace_session_unique').on(
+        table.workspaceId,
+        table.sessionId,
+      ),
+      foreignKey({
+        name: 'staff_work_report_drafts_workspace_session_actor_fk',
+        columns: [table.workspaceId, table.sessionId, table.actorId],
+        foreignColumns: [
+          staffWorkSessions.workspaceId,
+          staffWorkSessions.id,
+          staffWorkSessions.actorId,
+        ],
+      }).onDelete('cascade'),
+      check(
+        'staff_work_report_drafts_note_length_check',
+        sql`char_length(${table.challenges}) <= 2000 and char_length(${table.nextSteps}) <= 2000`,
+      ),
+      ownerPolicy('staff_work_report_drafts_actor_policy', table.workspaceId, table.actorId),
+      backupReadPolicy('staff_work_report_drafts'),
     ],
   )
   .enableRLS();
@@ -3622,6 +3759,8 @@ export const schema = {
   auditEvents,
   centralReportSettings,
   staffSignIns,
+  staffWorkSessions,
+  staffWorkReportDrafts,
   staffPhotos,
   centralAdminGrants,
   centralAdminAuditEvents,

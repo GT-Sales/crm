@@ -232,6 +232,11 @@ const KNOWN: Record<string, string | ((action: string) => string)> = {
     'Attaching files is switched off on this site right now. Send your question without the file.',
   ai_models_unavailable: AI_MODELS_UNAVAILABLE.unknown,
 
+  // Daily work reports
+  work_session_not_found: 'This work report is unavailable. Refresh Reporting and try again.',
+  work_session_closed:
+    'This work session has already been checked out. Refresh Reporting to see it.',
+  daily_reports_unavailable: 'Reporting is temporarily unavailable. Try again later.',
   // Tracking
   tracking_expired: 'The tracking session expired. Start again.',
 };
