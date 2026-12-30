@@ -95,6 +95,21 @@ describe('the staff notification mail', () => {
     ]);
   });
 
+  it('says that a flow stopped for a lead, and why', async () => {
+    const email = new FakeEmailAdapter();
+    await createStaffNotificationHandler({
+      email,
+      eligibility: eligible,
+      environment,
+      members: members({ active: true, notificationEmail: 'sam@staff.example' }),
+    })(job({ ...payload(''), failure: 'resume_failed' }));
+    const rendered = email.deliveries[0]?.rendered;
+    expect(rendered?.subject).toBe('GetCanadaSim: Follow up new orders stopped for a lead');
+    const lines = rendered?.text.split('\n') ?? [];
+    expect(lines[0]).toContain(`https://crm.example/w/getcanadasim/leads/${LEAD}`);
+    expect(lines[1]).toBe('Why: it could not carry on after the wait, after five tries.');
+  });
+
   it('escapes the note in the HTML and leaves a missing note out', async () => {
     const email = new FakeEmailAdapter();
     const handler = createStaffNotificationHandler({
@@ -128,7 +143,7 @@ describe('the staff notification mail', () => {
     ).rejects.toMatchObject({ code: 'resend_http_429', retryable: true });
     expect(
       await handler({ status: 'uncertain', errorCode: 'resend_http_500' })(job(payload(''))),
-    ).toEqual({ status: 'uncertain', errorCode: 'provider_uncertain' });
+    ).toEqual({ status: 'uncertain', errorCode: 'resend_http_500' });
   });
 
   it('skips a revoked member and a member without an address', async () => {

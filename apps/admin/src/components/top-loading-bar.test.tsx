@@ -101,6 +101,24 @@ it('starts on a click to another CRM page', () => {
   expect(bar().dataset.phase).toBe('loading');
 });
 
+it('stays hidden for a lead opened beside the list', () => {
+  render(
+    <>
+      <TopLoadingBar />
+      <a
+        href="/w/getcanadasim/leads?lead=1"
+        data-opens-in-place
+        onClick={(event) => event.preventDefault()}
+      >
+        Avery Example
+      </a>
+    </>,
+  );
+  act(() => screen.getByText('Avery Example').click());
+  act(() => vi.advanceTimersByTime(1_000));
+  expect(bar().dataset.phase).toBe('idle');
+});
+
 it('stays one bar when an answer starts the next request', () => {
   render(<TopLoadingBar />);
   let end = beginActivity();

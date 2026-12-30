@@ -28,21 +28,19 @@ const days = (id: string, amount: number): FlowDraftStep => ({
   for: { amount, unit: 'days' },
 });
 
-/** Starts when staff pick it, on a lead with the status it is for. */
-const picked = (leadTypes: LeadType[], stage: LeadStage | null): FlowDraftTrigger => ({
-  kind: 'campaign_picked',
+/** Starts when the lead gets this tag. */
+const tagged = (leadTypes: LeadType[], tag: string): FlowDraftTrigger => ({
+  kind: 'tag_added',
   leadTypes,
-  when: stage ? { match: 'all', items: [{ kind: 'stage', op: 'in', stages: [stage] }] } : null,
+  tag,
+  when: null,
 });
 
 /** Four emails over ten days, then a call task, for a customer nobody could reach. */
-export function noAnswerCampaign(input: {
-  leadTypes: LeadType[];
-  stage: LeadStage | null;
-}): FlowDraft {
+export function noAnswerCampaign(input: { leadTypes: LeadType[] }): FlowDraft {
   return {
     schemaVersion: 1,
-    trigger: picked(input.leadTypes, input.stage),
+    trigger: tagged(input.leadTypes, 'No answer'),
     campaign: DEFAULT_CAMPAIGN_RULES,
     steps: [
       email(
@@ -81,13 +79,10 @@ export function noAnswerCampaign(input: {
 }
 
 /** One email with an offer. */
-export function offerCampaign(input: {
-  leadTypes: LeadType[];
-  stage: LeadStage | null;
-}): FlowDraft {
+export function offerCampaign(input: { leadTypes: LeadType[] }): FlowDraft {
   return {
     schemaVersion: 1,
-    trigger: picked(input.leadTypes, input.stage),
+    trigger: tagged(input.leadTypes, 'Offer'),
     campaign: DEFAULT_CAMPAIGN_RULES,
     steps: [{ id: 's_offer', kind: 'write_email', subject: null, body: null }],
   };

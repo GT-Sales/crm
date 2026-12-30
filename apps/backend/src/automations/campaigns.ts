@@ -6,6 +6,7 @@ import {
   campaignSettingsSchema,
   dateMoment,
   DEFAULT_CAMPAIGN_SETTINGS,
+  hasLeadTag,
   isFilled,
   zonedClock,
   zonedInstant,
@@ -24,7 +25,7 @@ import type { AutomationLead } from './run.js';
 /**
  * Who is in a campaign (`app.campaign_leads`) and what ends it. The engine
  * runs a campaign like any flow; this keeps the lead's place in it, one
- * campaign at a time. Lock order everywhere: a due wait, the lead, then its
+ * campaign at a time but for those a tag starts, which run side by side. Lock order everywhere: a due wait, the lead, then its
  * campaign row; other rows a tick may hold are skipped, never waited on.
  */
 
@@ -41,10 +42,21 @@ export async function readCampaignSettings(
   return parsed.success ? parsed.data : DEFAULT_CAMPAIGN_SETTINGS;
 }
 
+/**
+ * For a row with an `automation_id`: its campaign is not paused. What is due in
+ * a paused one stays as it is until it goes on, so it is no backlog either.
+ */
+export const notPaused = (workspaceId: string) => sql`automation_id not in (
+  select p.id from app.automations p
+  where p.workspace_id = ${workspaceId} and p.paused_at is not null
+)`;
+
 /** The lead's row in the run's campaign, and nothing else, becomes this run's. */
 export interface CampaignJoin {
   source: CampaignSource;
   addedBy: string;
+  /** Started by a tag: the lead may be in other campaigns at the same time. */
+  alongside?: boolean;
   /** A lead a group add scheduled: its row, waiting for this start. */
   scheduledId?: string;
 }
@@ -96,12 +108,21 @@ export async function joinCampaign(
       and c.status = 'active' and r.workspace_id = c.workspace_id and r.id = c.run_id
       and r.status in ('cancelled', 'failed', 'skipped')
   `);
+  if (!input.join.alongside) {
+    const other = await tx.execute(sql`
+      select 1 from app.campaign_leads
+      where workspace_id = ${workspaceId} and lead_id = ${input.leadId}
+        and status in ('scheduled', 'active')
+      limit 1
+    `);
+    if (other.length > 0) return 'in_other_campaign';
+  }
   const joined = await tx.execute(sql`
     insert into app.campaign_leads
       (workspace_id, automation_id, lead_id, run_id, status, source, starts_at, added_by)
     values (${workspaceId}, ${input.automationId}, ${input.leadId}, ${input.runId}, 'active',
       ${input.join.source}, ${at}::timestamptz, ${input.join.addedBy})
-    on conflict (workspace_id, lead_id) where status in ('scheduled', 'active') do nothing
+    on conflict do nothing
     returning id
   `);
   return joined.length > 0 ? undefined : 'in_other_campaign';
@@ -112,8 +133,12 @@ export type CampaignStop =
   | { kind: 'replied' }
   /** The lead moved; a move the campaign's own run made never ends it. */
   | { kind: 'stage'; stage: string; byRunId: string | null }
+  /** Tags came off: the campaigns those tags started are over. */
+  | { kind: 'tag_removed'; tags: readonly string[]; byRunId: string | null }
   | {
       kind: 'always';
+      /** Only this campaign; every one of the lead's without it. */
+      key?: string;
       reason: Extract<
         AutomationReason,
         'unsubscribed' | 'removed_by_staff' | 'switched_campaign' | 'lead_archived'
@@ -124,8 +149,16 @@ function endedBy(
   stop: CampaignStop,
   rules: CampaignRules,
   runId: string | null,
+  startTag: string | null,
 ): { status: 'finished' | 'stopped'; reason: AutomationReason } | undefined {
   if (stop.kind === 'always') return { status: 'stopped', reason: stop.reason };
+  if (stop.kind === 'tag_removed') {
+    // A campaign may take its own tag off and go on.
+    if (stop.byRunId !== null && stop.byRunId === runId) return undefined;
+    return startTag !== null && hasLeadTag(stop.tags, startTag)
+      ? { status: 'stopped', reason: 'removed_by_staff' }
+      : undefined;
+  }
   if (stop.kind === 'replied') {
     return rules.stopOnReply ? { status: 'stopped', reason: 'customer_replied' } : undefined;
   }
@@ -157,8 +190,14 @@ export async function stopLeadCampaign(
           where s.workspace_id = c.workspace_id and s.run_id = c.run_id
             and j.job_type = 'lead_customer_email' and j.status in ('pending', 'processing')
         )`;
-  const rows = await tx.execute<{ id: string; runId: string | null; rules: unknown }>(sql`
-    select c.id, c.run_id as "runId", v.definition -> 'campaign' as rules
+  const rows = await tx.execute<{
+    id: string;
+    runId: string | null;
+    rules: unknown;
+    startTag: string | null;
+  }>(sql`
+    select c.id, c.run_id as "runId", v.definition -> 'campaign' as rules,
+      case when r.trigger_kind = 'tag_added' then v.definition #>> '{trigger,tag}' end as "startTag"
     from app.campaign_leads c
     join app.automations a on a.workspace_id = c.workspace_id and a.id = c.automation_id
     left join app.automation_runs r on r.workspace_id = c.workspace_id and r.id = c.run_id
@@ -166,6 +205,7 @@ export async function stopLeadCampaign(
       on v.workspace_id = c.workspace_id and v.id = coalesce(r.version_id, a.active_version_id)
     where c.workspace_id = ${workspaceId} and c.lead_id = ${leadId}
       and (c.status in ('scheduled', 'active') or (${unsent}))
+      ${stop.kind === 'always' && stop.key ? sql`and a.key = ${stop.key}` : sql``}
     order by c.id
     for update of c
   `);
@@ -179,6 +219,7 @@ export async function stopLeadCampaign(
         ? rules.data
         : { stopOnReply: true, stopOnStatusChange: true, goalStages: [], allowAgain: false },
       row.runId,
+      row.startTag,
     );
     if (!end) continue;
     await tx.execute(sql`
@@ -465,7 +506,7 @@ export async function spaceOutGroups(
     select distinct automation_id as "automationId", created_at::text as "createdAt"
     from app.campaign_leads
     where workspace_id = ${workspaceId} and status = 'scheduled'
-      and starts_at <= ${now.toISOString()}::timestamptz
+      and starts_at <= ${now.toISOString()}::timestamptz and ${notPaused(workspaceId)}
   `);
   if (adds.length === 0) return;
   const settings = await readCampaignSettings(tx, workspaceId);

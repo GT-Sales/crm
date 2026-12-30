@@ -29,6 +29,7 @@ import {
   type CampaignLeadsQuery,
   type CampaignRefusal,
   type CampaignSettings,
+  type LeadTagSummary,
   type CampaignSummary,
   type FlowDraft,
   type FlowDraftStep,
@@ -41,6 +42,7 @@ import {
 } from '../email/senders.js';
 import type { Scope, WriteScope } from '../tenant-scope.js';
 import { nextSendingMoment, readCampaignSettings, stopLeadCampaign } from './campaigns.js';
+import { readLeadTags } from '../leads/lead-tags.js';
 import { pickCampaign, runQueuedStarts } from './engine.js';
 import { flowOutline, selectFlowsOf, type StoredFlow } from './flow-store.js';
 
@@ -64,9 +66,13 @@ export interface CampaignStore {
     ctx: WriteScope,
     leadId: string,
     key: AutomationKey | null,
+    /** With no key: the one campaign the lead leaves, instead of all of them. */
+    from?: AutomationKey,
   ): Promise<
     { status: 'ok' } | { status: 'not_found' } | { status: 'refused'; why: CampaignRefusal }
   >;
+  /** The tags in use on the site. */
+  tags(ctx: Scope): Promise<LeadTagSummary[]>;
   addMany(
     ctx: WriteScope,
     key: AutomationKey,
@@ -78,7 +84,7 @@ export interface CampaignStore {
   >;
   saveSettings(ctx: WriteScope, settings: CampaignSettings): Promise<CampaignSettings>;
 }
-export type LeadCampaign = Pick<LeadCampaignResponse, 'current' | 'past' | 'choices'>;
+export type LeadCampaign = Pick<LeadCampaignResponse, 'current' | 'running' | 'past' | 'choices'>;
 
 const campaignOutline = (flow: StoredFlow): FlowDraft | null => {
   const outline = flowOutline(flow);
@@ -114,6 +120,7 @@ type LeadRow = {
   createdAt: string;
   endedAt: string | null;
   resumeAt: string | null;
+  paused: boolean;
 };
 
 const iso = (value: string) => new Date(value).toISOString();
@@ -135,7 +142,8 @@ function toCampaignLead(row: LeadRow, includeLeadNames: boolean): CampaignLead {
     reason: reason.success ? reason.data : null,
     emailsSent: row.emailsSent,
     runStatus: AUTOMATION_RUN_STATUSES.find((entry) => entry === row.runStatus) ?? null,
-    nextAt: next ? iso(next) : null,
+    nextAt: next && !row.paused ? iso(next) : null,
+    paused: row.paused,
     startedAt: iso(row.startsAt),
     endedAt: row.endedAt ? iso(row.endedAt) : null,
   };
@@ -146,7 +154,7 @@ const placeColumns = sql`
   l.full_name as "leadName", l.stage as "leadStage", l.lead_type as "leadType", c.status,
   c.source, c.reason, c.emails_sent as "emailsSent", r.status as "runStatus",
   c.starts_at as "startsAt", c.created_at as "createdAt", c.ended_at as "endedAt",
-  w.resume_at as "resumeAt"
+  w.resume_at as "resumeAt", a.paused_at is not null as paused
   from app.campaign_leads c
   join app.automations a on a.workspace_id = c.workspace_id and a.id = c.automation_id
   join app.leads l on l.workspace_id = c.workspace_id and l.id = c.lead_id
@@ -178,7 +186,9 @@ export class DatabaseCampaignStore implements CampaignStore {
         scheduled: number;
         active: number;
         finished: number;
+        finishedNoEmail: number;
         stopped: number;
+        switchedOff: number;
         replied: number;
         emailsSent: number;
       }>(sql`
@@ -186,7 +196,11 @@ export class DatabaseCampaignStore implements CampaignStore {
           count(*) filter (where status = 'scheduled')::int as scheduled,
           count(*) filter (where status = 'active')::int as active,
           count(*) filter (where status = 'finished')::int as finished,
+          count(*) filter (where status = 'finished' and emails_sent = 0)::int
+            as "finishedNoEmail",
           count(*) filter (where status = 'stopped')::int as stopped,
+          count(*) filter (where status = 'stopped' and reason = 'flow_switched_off')::int
+            as "switchedOff",
           count(*) filter (where reason = 'customer_replied')::int as replied,
           coalesce(sum(emails_sent), 0)::int as "emailsSent"
         from app.campaign_leads where workspace_id = ${ctx.workspaceId}
@@ -203,6 +217,7 @@ export class DatabaseCampaignStore implements CampaignStore {
           name: flow.name,
           description: flow.description,
           enabled: flow.enabled,
+          paused: flow.paused,
           activeVersion: flow.activeVersion?.version ?? null,
           hasDraft: flow.draft !== null,
           leadTypes: [...(types ?? [])],
@@ -214,7 +229,9 @@ export class DatabaseCampaignStore implements CampaignStore {
             scheduled: 0,
             active: 0,
             finished: 0,
+            finishedNoEmail: 0,
             stopped: 0,
+            switchedOff: 0,
             replied: 0,
             emailsSent: 0,
           },
@@ -287,13 +304,18 @@ export class DatabaseCampaignStore implements CampaignStore {
           });
       return {
         current: places.find(isOpen) ?? null,
+        running: places.filter(isOpen),
         past: places.filter((place) => !isOpen(place)).slice(0, 20),
         choices: choices.map((flow) => ({ key: flow.key, name: flow.name })),
       };
     });
   }
 
-  async pick(ctx: WriteScope, leadId: string, key: AutomationKey | null) {
+  tags(ctx: Scope) {
+    return this.database.withTenantTx(ctx, (tx) => readLeadTags(tx, ctx.workspaceId));
+  }
+
+  async pick(ctx: WriteScope, leadId: string, key: AutomationKey | null, from?: AutomationKey) {
     const queued: string[] = [];
     const context = {
       workspaceId: ctx.workspaceId,
@@ -312,6 +334,7 @@ export class DatabaseCampaignStore implements CampaignStore {
         await stopLeadCampaign(tx, ctx.workspaceId, leadId, {
           kind: 'always',
           reason: 'removed_by_staff',
+          ...(from ? { key: from } : {}),
         });
       } else {
         const { refused } = await pickCampaign(
@@ -325,7 +348,7 @@ export class DatabaseCampaignStore implements CampaignStore {
         action: key === null ? 'campaign.lead_removed' : 'campaign.lead_added',
         entity: 'lead',
         entityId: leadId,
-        after: { campaign: key },
+        after: { campaign: key, ...(from ? { from } : {}) },
       });
       return { status: 'ok' as const };
     });
@@ -439,7 +462,12 @@ export class DatabaseCampaignStore implements CampaignStore {
               group.map((id) => sql`${id}::uuid`),
               sql`, `,
             )})
-          on conflict (workspace_id, lead_id) where status in ('scheduled', 'active') do nothing
+            and not exists (
+              select 1 from app.campaign_leads c
+              where c.workspace_id = leads.workspace_id and c.lead_id = leads.id
+                and c.status in ('scheduled', 'active')
+            )
+          on conflict do nothing
           returning id
         `);
         added += placed.length;

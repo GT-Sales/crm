@@ -195,7 +195,7 @@ export function createOutboxJobHandlers(
             if (!providerAccount) {
               throw new JobHandlerError('email_account_not_configured', false);
             }
-            await eligibility.prepareDelivery({ ...input, provider, providerAccount });
+            return eligibility.prepareDelivery({ ...input, provider, providerAccount });
           },
           recordResult: (input) => eligibility.recordDeliveryResult(input),
         }

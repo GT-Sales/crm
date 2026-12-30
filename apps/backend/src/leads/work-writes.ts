@@ -7,10 +7,12 @@ import {
   type TenantTransaction,
 } from '@gt-sales/db';
 import {
+  LEAD_TAGS_MAX,
   ORDER_PROPERTY_KEYS,
   ORDER_STORAGE_KEYS,
   applyCustomValueEdits,
   applyLeadFormEdit,
+  editLeadTags,
   freezePlan,
   isActiveTaskStatus,
   isLeadStage,
@@ -83,6 +85,7 @@ export interface LockedLead {
   payload: unknown;
   customValues: unknown;
   orderDetails: unknown;
+  tags: string[];
 }
 
 const isStoredObject = (value: unknown): value is Record<string, unknown> =>
@@ -119,7 +122,8 @@ export async function lockLead(
       l.deleted_at is not null as trashed,
       l.payload,
       l.custom_values as "customValues",
-      l.order_details as "orderDetails"
+      l.order_details as "orderDetails",
+      l.tags
     from app.leads l
     where l.workspace_id = ${workspaceId}
       and l.id = ${leadId}
@@ -724,6 +728,23 @@ export async function applyLeadUpdate(
     entries.push({ kind: 'edit', data: { fields: changedFields } });
     after['changedFields'] = changedFields;
   }
+  const tagEdit = editLeadTags(lead.tags, { add: input.addTags, remove: input.removeTags });
+  if (tagEdit.added.length > 0 || tagEdit.removed.length > 0) {
+    if (tagEdit.added.length > 0 && tagEdit.tags.length > LEAD_TAGS_MAX) {
+      return { status: 'invalid_field', field: 'tags' };
+    }
+    set.tags = tagEdit.tags;
+    entries.push({
+      kind: 'system',
+      data: {
+        event: 'tags_changed',
+        ...(tagEdit.added.length > 0 ? { tagsAdded: tagEdit.added } : {}),
+        ...(tagEdit.removed.length > 0 ? { tagsRemoved: tagEdit.removed } : {}),
+      },
+    });
+    // Named, never copied: a tag is free text, and nothing scrubs an audit row.
+    after['tagsChanged'] = { added: tagEdit.added.length, removed: tagEdit.removed.length };
+  }
   if (override) {
     entries.push({
       kind: 'system',
@@ -797,6 +818,12 @@ export async function applyLeadUpdate(
         event: 'lead.updated',
         fields: changedFields,
       });
+    } else if (isStoredObject(row.data) && row.data['event'] === 'tags_changed') {
+      await emitAppEvent(tx, input.workspaceId, {
+        ...told,
+        event: 'lead.updated',
+        fields: ['tags'],
+      });
     }
   }
 
@@ -857,6 +884,13 @@ export async function applyLeadUpdate(
       byRunId: automation?.runId ?? null,
     });
   }
+  if (tagEdit.removed.length > 0) {
+    await stopLeadCampaign(tx, input.workspaceId, input.leadId, {
+      kind: 'tag_removed',
+      tags: tagEdit.removed,
+      byRunId: automation?.runId ?? null,
+    });
+  }
   const liveFlows =
     detailsChanged && !statusChange ? await readLiveFlows(tx, input.workspaceId) : undefined;
   if (detailsChanged) {
@@ -893,6 +927,19 @@ export async function applyLeadUpdate(
       occurrence: edited.id,
       at: edited.createdAt,
       changed: details,
+    });
+  }
+  const tagged = inserted.find(
+    (row) => isStoredObject(row.data) && row.data['event'] === 'tags_changed',
+  );
+  if (tagged && tagEdit.added.length > 0) {
+    events.push({
+      ...about,
+      kind: 'tag_added',
+      stage: set.stage ?? lead.stage,
+      occurrence: tagged.id,
+      at: tagged.createdAt,
+      tags: tagEdit.added,
     });
   }
   const fired = await fireFlows(

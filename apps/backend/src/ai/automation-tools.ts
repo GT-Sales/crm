@@ -159,6 +159,7 @@ export function createAutomationTools(input: {
                 campaign: flowOutline(f)?.campaign !== undefined,
                 name: f.name,
                 enabled: f.enabled,
+                ...(f.paused ? { paused: true } : {}),
                 revision: f.revision,
                 hasDraft: !!f.draft,
                 href: `/w/${encodeURIComponent(input.site.slug)}/automations/${f.key}`,
@@ -175,6 +176,7 @@ export function createAutomationTools(input: {
                 name: current.name,
                 description: current.description,
                 enabled: current.enabled,
+                ...(current.paused ? { paused: true } : {}),
                 revision: current.revision,
                 archived: current.archived,
                 draft: current.draft
@@ -242,6 +244,7 @@ export function createAutomationTools(input: {
                     'after_submitted',
                     'time_in_stage',
                     'task_overdue',
+                    'tag_added',
                     'campaign_picked',
                     'property_changed',
                     'date_near',
@@ -262,7 +265,7 @@ export function createAutomationTools(input: {
                     'move_campaign',
                   ],
                   campaigns:
-                    'For a series of customer emails set definition.campaign and write each email with write_email. Start it with campaign_picked when staff choose the leads (put the status it is for in trigger.when), or with stage_entered when every lead with a status should get it. A lead is in one campaign at a time. Dates use wait_until with a date property; a changed date moves the wait, and a day already gone skips the steps up to the next wait_until.',
+                    'For a series of customer emails set definition.campaign and write each email with write_email. Start it with tag_added when staff choose the leads (they put the tag on a lead; every automation set for that tag runs), or with stage_entered when every lead with a status should get it. update_lead can add or remove a tag (change kind add_tag or remove_tag with tag). Dates use wait_until with a date property; a changed date moves the wait, and a day already gone skips the steps up to the next wait_until.',
                 }
               : {}),
           };

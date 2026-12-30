@@ -32,6 +32,7 @@ const summary = (key: string, origin: 'builtin' | 'custom' = 'custom'): FlowSumm
   description: null,
   enabled: false,
   archived: false,
+  paused: false,
   trigger: { kind: 'stage_entered', leadType: 'sim_order', stage: 'delivered', when: null },
   activeVersion: 1,
   hasDraft: false,

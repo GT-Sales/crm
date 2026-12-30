@@ -60,6 +60,12 @@ export interface AiAssistantConfig {
    * asks the model to reason at that level; a Normal turn never reads this.
    */
   readonly highEffort?: AiHighEffortConfig;
+  /**
+   * `AI_MAIL_TEXT_ENABLED=true`: Mail may send a conversation's words to the
+   * model, for suggested replies and summaries. Absent, Ask AI writes and
+   * improves mails there without ever being given one.
+   */
+  readonly mailText?: true;
 }
 
 /**
@@ -228,5 +234,6 @@ export function loadAiAssistantConfig(
       ? { automationWorkspaceIds: parseWorkspaceIds(env['AI_AUTOMATION_WORKSPACE_IDS']) }
       : {}),
     ...(highEffort ? { highEffort } : {}),
+    ...(env['AI_MAIL_TEXT_ENABLED'] === 'true' ? { mailText: true as const } : {}),
   };
 }

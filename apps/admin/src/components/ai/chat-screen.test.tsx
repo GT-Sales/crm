@@ -681,6 +681,42 @@ describe('Ask AI full page: a stored conversation', () => {
     expect(window.location.pathname).toBe(BASE);
   });
 
+  it('a new chat started the moment the page draws keeps the new address', async () => {
+    go(`${BASE}/${id(7)}`);
+    const ready = deferred<AiCapabilitiesResponse>();
+    mocks.getAiCapabilities.mockReturnValue(ready.promise);
+    mocks.getAiConversation.mockRejectedValue(
+      new BackendError('conversation_not_found', 404, 'req'),
+    );
+    // A slow device: every look at the clock is 10 ms later, so React hands
+    // control back between a draw and its effects, and a press can land there.
+    let clock = performance.now();
+    const slow = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 10));
+    let pressed = false;
+    const observer = new MutationObserver(() => {
+      const button = screen.queryByRole('button', { name: 'Start a new chat' });
+      if (button === null || pressed) return;
+      pressed = true;
+      button.click();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    try {
+      render(<Screen />);
+      ready.resolve(capabilities());
+      await waitFor(() => {
+        expect(pressed).toBe(true);
+      });
+      expect(
+        await screen.findByRole('heading', { name: 'What would you like to know?' }),
+      ).toBeTruthy();
+      await flush();
+      expect(window.location.pathname).toBe(BASE);
+    } finally {
+      observer.disconnect();
+      slow.mockRestore();
+    }
+  });
+
   it('ignores a late answer after switching to another conversation', async () => {
     const first = deferred<ReturnType<typeof detail>>();
     mocks.listAiConversations.mockResolvedValue(

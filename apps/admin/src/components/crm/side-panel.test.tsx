@@ -176,6 +176,26 @@ describe('SidePanel', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('stays open when the same lead is asked for again during the exit animation', () => {
+    const onClose = vi.fn();
+    const panel = (openRequest: number) => (
+      <SidePanel open title="Lead" recordKey="first" openRequest={openRequest} onClose={onClose}>
+        <p>First</p>
+      </SidePanel>
+    );
+    const view = render(panel(0));
+    fireEvent.click(screen.getByRole('button', { name: 'Close panel' }));
+    expect(screen.getByRole('complementary').getAttribute('data-state')).toBe('closed');
+    view.rerender(panel(1));
+    expect(screen.getByRole('complementary').getAttribute('data-state')).toBe('open');
+    finishAnimation(screen.getByRole('complementary'));
+    expect(onClose).not.toHaveBeenCalled();
+    // It can be closed again, and says which record it closed.
+    fireEvent.click(screen.getByRole('button', { name: 'Close panel' }));
+    finishAnimation(screen.getByRole('complementary'));
+    expect(onClose).toHaveBeenCalledExactlyOnceWith('first');
+  });
+
   it('closes immediately when reduced motion is preferred', () => {
     vi.stubGlobal(
       'matchMedia',

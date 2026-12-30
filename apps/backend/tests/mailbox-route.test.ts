@@ -140,13 +140,16 @@ describe('GET /workspaces/:id/mail', () => {
       mailStatus: 'delivered',
       lead: { name: 'Nadia Khan' },
     });
-    expect(list).toHaveBeenCalledWith({ workspaceId: WORKSPACE, actorId: ACTOR }, { page: 2 });
+    expect(list).toHaveBeenCalledWith(
+      { workspaceId: WORKSPACE, actorId: ACTOR },
+      { page: 2, view: {} },
+    );
   });
 
   it('opens on the first page, for a member who works leads', async () => {
     staff.access = { ...staff.access, roles: ['leads'] };
     expect((await get(mailUrl())).status).toBe(200);
-    expect(list.mock.calls[0]?.[1]).toEqual({ page: 1 });
+    expect(list.mock.calls[0]?.[1]).toEqual({ page: 1, view: {} });
   });
 
   it('refuses a role that may not see customer details, before reading', async () => {
@@ -167,6 +170,49 @@ describe('GET /workspaces/:id/mail', () => {
   it('rejects a malformed lead or an unknown query key', async () => {
     expect((await get(mailUrl('?leadId=x'))).status).toBe(400);
     expect((await get(mailUrl('?stage=new'))).status).toBe(400);
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it('narrows to a box and passes on the site’s counts', async () => {
+    list.mockResolvedValue({ items: [], total: 0, counts: { all: 9, replies: 4, problems: 0 } });
+    const response = await get(mailUrl('?box=problems'));
+    expect(response.status).toBe(200);
+    expect(mailboxResponseSchema.parse(await response.json()).counts).toEqual({
+      all: 9,
+      replies: 4,
+      problems: 0,
+    });
+    expect(list.mock.calls[0]?.[1]).toEqual({ page: 1, view: { box: 'problems' } });
+    expect((await get(mailUrl('?box=spam'))).status).toBe(400);
+  });
+
+  it('narrows to a tag, and refuses one that cannot be a tag', async () => {
+    expect((await get(mailUrl('?tag=No%20answer'))).status).toBe(200);
+    expect(list.mock.calls[0]?.[1]).toEqual({ page: 1, view: { tag: 'No answer' } });
+    expect((await get(mailUrl('?tag=a%2Cb'))).status).toBe(400);
+  });
+});
+
+describe('POST /workspaces/:id/mail/search', () => {
+  const post = (body: unknown) =>
+    fetch(mailUrl('/search'), {
+      method: 'POST',
+      headers: { authorization: 'Bearer token', 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+  it('searches with the text in the body', async () => {
+    expect((await post({ q: ' nadia ', page: 2, box: 'replies' })).status).toBe(200);
+    expect(list.mock.calls[0]?.[1]).toEqual({
+      page: 2,
+      view: { box: 'replies', search: 'nadia' },
+    });
+  });
+
+  it('refuses an empty search, and a role that may not see customers', async () => {
+    expect((await post({ q: ' ' })).status).toBe(400);
+    staff.access = { ...staff.access, roles: ['viewer'] };
+    expect((await post({ q: 'nadia' })).status).toBe(403);
     expect(list).not.toHaveBeenCalled();
   });
 });

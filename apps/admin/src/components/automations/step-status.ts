@@ -7,6 +7,7 @@ import {
   type FlowDraftStep,
   type FlowDraftTrigger,
   type FlowIssue,
+  type FlowStatsResponse,
   type FlowStep,
   type FlowTrigger,
 } from '@gt-sales/contracts';
@@ -38,6 +39,9 @@ export function triggerGap(trigger: FlowTrigger | FlowDraftTrigger | null): stri
     case 'campaign_picked':
     case 'customer_replied':
       return trigger.leadTypes.length === 0 ? 'Choose which leads' : null;
+    case 'tag_added':
+      if (trigger.leadTypes.length === 0) return 'Choose which leads';
+      return trigger.tag === null ? 'Choose a tag' : null;
     case 'property_changed':
       if (trigger.leadTypes.length === 0) return 'Choose which leads';
       return trigger.key === null ? 'Choose a detail' : null;
@@ -195,6 +199,35 @@ export function canSplitAt(steps: readonly AnyStep[], index: number, depth: numb
 
 /** The steps that email the customer. */
 export const CUSTOMER_EMAIL_STEPS = ['send_email', 'write_email'] as const;
+
+/** What a step that went well did, for its counts. */
+function doneWord(kind: AnyStep['kind']): string {
+  switch (kind) {
+    case 'send_email':
+    case 'write_email':
+      return 'sent';
+    case 'wait':
+    case 'wait_until':
+    case 'wait_for':
+    case 'if_else':
+      return 'passed';
+    default:
+      return 'done';
+  }
+}
+
+/** What happened at a step so far, or at the start (null), in a few words; empty when nobody got there. */
+export function stepCountsText(step: AnyStep | null, stats: FlowStatsResponse | undefined): string {
+  if (!stats) return '';
+  if (step === null) return stats.started === 0 ? '' : `${stats.started} started`;
+  const count = stats.steps.find((entry) => entry.stepId === step.id);
+  if (!count) return '';
+  return [
+    ...(count.waiting > 0 ? [`${count.waiting} waiting now`] : []),
+    ...(count.done > 0 ? [`${count.done} ${doneWord(step.kind)}`] : []),
+    ...(count.missed > 0 ? [`${count.missed} skipped`] : []),
+  ].join(' · ');
+}
 
 /** Whether any step here (either side of a check included) is of one of these kinds. */
 export function hasStep(steps: readonly AnyStep[], kinds: readonly AnyStep['kind'][]): boolean {

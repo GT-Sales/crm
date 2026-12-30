@@ -1,8 +1,15 @@
 import { contextWorkspaceId, withTenantTx, type DatabaseClient } from '@gt-sales/db';
-import { MAILBOX_PAGE_SIZE, mailboxItemSchema, type MailboxItem } from '@gt-sales/contracts';
-import { sql } from 'drizzle-orm';
+import {
+  MAILBOX_PAGE_SIZE,
+  mailboxItemSchema,
+  type MailboxBox,
+  type MailboxItem,
+  type MailboxResponse,
+} from '@gt-sales/contracts';
+import { sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 
+import { likePattern, taggedWith } from '../leads/lead-filters.js';
 import { iso } from '../leads/staff-queries.js';
 import { MAIL_STATUS, toLeadActivity } from '../leads/lead-work-queries.js';
 import type { Scope } from '../tenant-scope.js';
@@ -18,12 +25,44 @@ import type { Scope } from '../tenant-scope.js';
 export interface MailboxPage {
   readonly items: readonly MailboxItem[];
   readonly total: number;
+  /** The per-customer list for the Mail page only. */
+  readonly counts?: MailboxCounts;
+}
+
+export type MailboxCounts = NonNullable<MailboxResponse['counts']>;
+
+/** How the Mail page asks for its list; Ask AI's plain read leaves it out. */
+export interface MailboxView {
+  readonly box?: MailboxBox;
+  /** A name, an email, or words of any mail in the conversation. */
+  readonly search?: string;
+  /** Only customers whose lead has this tag. */
+  readonly tag?: string;
 }
 
 export interface MailboxStore {
-  /** Without `leadId`: each customer's latest mail. With it: that customer's mails. */
-  list(scope: Scope, input: { page: number; leadId?: string }): Promise<MailboxPage>;
+  /**
+   * Without `leadId`: each customer's latest mail, newest first. With it: that
+   * customer's mails. With `view` (the Mail page's list): the customers who
+   * replied last come first on every page, narrowed and counted.
+   */
+  list(
+    scope: Scope,
+    input: { page: number; leadId?: string; view?: MailboxView },
+  ): Promise<MailboxPage>;
 }
+
+const countsRowSchema = z.object({
+  all: z.coerce.number().int().nonnegative(),
+  replies: z.coerce.number().int().nonnegative(),
+  problems: z.coerce.number().int().nonnegative(),
+});
+
+/** Conversations (`m`, each customer's latest mail) by box. */
+const IN_BOX: Record<MailboxBox, SQL> = {
+  replies: sql`m.data ->> 'event' = 'customer_replied'`,
+  problems: sql`m."mailStatus" in ('bounced', 'complained', 'failed', 'uncertain', 'skipped')`,
+};
 
 const rowSchema = z.object({
   id: z.uuid(),
@@ -43,7 +82,10 @@ const rowSchema = z.object({
 export class DatabaseMailbox implements MailboxStore {
   constructor(private readonly database: Pick<DatabaseClient, 'withTenantTx'> = { withTenantTx }) {}
 
-  list(scope: Scope, input: { page: number; leadId?: string }): Promise<MailboxPage> {
+  list(
+    scope: Scope,
+    input: { page: number; leadId?: string; view?: MailboxView },
+  ): Promise<MailboxPage> {
     const offset = (input.page - 1) * MAILBOX_PAGE_SIZE;
     return this.database.withTenantTx(scope, async (tx) => {
       await tx.execute(sql`set transaction read only`);
@@ -64,6 +106,24 @@ export class DatabaseMailbox implements MailboxStore {
           and l.deleted_at is null
           and l.customer_data_restricted_at is null
       `;
+      const view = input.leadId ? undefined : input.view;
+      const pattern = view?.search ? likePattern(view.search) : undefined;
+      const searched = pattern
+        ? sql`and (l.full_name ilike ${pattern} or l.email ilike ${pattern} or exists (
+            select 1 from app.lead_activities s
+            where s.workspace_id = l.workspace_id and s.lead_id = l.id
+              and s.kind = 'system'
+              and s.data ->> 'event' in ('customer_emailed', 'customer_replied')
+              and s.body ilike ${pattern}
+          ))`
+        : sql``;
+      // Each customer once, by their latest mail.
+      const latest = sql`
+        select distinct on (a.lead_id) ${columns},
+          count(*) over (partition by a.lead_id) as mails
+        ${source} ${searched} ${view?.tag ? sql`and ${taggedWith([view.tag])}` : sql``}
+        order by a.lead_id, a.created_at desc, a.id desc
+      `;
       const rows = await tx.execute<{ [key: string]: unknown }>(
         input.leadId
           ? sql`
@@ -75,16 +135,20 @@ export class DatabaseMailbox implements MailboxStore {
             `
           : sql`
               select m.*, ${iso('m.at')} as "createdAt", count(*) over () as total
-              from (
-                select distinct on (a.lead_id) ${columns},
-                  count(*) over (partition by a.lead_id) as mails
-                ${source}
-                order by a.lead_id, a.created_at desc, a.id desc
-              ) m
-              order by m.at desc, m.id desc
+              from (${latest}) m
+              ${view?.box ? sql`where ${IN_BOX[view.box]}` : sql``}
+              order by ${view ? sql`(${IN_BOX.replies}) desc,` : sql``} m.at desc, m.id desc
               limit ${MAILBOX_PAGE_SIZE} offset ${offset}
             `,
       );
+      const [counted] = view
+        ? await tx.execute<{ [key: string]: unknown }>(sql`
+            select count(*) as "all",
+              count(*) filter (where ${IN_BOX.replies}) as replies,
+              count(*) filter (where ${IN_BOX.problems}) as problems
+            from (${latest}) m
+          `)
+        : [];
       const parsed = rows.map((row) => rowSchema.parse(row));
       const items = parsed.flatMap((row) => {
         const entry = toLeadActivity(row);
@@ -116,7 +180,11 @@ export class DatabaseMailbox implements MailboxStore {
         });
         return item.success ? [item.data] : [];
       });
-      return { items, total: parsed[0]?.total ?? 0 };
+      return {
+        items,
+        total: parsed[0]?.total ?? 0,
+        ...(counted ? { counts: countsRowSchema.parse(counted) } : {}),
+      };
     });
   }
 }

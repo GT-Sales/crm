@@ -313,6 +313,12 @@ export function propertyFilterParts(
       condition: `${sources.length > 1 ? 'is any of' : 'is'} ${sources.join(', ')}`,
     };
   }
+  if (filter.key === 'tag' && Array.isArray(filter.value)) {
+    return {
+      label: 'Tag',
+      condition: `${filter.value.length > 1 ? 'is any of' : 'is'} ${filter.value.join(', ')}`,
+    };
+  }
   if (filter.key === 'createdAt') {
     // The day as it was picked, whatever the viewer's own zone.
     const day = typeof filter.value === 'string' ? filter.value.slice(0, 10) : '';

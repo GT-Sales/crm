@@ -4,6 +4,7 @@ import {
   builtInFlowName,
   type FlowCatalogResponse,
   type FlowRun,
+  type FlowStepRun,
   type FlowStep,
   type FlowSummary,
 } from '@gt-sales/contracts';
@@ -313,6 +314,39 @@ describe('reasons, runs and chips', () => {
       steps: [],
     };
     expect(runStatusText(base)).toBe('Completed');
+    const step: FlowStepRun = {
+      stepId: 's_mail',
+      stepKind: 'write_email',
+      outcome: 'skipped',
+      branch: null,
+      reason: 'missing_fill_in',
+      detail: 'plan',
+      at: '2026-11-01T12:00:00.000Z',
+    };
+    expect(runStatusText({ ...base, steps: [step] })).toBe(
+      'Nothing was sent: the email needs details this lead does not have (plan)',
+    );
+    expect(
+      runStatusText({
+        ...base,
+        steps: [
+          { ...step, stepKind: 'assign_lead', reason: 'member_unavailable', detail: 'an-id' },
+        ],
+      }),
+    ).toBe('Nothing was done: uses a teammate who is no longer on this website');
+    // One email that went out is enough, and a check that led nowhere is no fault.
+    expect(
+      runStatusText({
+        ...base,
+        steps: [step, { ...step, stepId: 's_two', outcome: 'done', reason: null }],
+      }),
+    ).toBe('Completed');
+    expect(
+      runStatusText({
+        ...base,
+        steps: [{ ...step, stepKind: 'if_else', outcome: 'done', branch: 'no', reason: null }],
+      }),
+    ).toBe('Completed');
     expect(
       runStatusText({ ...base, status: 'waiting', resumeAt: '2026-11-03T19:00:00.000Z' }),
     ).toBe('Waiting until 3 Nov 14:00');
@@ -335,6 +369,7 @@ describe('reasons, runs and chips', () => {
       description: null,
       enabled: false,
       archived: false,
+      paused: false,
       trigger: null,
       activeVersion: 1,
       hasDraft: true,

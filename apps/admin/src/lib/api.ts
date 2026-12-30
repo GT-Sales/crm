@@ -1,8 +1,11 @@
 import type {
+  AiMailRequest,
+  AiMailResponse,
   AnalyticsQueryInput,
   AnalyticsResponse,
   MailboxQuery,
   MailboxResponse,
+  SearchMailboxRequest,
   WebAnalyticsQuery,
   WebAnalyticsResponse,
   AiAutomationDraft,
@@ -45,8 +48,10 @@ import {
   type CampaignListResponse,
   type CampaignSettings,
   type CampaignSettingsResponse,
+  type FlowLeadCountsResponse,
   type FlowStatsResponse,
   type LeadCampaignResponse,
+  type LeadTagsResponse,
   type AutomationKey,
   type ActivateFlowRequest,
   type ArchiveConnectionResponse,
@@ -198,7 +203,8 @@ export { BackendError };
 function client(accessToken: string, options: { quiet?: boolean } = {}) {
   // trackedFetch drives the top loading bar (components/top-loading-bar.tsx).
   // A quiet client leaves the bar alone: Ask AI shows its own "thinking" line,
-  // and nobody waits for a read ahead of a click or for a lead marked opened.
+  // a lead opened in the inbox's side panel fills in there, and nobody waits
+  // for a read ahead of a click or for a lead marked opened.
   return createBackendClient({
     baseUrl: API_BASE_URL,
     credential: accessToken,
@@ -336,8 +342,9 @@ export async function getLeadsSummary(
   accessToken: string,
   workspaceId: string,
   query?: LeadsSummaryQuery,
+  options?: { quiet?: boolean },
 ): Promise<LeadsSummaryResponse> {
-  return client(accessToken).staff.leadsSummary(workspaceId, query);
+  return client(accessToken, options).staff.leadsSummary(workspaceId, query);
 }
 
 /** The analytics dashboard: one range against a comparison, with filters (money for the owner only). */
@@ -364,6 +371,16 @@ export async function getAiCapabilities(
   workspaceId: string,
 ): Promise<AiCapabilitiesResponse> {
   return client(accessToken).staff.aiCapabilities(workspaceId);
+}
+
+/** Ask AI inside Mail: a draft, a changed draft or a summary. Nothing is saved or sent. */
+export async function assistAiMail(
+  accessToken: string,
+  workspaceId: string,
+  body: AiMailRequest,
+  options?: { signal?: AbortSignal },
+): Promise<AiMailResponse> {
+  return client(accessToken, { quiet: true }).staff.assistAiMail(workspaceId, body, options);
 }
 
 /**
@@ -505,9 +522,12 @@ export async function getStaffLead(
   accessToken: string,
   workspaceId: string,
   leadId: string,
+  options?: { quiet?: boolean },
 ): Promise<GetWorkspaceLeadResponse> {
-  return takePrefetchedLead(leadKey(accessToken, workspaceId, leadId), () =>
-    client(accessToken).staff.getLead(workspaceId, leadId),
+  return takePrefetchedLead(
+    leadKey(accessToken, workspaceId, leadId),
+    () => client(accessToken, options).staff.getLead(workspaceId, leadId),
+    options,
   );
 }
 
@@ -870,6 +890,13 @@ export async function updateAutomation(
   return client(accessToken).staff.updateAutomation(workspaceId, key, body);
 }
 
+export async function getAutomationLeadCounts(
+  accessToken: string,
+  workspaceId: string,
+): Promise<FlowLeadCountsResponse> {
+  return client(accessToken).staff.getAutomationLeadCounts(workspaceId);
+}
+
 export async function getAutomationStats(
   accessToken: string,
   workspaceId: string,
@@ -913,12 +940,22 @@ export async function addCampaignAudience(
   return client(accessToken).staff.addCampaignAudience(workspaceId, key, body);
 }
 
+/** The tags in use on the site, with what each one starts. */
+export async function listLeadTags(
+  accessToken: string,
+  workspaceId: string,
+  options?: { quiet?: boolean },
+): Promise<LeadTagsResponse> {
+  return client(accessToken, options).staff.listLeadTags(workspaceId);
+}
+
 export async function getLeadCampaign(
   accessToken: string,
   workspaceId: string,
   leadId: string,
+  options?: { quiet?: boolean },
 ): Promise<LeadCampaignResponse> {
-  return client(accessToken).staff.getLeadCampaign(workspaceId, leadId);
+  return client(accessToken, options).staff.getLeadCampaign(workspaceId, leadId);
 }
 
 /** A key starts or switches the lead's campaign; null takes it out. */
@@ -927,8 +964,13 @@ export async function pickLeadCampaign(
   workspaceId: string,
   leadId: string,
   campaign: AutomationKey | null,
+  /** With no campaign: the one the lead leaves, instead of all of them. */
+  from?: AutomationKey,
 ): Promise<LeadCampaignResponse> {
-  return client(accessToken).staff.pickLeadCampaign(workspaceId, leadId, { campaign });
+  return client(accessToken).staff.pickLeadCampaign(workspaceId, leadId, {
+    campaign,
+    ...(from ? { from } : {}),
+  });
 }
 
 export async function listAutomationRuns(
@@ -1286,6 +1328,15 @@ export async function listMailbox(
   query?: MailboxQuery,
 ): Promise<MailboxResponse> {
   return client(accessToken).staff.listMailbox(workspaceId, query);
+}
+
+/** Mail, searched by a customer's name or email, or by words in their mails. */
+export async function searchMailbox(
+  accessToken: string,
+  workspaceId: string,
+  body: SearchMailboxRequest,
+): Promise<MailboxResponse> {
+  return client(accessToken).staff.searchMailbox(workspaceId, body);
 }
 
 /** A download link, or with `inline` one that opens the file in a tab of its own. */

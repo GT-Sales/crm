@@ -15,10 +15,11 @@ live) → this file → [ARCHITECTURE.md](ARCHITECTURE.md) (how it works) →
 - [Staff UI review](design/new-ui.md) runs separately on `new-ui`. Its preview uses live records.
 
 - **GitHub**: `GT-Sales/crm`. `main` deploys both apps; work goes through pull
-  requests. CI (`.github/workflows/ci.yml`, job `verify`) runs on PRs and on
-  `main`: lint, format, typecheck, migrations on a disposable Postgres, the
-  full test suite, the OpenAPI drift check, affected builds, the browser
-  checks. The backup workflows run from here too.
+  requests. CI (`.github/workflows/ci.yml`) runs on PRs and on
+  `main` as two jobs side by side: `tests` (typecheck, migrations on a
+  disposable Postgres, the full test suite, the OpenAPI drift check) and
+  `browser` (lint, format, affected builds, the browser checks). `verify`
+  passes only when both did. The backup workflows run from here too.
 - **Backend**: Railway project `GT Sales CRM`
   (`ea4ffa36-d587-45b8-a64d-9f8f84fbd42f`), service `crm`
   (`01c9dcfa-644d-4c52-ade1-b08d65114443`), environment `production`
@@ -39,15 +40,15 @@ live) → this file → [ARCHITECTURE.md](ARCHITECTURE.md) (how it works) →
   **`https://crm.gtsales.ca`** (Cloudflare DNS, DNS-only `A` record; Coolify
   issues the certificate), which is also the CORS origin (`ADMIN_ORIGIN`).
   Moved off Vercel on 13 Dec 2026.
-- **Database**: Supabase project `xykrphbgpwisqacpyeiv` (`gtsales-crm`),
-  region `ap-south-1` (Mumbai), shared with the Get Canada Sim website's
+- **Database**: Supabase project `jituvmyewayfmbyuyhwx` (`gtsales-crm-singapore`),
+  region `ap-southeast-1` (Singapore, since 28 December 2026), shared with the Get Canada Sim website's
   `public` schema. The CRM owns the `app` schema and the `app_runtime` role.
   The backend connects through the transaction pooler
-  `aws-1-ap-south-1.pooler.supabase.com:6543` as
-  `app_runtime.xykrphbgpwisqacpyeiv` (the `aws-0` host does not know this
+  `aws-1-ap-southeast-1.pooler.supabase.com:6543` as
+  `app_runtime.jituvmyewayfmbyuyhwx` (the `aws-0` host does not know this
   tenant).
-  A move to Singapore is being tested, nothing switched yet:
-  [RUNBOOKS/database-move.md](RUNBOOKS/database-move.md).
+  The old Mumbai project `xykrphbgpwisqacpyeiv` is read-only and kept until at
+  least 11 January 2027: [RUNBOOKS/database-move.md](RUNBOOKS/database-move.md).
 - **Storage**: Supabase Storage on the same project through its S3 endpoint
   (`/storage/v1/s3`); the backend's `R2_*` variables hold the Storage S3 keys.
   Bucket `documents` holds the CRM's files (and Get Canada Sim's originals,
@@ -144,8 +145,17 @@ ENV.md and set on Railway, Coolify or GitHub.
 
 - **Central admin (GCS-168 and GCS-173)**. Applied migrations 0060–0063 on GT Sales on 2026-12-21. One approved operator was provisioned and audited. Verified grant lookup, assigned sites and shared defaults in SQL. Signed-in browser verification remains outstanding. See the [database runbook](RUNBOOKS/database.md#0060-and-0061-central-admin-authorization).
 
+- **Ask AI in Mail** may read customer emails, for suggested replies and
+  summaries: Takib agreed on 2026-12-29. `AI_MAIL_TEXT_ENABLED=true` on
+  Railway; ENV.md says what is sent, and removing it switches this off.
+
 ## 3. Waiting for the owner
 
+- **Tags on leads** (built 2026-12-29, ARCHITECTURE 6.8a). The release needs
+  Takib's yes. Order: apply 0081, deploy the backend, then the admin, then apply 0082. The backend before it names the index 0082 drops, so 0082 must wait;
+  until it is applied a second campaign started by a tag is skipped
+  (`in_other_campaign`). CanadaWide's four campaigns are off and still start
+  only from the Campaigns page: offer to switch their start to a tag.
 - **Migration 0048**. Not applied: the tool asked for the owner's confirmation
   and got no answer. Nothing breaks without it; a rescued Get Canada Sim order
   whose name or email is completed later is still not copied to the old admin.
@@ -284,8 +294,8 @@ submission so a retry never makes a second order.
   looked at separately).
 - **A pending change request is not voided when staff change the order's
   email.**
-- **Latency.** A warm staff read is one round trip Singapore to Mumbai
-  (~58 ms) per statement, Auth's `getUser` (~100 ms, cached 60 s) and the
+- **Latency.** A warm staff read was one round trip Singapore to Mumbai
+  (~58 ms) per statement (both are in Singapore since 28 December 2026), plus Auth's `getUser` (~100 ms, cached 60 s) and the
   data transaction. Staff HTTP logs include elapsed milliseconds for rate limiting
   (`limitMs`), verification (`authMs`), the access snapshot (`accessMs`), pool
   checkout plus BEGIN (`poolAndBeginMs`), context setup (`contextMs`) and the
