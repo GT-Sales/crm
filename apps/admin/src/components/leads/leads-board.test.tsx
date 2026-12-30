@@ -120,8 +120,8 @@ describe('LeadsBoard', () => {
     mocks.getLeadBoard.mockResolvedValue(board(true));
     renderBoard();
     expect(await screen.findByRole('region', { name: 'New, 1 leads' })).toBeTruthy();
-    expect(column(/^Won, 4 leads$/)).toBeTruthy();
-    expect(within(column(/^Won/)).getByText('4 more in the table')).toBeTruthy();
+    expect(column(/^Converted \(R\), 4 leads$/)).toBeTruthy();
+    expect(within(column(/^Converted \(R\)/)).getByText('4 more in the table')).toBeTruthy();
     expect(mocks.getLeadBoard).toHaveBeenCalledWith('staff-token', WORKSPACE, {
       type: 'internet',
       assignee: undefined,
@@ -252,7 +252,7 @@ describe('LeadsBoard', () => {
     });
   });
 
-  it('moves a card through its "Move to" menu, the keyboard and touch path', async () => {
+  it('moves a card through its move menu, the keyboard and touch path', async () => {
     mocks.getLeadBoard.mockResolvedValue(board(true));
     mocks.updateStaffLead.mockResolvedValue({
       lead: { ...card, stage: 'won', form: null },
@@ -265,10 +265,10 @@ describe('LeadsBoard', () => {
       await screen.findByRole('button', { name: 'Move Avery Example to another stage' }),
       { button: 0, ctrlKey: false },
     );
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Won' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Converted (R)' }));
 
     await waitFor(() =>
-      expect(within(column(/^Won, 5 leads$/)).getByText('Avery Example')).toBeTruthy(),
+      expect(within(column(/^Converted \(R\), 5 leads$/)).getByText('Avery Example')).toBeTruthy(),
     );
     expect(mocks.updateStaffLead).toHaveBeenCalledWith('staff-token', WORKSPACE, card.id, {
       stage: 'won',
@@ -280,14 +280,14 @@ describe('LeadsBoard', () => {
     const { BackendError } = await import('../../lib/api');
     mocks.updateStaffLead.mockRejectedValue(new BackendError('lead_trashed', 409, NOW));
     renderBoard();
-    await moveTo('Won');
+    await moveTo('Converted \\(R\\)');
 
     expect(await screen.findByRole('alert')).toHaveProperty(
       'textContent',
       'This lead is archived. Restore it first, then try again.',
     );
     expect(within(column(/^New, 1 leads$/)).getByText('Avery Example')).toBeTruthy();
-    expect(column(/^Won, 4 leads$/)).toBeTruthy();
+    expect(column(/^Converted \(R\), 4 leads$/)).toBeTruthy();
   });
 
   it('collapses a column to a strip and expands it again', async () => {

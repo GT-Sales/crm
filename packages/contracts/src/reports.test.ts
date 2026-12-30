@@ -42,7 +42,14 @@ const response = {
 
 describe('source report contracts', () => {
   it('counts a lead as made it at activated, installed, completed or won, all real stages', () => {
-    expect(SOURCE_REPORT_SUCCESS_STAGES).toEqual(['activated', 'installed', 'completed', 'won']);
+    expect(SOURCE_REPORT_SUCCESS_STAGES).toEqual([
+      'activated',
+      'installed',
+      'completed',
+      'won',
+      'converted_t',
+      'processed',
+    ]);
     const stageKeys = new Set(
       Object.values(leadTypeCatalog).flatMap((entry) => entry.stages.map((stage) => stage.key)),
     );

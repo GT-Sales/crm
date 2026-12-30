@@ -860,7 +860,7 @@ describe('the credit-check identity', () => {
 });
 
 describe('lead-type catalogue', () => {
-  it("keeps CanadaWide's old admin stages, in its order, with Old Dealer added", () => {
+  it('lists the internet stages in the order the owner set', () => {
     expect(leadTypeCatalog.internet.stages.map((entry) => entry.key)).toEqual([
       'new',
       'contacted',
@@ -869,8 +869,10 @@ describe('lead-type catalogue', () => {
       'non_serviceable_address',
       'old_due',
       'old_dealer',
-      'installed',
       'won',
+      'converted_t',
+      'processed',
+      'installed',
       'lost',
     ]);
     expect(leadTypeCatalog.mobility.stages.map((entry) => entry.key)).toEqual([
@@ -921,6 +923,9 @@ describe('lead-type catalogue', () => {
     expect(submittedLeadStage('mobility')).toBe(initialLeadStage('mobility'));
     expect(leadStageLabel('internet', 'existing_shaw')).toBe('Existing Shaw');
     expect(leadStageLabel('internet', 'old_dealer')).toBe('Old Dealer');
+    expect(leadStageLabel('internet', 'won')).toBe('Converted (R)');
+    expect(leadStageLabel('internet', 'converted_t')).toBe('Converted (T)');
+    expect(leadStageLabel('mobility', 'won')).toBe('Won');
     expect(leadStageLabel('internet', 'mystery')).toBe('mystery');
     expect(isLeadStage('mobility', 'activated')).toBe(true);
     expect(isLeadStage('internet', 'activated')).toBe(false);

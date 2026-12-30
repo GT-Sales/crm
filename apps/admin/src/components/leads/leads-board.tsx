@@ -775,7 +775,6 @@ export function LeadsBoard({
                                   </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
-                                  <DropdownMenuLabel>Move to</DropdownMenuLabel>
                                   {stages
                                     .filter((entry) =>
                                       allowedStageMoves(lead.leadType, lead.stage).includes(

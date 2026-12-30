@@ -268,8 +268,11 @@ export const leadTypeCatalog = {
       stage('non_serviceable_address', 'Non-serviceable address'),
       stage('old_due', 'Old due'),
       stage('old_dealer', 'Old Dealer'),
+      // The key stays `won`, so earlier leads, automations and apps carry over.
+      stage('won', 'Converted (R)'),
+      stage('converted_t', 'Converted (T)'),
+      stage('processed', 'Processed'),
       stage('installed', 'Installed'),
-      WON,
       LOST,
     ],
     moves: 'any',

@@ -328,7 +328,7 @@ databaseTest('sending a lead to another app', () => {
     await fire(leadId);
     await admin`update app.leads set stage = 'won' where id = ${leadId}`;
     await send(leadId);
-    expect(JSON.parse(sent().body)).toMatchObject({ lead: { status: 'Won' } });
+    expect(JSON.parse(sent().body)).toMatchObject({ lead: { status: 'Converted (R)' } });
   });
 
   it('starts a Claude routine with one text, and never twice', async () => {

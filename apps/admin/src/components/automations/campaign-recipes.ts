@@ -43,7 +43,7 @@ export const CAMPAIGN_RECIPES: readonly Recipe[] = [
   {
     id: 'campaign-until-installed',
     icon: TruckIcon,
-    title: 'Won until installed',
+    title: 'Converted until installed',
     hint: 'Sign the agreement, then emails around the delivery or installation date.',
     fits: (catalog) => typesWith(catalog, 'installed').length > 0,
     build: (catalog) => {
