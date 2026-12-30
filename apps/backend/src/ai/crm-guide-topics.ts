@@ -103,7 +103,7 @@ export const CRM_GUIDE_TOPICS: readonly CrmGuideTopic[] = [
     summary: 'Moving a lead to another stage, moves that ask for details or documents, Move anyway',
     body: text(
       'On the lead (panel or full page) use the Stage menu in the header card. It offers only the stages allowed from the current one. Needs a role that works leads (Owner, Manager or Agent).',
-      'On the board you can also drag a card to another column, or use the card’s menu → "Move to".',
+      'On the board you can also drag a card to another column, or use the card’s move button (two arrows) and pick a stage.',
       'Some stages ask for details first. A dialog "Move to <stage>" opens, for example Courier, Tracking number and Dispatched on, or Activated on, Activation number and Activation account. Fill them in and press "Move". From the board such a move says to open the lead instead.',
       'A move can need approved documents. If some are missing the dialog lists them. Approve them first (see documents-review). The owner and managers may press "Move anyway" after giving a "Reason for moving anyway".',
       'A move can queue a customer email through an automation; the lead shows a note if an email was not sent.',
@@ -222,7 +222,7 @@ export const CRM_GUIDE_TOPICS: readonly CrmGuideTopic[] = [
       'It shows leads per source: how many came in, were submitted and made it.',
       '1. Pick a period: All time, Last 3 months, Last 30 days or Last 7 days.',
       '2. Pick the lead type.',
-      'Columns: Source, Received, Submitted, Made it and Made-it rate. "Made it" means the lead reached Activated, Installed, Completed or Won.',
+      'Columns: Source, Received, Submitted, Made it and Made-it rate. "Made it" means the lead reached Activated, Installed, Completed, Processed, Converted or Won.',
     ),
   },
   {

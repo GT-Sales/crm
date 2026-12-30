@@ -865,7 +865,6 @@ export function LeadsTable({
                               <ChevronDownIcon aria-hidden="true" className={QUICK_CHEVRON} />
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="start" onClick={stopRowClick}>
-                              <DropdownMenuLabel>Move to</DropdownMenuLabel>
                               {allowedStageMoves(lead.leadType, lead.stage).map((to) => (
                                 <DropdownMenuItem key={to} onSelect={() => quickStage(lead, to)}>
                                   {leadStageLabel(lead.leadType, to)}

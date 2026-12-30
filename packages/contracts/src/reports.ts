@@ -11,7 +11,14 @@ import { LEAD_STATS_WINDOWS } from './workspace-leads';
  */
 
 /** The stages a lead has made it at, one rule for every lead type (owner, 2026-10-31). */
-export const SOURCE_REPORT_SUCCESS_STAGES = ['activated', 'installed', 'completed', 'won'] as const;
+export const SOURCE_REPORT_SUCCESS_STAGES = [
+  'activated',
+  'installed',
+  'completed',
+  'won',
+  'converted_t',
+  'processed',
+] as const;
 /** The most sources listed; the rest are summed into one Other row. */
 export const SOURCE_REPORT_MAX_SOURCES = 50;
 /** The most campaigns listed per source; the rest are summed into one Other row. */

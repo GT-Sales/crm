@@ -815,8 +815,10 @@ describe('staff lead work routes', () => {
       'non_serviceable_address',
       'old_due',
       'old_dealer',
-      'installed',
       'won',
+      'converted_t',
+      'processed',
+      'installed',
       'lost',
     ]);
     expect(work.getLead).toHaveBeenCalledWith(expect.objectContaining({ includeWork: false }));

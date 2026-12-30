@@ -35,12 +35,13 @@ export const analyticsDeliverySchema = z.enum(ANALYTICS_DELIVERIES);
 
 /**
  * The stages a lead is won at, per type: a SIM order once activated or
- * completed, an internet or mobility lead once won, a partner application
- * once approved. A type not named here has no won stage.
+ * completed, an internet lead once converted (`won` or `converted_t`) and on
+ * through processed and installed, a mobility lead once won, a partner
+ * application once approved. A type not named here has no won stage.
  */
 export const ANALYTICS_WON_STAGES: Readonly<Record<string, readonly string[]>> = {
   sim_order: ['activated', 'completed'],
-  internet: ['won'],
+  internet: ['won', 'converted_t', 'processed', 'installed'],
   mobility: ['won'],
   partner_application: ['approved'],
 };

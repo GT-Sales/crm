@@ -20,6 +20,8 @@ const STAGE_TONES: Record<string, string> = {
   old_due: 'border-yellow-500/30 bg-yellow-500/15 text-yellow-700 dark:text-yellow-300',
   old_dealer: 'border-fuchsia-500/30 bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300',
   installed: 'border-cyan-500/30 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300',
+  converted_t: 'border-teal-500/30 bg-teal-500/15 text-teal-700 dark:text-teal-300',
+  processed: 'border-indigo-500/30 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300',
   activated: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
   // A SIM order's stages (an order's lifecycle, its payment kept apart).
   incomplete: 'border-gray-500/30 bg-gray-500/15 text-gray-700 dark:text-gray-300',
@@ -46,6 +48,8 @@ const STAGE_DOTS: Record<string, string> = {
   old_due: 'bg-yellow-400',
   old_dealer: 'bg-fuchsia-400',
   installed: 'bg-cyan-400',
+  converted_t: 'bg-teal-400',
+  processed: 'bg-indigo-400',
   activated: 'bg-emerald-400',
   incomplete: 'bg-gray-400',
   pending: 'bg-amber-400',

@@ -1273,8 +1273,10 @@ databaseTest('DatabaseLeadWorkStore', () => {
       'non_serviceable_address',
       'old_due',
       'old_dealer',
-      'installed',
       'won',
+      'converted_t',
+      'processed',
+      'installed',
       'lost',
     ]);
     const fresh = board.find((column) => column.stage === 'new');

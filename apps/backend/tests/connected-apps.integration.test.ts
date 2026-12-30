@@ -377,8 +377,8 @@ databaseTest('connected apps', () => {
       event: 'lead.status_changed',
       website: 'CanadaWide',
       by: { kind: 'app', name: 'n8n' },
-      lead: { id: leadId, status: 'Won' },
-      change: { from: 'New', fromKey: 'new', to: 'Won', toKey: 'won' },
+      lead: { id: leadId, status: 'Converted (R)' },
+      change: { from: 'New', fromKey: 'new', to: 'Converted (R)', toKey: 'won' },
       test: false,
     });
     const edited = jobs.find((job) => job.payload.event === 'lead.updated');

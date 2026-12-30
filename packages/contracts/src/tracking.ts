@@ -143,6 +143,8 @@ export const TRACKING_STAGE_WORDS: Readonly<
     lost: 'Closed',
     installed: 'Installed',
     won: 'Completed',
+    converted_t: 'Completed',
+    processed: 'Completed',
   },
   mobility: {
     new: 'Received',
