@@ -723,6 +723,14 @@ module has five pages: Campaigns, Automations, Templates, History, Settings.
   `date_near` that started it), also when it was held for the sending hours
   and whatever steps ran in between. A date that moved moves the email; a
   date that passed skips it.
+- **A date that moves after its reminder went out** takes the run back to the
+  first date step that is not long gone for the new date (`movedDate` in
+  `engine.ts`), so the customer hears of the new day as of the old one.
+  Nothing is stored for it: a date step the run passed lies ahead again only
+  when the date moved. Mails and team alerts after a date step carry the date
+  in their dedupe key, so each goes once for each date; a task or a change to
+  the lead is done once. The run never goes back over a step for another date,
+  and one that has ended stays ended.
 - **Site rules** (`app.campaign_settings`): sending hours, time zone and the
   most campaign emails one lead may get in a day. Bulk adding spreads leads
   over time in groups, a day apart by when each really starts

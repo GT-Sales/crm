@@ -599,6 +599,8 @@ databaseTest('automation edge cases', () => {
         installationKey: 'custom_installation_date',
       });
     const sign = 'Please sign your agreement';
+    const tomorrow = 'Your equipment arrives tomorrow';
+    const today = 'Your equipment arrives today. Here is how to set it up';
     const only = async (name: string, definition: unknown, run: (key: string) => Promise<void>) => {
       const key = await flow(name, definition);
       try {
@@ -626,23 +628,20 @@ databaseTest('automation edge cases', () => {
           'Your equipment arrives today. Here is how to set it up',
         ]);
       }));
-    it.fails(
-      'the date moves after "tomorrow" went out: the customer hears of the new day before it',
-      () =>
-        only('B4', until(), async () => {
-          const lead = await insertLead('contacted');
-          await update(lead, { stage: 'won' });
-          await details(lead, { custom_delivery_date: siteDay(3).day });
-          await tick(siteDay(2).at + 60_000);
-          await details(lead, { custom_delivery_date: siteDay(8).day });
-          await tick(siteDay(3).at + 60_000);
-          await tick(siteDay(7).at + 60_000);
-          expect(
-            (await subjects(lead)).filter((s) => s === 'Your equipment arrives tomorrow'),
-          ).toHaveLength(2);
-        }),
-    );
-    it.fails('the date moves after "today" went out: the new day is told', () =>
+    it('the date moves after "tomorrow" went out: the customer hears of the new day before it', () =>
+      only('B4', until(), async () => {
+        const lead = await insertLead('contacted');
+        await update(lead, { stage: 'won' });
+        await details(lead, { custom_delivery_date: siteDay(3).day });
+        await tick(siteDay(2).at + 60_000);
+        await details(lead, { custom_delivery_date: siteDay(8).day });
+        await tick(siteDay(3).at + 60_000);
+        await tick(siteDay(7).at + 60_000);
+        expect(
+          (await subjects(lead)).filter((s) => s === 'Your equipment arrives tomorrow'),
+        ).toHaveLength(2);
+      }));
+    it('the date moves after "today" went out: the new day is told', () =>
       only('B5', until(), async () => {
         const lead = await insertLead('contacted');
         await update(lead, { stage: 'won' });
@@ -652,9 +651,156 @@ databaseTest('automation edge cases', () => {
         await details(lead, { custom_delivery_date: siteDay(8).day });
         await tick(siteDay(7).at + 60_000);
         await tick(siteDay(8).at + 60_000);
-        expect((await subjects(lead)).length).toBeGreaterThan(3);
-      }),
-    );
+        expect(await subjects(lead)).toEqual([sign, tomorrow, today, tomorrow, today]);
+        const texts = (await mails(lead)).map((mail) => mail.text);
+        expect(texts[1]).not.toBe(texts[3]);
+        // Three days after the new day the campaign asks how it went, once, and ends.
+        await tick(siteDay(11).at + 60_000);
+        expect(await subjects(lead)).toEqual([
+          sign,
+          tomorrow,
+          today,
+          tomorrow,
+          today,
+          'Is your internet set up?',
+        ]);
+        expect((await place(lead))[0]?.status).toBe('finished');
+      }));
+    it('the date moves by one day on the day itself: told at once, and again on the new day', () =>
+      only('B5b', until(), async () => {
+        const lead = await insertLead('contacted');
+        await update(lead, { stage: 'won' });
+        await details(lead, { custom_delivery_date: siteDay(3).day });
+        await tick(siteDay(2).at + 60_000);
+        await tick(siteDay(3).at + 60_000);
+        await details(lead, { custom_delivery_date: siteDay(4).day });
+        await tick(siteDay(3, 11).at);
+        expect(await subjects(lead)).toEqual([sign, tomorrow, today, tomorrow]);
+        await tick(siteDay(4).at + 60_000);
+        expect(await subjects(lead)).toEqual([sign, tomorrow, today, tomorrow, today]);
+      }));
+    it('a wrong date put right again repeats nothing', () =>
+      only('B5c', until(), async () => {
+        const lead = await insertLead('contacted');
+        await update(lead, { stage: 'won' });
+        await details(lead, { custom_delivery_date: siteDay(3).day });
+        await tick(siteDay(2).at + 60_000);
+        // Read by the scheduler in between, and put right within the same morning.
+        await details(lead, { custom_delivery_date: siteDay(8).day });
+        await tick(siteDay(2, 10).at);
+        await details(lead, { custom_delivery_date: siteDay(3).day });
+        await tick(siteDay(2, 11).at);
+        await tick(siteDay(3).at + 60_000);
+        expect(await subjects(lead)).toEqual([sign, tomorrow, today]);
+      }));
+    it('a date that moves closer is not announced twice', () =>
+      only('B5d', until(), async () => {
+        const lead = await insertLead('contacted');
+        await update(lead, { stage: 'won' });
+        await details(lead, { custom_delivery_date: siteDay(8).day });
+        await tick(siteDay(7).at + 60_000);
+        await details(lead, { custom_delivery_date: siteDay(7).day });
+        await tick(siteDay(7, 10).at);
+        await tick(siteDay(8).at + 60_000);
+        expect(await subjects(lead)).toEqual([sign, tomorrow, today]);
+      }));
+    it('a date taken out and filled in later is told like a moved one', () =>
+      only('B5e', until(), async () => {
+        const lead = await insertLead('contacted');
+        await update(lead, { stage: 'won' });
+        await details(lead, { custom_installation_date: siteDay(3).day });
+        await tick(siteDay(2).at + 60_000);
+        await details(lead, { custom_installation_date: null });
+        await tick(siteDay(3).at + 60_000);
+        await details(lead, { custom_installation_date: siteDay(9).day });
+        await tick(siteDay(4).at);
+        await tick(siteDay(8).at + 60_000);
+        await tick(siteDay(9).at + 60_000);
+        expect(await subjects(lead)).toEqual([
+          sign,
+          'Your installation is tomorrow',
+          'Your installation is tomorrow',
+          'Your installation is today',
+        ]);
+      }));
+    const at = (id: string, key: string, days: number) => ({
+      id,
+      kind: 'wait_until',
+      key,
+      days,
+      hour: 9,
+    });
+    it('for a moved date the team is told again, and a task is made once', () =>
+      only(
+        'B5f',
+        series({}, [
+          at('s_before', 'custom_delivery_date', -1),
+          written('s_mail', 'Tomorrow'),
+          {
+            id: 's_team',
+            kind: 'notify_staff',
+            toAssignee: false,
+            actorIds: [],
+            emails: ['team@staff.example'],
+            note: 'Check the order',
+          },
+          {
+            id: 's_task',
+            kind: 'create_task',
+            title: 'Check the order',
+            dueInDays: null,
+            assignee: { kind: 'none' },
+          },
+          at('s_on', 'custom_delivery_date', 0),
+          written('s_mail_2', 'Today'),
+        ]),
+        async (key) => {
+          const lead = await insertLead();
+          await details(lead, { custom_delivery_date: siteDay(3).day });
+          await pick(lead, key);
+          vi.stubEnv('EMAIL_PROVIDER', 'fake');
+          vi.stubEnv('ADMIN_ORIGIN', 'https://admin.example.test');
+          try {
+            await tick(siteDay(2).at + 60_000);
+            await details(lead, { custom_delivery_date: siteDay(8).day });
+            await tick(siteDay(3).at + 60_000);
+            await tick(siteDay(7).at + 60_000);
+            await tick(siteDay(8).at + 60_000);
+          } finally {
+            vi.unstubAllEnvs();
+            stubMailEnv();
+          }
+          expect(await subjects(lead)).toEqual(['Tomorrow', 'Tomorrow', 'Today']);
+          const team = await admin`
+            select 1 from app.outbox_jobs
+            where payload ->> 'leadId' = ${lead} and job_type = 'staff_notification_email'
+          `;
+          expect(team).toHaveLength(2);
+          expect(await admin`select 1 from app.lead_tasks where lead_id = ${lead}`).toHaveLength(1);
+        },
+      ));
+    it('a moved date does not cost the lead the reminders of another date', () =>
+      only(
+        'B5g',
+        series({}, [
+          at('s_del', 'custom_delivery_date', 0),
+          written('s_mail', 'Delivery'),
+          at('s_ins', 'custom_installation_date', 0),
+          written('s_mail_2', 'Installation'),
+        ]),
+        async (key) => {
+          const lead = await insertLead();
+          await details(lead, {
+            custom_delivery_date: siteDay(2).day,
+            custom_installation_date: siteDay(5).day,
+          });
+          await pick(lead, key);
+          await tick(siteDay(2).at + 60_000);
+          await details(lead, { custom_delivery_date: siteDay(8).day });
+          await tick(siteDay(5).at + 60_000);
+          expect(await subjects(lead)).toEqual(['Delivery', 'Installation']);
+        },
+      ));
     it('a new email address is used from then on', async () => {
       const key = await flow('B6', series());
       const lead = await insertLead();

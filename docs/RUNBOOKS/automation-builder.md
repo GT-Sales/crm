@@ -75,6 +75,14 @@ An app that wants a body of its own shape (the Claude Messages API, for one) nee
 - Connecting an app needs `integration.manage`. Turning on an automation with this step also needs `lead.manage`, and the step stops when the person who turned it on loses it.
 - Ask AI may add the step but never chooses the app, and leaves an existing one as it is.
 
+## When a date changes
+
+An automation that waits for a delivery or installation date follows it. If the date moves before a reminder went out, the reminder moves with it. If it moves later after one went out, the reminders start again for the new day: the customer gets "tomorrow" and "today" for that day too, and so does the team. A task that was already made is not made again. Putting a wrong date right again repeats nothing.
+
+- The customer hears of the new day when its first reminder is due, not at the moment the date changes. Add an automation that starts when a lead detail changes to tell them at once.
+- A lead that already finished the automation is not reminded again.
+- During a plain **Wait** the new date is read when that wait ends.
+
 ## Pause a campaign
 
 **Pause** on Campaigns, or on the campaign's page, stops it sending and keeps every lead in place. New leads still come in and wait at the start. A reply, an unsubscribe or a status change still ends a lead's place, as the campaign's rules say. **Start again** runs what fell due at the next scheduler tick, within about five minutes. It leaves out reminders whose day has passed.

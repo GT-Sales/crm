@@ -705,7 +705,10 @@ export async function runSteps(
 ): Promise<FireFlowsResult & { ended: Ended }> {
   const result = emptyResult();
   const { steps } = run.definition;
-  const held = await weighHeldMail(tx, context, run, startAt);
+  const back = await movedDate(tx, context, run, startAt);
+  const held = back
+    ? { from: back, passed: false }
+    : await weighHeldMail(tx, context, run, startAt);
   if (held === 'waiting' || 'stopped' in held) return { ...result, ended: held };
   const from = held.passed ? held.from : await branchStillHolds(tx, context, run, held.from);
   const ended = await runSequence(tx, context, run, steps, from, result, held.passed);
@@ -809,6 +812,17 @@ async function runSequence(
       });
       continue;
     }
+    // Back at a date that moved: customers and staff hear of the new day, but a
+    // task or a change to the lead that was done stays done once.
+    if (
+      step.kind !== 'send_email' &&
+      step.kind !== 'write_email' &&
+      step.kind !== 'notify_staff' &&
+      dateBefore(run.definition, step.id) &&
+      (await stepDone(tx, context.workspaceId, run.id, step.id))
+    ) {
+      continue;
+    }
     const mails = step.kind === 'send_email' || step.kind === 'write_email';
     if (mails && run.definition.campaign) {
       const gate = await campaignMailGate(tx, {
@@ -856,6 +870,78 @@ function stepAt(steps: readonly FlowStep[], position: StepPosition): FlowStep | 
   const step = steps[index];
   if (branch === undefined) return step;
   return step?.kind === 'if_else' ? stepAt(branch === 0 ? step.then : step.else, rest) : undefined;
+}
+
+type DateStep = Extract<FlowStep, { kind: 'wait_until' }>;
+
+/** The date steps a run at `position` has behind it, oldest first, on its own way through the branches. */
+function dateStepsBefore(
+  steps: readonly FlowStep[],
+  position: StepPosition,
+): { step: DateStep; at: StepPosition }[] {
+  const [index, branch, ...rest] = position;
+  if (index === undefined) return [];
+  const found = steps
+    .slice(0, index)
+    .flatMap((step, at) => (step.kind === 'wait_until' ? [{ step, at: [at] }] : []));
+  const here = steps[index];
+  if (branch === undefined || here?.kind !== 'if_else') return found;
+  const inside = dateStepsBefore(branch === 0 ? here.then : here.else, rest);
+  return [...found, ...inside.map(({ step, at }) => ({ step, at: [index, branch, ...at] }))];
+}
+
+/** The date step whose date the step `stepId` goes by: the last one before it. */
+function dateBefore(
+  definition: Pick<FlowDefinition, 'steps'>,
+  stepId: string,
+): DateStep | undefined {
+  const position = positionAfter(definition.steps, stepId);
+  return position && dateStepsBefore(definition.steps, position).at(-1)?.step;
+}
+
+async function stepDone(
+  tx: TenantTransaction,
+  workspaceId: string,
+  runId: string,
+  stepId: string,
+): Promise<boolean> {
+  const rows = await tx.execute(sql`
+    select 1 from app.automation_step_runs
+    where workspace_id = ${workspaceId} and run_id = ${runId} and step_id = ${stepId}
+      and outcome = 'done'
+    limit 1
+  `);
+  return rows.length > 0;
+}
+
+/**
+ * Where a resumed run goes back to when the date it goes by has moved: a date
+ * step it already passed now lies ahead, which only a later date explains. It
+ * goes back to the first of them whose moment is not long gone, so the
+ * customer is reminded of the new day as of the old one. Undefined when the
+ * run just goes on. Steps that go by another date are never gone back over:
+ * their own moments may be gone by the time the run returns to them.
+ */
+async function movedDate(
+  tx: TenantTransaction,
+  context: FireFlowsContext,
+  run: RunState,
+  startAt: StepPosition,
+): Promise<StepPosition | undefined> {
+  const { steps } = run.definition;
+  const behind = dateStepsBefore(steps, startAt);
+  const here = stepAt(steps, startAt);
+  const key = here?.kind === 'wait_until' ? here.key : behind.at(-1)?.step.key;
+  if (behind.length === 0 || key === undefined) return undefined;
+  const other = behind.findLastIndex(({ step }) => step.key !== key);
+  const value = await detailOfLead(tx, context, run, key);
+  const { timeZone } = await readCampaignSettings(tx, context.workspaceId);
+  const now = new Date(clock(context));
+  const arrivals = behind
+    .slice(other + 1)
+    .map(({ step, at }) => ({ at, kind: dateArrival(value, step, timeZone, now).kind }));
+  if (!arrivals.some(({ kind }) => kind === 'later')) return undefined;
+  return arrivals.find(({ kind }) => kind !== 'passed')?.at;
 }
 
 /** The date a mail is meant for: the last one its run waited for, or the one that started the run. */
@@ -1363,7 +1449,16 @@ async function runAction(
   try {
     outcome = await tx.transaction(async (savepoint) => {
       const lead = await readAutomationLead(savepoint, context.workspaceId, run.leadId);
-      const ctx: StepContext = { tx: savepoint, fire: context, run, lead, site };
+      const date = dateBefore(run.definition, step.id);
+      const meantFor = date && storedDetail(lead, site.catalog, date.key);
+      const ctx: StepContext = {
+        tx: savepoint,
+        fire: context,
+        run,
+        lead,
+        site,
+        ...(typeof meantFor === 'string' ? { meantFor } : {}),
+      };
       return runActionStep(ctx, step);
     });
   } catch (error) {
