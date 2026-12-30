@@ -147,7 +147,16 @@ it('lists the pages in the sidebar’s order, without a Documents page', async (
     within(pages)
       .getAllByRole('link')
       .map((link) => link.textContent),
-  ).toEqual(['Dashboard', 'Leads', 'My tasks', 'Mail', 'Analytics', 'Automations', 'Settings']);
+  ).toEqual([
+    'Dashboard',
+    'Leads',
+    'My tasks',
+    'Mail',
+    'Analytics',
+    'Reporting',
+    'Automations',
+    'Settings',
+  ]);
 });
 
 it('gives a Hiring-only member Hiring and Settings, and no lead search', async () => {
