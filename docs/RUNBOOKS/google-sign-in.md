@@ -13,7 +13,7 @@ The Supabase project is shared. Enabling Google there allows Google authenticati
 - In Google Cloud, configure the OAuth consent screen and a Web application client. Use only the basic email, profile and openid scopes. For testing, add the intended test users. Set the authorized JavaScript origin to `https://crm.gtsales.ca` and the authorized redirect URI to `https://jituvmyewayfmbyuyhwx.supabase.co/auth/v1/callback`.
 - In Supabase Auth, enable [Google](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) and save the client ID and secret in the provider settings. Keep email verification and nonce checks enabled. Never put the Google client secret in Coolify build args, client code, logs or source control.
 - In Supabase Auth URL configuration, confirm that `https://crm.gtsales.ca/login/google/callback` is allowed. Use an exact URL for any additional test origin. Google returns to Supabase, which then redirects to this admin route.
-- Set `NEXT_PUBLIC_GOOGLE_SIGN_IN=true` in Coolify for the admin at build time and rebuild. The existing Supabase URL and publishable key are still required.
+- Set `NEXT_PUBLIC_GOOGLE_SIGN_IN: 'true'` in the `admin-build` job of `.github/workflows/ci.yml` and merge. The existing Supabase URL and publishable key are still required.
 
 ## Verification and rollback
 

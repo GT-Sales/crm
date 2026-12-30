@@ -221,12 +221,14 @@ nothing saved, every turn is served exactly as before.
 | `NEXT_PUBLIC_DEPLOYMENT_ENV`                        | `production` on the deployment. Use `preview` only for the [review service](design/new-ui.md).             |
 | `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_RELEASE_SHA` | Optional error tracking and release tagging.                                                               |
 
-Every `NEXT_PUBLIC_*` value is inlined at build time, so in Coolify each one is
-marked "Available at Buildtime". The build is `apps/admin/Dockerfile` (Coolify's
-Dockerfile build pack, build context the repository root): it installs only the
-admin and its workspace packages, builds with `ADMIN_STANDALONE=1` and ships
-Next.js's standalone server on port 3000, about 320 MB instead of the whole
-monorepo install that Railpack shipped.
+Every `NEXT_PUBLIC_*` value is inlined at build time, and the build runs on
+GitHub: change a value in the `admin-build` job of `.github/workflows/ci.yml`
+and merge. The same names in Coolify no longer change anything. None of them
+is a secret; the sign-in page sends them to every browser. The build is
+`apps/admin/Dockerfile`: it installs only the admin and its workspace packages
+and builds with `ADMIN_STANDALONE=1`, about 22 MB to download. Coolify
+runs `apps/admin/deploy.Dockerfile`, which downloads the finished files of its
+commit and starts Next.js's standalone server on port 3000.
 
 `NEXT_PUBLIC_E2E_STAFF_BEARER` and `ADMIN_DIST_DIR` exist only for the browser
 test build; `next.config.ts` refuses the first when `NEXT_PUBLIC_DEPLOYMENT_ENV`
