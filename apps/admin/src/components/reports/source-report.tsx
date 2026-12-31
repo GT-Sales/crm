@@ -201,7 +201,7 @@ function ReportTable({ report, period }: { report: SourceReportResponse; period:
         </table>
       </div>
       <p className="text-xs text-muted-foreground">
-        Made it: the lead reached Activated, Installed, Completed, Processed, Converted or Won.
+        Made it: the lead reached Activated, Installed, Completed, ASQ, Converted or Won.
       </p>
     </div>
   );

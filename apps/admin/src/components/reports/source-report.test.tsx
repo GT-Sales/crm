@@ -130,7 +130,7 @@ describe('SourceReport', () => {
     expect(rowNamed('Total').closest('tfoot')).toBeTruthy();
     expect(
       screen.getByText(
-        /Made it: the lead reached Activated, Installed, Completed, Processed, Converted or Won/,
+        /Made it: the lead reached Activated, Installed, Completed, ASQ, Converted or Won/,
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/No source data yet/)).toBeNull();

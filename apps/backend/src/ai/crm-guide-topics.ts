@@ -222,7 +222,7 @@ export const CRM_GUIDE_TOPICS: readonly CrmGuideTopic[] = [
       'It shows leads per source: how many came in, were submitted and made it.',
       '1. Pick a period: All time, Last 3 months, Last 30 days or Last 7 days.',
       '2. Pick the lead type.',
-      'Columns: Source, Received, Submitted, Made it and Made-it rate. "Made it" means the lead reached Activated, Installed, Completed, Processed, Converted or Won.',
+      'Columns: Source, Received, Submitted, Made it and Made-it rate. "Made it" means the lead reached Activated, Installed, Completed, ASQ, Converted or Won.',
     ),
   },
   {

@@ -421,13 +421,13 @@ are working it. Labels, stages, allowed moves and gates per type live in
 `leadTypeCatalog` (`packages/contracts/src/lead-types.ts`); the backend
 registry adds payload schemas and intake rules.
 
-| Type                  | Site           | Stages                                                                                                                                                                                |
-| --------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `internet`            | CanadaWide     | `new`, `contacted`, `qualified`, `existing_shaw`, `non_serviceable_address`, `old_due`, `old_dealer`, `won` (shown as Converted (R)), `converted_t`, `processed`, `installed`, `lost` |
-| `mobility`            | CanadaWide     | `new`, `contacted`, `qualified`, `activated`, `won`, `lost`                                                                                                                           |
-| `sim_order`           | Get Canada Sim | `incomplete`, `pending`, `verified`, `on_hold`, `delivered`, `activated`, `completed`, `cancelled`                                                                                    |
-| `partner_application` | Get Canada Sim | `new`, `contacted`, `approved`, `declined`                                                                                                                                            |
-| `contact_message`     | Get Canada Sim | `new`, `replied`, `closed`                                                                                                                                                            |
+| Type                  | Site           | Stages                                                                                                                                                                                               |
+| --------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `internet`            | CanadaWide     | `new`, `contacted`, `qualified`, `existing_shaw`, `non_serviceable_address`, `old_due`, `old_dealer`, `won` (shown as Converted (R)), `converted_t`, `processed` (shown as ASQ), `installed`, `lost` |
+| `mobility`            | CanadaWide     | `new`, `contacted`, `qualified`, `activated`, `won`, `lost`                                                                                                                                          |
+| `sim_order`           | Get Canada Sim | `incomplete`, `pending`, `verified`, `on_hold`, `delivered`, `activated`, `completed`, `cancelled`                                                                                                   |
+| `partner_application` | Get Canada Sim | `new`, `contacted`, `approved`, `declined`                                                                                                                                                           |
+| `contact_message`     | Get Canada Sim | `new`, `replied`, `closed`                                                                                                                                                                           |
 
 The inbox toolbar groups search, Filter and Display beside the active lead
 types. Display contains Table, Board, saved views and the current layout’s

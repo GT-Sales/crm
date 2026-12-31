@@ -271,7 +271,8 @@ export const leadTypeCatalog = {
       // The key stays `won`, so earlier leads, automations and apps carry over.
       stage('won', 'Converted (R)'),
       stage('converted_t', 'Converted (T)'),
-      stage('processed', 'Processed'),
+      // The key stays `processed`, so earlier leads, automations and apps carry over.
+      stage('processed', 'ASQ'),
       stage('installed', 'Installed'),
       LOST,
     ],
