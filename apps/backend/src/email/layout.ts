@@ -39,13 +39,14 @@ import {
  *   last block, when it is a paragraph after other content), the footer lines
  *   and the site name are small grey closing lines under a hairline. The logo
  *   is not drawn on the band: a band in the brand colour reads the name better
- *   than a logo made for white (the cards layout below gives it a white row).
+ *   than a logo made for white (the cards layout below opens on white instead).
  *
  *   A `hero` mail whose template holds `[layout: cards]` is drawn with the
  *   details box's values on one left edge, the steps boxed and joined, the
  *   band's paragraph larger in solid white and the tracker's labels on one
- *   line each. When that site has a logo, the logo stands on a white row above
- *   the band, and the band drops the name.
+ *   line each. When that site has a logo, there is no brand band: the mail
+ *   opens on white, with the logo (and the badge beside it) above the heading,
+ *   and the heading and opening line in dark ink.
  *
  * Everything site-specific comes from the branding, so every site gets the
  * same design in its own colour and name. An HTML part and a plain-text part
@@ -623,23 +624,25 @@ function heroShell(
   const { brand, brandDeep, bandSoft, onBrand } = palette;
   const siteName = escapeHtml(branding.siteName);
   const badge = opening.badge ? drawing.accentBadge(opening.badge.label, 'band') : '';
-  // The cards layout shows the site's logo on white, so the band need not spell out the name.
+  // The cards layout of a site with a logo opens on white, logo above the greeting, with no band.
   const logoUrl = drawing.cards ? branding.logoUrl : null;
-  const logoRow = logoUrl
-    ? `<tr><td class="gt-pad" bgcolor="#ffffff" style="background:#ffffff;padding:20px 28px 18px;"><img src="${escapeHtml(logoUrl)}" alt="${siteName}" height="56" style="display:block;height:56px;width:auto;max-width:220px;border:0;font-family:${font};font-size:18px;font-weight:800;color:${ink};"></td></tr>`
-    : '';
+  const headingColor = logoUrl ? ink : onBrand;
+  const words = (inlines: readonly EmailInline[]): string =>
+    logoUrl ? drawing.html(inlines) : drawing.bandHtml(inlines);
   const topCells = logoUrl
-    ? badge && `<td valign="middle">${badge}</td>`
+    ? `<td valign="middle"><img src="${escapeHtml(logoUrl)}" alt="${siteName}" height="56" style="display:block;height:56px;width:auto;max-width:220px;border:0;font-family:${font};font-size:18px;font-weight:800;color:${ink};"></td><td align="right" valign="middle">${badge}</td>`
     : `<td valign="middle" style="font-size:13px;line-height:1.3;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:${bandSoft};font-family:${font};">${siteName}</td><td align="right" valign="middle">${badge}</td>`;
-  const topRow = topCells
-    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;"><tr>${topCells}</tr></table>`
-    : '';
+  const topRow = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;"><tr>${topCells}</tr></table>`;
   const heading = opening.heading
-    ? `<h1 style="margin:16px 0 0;font-size:24px;line-height:1.35;font-weight:800;color:${onBrand};letter-spacing:-0.01em;font-family:${font};">${drawing.bandHtml(opening.heading.inlines)}</h1>`
+    ? `<h1 style="margin:${logoUrl ? 24 : 16}px 0 0;font-size:24px;line-height:1.35;font-weight:800;color:${headingColor};letter-spacing:-0.01em;font-family:${font};">${words(opening.heading.inlines)}</h1>`
     : '';
   const intro = opening.intro
-    ? `<p style="margin:8px 0 0;${drawing.cards ? `font-size:16px;line-height:1.55;font-weight:600;color:${onBrand}` : `font-size:14.5px;line-height:1.6;color:${bandSoft}`};font-family:${font};">${drawing.bandHtml(opening.intro.inlines)}</p>`
+    ? `<p style="margin:8px 0 0;${drawing.cards ? `font-size:16px;line-height:1.55;font-weight:600;color:${headingColor}` : `font-size:14.5px;line-height:1.6;color:${bandSoft}`};font-family:${font};">${words(opening.intro.inlines)}</p>`
     : '';
+  // The band: a solid brand colour first, for clients that draw no gradient.
+  const openingCell = logoUrl
+    ? '<tr><td class="gt-pad" bgcolor="#ffffff" style="background:#ffffff;padding:22px 28px 0;">'
+    : `<tr><td class="gt-pad" bgcolor="${brand}" style="background:${brand};background-image:linear-gradient(135deg,${brand},${brandDeep});padding:30px 28px 26px;">`;
   const footerLines = footerLinesOf(branding).map(escapeHtml);
   const signOff = [
     ...footerLines,
@@ -655,9 +658,7 @@ function heroShell(
     `<body style="margin:0;padding:0;background:${HERO_CANVAS};-webkit-font-smoothing:antialiased;">`,
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${HERO_CANVAS}" style="width:100%;background:${HERO_CANVAS};"><tr><td align="center" style="padding:24px 12px 32px;">`,
     `<table role="presentation" class="gt-card" width="560" cellpadding="0" cellspacing="0" style="width:560px;max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden;border-collapse:separate;font-family:${font};color:${ink};">`,
-    logoRow,
-    // The band: a solid brand colour first, for clients that draw no gradient.
-    `<tr><td class="gt-pad" bgcolor="${brand}" style="background:${brand};background-image:linear-gradient(135deg,${brand},${brandDeep});padding:30px 28px 26px;">`,
+    openingCell,
     topRow,
     `${heading}${intro}`,
     '</td></tr>',
