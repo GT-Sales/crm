@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { createDatabaseClient, type DatabaseClient } from '@gt-sales/db';
 import { STAFF_SEED_IDS } from '@gt-sales/db/seed';
 
+import { LeadImportStore } from '../src/leads/import/store.js';
 import { DatabaseLeadStore } from '../src/leads/store.js';
 import { claimLegacyTables, releaseLegacyTables } from './support/legacy-canadawide.js';
 import { getDisposableTestDatabaseUrl, TEST_RUNTIME_PASSWORD } from '@gt-sales/db/test-helpers';
@@ -208,6 +210,34 @@ databaseTest('CanadaWide legacy mirror (migration 0002)', () => {
       select plan, status from public.internet_leads where id = ${legacy.id}
     `;
     expect(rows).toEqual([{ plan: 'Legacy plan', status: 'contacted' }]);
+  });
+
+  test('imports an Excel lead without copying it to the old admin, which could not hold it', async () => {
+    const imports = new LeadImportStore(database);
+    const scope = { workspaceId: canadawide, actorId: ACTOR, requestId: REQUEST_ID };
+    const batchId = randomUUID();
+    // No date of birth, city or plan: internet_leads requires all three.
+    await imports.start(scope, {
+      batchId,
+      fileName: 'leads.xlsx',
+      rows: [
+        {
+          rowNumber: 2,
+          firstName: 'Imported',
+          lastName: 'Example',
+          email: `import.${batchId}@example.test`,
+        },
+      ],
+    });
+    await expect(imports.process({ ...scope, batchId })).resolves.toMatchObject({
+      imported: 1,
+      status: 'completed',
+    });
+    const [copied] = await admin`
+      select count(*)::int as count from public.internet_leads
+      where id in (select id from app.leads where attribution ->> 'importBatchId' = ${batchId})
+    `;
+    expect(copied).toEqual({ count: 0 });
   });
 
   test('is a no-op where the legacy tables do not exist', async () => {
