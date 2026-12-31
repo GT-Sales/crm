@@ -107,6 +107,15 @@ describe('central staff authorization', () => {
     await expect(override()).resolves.toMatchObject({ allowed: true });
   });
 
+  it('reserves lead imports for owners even with every individual permission', () => {
+    const grants = staffPermissionNames.map((name) => ({ name, effect: 'allow' as const }));
+    for (const role of staffRoleNames) {
+      expect(decideAccess(activeAccess([role], grants), 'lead.import').allowed).toBe(
+        role === 'owner',
+      );
+    }
+  });
+
   it('lets only the owner export leads, and anyone with the bulk export permission', () => {
     const exportOf = (access: StaffAccessSnapshot) => decideAccess(access, 'lead.export');
 

@@ -77,6 +77,7 @@ import { createHiringRoutes } from './hiring.js';
 import { DatabaseHiringStore, type HiringStore } from '../hiring/store.js';
 import { createPropertyRoutes } from './properties.js';
 import { createAnalyticsRoutes } from './analytics.js';
+import { createLeadImportRoutes, type LeadImportRouteStore } from './lead-import.js';
 import { createLeadExportRoutes } from './lead-export.js';
 import { createAgentPerformanceRoutes } from './agent-performance.js';
 import { DailyWorkReportsStore } from '../reports/work-sessions.js';
@@ -112,6 +113,7 @@ export interface StaffRouteDependencies {
   leadWorkStore?: LeadWorkStore;
   /** Leads as an Excel file; omitted in route tests that do not reach it. */
   leadExportStore?: LeadExportStore;
+  leadImportStore?: LeadImportRouteStore;
   jobStore?: JobAdminStore;
   documentService?: Pick<DocumentService, 'review' | 'issueDownload'>;
   /** Opens a lead's sealed SIN for an owner; absent without `SENSITIVE_FIELDS_KEY`. */
@@ -525,6 +527,13 @@ export function createStaffRouter(dependencies: StaffRouteDependencies): Router 
     replyAddressing,
     defaultWebAnalytics,
   };
+  router.use(
+    createLeadImportRoutes({
+      decide,
+      reportFailure,
+      ...(dependencies.leadImportStore ? { store: dependencies.leadImportStore } : {}),
+    }),
+  );
   router.use(createStaffLeadRoutes(context));
   router.use(createStaffSiteRoutes(context));
   router.use(createStaffFileRoutes(context));

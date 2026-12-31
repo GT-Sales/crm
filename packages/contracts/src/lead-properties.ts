@@ -107,6 +107,9 @@ const prop = (
 export const leadPropertyCatalog: Readonly<Record<string, LeadPropertyDefinition>> = {
   planLabel: prop('planLabel', 'Plan', 'text'),
   planId: prop('planId', 'Plan id', 'text'),
+  currentPackage: prop('currentPackage', 'Current package', 'text'),
+  currentPrice: prop('currentPrice', 'Current price (CAD)', 'number'),
+  connectionAvailability: prop('connectionAvailability', 'Connection availability', 'text'),
   streetAddress: prop('streetAddress', 'Street address', 'text'),
   aptUnit: prop('aptUnit', 'Apt / unit', 'text'),
   city: prop('city', 'City', 'text'),
@@ -160,6 +163,11 @@ export const leadTypeProperties: Readonly<Record<string, readonly LeadTypeProper
     { key: 'rogersFidoCustomer' },
     { key: 'consent' },
     { key: 'consentedAt' },
+    { key: 'firstName' },
+    { key: 'lastName' },
+    { key: 'currentPackage' },
+    { key: 'currentPrice' },
+    { key: 'connectionAvailability' },
   ],
   mobility: [
     { key: 'planLabel' },

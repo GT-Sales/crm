@@ -859,3 +859,23 @@ application to Rejected queues `application_rejected` with an application-level
 dedupe key, using the same site's email sender. Drafts left
 for two days are erased with their files by data retention. Everything is
 owner-only (`hiring.manage`). Operating steps: RUNBOOKS/careers.md.
+
+## Excel lead imports
+
+Workspace owners use **Import** in Leads. The browser reads a selected visible
+worksheet locally, matches all eight template headers by name, and sends rows
+to the staff API. Hidden sheets and the Example and Instructions tabs are
+ignored. The workbook stays in the browser. Limits are 10,000 data rows,
+8 MiB for the file and 8 MiB for the JSON request.
+
+Preview validates names, contact details and optional pricing without writing.
+A valid row is skipped if its normalized phone or email matches any lead in the
+workspace (including archived leads), or an earlier accepted row in the sheet.
+Confirmation rechecks the input and stages eligible rows under a batch UUID.
+The browser requests up to 100 rows per transaction. A workspace advisory lock
+serializes imports, and each transaction checks contacts again, inserts New
+Internet leads, audits them and clears the processed contact payloads. Other
+lead creation paths do not participate in this lock. Batch history keeps file
+names, row numbers, counts and validation messages. Pending rows retain contact
+data until processed. No website consent, submission emails or analytics jobs
+are generated. See the [rollout notes](RUNBOOKS/database.md#excel-lead-imports-0087-and-0088).

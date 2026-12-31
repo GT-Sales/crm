@@ -161,9 +161,11 @@ ENV.md and set on Railway, Coolify or GitHub.
 
 ## 3. Waiting for the owner
 
-- **Agent goals.** Apply migrations 0085 and 0086 after Daily Reports. Each owner selects conversion and reversal stages and commission defaults for their workspace. See the [database runbook](RUNBOOKS/database.md#agent-goals-0085-and-0086).
+- **Excel lead imports.** Apply [0087 and 0088](RUNBOOKS/database.md#excel-lead-imports-0087-and-0088) before deploying. Owners can download the blank template from Leads. No import runs automatically.
 
-- **Daily work reports.** Apply migrations 0083 and 0084 before enabling Reporting for staff. See the [database runbook](RUNBOOKS/database.md#daily-work-reports-0083-and-0084).
+- **Agent goals.** Migrations 0085 and 0086 were applied on 31 December 2026. Each owner selects conversion and reversal stages and commission defaults for their workspace. See the [database runbook](RUNBOOKS/database.md#agent-goals-0085-and-0086).
+
+- **Daily work reports.** Migrations 0083 and 0084 were applied on 31 December 2026. See the [database runbook](RUNBOOKS/database.md#daily-work-reports-0083-and-0084).
 
 - **Migration 0048**. Not applied: the tool asked for the owner's confirmation
   and got no answer. Nothing breaks without it; a rescued Get Canada Sim order

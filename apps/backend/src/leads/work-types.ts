@@ -223,6 +223,7 @@ export interface LeadWorkStore {
       leadType: string;
       assignee?: LeadAssigneeFilter;
       search?: string;
+      importBatchId?: string;
       where?: readonly LeadPropertyFilter[];
       /** The site's property catalogue `where` was validated against. */
       catalog: PropertyCatalog;

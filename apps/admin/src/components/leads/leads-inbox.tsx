@@ -103,6 +103,7 @@ import {
   propertyOperatorLabel,
   sortedByLabel,
 } from './lead-fields';
+import { LeadImportDialog } from './lead-import-dialog';
 import { LeadExportDialog } from './lead-export-dialog';
 import { LeadPanelRecord, type ListedLead } from './lead-record';
 import { SegmentedControl } from '../affect/segmented-control-clean';
@@ -768,6 +769,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     setSearchText('');
     update({
       where: undefined,
+      importBatchId: undefined,
       stage: undefined,
       assignee: undefined,
       q: undefined,
@@ -856,6 +858,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
 
   const filterCount =
     activeWhere.length +
+    Number(Boolean(query.importBatchId)) +
     Number(Boolean(query.stage)) +
     Number(Boolean(query.assignee)) +
     Number(Boolean(query.due));
@@ -865,6 +868,16 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
    * in the menu does. The search text and the type tabs show themselves.
    */
   const appliedFilters: { key: string; label: string; value: string; remove(): void }[] = [
+    ...(query.importBatchId
+      ? [
+          {
+            key: 'importBatch',
+            label: 'Import',
+            value: query.importBatchId.slice(0, 8),
+            remove: () => update({ importBatchId: undefined }),
+          },
+        ]
+      : []),
     ...(query.stage && !onBoard
       ? [
           {
@@ -910,7 +923,13 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   const filtersLabel =
     appliedFilters.length > 0 ? `Filters, ${appliedFilters.length} applied` : 'Filters';
   function clearAppliedFilters() {
-    update({ where: undefined, stage: undefined, assignee: undefined, due: false });
+    update({
+      importBatchId: undefined,
+      where: undefined,
+      stage: undefined,
+      assignee: undefined,
+      due: false,
+    });
   }
   const defaultTable = siteDefaultState(query.type);
   const viewChanged =
@@ -1445,6 +1464,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     query.layout,
     query.stage,
     query.assignee,
+    query.importBatchId,
     query.q,
     query.due,
     whereKey,
@@ -1458,6 +1478,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
     () => ({
       ...(query.type ? { type: query.type } : {}),
       ...(query.stage && !onBoard ? { stage: query.stage } : {}),
+      ...(query.importBatchId ? { importBatchId: query.importBatchId } : {}),
       ...(query.assignee ? { assignee: query.assignee } : {}),
       ...(query.q ? { q: query.q } : {}),
       view: query.archived ? 'archived' : 'active',
@@ -1470,6 +1491,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
       query.type,
       query.stage,
       query.assignee,
+      query.importBatchId,
       query.q,
       query.archived,
       query.due,
@@ -1505,7 +1527,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
   );
   // The board loads no total; the tab's count is right while nothing narrows it.
   const matchingTotal = onBoard
-    ? !query.q && !query.assignee && activeWhere.length === 0
+    ? !query.importBatchId && !query.q && !query.assignee && activeWhere.length === 0
       ? types.find((entry) => entry.leadType === query.type)?.total
       : undefined
     : tableTotal;
@@ -1782,7 +1804,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
           <div
             data-slot="inbox-toolbar"
             className={cn(
-              'ml-auto flex min-w-0 flex-[1_1_19rem] items-center justify-end gap-1.5 sm:max-w-[29rem] sm:gap-2',
+              'ml-auto flex min-w-0 flex-[1_1_19rem] items-center justify-end gap-1.5 sm:max-w-[36rem] sm:gap-2',
               onBoard && panelOpen && 'md:hidden',
             )}
           >
@@ -1807,6 +1829,16 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
               />
             </label>
             {filterMenu}
+            {workspace.canImport && accessToken && workspaceId ? (
+              <LeadImportDialog
+                key={workspaceId}
+                accessToken={accessToken}
+                workspaceId={workspaceId}
+                workspaceSlug={workspaceSlug}
+                members={members}
+                refresh={refreshInbox}
+              />
+            ) : null}
             <SavedViewSwitcher
               display={{ layout: layoutSwitch, settings: displaySettings }}
               views={views}

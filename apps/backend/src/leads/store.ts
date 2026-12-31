@@ -243,6 +243,7 @@ export interface ListLeadsInput {
   assignee?: LeadAssigneeFilter;
   /** Name, email, phone or external reference; only for callers who may see contacts. */
   search?: string;
+  importBatchId?: string;
   view?: LeadView;
   /** Only leads with a follow-up due by this calendar day, the most overdue first. */
   dueBy?: string;
@@ -1079,6 +1080,7 @@ export class DatabaseLeadStore implements LeadStore {
             stage: input.stage,
             assignee: input.assignee,
             search: input.search,
+            importBatchId: input.importBatchId,
             view: input.view,
             dueBy: input.dueBy,
             where: input.where,

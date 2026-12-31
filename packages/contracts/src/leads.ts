@@ -19,6 +19,8 @@ import { isoDateTimeSchema, requestIdSchema, versionedFormSchema } from './commo
  * partner registry exists (unknown codes are stored and flagged, never linked).
  */
 export const attributionSchema = z.object({
+  /** Assigned only by the staff import path. */
+  importBatchId: z.uuid().optional(),
   utmSource: z.string().max(120).optional(),
   utmMedium: z.string().max(120).optional(),
   utmCampaign: z.string().max(120).optional(),

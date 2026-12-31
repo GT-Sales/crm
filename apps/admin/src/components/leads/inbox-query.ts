@@ -42,6 +42,7 @@ export interface InboxQuery {
   layout: 'table' | 'board';
   /** The saved view the list was opened from (`?view=<id>`), kept while staff change it. */
   view?: string;
+  importBatchId?: string;
   stage?: string;
   assignee?: LeadAssigneeFilter;
   /** The free-text search: page state, never in the URL. */
@@ -148,6 +149,7 @@ export function parseInboxQuery(
   const legacyLayout = viewParam === 'board' || viewParam === 'table' ? viewParam : undefined;
   const layout = params.get('layout') ?? legacyLayout;
   const view = viewParam && UUID.test(viewParam) ? viewParam.toLowerCase() : undefined;
+  const batch = params.get('importBatchId');
   const leadParam = params.get('lead');
   const lead = leadParam && UUID.test(leadParam) ? leadParam.toLowerCase() : undefined;
   return {
@@ -156,6 +158,7 @@ export function parseInboxQuery(
     due,
     layout: layout === 'board' && type !== undefined && !due ? 'board' : 'table',
     ...(view ? { view } : {}),
+    ...(batch && UUID.test(batch) ? { importBatchId: batch } : {}),
     stage: archived ? undefined : parsed(leadStageSchema.safeParse(params.get('stage'))),
     assignee: parsed(leadAssigneeFilterSchema.safeParse(params.get('assignee'))),
     where,
@@ -208,6 +211,7 @@ export function inboxSearch(query: InboxQuery): string {
   else if (query.layout === 'board' && query.type && !query.archived) params.set('layout', 'board');
   if (query.view) params.set('view', query.view);
   if (query.stage && !query.archived) params.set('stage', query.stage);
+  if (query.importBatchId) params.set('importBatchId', query.importBatchId);
   if (query.assignee) params.set('assignee', query.assignee);
   if (query.where && query.where.length > 0 && !query.archived) {
     params.set('where', JSON.stringify(query.where));

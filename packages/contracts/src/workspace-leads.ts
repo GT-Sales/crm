@@ -340,6 +340,7 @@ export function areValidLeadColumns(
  * and never in a URL, which proxies and logs keep (issue #83).
  */
 export const listWorkspaceLeadsQuerySchema = z.object({
+  importBatchId: z.uuid().optional(),
   status: leadStatusSchema.optional(),
   type: leadTypeSchema.optional(),
   stage: leadStageSchema.optional(),
@@ -376,6 +377,7 @@ export type ListWorkspaceLeadsQueryInput = Omit<ListWorkspaceLeadsQuery, 'where'
  */
 export const searchWorkspaceLeadsRequestSchema = z
   .object({
+    importBatchId: z.uuid().optional(),
     q: leadSearchSchema,
     status: leadStatusSchema.optional(),
     type: leadTypeSchema.optional(),
@@ -488,6 +490,7 @@ export type ListWorkspaceLeadsResponse = z.infer<typeof listWorkspaceLeadsRespon
  * newest `perStage` leads.
  */
 export const leadBoardQuerySchema = z.object({
+  importBatchId: z.uuid().optional(),
   type: leadTypeSchema,
   assignee: leadAssigneeFilterSchema.optional(),
   /** JSON-encoded array of up to 10 property filters combined with AND. */
@@ -504,6 +507,7 @@ export type LeadBoardQueryInput = Omit<LeadBoardQuery, 'where'> & {
 /** `POST /workspaces/:id/leads/board/search`: the board, searched, with the text in the body. */
 export const searchLeadBoardRequestSchema = z
   .object({
+    importBatchId: z.uuid().optional(),
     q: leadSearchSchema,
     type: leadTypeSchema,
     assignee: leadAssigneeFilterSchema.optional(),

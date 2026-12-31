@@ -202,6 +202,7 @@ const ACTION_WORDS: Readonly<Record<StaffAction, string>> = {
   'financial.read': 'see financial details',
   'revenue.view': 'see commission amounts and revenue',
   'lead.export': 'export leads to Excel',
+  'lead.import': 'import leads from Excel',
   'document.download': 'download customer documents',
   'integration.manage': 'manage automations, email settings, site keys and background jobs',
   'property.manage': 'define the site’s properties and record layouts',

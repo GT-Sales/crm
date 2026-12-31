@@ -17,6 +17,7 @@
     "@gt-sales/types": "workspace:*",
     "@gt-sales/ui": "workspace:*",
     "@supabase/supabase-js": "2.121.0",
+    "fflate": "0.8.4",
     "lucide-react": "catalog:",
     "next": "16.5.3",
     "react": "19.3.1",
