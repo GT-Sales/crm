@@ -557,3 +557,18 @@ Verify both tables force RLS. Confirm an agent can write their own draft, an own
 Apply 0085 and 0086 in order after the Daily Reports migrations, before releasing the backend and then the admin. Confirm all four agent tables force row-level security, the backup role can read them and the lead conversion trigger exists. On a test workspace, configure one qualifying stage and one reversal stage, then check a lead conversion, reversal and restoration. Check that the manager can assign a goal without financial access and that marking a closed goal paid requires the owner and the current amount.
 
 Before rollout, have owners choose the qualifying and reversal stages and CAD terms. No existing leads are backfilled. Monitor lead write failures and performance endpoint errors after rollout. Application rollback can retain these tables. The trigger remains active until rules are cleared. Clearing rules stops future changes to conversion counts and preserves recorded payments.
+
+### Excel lead imports (0087 and 0088)
+
+After 0086, apply 0087 and 0088 in order before deploying backend and admin.
+Allow for index creation on app.leads, which can block writes. Verify forced
+row-level security on app.lead_import_batches and app.lead_import_rows,
+backup_reader access and availability of app.lead_import_phone_key(text).
+Use a disposable workspace and fictional records to check a preview with a
+repeated phone and an invalid row. Confirm only the unique lead is created,
+then preview it again and check the existing duplicate count.
+
+If processing stops, open Import history and resume the pending batch. Each
+completed chunk is committed independently. Retrying the same batch skips
+committed work. Check pending batches before rollback since pending rows
+contain contact information. Keep the tables intact during an app rollback.

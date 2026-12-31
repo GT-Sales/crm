@@ -344,6 +344,7 @@ export function LeadsTable({
     () => ({
       type: query.type,
       stage: query.stage,
+      ...(query.importBatchId ? { importBatchId: query.importBatchId } : {}),
       assignee: query.assignee,
       q: query.q,
       view: query.archived ? 'archived' : 'active',
@@ -358,6 +359,7 @@ export function LeadsTable({
       query.type,
       query.stage,
       query.assignee,
+      query.importBatchId,
       query.q,
       query.archived,
       dueBy,
@@ -442,7 +444,11 @@ export function LeadsTable({
     ? (query.columns ?? []).filter((key) => !(showingCountdown && countdownField?.key === key))
     : [];
   const hasFilters = Boolean(
-    query.q || query.stage || query.assignee || (query.where && query.where.length > 0),
+    query.importBatchId ||
+    query.q ||
+    query.stage ||
+    query.assignee ||
+    (query.where && query.where.length > 0),
   );
   const optionalColumns: readonly LeadTableColumn[] = [
     'stage',

@@ -612,6 +612,83 @@ export const leads = appSchema
   )
   .enableRLS();
 
+export const leadImportBatches = appSchema
+  .table(
+    'lead_import_batches',
+    {
+      id: uuid('id').notNull(),
+      workspaceId: uuid('workspace_id')
+        .notNull()
+        .references(() => workspaces.id, { onDelete: 'cascade' }),
+      actorId: uuid('actor_id').notNull(),
+      fileName: text('file_name').notNull(),
+      requestFingerprint: text('request_fingerprint').notNull(),
+      assignedActorId: uuid('assigned_actor_id'),
+      tags: text('tags').array().notNull().default([]),
+      total: integer('total').notNull(),
+      unique: integer('unique_count').notNull(),
+      duplicateExisting: integer('duplicate_existing').notNull(),
+      duplicateInFile: integer('duplicate_in_file').notNull(),
+      invalid: integer('invalid').notNull(),
+      imported: integer('imported').notNull().default(0),
+      processed: integer('processed').notNull(),
+      createdAt: createdAt(),
+    },
+    (table) => [
+      primaryKey({ columns: [table.workspaceId, table.id] }),
+      index('lead_import_batches_workspace_created_idx').on(table.workspaceId, table.createdAt),
+      check(
+        'lead_import_batches_counts_check',
+        sql`
+        ${table.total} between 1 and 10000
+        and ${table.unique} >= 0 and ${table.duplicateExisting} >= 0 and ${table.duplicateInFile} >= 0
+        and ${table.invalid} >= 0
+        and ${table.unique} + ${table.duplicateExisting} + ${table.duplicateInFile} + ${table.invalid} = ${table.total}
+        and ${table.imported} between 0 and ${table.unique}
+        and ${table.processed} = ${table.total} - ${table.unique} + ${table.imported}
+      `,
+      ),
+      tenantPolicy('lead_import_batches_tenant_policy', table.workspaceId),
+      backupReadPolicy('lead_import_batches'),
+    ],
+  )
+  .enableRLS();
+
+export const leadImportRows = appSchema
+  .table(
+    'lead_import_rows',
+    {
+      workspaceId: uuid('workspace_id').notNull(),
+      batchId: uuid('batch_id').notNull(),
+      rowNumber: integer('row_number').notNull(),
+      status: text('status').notNull(),
+      messages: text('messages').array().notNull(),
+      /** Only unprocessed rows contain contact data. Processing clears this value. */
+      pendingLead: jsonb('pending_lead'),
+    },
+    (table) => [
+      primaryKey({ columns: [table.workspaceId, table.batchId, table.rowNumber] }),
+      foreignKey({
+        name: 'lead_import_rows_batch_fk',
+        columns: [table.workspaceId, table.batchId],
+        foreignColumns: [leadImportBatches.workspaceId, leadImportBatches.id],
+      }).onDelete('cascade'),
+      check(
+        'lead_import_rows_status_check',
+        sql`
+        ${table.status} in ('unique','duplicate_existing','duplicate_in_file','invalid')
+        and (${table.status} = 'unique' or ${table.pendingLead} is null)
+      `,
+      ),
+      index('lead_import_rows_pending_idx')
+        .on(table.workspaceId, table.batchId, table.rowNumber)
+        .where(sql`${table.pendingLead} is not null`),
+      tenantPolicy('lead_import_rows_tenant_policy', table.workspaceId),
+      backupReadPolicy('lead_import_rows'),
+    ],
+  )
+  .enableRLS();
+
 /**
  * Append-only timeline of a lead: notes, status changes, assignments, calls,
  * emails, edits, documents, merges. `app_runtime` is granted SELECT/INSERT
@@ -3884,6 +3961,8 @@ export const schema = {
   contacts,
   leads,
   leadActivities,
+  leadImportBatches,
+  leadImportRows,
   leadTasks,
   draftGrants,
   outboxJobs,

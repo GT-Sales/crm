@@ -110,6 +110,7 @@ function selectionOf(input: LeadExportInput): LeadExportSelection {
       stage: filter.stage,
       assignee: filter.assignee,
       search: filter.q,
+      importBatchId: filter.importBatchId,
       view: filter.view,
       dueBy: filter.dueBy,
       where: filter.where,

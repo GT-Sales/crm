@@ -52,6 +52,7 @@ const messages: Partial<Record<ApiErrorCode, string>> = {
   lead_not_found: 'The lead does not exist in this workspace.',
   lead_trashed: 'The lead is archived. Restore it before changing it.',
   task_not_found: 'The task does not exist in this workspace.',
+  lead_import_not_found: 'The lead import batch is unavailable in this workspace.',
   assignee_not_found: 'The assignee is not an active member of this workspace.',
   reminder_not_found: 'The reminder does not exist on this order.',
   change_request_not_found: 'The change request does not exist on this order.',

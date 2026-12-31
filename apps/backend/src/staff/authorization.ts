@@ -49,6 +49,7 @@ const actionNames = tuple(
   // gets only what the list shows their role: no contact, form or order
   // column) and, as a deny, takes it away (owner, 11 Nov 2026).
   'lead.export',
+  'lead.import',
   // Hiring: the site's job posts and the applications its careers page sends
   // (CVs, voice notes, applicants' contact details). Every role in
   // use has it (owner, 24 Dec 2026); no individual permission grants it.

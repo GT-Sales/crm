@@ -1493,3 +1493,7 @@ export function centralModels(token: string, id: string) {
 export function saveCentralModels(token: string, id: string, body: UpdateAiModelSettingsRequest) {
   return client(token).staff.saveCentralModels(id, body);
 }
+
+export function leadImportClient(accessToken: string) {
+  return client(accessToken, { quiet: true }).staff;
+}

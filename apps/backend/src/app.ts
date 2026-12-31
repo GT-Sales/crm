@@ -229,6 +229,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
   );
   // A site's logo is a data URL of up to 100,000 characters (SITE_LOGO_MAX_CHARS).
   app.use('/api/v1/staff/workspaces/:workspaceId/branding', express.json({ limit: '128kb' }));
+  // A lead import carries up to 10,000 spreadsheet rows. Other request limits stay small.
+  app.use('/api/v1/staff/workspaces/:workspaceId/leads/import', express.json({ limit: '8mb' }));
   app.use(express.json({ limit: '64kb' }));
   app.get('/api/v1/health', getHealth);
   app.get('/api/v1/ready', createReadyHandler(options.ping ?? pingDatabase));

@@ -61,6 +61,11 @@ const expectedLeadFieldCatalog: Readonly<Record<string, readonly LeadFieldDefini
     { key: 'rogersFidoCustomer', label: 'Existing Rogers/Fido customer', kind: 'yesNo' },
     { key: 'consent', label: 'Contact consent', kind: 'yesNo' },
     { key: 'consentedAt', label: 'Consented at', kind: 'dateTime' },
+    { key: 'firstName', label: 'First name', kind: 'text' },
+    { key: 'lastName', label: 'Last name', kind: 'text' },
+    { key: 'currentPackage', label: 'Current package', kind: 'text' },
+    { key: 'currentPrice', label: 'Current price (CAD)', kind: 'number' },
+    { key: 'connectionAvailability', label: 'Connection availability', kind: 'text' },
   ],
   mobility: [
     { key: 'planLabel', label: 'Plan', kind: 'text' },

@@ -54,6 +54,7 @@ export class LeadReads {
       leadType: string;
       assignee?: LeadAssigneeFilter;
       search?: string;
+      importBatchId?: string;
       where?: readonly LeadPropertyFilter[];
       catalog: PropertyCatalog;
     },
@@ -65,6 +66,7 @@ export class LeadReads {
       leadType: input.leadType,
       assignee: input.assignee,
       search: input.search,
+      importBatchId: input.importBatchId,
       where: input.where,
       catalog: input.catalog,
     };

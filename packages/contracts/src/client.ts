@@ -1,4 +1,18 @@
 import {
+  leadImportBatchResponseSchema,
+  leadImportDetailResponseSchema,
+  listLeadImportsResponseSchema,
+  previewLeadImportRequestSchema,
+  previewLeadImportResponseSchema,
+  startLeadImportRequestSchema,
+  type LeadImportBatchResponse,
+  type LeadImportDetailResponse,
+  type ListLeadImportsResponse,
+  type PreviewLeadImportRequest,
+  type PreviewLeadImportResponse,
+  type StartLeadImportRequest,
+} from './lead-import';
+import {
   agentCommissionOverrideSchema,
   agentGoalAdministrationResponseSchema,
   agentLeaderboardQuerySchema,
@@ -845,6 +859,17 @@ export interface BackendClient {
      * name the backend chose and how many leads it holds; a refusal (403, 422
      * `export_too_large`, 429) is a `BackendError` as on every other call.
      */
+    previewLeadImport(
+      workspaceId: string,
+      body: PreviewLeadImportRequest,
+    ): Promise<PreviewLeadImportResponse>;
+    startLeadImport(
+      workspaceId: string,
+      body: StartLeadImportRequest,
+    ): Promise<LeadImportBatchResponse>;
+    processLeadImport(workspaceId: string, batchId: string): Promise<LeadImportBatchResponse>;
+    listLeadImports(workspaceId: string): Promise<ListLeadImportsResponse>;
+    getLeadImport(workspaceId: string, batchId: string): Promise<LeadImportDetailResponse>;
     exportLeads(
       workspaceId: string,
       body: ExportLeadsRequest,
@@ -1860,6 +1885,39 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           path: `/api/v1/staff/workspaces/${encode(workspaceId)}/service-credentials/${encode(credentialId)}`,
           responseSchema: revokeServiceCredentialResponseSchema,
         }),
+      previewLeadImport: (workspaceId, body) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/leads/import/preview`,
+          body: previewLeadImportRequestSchema.parse(body),
+          responseSchema: previewLeadImportResponseSchema,
+        }),
+      startLeadImport: (workspaceId, body) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/leads/import`,
+          body: startLeadImportRequestSchema.parse(body),
+          responseSchema: leadImportBatchResponseSchema,
+        }),
+      processLeadImport: (workspaceId, batchId) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/leads/import/${encode(batchId)}/process`,
+          body: {},
+          responseSchema: leadImportBatchResponseSchema,
+        }),
+      listLeadImports: (workspaceId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/leads/import`,
+          responseSchema: listLeadImportsResponseSchema,
+        }),
+      getLeadImport: (workspaceId, batchId) =>
+        call({
+          method: 'GET',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/leads/import/${encode(batchId)}`,
+          responseSchema: leadImportDetailResponseSchema,
+        }),
       exportLeads: (workspaceId, body, exportOptions) =>
         downloadLeadExport(
           `/api/v1/staff/workspaces/${encode(workspaceId)}/leads/export`,
@@ -1893,6 +1951,7 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
               assignee: query?.assignee,
               view: query?.view,
               dueBy: query?.dueBy,
+              importBatchId: query?.importBatchId,
               where: where === undefined ? undefined : jsonValue(where),
               sort: query?.sort,
               columns: columns?.split(','),
@@ -1912,6 +1971,7 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
             assignee: query?.assignee,
             view: query?.view,
             dueBy: query?.dueBy,
+            importBatchId: query?.importBatchId,
             where,
             sort: query?.sort,
             columns,
@@ -2092,6 +2152,7 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
               q,
               type: query.type,
               assignee: query.assignee,
+              importBatchId: query.importBatchId,
               where: where === undefined ? undefined : jsonValue(where),
               perStage: query.perStage,
             }),
@@ -2104,6 +2165,7 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           query: {
             type: query.type,
             assignee: query.assignee,
+            importBatchId: query.importBatchId,
             where,
             perStage: query.perStage,
           },

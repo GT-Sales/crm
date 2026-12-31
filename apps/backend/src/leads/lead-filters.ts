@@ -63,6 +63,7 @@ export interface LeadFilters {
   stage?: string;
   assignee?: LeadAssigneeFilter;
   search?: string;
+  importBatchId?: string;
   view?: LeadView;
   /** Only leads with an open task due on or before this calendar day. */
   dueBy?: string;
@@ -344,6 +345,11 @@ export function leadConditions(filters: LeadFilters): SQL {
   if (filters.status) conditions.push(sql`l.status = ${filters.status}`);
   if (filters.leadType) conditions.push(sql`l.lead_type = ${filters.leadType}`);
   if (filters.stage) conditions.push(sql`l.stage = ${filters.stage}`);
+  if (filters.importBatchId) {
+    conditions.push(
+      sql`l.attribution ? 'importBatchId' and l.attribution ->> 'importBatchId' = ${filters.importBatchId}`,
+    );
+  }
   if (filters.assignee === 'me') conditions.push(sql`l.assigned_actor_id = ${filters.actorId}`);
   else if (filters.assignee === 'none') conditions.push(sql`l.assigned_actor_id is null`);
   else if (filters.assignee) conditions.push(sql`l.assigned_actor_id = ${filters.assignee}`);

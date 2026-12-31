@@ -53,6 +53,7 @@ export const leadExportFilterSchema = z
     stage: leadStageSchema.optional(),
     assignee: leadAssigneeFilterSchema.optional(),
     q: leadSearchSchema.optional(),
+    importBatchId: z.uuid().optional(),
     view: leadViewSchema.optional(),
     dueBy: leadDueBySchema.optional(),
     where: leadPropertyFilterListSchema.optional(),

@@ -29,6 +29,7 @@ export function useLeadWorkspace(workspaceSlug: string) {
 
   return {
     workspaceId,
+    canImport: workspace?.roles?.includes('owner') ?? false,
     accessToken,
     members: members.data?.members ?? NO_MEMBERS,
     reloadMembers: members.reload,

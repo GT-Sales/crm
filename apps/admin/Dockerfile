@@ -52,6 +52,7 @@ RUN pnpm --filter admin build
 FROM scratch AS files
 COPY --from=build --chown=root:root /repo/apps/admin/.next/standalone /
 COPY --from=build --chown=root:root /repo/apps/admin/.next/static /apps/admin/.next/static
+COPY --from=build --chown=root:root /repo/apps/admin/public /apps/admin/public
 
 FROM node:22.24.0-alpine AS runtime
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0

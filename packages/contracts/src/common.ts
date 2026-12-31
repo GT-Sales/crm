@@ -56,6 +56,7 @@ export const domainErrorCodeSchema = z.enum([
   'not_found',
   'conflict',
   'idempotency_conflict',
+  'lead_import_not_found',
   'draft_not_found',
   'draft_expired',
   'draft_already_submitted',

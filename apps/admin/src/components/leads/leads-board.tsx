@@ -234,17 +234,34 @@ export function LeadsBoard({
         : () =>
             getLeadBoard(accessToken, workspaceId, {
               type: query.type,
+              ...(query.importBatchId ? { importBatchId: query.importBatchId } : {}),
               assignee: query.assignee,
               q: query.q,
               ...(query.where && query.where.length > 0 ? { where: query.where } : {}),
               perStage: PER_STAGE,
             }),
-    [waiting, accessToken, workspaceId, query.type, query.assignee, query.q, query.where],
+    [
+      waiting,
+      accessToken,
+      workspaceId,
+      query.type,
+      query.assignee,
+      query.importBatchId,
+      query.q,
+      query.where,
+    ],
   );
   // A board seen before is back at once, and read again behind it.
   const board = useResource(load, undefined, {
     store: keptLeadBoards,
-    key: keptKey(workspaceId, query.type, query.assignee, query.q, query.where),
+    key: keptKey(
+      workspaceId,
+      query.type,
+      query.assignee,
+      query.importBatchId,
+      query.q,
+      query.where,
+    ),
   });
   const { mutate: mutateBoard } = board;
   // Only a lead opened while this is on screen: a fresh list already knows.
