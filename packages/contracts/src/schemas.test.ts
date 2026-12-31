@@ -925,6 +925,7 @@ describe('lead-type catalogue', () => {
     expect(leadStageLabel('internet', 'old_dealer')).toBe('Old Dealer');
     expect(leadStageLabel('internet', 'won')).toBe('Converted (R)');
     expect(leadStageLabel('internet', 'converted_t')).toBe('Converted (T)');
+    expect(leadStageLabel('internet', 'processed')).toBe('ASQ');
     expect(leadStageLabel('mobility', 'won')).toBe('Won');
     expect(leadStageLabel('internet', 'mystery')).toBe('mystery');
     expect(isLeadStage('mobility', 'activated')).toBe(true);
