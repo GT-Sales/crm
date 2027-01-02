@@ -53,8 +53,8 @@ live) → this file → [ARCHITECTURE.md](ARCHITECTURE.md) (how it works) →
   `aws-1-ap-southeast-1.pooler.supabase.com:6543` as
   `app_runtime.jituvmyewayfmbyuyhwx` (the `aws-0` host does not know this
   tenant).
-  The old Mumbai project `xykrphbgpwisqacpyeiv` is read-only and kept until at
-  least 11 January 2027: [RUNBOOKS/database-move.md](RUNBOOKS/database-move.md).
+  The old Mumbai project `xykrphbgpwisqacpyeiv` is deleted; how the move
+  went: [RUNBOOKS/database-move.md](RUNBOOKS/database-move.md).
 - **Storage**: Supabase Storage on the same project through its S3 endpoint
   (`/storage/v1/s3`); the backend's `R2_*` variables hold the Storage S3 keys.
   Bucket `documents` holds the CRM's files (and Get Canada Sim's originals,

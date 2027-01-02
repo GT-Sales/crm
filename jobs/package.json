@@ -19,8 +19,7 @@
     "backup": "tsx src/backup/cli.ts",
     "monitor": "tsx src/monitor/cli.ts",
     "retention": "tsx src/retention/cli.ts",
-    "restore": "tsx src/restore/cli.ts",
-    "move": "tsx src/move/cli.ts"
+    "restore": "tsx src/restore/cli.ts"
   },
   "dependencies": {
     "@gt-sales/adapters": "workspace:*",
