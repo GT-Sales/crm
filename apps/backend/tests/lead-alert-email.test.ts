@@ -79,6 +79,22 @@ describe('the lead alert', () => {
     ]);
   });
 
+  it('calls the landing page a province when it is one, and a city when it is not', () => {
+    const address = (landingCity: string) =>
+      leadAlertSections(
+        { ...lead, form: { city: 'Edmonton', landingCity } },
+        codePropertyCatalog,
+      ).find((section) => section.title === 'Service address')?.rows;
+    expect(address('alberta')).toEqual([
+      { label: 'City', value: 'Edmonton' },
+      { label: 'Province', value: 'alberta' },
+    ]);
+    expect(address('saskatoon')).toEqual([
+      { label: 'City', value: 'Edmonton' },
+      { label: 'City', value: 'saskatoon' },
+    ]);
+  });
+
   it('leaves out what the customer left empty, and falls back to the plan id', () => {
     const { text, html } = render({ phone: null, form: { planId: 'fiber-1-gig', aptUnit: ' ' } });
     expect(text).not.toContain('Phone');
