@@ -49,16 +49,16 @@ export function progressText(lead: CampaignLead): string {
 
 export function nextText(lead: CampaignLead): string {
   if (lead.status !== 'active' && lead.status !== 'scheduled') return '';
-  if (lead.paused) return 'when the campaign goes on (it is paused)';
+  if (lead.paused) return 'when the sequence goes on (it is paused)';
   return lead.nextAt ? dateTimeLabel(lead.nextAt) : 'Any moment now';
 }
 
 const REFUSALS: Readonly<Record<CampaignRefusal, string>> = {
-  campaign_unavailable: 'That campaign is off. Turn it on first.',
-  conditions_not_met: 'That campaign is for leads with another status or detail.',
-  wrong_lead_type: 'That campaign is for another kind of lead.',
+  campaign_unavailable: 'That email sequence is off. Turn it on first.',
+  conditions_not_met: 'That email sequence is for leads with another status or detail.',
+  wrong_lead_type: 'That email sequence is for another kind of lead.',
   lead_archived: 'This lead is archived.',
-  needs_attention: 'That campaign has a problem. Open it under Automations to fix it.',
+  needs_attention: 'That email sequence has a problem. Open it under Automations to fix it.',
 };
 export function refusalText(reason: unknown): string | undefined {
   return typeof reason === 'string' && Object.hasOwn(REFUSALS, reason)

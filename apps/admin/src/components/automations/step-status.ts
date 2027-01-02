@@ -78,7 +78,7 @@ export function stepGap(step: AnyStep): string | null {
     case 'wait_for':
       return step.keys.length === 0 ? 'Choose what to wait for' : null;
     case 'move_campaign':
-      return step.flowKey === null ? 'Choose a campaign' : null;
+      return step.flowKey === null ? 'Choose an email sequence' : null;
   }
 }
 

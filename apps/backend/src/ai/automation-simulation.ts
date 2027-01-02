@@ -60,8 +60,12 @@ export async function simulateAutomation(
     const allowed = new Set(site.catalog.filterable(scenario.leadType).map((p) => p.key));
     if (Object.keys(scenario.properties).some((key) => !allowed.has(key)))
       throw new AutomationAuthoringError('invalid');
-    const sample = { ...scenario, properties: new Map(Object.entries(scenario.properties)) };
     const trigger = definition.data.trigger;
+    const sample = {
+      ...scenario,
+      tags: scenario.tags ?? (trigger.kind === 'tag_added' ? [trigger.tag] : []),
+      properties: new Map(Object.entries(scenario.properties)),
+    };
     const triggerMatched =
       triggerLeadTypes(trigger).includes(scenario.leadType) &&
       (trigger.kind !== 'time_in_stage' || trigger.stage === scenario.stage) &&

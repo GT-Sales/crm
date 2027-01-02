@@ -4,6 +4,8 @@ import {
   AUTOMATION_DATE_GRACE_MS,
   campaignRulesSchema,
   campaignSettingsSchema,
+  conditionGroupSchema,
+  conditionVerdict,
   dateMoment,
   DEFAULT_CAMPAIGN_SETTINGS,
   hasLeadTag,
@@ -14,6 +16,7 @@ import {
   type CampaignRules,
   type CampaignSettings,
   type CampaignSource,
+  type ConditionGroup,
   type PropertyCatalog,
 } from '@gt-sales/contracts';
 
@@ -133,8 +136,17 @@ export type CampaignStop =
   | { kind: 'replied' }
   /** The lead moved; a move the campaign's own run made never ends it. */
   | { kind: 'stage'; stage: string; byRunId: string | null }
-  /** Tags came off: the campaigns those tags started are over. */
-  | { kind: 'tag_removed'; tags: readonly string[]; byRunId: string | null }
+  /**
+   * The lead's tags changed: a sequence started by a tag that came off is over,
+   * and so is one whose tag filter the lead no longer passes.
+   */
+  | {
+      kind: 'tags_changed';
+      removed: readonly string[];
+      before: readonly string[];
+      after: readonly string[];
+      byRunId: string | null;
+    }
   | {
       kind: 'always';
       /** Only this campaign; every one of the lead's without it. */
@@ -150,14 +162,17 @@ function endedBy(
   rules: CampaignRules,
   runId: string | null,
   startTag: string | null,
+  when: ConditionGroup | null,
 ): { status: 'finished' | 'stopped'; reason: AutomationReason } | undefined {
   if (stop.kind === 'always') return { status: 'stopped', reason: stop.reason };
-  if (stop.kind === 'tag_removed') {
-    // A campaign may take its own tag off and go on.
+  if (stop.kind === 'tags_changed') {
+    // A sequence may change its own lead's tags and go on.
     if (stop.byRunId !== null && stop.byRunId === runId) return undefined;
-    return startTag !== null && hasLeadTag(stop.tags, startTag)
-      ? { status: 'stopped', reason: 'removed_by_staff' }
-      : undefined;
+    const untagged = startTag !== null && hasLeadTag(stop.removed, startTag);
+    const filteredOut =
+      conditionVerdict(when, { tags: stop.before }) !== false &&
+      conditionVerdict(when, { tags: stop.after }) === false;
+    return untagged || filteredOut ? { status: 'stopped', reason: 'removed_by_staff' } : undefined;
   }
   if (stop.kind === 'replied') {
     return rules.stopOnReply ? { status: 'stopped', reason: 'customer_replied' } : undefined;
@@ -195,8 +210,10 @@ export async function stopLeadCampaign(
     runId: string | null;
     rules: unknown;
     startTag: string | null;
+    when: unknown;
   }>(sql`
     select c.id, c.run_id as "runId", v.definition -> 'campaign' as rules,
+      v.definition #> '{trigger,when}' as "when",
       case when r.trigger_kind = 'tag_added' then v.definition #>> '{trigger,tag}' end as "startTag"
     from app.campaign_leads c
     join app.automations a on a.workspace_id = c.workspace_id and a.id = c.automation_id
@@ -213,6 +230,7 @@ export async function stopLeadCampaign(
   for (const row of rows) {
     const rules = campaignRulesSchema.safeParse(row.rules);
     if (!rules.success && stop.kind !== 'always') continue;
+    const when = conditionGroupSchema.safeParse(row.when);
     const end = endedBy(
       stop,
       rules.success
@@ -220,6 +238,7 @@ export async function stopLeadCampaign(
         : { stopOnReply: true, stopOnStatusChange: true, goalStages: [], allowAgain: false },
       row.runId,
       row.startTag,
+      when.success ? when.data : null,
     );
     if (!end) continue;
     await tx.execute(sql`

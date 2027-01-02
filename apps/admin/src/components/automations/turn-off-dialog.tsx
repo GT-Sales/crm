@@ -14,7 +14,7 @@ import {
 import { plural } from './campaign-words';
 
 /**
- * Asked before a campaign with leads in it is turned off, because that takes
+ * Asked before an email sequence with leads in it is turned off, because that takes
  * every one of them out for good. Pausing it is the choice that keeps them.
  */
 export function TurnOffDialog({

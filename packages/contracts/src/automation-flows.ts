@@ -25,7 +25,7 @@ import {
   leadTypeLabel,
   submittedLeadStage,
 } from './lead-types';
-import { hasLeadTag, leadTagSchema } from './lead-tags';
+import { LEAD_TAGS_MAX, hasLeadTag, leadTagSchema } from './lead-tags';
 import { leadTypeSchema, type LeadType } from './leads';
 import { isOrderLeadType, propertyKeySchema, type PropertyCatalog } from './properties';
 import { leadPropertyFilterSchema, leadStageSchema } from './workspace-leads';
@@ -275,6 +275,15 @@ export const conditionSchema = z.discriminatedUnion('kind', [
       path: ['actorId'],
     }),
   z.object({ kind: z.literal('property'), filter: leadPropertyFilterSchema }).strict(),
+  z
+    .object({
+      /** `has`: the lead has at least one of these tags. `has_not`: it has none of them. */
+      kind: z.literal('tag'),
+      op: z.enum(['has', 'has_not']),
+      /** A draft may still have none; activating needs one (`checkStructure`). */
+      tags: z.array(leadTagSchema).max(LEAD_TAGS_MAX),
+    })
+    .strict(),
 ]);
 export type Condition = z.infer<typeof conditionSchema>;
 
@@ -306,6 +315,54 @@ interface AnyConditionGroup {
 const isConditionGroup = (item: Condition | AnyConditionGroup): item is AnyConditionGroup =>
   'match' in item;
 
+/** What is known about a lead for `conditionVerdict`: a fact left out decides nothing. */
+export interface ConditionFacts {
+  readonly stage?: string | undefined;
+  readonly tags?: readonly string[] | undefined;
+}
+
+function itemVerdict(
+  item: Condition | AnyConditionGroup,
+  facts: ConditionFacts,
+): boolean | undefined {
+  if (isConditionGroup(item)) {
+    const parts = item.items.map((inner) => itemVerdict(inner, facts));
+    // The value that settles the group on its own: one "no" for all, one "yes" for any.
+    const settles = item.match === 'any';
+    if (parts.includes(settles)) return settles;
+    return parts.includes(undefined) ? undefined : !settles;
+  }
+  if (item.kind === 'stage') {
+    const { stage } = facts;
+    if (stage === undefined) return undefined;
+    return item.stages.some((entry) => entry === stage) === (item.op === 'in');
+  }
+  if (item.kind === 'tag') {
+    const { tags } = facts;
+    if (tags === undefined) return undefined;
+    return item.tags.some((tag) => hasLeadTag(tags, tag)) === (item.op === 'has');
+  }
+  return undefined;
+}
+
+/**
+ * What the statuses and tags alone say about a filter: true or false when they
+ * settle it, undefined when it turns on something else (the plan, a detail).
+ */
+export function conditionVerdict(
+  group: ConditionGroup | null,
+  facts: ConditionFacts,
+): boolean | undefined {
+  return group === null ? true : itemVerdict(group, facts);
+}
+
+/** A filter the lead did not pass before this change, and may pass now. */
+const newlyPasses = (
+  group: ConditionGroup | null,
+  before: ConditionFacts,
+  after: ConditionFacts,
+): boolean => conditionVerdict(group, before) === false && conditionVerdict(group, after) !== false;
+
 const triggerLeadTypesSchema = (min: number) =>
   z
     .array(leadTypeSchema)
@@ -323,8 +380,9 @@ const dateOffsetSchema = z
 const hourSchema = z.int().min(0).max(23);
 
 /**
- * What makes a flow a campaign: an email series a lead is *in*, one campaign
- * at a time. Unsubscribing always ends it; these say what else does.
+ * What makes a flow an email sequence (`campaign` in code and data): a series a
+ * lead is *in*, one at a time unless a tag started it. Unsubscribing always
+ * ends it; these say what else does.
  */
 export const campaignRulesSchema = z
   .object({
@@ -1073,13 +1131,30 @@ export function triggerMatchesEvent(
     changed?: Readonly<Record<string, unknown>>;
     /** For `tag_added`: the tags this write added. */
     tags?: readonly string[];
+    /**
+     * The lead's tags before and after the write, for the filters of status and
+     * tags that the later of the two completes. Left out of a `tag_added` event
+     * whose write also changed the status: the `stage_entered` event has it.
+     */
+    previousTags?: readonly string[];
+    leadTags?: readonly string[];
   },
 ): boolean {
   if (trigger.kind === 'lead_submitted') {
     return event.kind === 'lead_submitted' && trigger.leadTypes.includes(event.leadType);
   }
   if (trigger.kind === 'stage_entered') {
-    if (event.kind !== 'stage_entered' || trigger.leadType !== event.leadType) return false;
+    if (trigger.leadType !== event.leadType) return false;
+    // A lead already in the status gets a tag the filter was waiting for.
+    if (event.kind === 'tag_added') {
+      return (
+        trigger.stage === event.stage &&
+        (trigger.fromStage === undefined || trigger.fromStage === 'any') &&
+        event.previousTags !== undefined &&
+        newlyPasses(trigger.when, { tags: event.previousTags }, { tags: event.leadTags })
+      );
+    }
+    if (event.kind !== 'stage_entered') return false;
     if (trigger.fromStage === undefined) return trigger.stage === event.stage;
     const from = event.previousStage;
     return (
@@ -1093,10 +1168,16 @@ export function triggerMatchesEvent(
     return event.kind === 'customer_replied' && trigger.leadTypes.includes(event.leadType);
   }
   if (trigger.kind === 'tag_added') {
+    if (!trigger.leadTypes.includes(event.leadType)) return false;
+    if (event.kind === 'tag_added') return hasLeadTag(event.tags ?? [], trigger.tag);
+    // A lead that already has the tag reaches the status the filter was waiting for.
     return (
-      event.kind === 'tag_added' &&
-      trigger.leadTypes.includes(event.leadType) &&
-      hasLeadTag(event.tags ?? [], trigger.tag)
+      event.kind === 'stage_entered' &&
+      event.previousStage !== undefined &&
+      event.previousStage !== event.stage &&
+      hasLeadTag(event.previousTags ?? [], trigger.tag) &&
+      hasLeadTag(event.leadTags ?? [], trigger.tag) &&
+      newlyPasses(trigger.when, { stage: event.previousStage }, { stage: event.stage })
     );
   }
   if (trigger.kind === 'property_changed') {
@@ -1468,6 +1549,9 @@ function checkStructure(
       if (item.kind === 'plan' && types && !types.every(isOrderLeadType)) {
         issue('plan_unavailable', at);
       }
+      if (item.kind === 'tag' && activatable && item.tags.length === 0) {
+        issue('a tag filter needs a tag', at);
+      }
     });
   };
 
@@ -1741,6 +1825,9 @@ export function checkFlowAgainstSite(
           if (checkable !== null && !filterable(item.filter.key)) {
             add(at, 'property_unavailable', item.filter.key);
           }
+          break;
+        case 'tag':
+          // A tag is free text: nothing on the site can take it away.
           break;
       }
     });

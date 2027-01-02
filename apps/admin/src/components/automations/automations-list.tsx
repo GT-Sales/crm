@@ -27,11 +27,11 @@ import { dateTimeLabel, relativeTime } from '../../lib/dates';
 import { describeError } from '../../lib/error-text';
 import { useResource } from '../../lib/use-resource';
 import { EmptyState } from '../affect/empty-state-clean';
+import { AskAiButton } from './ask-ai-button';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
-import { PageHeader } from '../page-header';
 import { useStaffSession } from '../staff-session-provider';
 import { NEEDS_INTEGRATIONS, SIGNED_OUT, changeError } from './change-error';
-import { LeadCountsLine, busiestDay, useLeadCounts } from './flow-leads';
+import { LeadCountsLine, busiestDay, leadCountsOf, useLeadCounts } from './flow-leads';
 import {
   customerEmails,
   describeSteps,
@@ -49,6 +49,7 @@ import { NewAutomation } from './new-automation';
 import { Notice } from './notice';
 import { STEP_ICONS } from './step-icons';
 import { CUSTOMER_EMAIL_STEPS, hasStep } from './step-status';
+import { TurnOffDialog } from './turn-off-dialog';
 import { TurnOnDialog } from './turn-on-dialog';
 import { useAutomations } from './use-automations';
 import { useCreateAutomation } from './use-site';
@@ -90,10 +91,11 @@ function AutomationRow({
   counts: FlowLeadCountsResponse | undefined;
   most: number;
   canManage: boolean;
-  onToggle(key: AutomationKey, enabled: boolean): Promise<string | undefined>;
+  onToggle(key: AutomationKey, enabled: boolean, paused?: boolean): Promise<string | undefined>;
 }): JSX.Element {
   const [saving, setSaving] = useState<boolean>();
   const [asking, setAsking] = useState(false);
+  const [askingOff, setAskingOff] = useState(false);
   const [error, setError] = useState<string>();
   const href = `/w/${workspaceSlug}/automations/${flow.key}`;
   const title = flowTitle(flow);
@@ -103,15 +105,21 @@ function AutomationRow({
   const Icon = first ? STEP_ICONS[first.kind] : ZapIcon;
   const on = saving ?? flow.enabled;
   const unfinished = flow.activeVersion === null && !flow.enabled;
+  const sequence = Boolean(flow.outline?.campaign);
+  const inside = leadCountsOf(counts, flow.key);
+  const waiting = (inside?.inside ?? 0) + (inside?.startingLater ?? 0);
 
-  async function change(enabled: boolean) {
+  async function change(enabled: boolean, paused?: boolean) {
     if (saving !== undefined) return;
     setError(undefined);
     setSaving(enabled);
-    const refusal = await onToggle(flow.key, enabled);
+    const refusal = await onToggle(flow.key, enabled, paused);
     setSaving(undefined);
     setError(refusal);
-    if (refusal === undefined) setAsking(false);
+    if (refusal === undefined) {
+      setAsking(false);
+      setAskingOff(false);
+    }
   }
 
   return (
@@ -133,6 +141,16 @@ function AutomationRow({
           >
             {title}
           </Link>
+          {sequence ? (
+            <span className="rounded-full bg-crm-chip px-2 py-0.5 text-xs text-crm-chip-foreground">
+              Email sequence
+            </span>
+          ) : null}
+          {flow.paused ? (
+            <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
+              Paused
+            </span>
+          ) : null}
           {chip ? (
             <span
               className={cn(
@@ -166,7 +184,7 @@ function AutomationRow({
           </p>
         )}
         <LeadCountsLine counts={counts} flowKey={flow.key} most={most} />
-        {error && !asking ? (
+        {error && !asking && !askingOff ? (
           <p role="alert" className="mt-1 text-sm text-destructive">
             {error}
           </p>
@@ -183,6 +201,18 @@ function AutomationRow({
           ) : null
         ) : (
           <>
+            {canManage && sequence && flow.enabled ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={saving !== undefined}
+                aria-label={flow.paused ? `Start ${title} again` : `Pause ${title}`}
+                onClick={() => void change(true, !flow.paused)}
+              >
+                {flow.paused ? 'Start again' : 'Pause'}
+              </Button>
+            ) : null}
             <span aria-hidden="true" className="text-sm text-muted-foreground">
               {on ? 'On' : 'Off'}
             </span>
@@ -193,15 +223,30 @@ function AutomationRow({
               onCheckedChange={(enabled) => {
                 const emailsCustomers =
                   !flow.outline || hasStep(flow.outline.steps, CUSTOMER_EMAIL_STEPS);
-                if (enabled && (emailsCustomers || flow.hasDraft)) {
-                  setError(undefined);
-                  setAsking(true);
-                } else void change(enabled);
+                setError(undefined);
+                if (enabled && (emailsCustomers || flow.hasDraft)) setAsking(true);
+                // Turning a sequence off takes out the leads in it: offer to pause.
+                else if (!enabled && sequence && waiting > 0) setAskingOff(true);
+                else void change(enabled);
               }}
             />
           </>
         )}
       </div>
+      <TurnOffDialog
+        open={askingOff}
+        title={title}
+        leads={waiting}
+        paused={flow.paused}
+        busy={saving !== undefined}
+        error={error}
+        onPause={() => void change(true, true)}
+        onTurnOff={() => void change(false)}
+        onClose={() => {
+          setAskingOff(false);
+          setError(undefined);
+        }}
+      />
       <TurnOnDialog
         open={asking}
         title={title}
@@ -481,7 +526,7 @@ export function AutomationsList({
   /** How many leads are in each; the list reads without it. */
   counts?: FlowLeadCountsResponse | undefined;
   showHiringEmails: boolean;
-  onToggle(key: AutomationKey, enabled: boolean): Promise<string | undefined>;
+  onToggle(key: AutomationKey, enabled: boolean, paused?: boolean): Promise<string | undefined>;
   onCreate(name: string, draft: FlowDraft | null): Promise<string | undefined>;
   loadArchived(before?: AutomationKey): Promise<FlowListResponse>;
   onRestore(key: AutomationKey): Promise<string | undefined>;
@@ -502,8 +547,7 @@ export function AutomationsList({
       text.toLowerCase().includes(term),
     );
   };
-  // Campaigns have their own page.
-  const flows = data.automations.filter((flow) => !flow.outline?.campaign);
+  const flows = data.automations;
   const other = flows.filter((flow) => isForOtherWebsites(flow, used));
   const main = flows.filter((flow) => !other.includes(flow));
   const onCount = main.filter((flow) => flow.enabled).length;
@@ -529,18 +573,16 @@ export function AutomationsList({
       ))}
     </ul>
   );
-  const newAutomation = data.canManage ? (
-    <NewAutomation catalog={catalog} onCreate={onCreate} />
+  const actions = data.canManage ? (
+    <>
+      <AskAiButton>Make with AI</AskAiButton>
+      <NewAutomation catalog={catalog} onCreate={onCreate} />
+    </>
   ) : null;
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        title="Automations"
-        description="Things the CRM does by itself, like emailing a customer or reminding the team."
-        actions={newAutomation}
-      />
-      <ModuleTabs workspaceSlug={workspaceSlug} current="automations" />
+      <ModuleTabs workspaceSlug={workspaceSlug} current="automations" actions={actions} />
       {data.canManage ? null : (
         <p className="text-sm text-muted-foreground">{NEEDS_INTEGRATIONS}</p>
       )}
@@ -685,10 +727,17 @@ export function SiteAutomations({ workspaceSlug }: { workspaceSlug: string }): J
   const catalog = useResource(loadCatalog);
   const counts = useLeadCounts(workspaceSlug);
 
-  async function onToggle(key: AutomationKey, enabled: boolean): Promise<string | undefined> {
+  async function onToggle(
+    key: AutomationKey,
+    enabled: boolean,
+    paused?: boolean,
+  ): Promise<string | undefined> {
     if (!accessToken || !workspaceId) return SIGNED_OUT;
     try {
-      const { automation } = await updateAutomation(accessToken, workspaceId, key, { enabled });
+      const { automation } = await updateAutomation(accessToken, workspaceId, key, {
+        enabled,
+        ...(paused === undefined ? {} : { paused }),
+      });
       replace(automation);
       // The overlap warnings follow what is on.
       void reload();
@@ -723,10 +772,6 @@ export function SiteAutomations({ workspaceSlug }: { workspaceSlug: string }): J
   if (!data || (!catalog.data && !catalog.error)) {
     return (
       <div className="flex flex-col gap-6">
-        <PageHeader
-          title="Automations"
-          description="Things the CRM does by itself, like emailing a customer or reminding the team."
-        />
         <ModuleTabs workspaceSlug={workspaceSlug} current="automations" />
         {error ? (
           <div className="flex flex-col items-start gap-2">

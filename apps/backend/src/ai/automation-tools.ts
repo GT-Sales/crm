@@ -264,8 +264,8 @@ export function createAutomationTools(input: {
                     'wait_for',
                     'move_campaign',
                   ],
-                  campaigns:
-                    'For a series of customer emails set definition.campaign and write each email with write_email. Start it with tag_added when staff choose the leads (they put the tag on a lead; every automation set for that tag runs), or with stage_entered when every lead with a status should get it. update_lead can add or remove a tag (change kind add_tag or remove_tag with tag). Dates use wait_until with a date property; a changed date moves the wait, and a day already gone skips the steps up to the next wait_until.',
+                  emailSequences:
+                    'For a series of customer emails set definition.campaign and write each email with write_email. Start it with tag_added when staff choose the leads (they put the tag on a lead; every automation set for that tag runs), or with stage_entered when every lead with a status should get it. To filter by tags add a condition {kind:"tag", op:"has" (any of) or "has_not" (none of), tags:[...]} to the trigger when or to an if_else; with stage_entered and a tag filter it also starts when a lead already in that status gets the tag, and a lead that stops passing the filter gets no more of its emails. campaign_picked is only for a sequence another automation moves leads into with move_campaign; people never add a lead by hand. update_lead can add or remove a tag (change kind add_tag or remove_tag with tag). Dates use wait_until with a date property; a changed date moves the wait, and a day already gone skips the steps up to the next wait_until.',
                 }
               : {}),
           };
@@ -418,7 +418,7 @@ export function createAutomationTools(input: {
       'Read valid stages, templates, plans, members and properties. currentMember identifies the signed-in person. Me/myself always means this person; never ask for UUIDs. Ask named choices only for other ambiguous members.',
     getAutomationRuns: 'Read bounded recorded run statuses. Queued email is not delivery.',
     proposeAutomationCreate:
-      'Prepare a visual automation or campaign draft only when requested, with every email written in full. Use catalog IDs, never invented references. Ask for missing choices. No saving or activation occurs.',
+      'Prepare a visual automation or email sequence draft only when requested, with every email written in full. Use catalog IDs, never invented references. Ask for missing choices. No saving or activation occurs.',
     proposeAutomationEdit:
       'Prepare a visual edit after reading the flow and selecting draft or active base. Preserve unrelated nodes and step IDs. No saving or activation occurs.',
   };

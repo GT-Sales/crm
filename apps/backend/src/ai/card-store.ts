@@ -10,6 +10,8 @@ import {
 import {
   LEAD_TAGS_MAX,
   aiLeadEditChangesSchema,
+  conditionGroupSchema,
+  conditionVerdict,
   applyCustomValueEdits,
   applyLeadFormEdit,
   editLeadTags,
@@ -175,7 +177,7 @@ function stepWords(
     case 'write_email':
       return `${verb('sends', 'send')} the customer the email “${step.subject.slice(0, 60)}”`;
     case 'move_campaign':
-      return `${verb('moves', 'move')} the lead to another campaign, which may email the customer`;
+      return `${verb('moves', 'move')} the lead to another email sequence, which may email the customer`;
     case 'wait_until':
       return `${verb('waits for a date, then continues', 'wait for a date, then continue')}`;
     case 'wait_for':
@@ -313,7 +315,7 @@ async function runSentence(
 export async function stageMoveEffects(
   tx: TenantTransaction,
   workspaceId: string,
-  lead: { leadType: string; status: string; stage: string },
+  lead: { leadType: string; status: string; stage: string; tags?: readonly string[] },
   to: string,
 ): Promise<string[]> {
   const effects: string[] = [];
@@ -341,6 +343,8 @@ export async function stageMoveEffects(
         leadType: lead.leadType,
         stage: to,
         previousStage: lead.stage,
+        previousTags: lead.tags ?? [],
+        leadTags: lead.tags ?? [],
       }) ||
       (lead.status === 'incomplete' &&
         trigger.kind === 'lead_submitted' &&
@@ -519,19 +523,30 @@ async function tagEffects(
     remove: changes.removeTags,
   });
   const effects: string[] = [];
-  if (removed.length > 0) {
-    const running = await tx.execute<{ name: string; tag: string | null }>(sql`
-      select coalesce(a.name, a.key) as name, v.definition #>> '{trigger,tag}' as tag
+  const after = editLeadTags(lead.tags, {
+    add: changes.addTags,
+    remove: changes.removeTags,
+  }).tags;
+  if (added.length > 0 || removed.length > 0) {
+    const running = await tx.execute<{ name: string; tag: string | null; when: unknown }>(sql`
+      select coalesce(a.name, a.key) as name,
+        case when r.trigger_kind = 'tag_added' then v.definition #>> '{trigger,tag}' end as tag,
+        v.definition #> '{trigger,when}' as "when"
       from app.campaign_leads c
       join app.automations a on a.workspace_id = c.workspace_id and a.id = c.automation_id
       join app.automation_runs r on r.workspace_id = c.workspace_id and r.id = c.run_id
       join app.automation_versions v on v.workspace_id = r.workspace_id and v.id = r.version_id
       where c.workspace_id = ${workspaceId} and c.lead_id = ${lead.id}
-        and c.status in ('scheduled', 'active') and r.trigger_kind = 'tag_added'
+        and c.status in ('scheduled', 'active')
       order by c.id
     `);
-    for (const { name, tag } of running) {
-      if (tag !== null && hasLeadTag(removed, tag)) {
+    for (const { name, tag, when } of running) {
+      const filter = conditionGroupSchema.safeParse(when);
+      const filteredOut =
+        filter.success &&
+        conditionVerdict(filter.data, { tags: lead.tags }) !== false &&
+        conditionVerdict(filter.data, { tags: after }) === false;
+      if (filteredOut || (tag !== null && hasLeadTag(removed, tag))) {
         effects.push(`Stops “${name.slice(0, 80)}” for this lead: no more emails from it.`);
       }
     }
@@ -545,13 +560,15 @@ async function tagEffects(
     let runs = 0;
     for (const flow of await readLiveFlows(tx, workspaceId)) {
       const trigger = storedTrigger(flow.definition);
-      if (trigger?.kind !== 'tag_added') continue;
       if (
+        !trigger ||
         !triggerMatchesEvent(trigger, {
           kind: 'tag_added',
           leadType: lead.leadType,
           stage: changes.stage ?? lead.stage,
           tags: added,
+          leadTags: after,
+          ...(changes.stage === undefined ? { previousTags: lead.tags } : {}),
         })
       )
         continue;
@@ -688,7 +705,7 @@ export function automationOnEffects(input: {
   const kinds = new Set([...always, ...maybe].map((step) => step.kind));
   const setsOff = [
     ...(kinds.has('move_campaign')
-      ? ['It can move leads to another campaign, which may then email the customer.']
+      ? ['It can move leads to another email sequence, which may then email the customer.']
       : []),
     ...(kinds.has('update_lead')
       ? ['It changes leads, which can start other automations that may email the customer.']
@@ -700,9 +717,10 @@ export function automationOnEffects(input: {
       : publishes
         ? `“${name}” is made live with its saved draft and switched on.`
         : `“${name}” is switched on.`,
-    `Starts for: ${types}. Nothing is sent to leads because of the switch itself: a lead starts when something happens to it from now on${
-      campaign ? ', or when staff add it to the campaign' : ''
-    }.`.slice(0, 300),
+    `Starts for: ${types}. Nothing is sent to leads because of the switch itself: a lead starts when something happens to it from now on.`.slice(
+      0,
+      300,
+    ),
     emails > 0
       ? `Each lead’s customer gets up to ${emails} ${emails === 1 ? 'email' : 'emails'} from it.`
       : setsOff.length > 0
@@ -845,8 +863,9 @@ export class DatabaseAiCardStore implements AiCardStore {
         leadType: string;
         status: string;
         stage: string;
+        tags: string[];
       }>(sql`
-        select l.lead_type as "leadType", l.status,l.stage from app.leads l
+        select l.lead_type as "leadType", l.status, l.stage, l.tags from app.leads l
         where l.workspace_id = ${input.workspaceId} and l.id = ${input.leadId}
           and l.deleted_at is null and l.customer_data_restricted_at is null
       `);

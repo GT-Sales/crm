@@ -124,7 +124,7 @@ export function automationChanges(
   if (JSON.stringify(before.definition.trigger) !== JSON.stringify(after.definition.trigger))
     changes.push('Change trigger or entry conditions');
   if (JSON.stringify(before.definition.campaign) !== JSON.stringify(after.definition.campaign))
-    changes.push('Change campaign rules');
+    changes.push('Change email sequence rules');
   const old = new Map<string, string>();
   const next = new Map<string, string>();
   const labels = new Map<string, string>();
@@ -140,7 +140,7 @@ export function automationChanges(
     write_email: 'Email',
     wait_until: 'Wait for a date',
     wait_for: 'Wait for a detail',
-    move_campaign: 'Move to another campaign',
+    move_campaign: 'Move to another email sequence',
   };
   const label = (kind: string) => kindLabels[kind] ?? 'Action';
   walkDraftSteps(before.definition.steps, (s) => labels.set(s.id, label(s.kind)));

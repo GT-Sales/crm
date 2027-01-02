@@ -94,6 +94,7 @@ import {
 } from './flow-words';
 import { Notice } from './notice';
 import { RenameDialog } from './rename-dialog';
+import { SequencePeople } from './sequence-people';
 import {
   CUSTOMER_EMAIL_STEPS,
   hasStep,
@@ -677,16 +678,13 @@ function FlowPageEditor({
     }
   }
 
-  const inCampaigns = Boolean(
-    (data?.detail.draft?.definition ?? data?.detail.active?.definition)?.campaign,
-  );
   const back = (
     <Link
       className="inline-flex min-h-7 w-fit items-center gap-1.5 rounded-md text-[13px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-      href={`/w/${workspaceSlug}/automations${inCampaigns ? '/campaigns' : ''}`}
+      href={`/w/${workspaceSlug}/automations`}
     >
       <ArrowLeftIcon className="size-4" aria-hidden="true" />
-      {inCampaigns ? 'All campaigns' : 'All automations'}
+      All automations
     </Link>
   );
 
@@ -1008,7 +1006,20 @@ function FlowPageEditor({
       ))}
 
       {flow.activeVersion === null || viewingVersion ? null : (
-        <FlowLeadsPanel counts={leadCounts.data} flowKey={key} />
+        <>
+          <FlowLeadsPanel counts={leadCounts.data} flowKey={key} />
+          {detail.active?.definition?.campaign ? (
+            <SequencePeople
+              workspaceSlug={workspaceSlug}
+              flowKey={key}
+              catalog={data.catalog}
+              onChanged={() => {
+                void leadCounts.reload();
+                void stats.reload();
+              }}
+            />
+          ) : null}
+        </>
       )}
 
       <Tabs value={tab} onValueChange={(next) => setTab(next === 'history' ? 'history' : 'steps')}>

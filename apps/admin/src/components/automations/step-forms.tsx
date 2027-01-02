@@ -122,8 +122,8 @@ export const TRIGGER_CHOICES: readonly {
   {
     kind: 'campaign_picked',
     icon: MegaphoneIcon,
-    title: 'Someone adds a lead to it',
-    hint: 'Your team adds leads on the Campaigns page.',
+    title: 'Another automation moves a lead here',
+    hint: 'Only through the step “Move to another email sequence”.',
   },
   {
     kind: 'task_overdue',
@@ -132,6 +132,9 @@ export const TRIGGER_CHOICES: readonly {
     hint: 'When a task on a lead passes its due date.',
   },
 ];
+
+/** What a new start can be: leads are never put in by hand any more. */
+const OFFERED_TRIGGERS = TRIGGER_CHOICES.filter((entry) => entry.kind !== 'campaign_picked');
 
 /** A trigger of `kind`, keeping what the last one already said about which leads. */
 export function triggerOfKind(
@@ -620,7 +623,7 @@ export function TriggerForm({
   if (trigger === null) {
     return (
       <div role="group" aria-label="When should it start?" className="grid gap-2">
-        {TRIGGER_CHOICES.map(({ kind, icon: Icon, title, hint }) => (
+        {OFFERED_TRIGGERS.map(({ kind, icon: Icon, title, hint }) => (
           <button
             key={kind}
             type="button"
@@ -648,7 +651,9 @@ export function TriggerForm({
             if (choice) onChange(triggerOfKind(choice.kind, trigger, site.catalog));
           }}
         >
-          {TRIGGER_CHOICES.map(({ kind, title }) => (
+          {TRIGGER_CHOICES.filter(
+            (entry) => entry.kind !== 'campaign_picked' || trigger.kind === entry.kind,
+          ).map(({ kind, title }) => (
             <option key={kind} value={kind}>
               {title}
             </option>
@@ -769,7 +774,12 @@ export function TriggerForm({
         <p className="text-sm font-medium">
           Only for some of them? <span className="font-normal text-muted-foreground">Optional</span>
         </p>
+        <p className="text-xs text-muted-foreground">
+          Filter by status, tags, plan or any detail. With a status change, a lead already in that
+          status also starts when it gets a tag the filter asks for.
+        </p>
         <ConditionBuilder
+          workspaceSlug={site.workspaceSlug}
           label="Only when"
           allowNull
           addLabel="Only when…"
@@ -893,8 +903,8 @@ function MoveCampaignForm({
   return (
     <FormField
       id={id}
-      label="Which campaign?"
-      hint="The lead leaves the campaign it is in and starts this one."
+      label="Which email sequence?"
+      hint="The lead leaves the sequence it is in and starts this one."
     >
       <NativeSelect
         value={flowKey ?? ''}
@@ -904,7 +914,7 @@ function MoveCampaignForm({
         }}
       >
         <option value="" disabled>
-          Choose a campaign…
+          Choose an email sequence…
         </option>
         {campaigns.map((campaign) => (
           <option key={campaign.key} value={campaign.key}>
@@ -1513,6 +1523,7 @@ export function StepForm({
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium">What should it check?</p>
           <ConditionBuilder
+            workspaceSlug={site.workspaceSlug}
             label="Check"
             value={step.condition}
             catalog={site.catalog}

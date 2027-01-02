@@ -107,6 +107,9 @@ export interface FlowEvent {
   changed?: Readonly<Record<string, unknown>>;
   /** `tag_added`: the tags the write added. */
   tags?: readonly string[];
+  /** The lead's tags before and after the write (see `triggerMatchesEvent`). */
+  previousTags?: readonly string[];
+  leadTags?: readonly string[];
 }
 
 /** The site snapshot, read once per write and only when a flow's trigger matches (P23). */
@@ -466,12 +469,16 @@ async function fireFlow(
     chain: event.chain,
     parentRunId: event.parentRunId,
     triggerKind: trigger.kind,
-    // Every automation of a tag runs: its campaign starts beside any other. A person's
-    // own tag starts it again, as picking the campaign by hand does.
-    ...(trigger.kind === 'tag_added'
+    // Every automation a tag takes part in runs: its sequence starts beside any
+    // other. A person's own tag starts a tag's automation again; one that a tag
+    // and a status complete together keeps to its "a lead can be in it again".
+    ...(trigger.kind === 'tag_added' || event.kind === 'tag_added'
       ? {
           join: {
-            source: event.depth === 0 ? ('staff' as const) : ('auto' as const),
+            source:
+              event.depth === 0 && trigger.kind === 'tag_added' && event.kind === 'tag_added'
+                ? ('staff' as const)
+                : ('auto' as const),
             addedBy: fire.actorId,
             alongside: true,
           },

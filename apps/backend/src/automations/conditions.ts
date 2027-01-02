@@ -1,6 +1,11 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { TenantTransaction } from '@gt-sales/db';
-import type { Condition, ConditionGroup, PropertyCatalog } from '@gt-sales/contracts';
+import {
+  leadTagKey,
+  type Condition,
+  type ConditionGroup,
+  type PropertyCatalog,
+} from '@gt-sales/contracts';
 
 import { propertyFilterCondition, resolvePropertyFor } from '../leads/lead-filters.js';
 
@@ -51,6 +56,13 @@ function conditionSql(condition: Condition, leadType: string, catalog: PropertyC
       return condition.actorId === undefined
         ? sql`false`
         : sql`coalesce(l.assigned_actor_id = ${condition.actorId}::uuid, false)`;
+    case 'tag': {
+      // Only an unfinished draft has no tag yet.
+      if (condition.tags.length === 0) return condition.op === 'has' ? sql`false` : sql`true`;
+      const has = sql`exists (select 1 from unnest(l.tags) as tag
+        where lower(tag) in (${listOf(condition.tags.map(leadTagKey))}))`;
+      return condition.op === 'has' ? has : sql`not ${has}`;
+    }
     case 'property': {
       const property = resolvePropertyFor(catalog, condition.filter.key, leadType);
       return property
@@ -105,6 +117,7 @@ export async function evaluateSyntheticConditionGroup(
     stage: string;
     planId: string | null;
     assignedActorId: string | null;
+    tags?: readonly string[];
     properties: ReadonlyMap<string, string | number | boolean | null>;
   },
   catalog: PropertyCatalog,
@@ -123,6 +136,7 @@ export async function evaluateSyntheticConditionGroup(
     select coalesce(${conditionGroupSql(group, lead.leadType, catalog)},false) as holds
     from (select ${lead.leadType}::text as lead_type,${lead.stage}::text as stage,
       ${lead.assignedActorId}::uuid as assigned_actor_id,
+      array(select jsonb_array_elements_text(${JSON.stringify(lead.tags ?? [])}::jsonb)) as tags,
       ${JSON.stringify({ payload: form })}::jsonb as payload,
       ${JSON.stringify(custom)}::jsonb as custom_values,
       ${JSON.stringify(order)}::jsonb as order_details) l

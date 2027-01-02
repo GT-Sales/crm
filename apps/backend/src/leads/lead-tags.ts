@@ -5,10 +5,24 @@ import {
   flowDefinitionSchemaFor,
   leadTagKey,
   walkSteps,
+  type Condition,
   type LeadTagSummary,
 } from '@gt-sales/contracts';
 
 import { readLiveFlows } from '../automations/engine.js';
+
+interface AnyConditionGroup {
+  readonly match: 'all' | 'any';
+  readonly items: readonly (Condition | AnyConditionGroup)[];
+}
+
+/** The tags a filter asks for (`has`) or leaves out (`has_not`). */
+function filterTags(group: AnyConditionGroup | null, op: 'has' | 'has_not'): string[] {
+  return (group?.items ?? []).flatMap((item) => {
+    if ('match' in item) return filterTags(item, op);
+    return item.kind === 'tag' && item.op === op ? item.tags : [];
+  });
+}
 
 /**
  * The tags in use on a site: those on its leads, and those a live automation
@@ -38,10 +52,20 @@ export async function readLeadTags(
   for (const flow of await readLiveFlows(tx, workspaceId)) {
     const definition = flowDefinitionSchemaFor(flow.origin).safeParse(flow.definition);
     if (!definition.success) continue;
-    if (definition.data.trigger.kind === 'tag_added') {
-      const summary = named(definition.data.trigger.tag);
-      if (summary.automations.length < 50) summary.automations.push(flow.name);
+    const { trigger } = definition.data;
+    const starts = (tag: string) => {
+      const summary = named(tag);
+      if (summary.automations.length < 50 && !summary.automations.includes(flow.name)) {
+        summary.automations.push(flow.name);
+      }
+    };
+    if (trigger.kind === 'tag_added') starts(trigger.tag);
+    // A tag a status automation filters on starts it too, for a lead in that status.
+    for (const tag of filterTags(trigger.when, 'has')) {
+      if (trigger.kind === 'stage_entered') starts(tag);
+      else named(tag);
     }
+    for (const tag of filterTags(trigger.when, 'has_not')) named(tag);
     walkSteps(definition.data.steps, (step) => {
       if (step.kind === 'update_lead' && step.change.kind === 'add_tag') named(step.change.tag);
     });
