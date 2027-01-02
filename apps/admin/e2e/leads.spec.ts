@@ -531,7 +531,7 @@ test('the archive hides a lead and restores it', async ({ page }) => {
   await page.goto('/w/canadawide/leads');
   await expect(page.getByRole('tab', { name: /All leads\s*4/ })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Blake Sample' })).toHaveCount(0);
-  await page.goto('/w/canadawide/leads?archived=1');
+  await page.getByRole('button', { name: 'Archived', exact: true }).click();
   await page.getByRole('link', { name: 'Blake Sample' }).click();
   await page.getByRole('button', { name: 'Restore' }).click();
   await expect(page.getByLabel('Stage')).toBeVisible();

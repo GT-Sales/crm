@@ -65,6 +65,7 @@ export function leadAccessOf(access: StaffAccessSnapshot): LeadAccess {
     contacts: canSeeContacts(access),
     manage: decideAccess(access, 'lead.manage').allowed,
     archive: decideAccess(access, 'lead.archive').allowed,
+    restore: decideAccess(access, 'lead.manage').allowed,
     revealSensitive: decideAccess(access, 'sensitive.reveal').allowed,
     export: decideAccess(access, 'lead.export').allowed,
     revenue: decideAccess(access, 'revenue.view').allowed,

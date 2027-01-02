@@ -505,6 +505,7 @@ function LeadRecordContent({
     shownRecord.changeRequest ?? (decided?.leadId === leadId ? decided.request : undefined);
   // An older backend does not say who may archive; there, whoever manages leads may.
   const canArchive = access.archive ?? access.manage;
+  const canRestore = access.restore ?? canArchive;
   const canWrite = access.manage && lead.deletedAt === null;
   const stages = leadTypeEntry(lead.leadType)?.stages ?? [];
   const stageListed = stages.some((entry) => entry.key === lead.stage);
@@ -1135,7 +1136,7 @@ function LeadRecordContent({
                 onClick={() => void setArchived(true)}
               />
             ) : null}
-            {canArchive && lead.deletedAt !== null ? (
+            {canRestore && lead.deletedAt !== null ? (
               <Button
                 type="button"
                 size="sm"
@@ -1161,7 +1162,7 @@ function LeadRecordContent({
           className="rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm"
         >
           This lead is archived (since {dateTimeLabel(lead.deletedAt)}).{' '}
-          {canArchive
+          {canRestore
             ? 'Restore it to work on it again.'
             : 'Ask a manager or the owner to restore it.'}
         </p>

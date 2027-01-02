@@ -417,6 +417,7 @@ describe('staff lead work routes', () => {
       contacts: true,
       manage: true,
       archive: true,
+      restore: true,
       revealSensitive: true,
       export: true,
       revenue: true,
@@ -797,6 +798,7 @@ describe('staff lead work routes', () => {
       contacts: false,
       manage: false,
       archive: false,
+      restore: false,
       revealSensitive: false,
       emailCustomer: false,
       emailReplies: false,
@@ -918,6 +920,7 @@ describe('staff lead work routes', () => {
       downloadDocuments: true,
       reviewDocuments: true,
       archive: false,
+      restore: true,
       export: false,
     });
 
@@ -1398,15 +1401,19 @@ describe('staff lead work routes', () => {
     ]);
   });
 
-  it('archives and restores for a manager, and refuses an agent before the store', async () => {
+  it('archives and restores for a manager; an agent restores but is refused archiving', async () => {
     store.access = { ...store.access, roles: ['manager'] };
     expect((await call(`${leadsUrl()}/${LEAD}/archive`, { method: 'POST' })).status).toBe(200);
     work.setArchived.mockClear();
     store.access = { ...store.access, roles: ['leads'] };
-    for (const step of ['archive', 'trash', 'restore']) {
+    for (const step of ['archive', 'trash']) {
       expect((await call(`${leadsUrl()}/${LEAD}/${step}`, { method: 'POST' })).status).toBe(403);
     }
     expect(work.setArchived).not.toHaveBeenCalled();
+    expect((await call(`${leadsUrl()}/${LEAD}/restore`, { method: 'POST' })).status).toBe(200);
+    expect(work.setArchived).toHaveBeenCalledWith(
+      expect.objectContaining({ leadId: LEAD, archived: false }),
+    );
   });
 
   it("lists the caller's active tasks by default, and only for roles that see contacts", async () => {

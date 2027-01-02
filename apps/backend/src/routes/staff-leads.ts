@@ -561,7 +561,13 @@ export function createStaffLeadRoutes(context: StaffRouteContext): Router {
       const params = uuidParams(req, res, 'leadId');
       if (!params) return;
       try {
-        const { actor, decision } = await decide(req, params.workspaceId, 'lead.archive');
+        // Anyone who works the site's leads may bring one back; only the owner
+        // and managers may archive.
+        const { actor, decision } = await decide(
+          req,
+          params.workspaceId,
+          archived ? 'lead.archive' : 'lead.manage',
+        );
         if (!decision.allowed) {
           sendStaffAuthError(res, req.id, denyReasonOf(decision), 403);
           return;
