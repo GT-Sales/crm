@@ -68,6 +68,12 @@ const MAIL_EVENTS: ReadonlySet<unknown> = new Set(['customer_emailed', 'customer
  * How the mail behind a `customer_emailed` entry `a` went: the provider's
  * last report when the send got that far, else where its outbox job stands.
  * Null for other entries and for mails queued before entries named their job.
+ *
+ * The job id is read out of `data` in its own fenced (`offset 0`) subquery and
+ * joined on. Under row-level security Postgres will not use a condition that
+ * calls `->>` or `~` on the searched row's side of the plan as an index key,
+ * so comparing `j.id` with the expression directly reads every job of the site
+ * once per mail: enough to time the Mail page out.
  */
 export const MAIL_STATUS = sql.raw(`(
   select case
@@ -77,16 +83,19 @@ export const MAIL_STATUS = sql.raw(`(
     when j.provider_id like 'skipped:%' then 'skipped'
     else 'sent'
   end
-  from app.outbox_jobs j
+  from (
+    select case
+      when a.data ->> 'jobId' ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+      then (a.data ->> 'jobId')::uuid
+    end as id
+    offset 0
+  ) wanted
+  join app.outbox_jobs j on j.id = wanted.id
   left join app.email_messages m
     on m.workspace_id = j.workspace_id and m.message_id = j.message_id
   where a.kind = 'system'
     and a.data ->> 'event' = 'customer_emailed'
     and j.workspace_id = a.workspace_id
-    and j.id = case
-      when a.data ->> 'jobId' ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
-      then (a.data ->> 'jobId')::uuid
-    end
 )`);
 
 /**
