@@ -78,7 +78,8 @@ describe('registerProcessHandlers (audit L-6)', () => {
     listeners.get('uncaughtException')!(new TypeError('ada@example.test is not a function'));
     const line = String(errors.mock.calls[0]![0]);
     expect(line).not.toContain('ada@example.test');
-    expect((JSON.parse(line) as { at: string[] }).at[0]).toMatch(/^at /);
+    const logged = z.object({ at: z.array(z.string()) }).parse(JSON.parse(line));
+    expect(logged.at[0]).toMatch(/^at /);
   });
 
   it('exits non-zero at the deadline when a shutdown step never finishes', async () => {
