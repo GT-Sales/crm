@@ -150,8 +150,9 @@ ENV.md and set on Railway, Coolify or GitHub.
   Railway; ENV.md says what is sent, and removing it switches this off.
 
 - **Tags on leads** (ARCHITECTURE 6.8a): live since 2026-12-29, migrations 0081
-  and 0082 applied (0082 on 2026-12-30). CanadaWide's four campaigns are off and
-  still start only from the Campaigns page.
+  and 0082 applied (0082 on 2026-12-30). CanadaWide's campaigns are off. "Didn't
+  answer" and "TekSavvy offer" start from the tag of the same name (2027-01-02);
+  "Won until installed" and "Equipment on its way" start by themselves.
 
 ## 3. Waiting for the owner
 
