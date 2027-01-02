@@ -10,8 +10,15 @@ project.
 **Done on 28 December 2026.** The CRM was paused from 17:00:32 to 17:15:32 UTC.
 
 - Live: `jituvmyewayfmbyuyhwx` (`gtsales-crm-singapore`).
-- Old: `xykrphbgpwisqacpyeiv`, Mumbai: read-only for `app_runtime`, its `pg_cron` jobs
-  off. Keep it until at least 11 January 2027 and write nothing to it.
+- Old: `xykrphbgpwisqacpyeiv`, Mumbai: deleted by 2 January 2027, so the way
+  back below no longer exists.
+- The **Database move** workflow and its code (`jobs/src/move`) were removed on
+  2 January 2027. For a next move, restore them from git history (last present
+  in commit `db03c44`) and set `TARGET_DATABASE_PASSWORD` again.
+- Keep `TARGET_STORAGE_*` and `SOURCE_DATABASE_URL`: the nightly backup signs
+  in with them.
+
+The rest of this page is the record of that move.
 
 ## The test copy
 
@@ -188,7 +195,6 @@ be at a computer: Supabase asks them to confirm destructive SQL within a minute.
 
 ### 4. Afterwards
 
-Update decision 5 in PLAN.md, HANDOFF.md, ENV.md and google-sign-in.md, delete
-the **Database move** workflow and `TARGET_DATABASE_PASSWORD` (the backup keeps
-using `TARGET_STORAGE_*`), and start the
-owner's key rotation.
+The workflow was removed on 2 January 2027. Left for the owner: delete
+`TARGET_DATABASE_PASSWORD` from the GitHub environment `backup-gt-sales`, and
+the key rotation.
