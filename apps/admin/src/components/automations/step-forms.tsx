@@ -133,6 +133,13 @@ export const TRIGGER_CHOICES: readonly {
   },
 ];
 
+/** A status change to one status, from any: a tag can complete its filter later. */
+const startsWithTags = (trigger: FlowDraftTrigger): boolean =>
+  trigger.kind === 'stage_entered' &&
+  trigger.stage !== null &&
+  trigger.stage !== 'any' &&
+  (trigger.fromStage === undefined || trigger.fromStage === 'any');
+
 /** What a new start can be: leads are never put in by hand any more. */
 const OFFERED_TRIGGERS = TRIGGER_CHOICES.filter((entry) => entry.kind !== 'campaign_picked');
 
@@ -775,8 +782,10 @@ export function TriggerForm({
           Only for some of them? <span className="font-normal text-muted-foreground">Optional</span>
         </p>
         <p className="text-xs text-muted-foreground">
-          Filter by status, tags, plan or any detail. With a status change, a lead already in that
-          status also starts when it gets a tag the filter asks for.
+          Filter by status, tags, plan or any detail.
+          {startsWithTags(trigger)
+            ? ' A lead already in this status also starts when it gets a tag the filter asks for.'
+            : ''}
         </p>
         <ConditionBuilder
           workspaceSlug={site.workspaceSlug}

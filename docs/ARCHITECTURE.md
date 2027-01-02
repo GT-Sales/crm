@@ -716,7 +716,9 @@ site's leads and those its live automations name, with what each one starts.
   fires when a lead already in that status gets a tag the filter asks for, and
   a `tag_added` trigger with a status condition also fires when a tagged lead
   reaches the status. Either fires only when the lead did not pass before the
-  change (`conditionVerdict`), so a second tag of the filter starts nothing. A
+  change (`conditionVerdict`, statuses and tags only: an “any of” group that
+  also names a plan, owner or detail never counts as newly passing), so a second
+  tag of the filter starts nothing. A
   campaign whose tag filter a lead stops passing is stopped for that lead.
 - A tag a flow adds may start other flows, within the same chain limits.
 - Leads filter by the own filter key `tag` (`in`), Mail by `tag`, and Ask AI by

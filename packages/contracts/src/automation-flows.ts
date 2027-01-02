@@ -1151,7 +1151,11 @@ export function triggerMatchesEvent(
         trigger.stage === event.stage &&
         (trigger.fromStage === undefined || trigger.fromStage === 'any') &&
         event.previousTags !== undefined &&
-        newlyPasses(trigger.when, { tags: event.previousTags }, { tags: event.leadTags })
+        newlyPasses(
+          trigger.when,
+          { stage: event.stage, tags: event.previousTags },
+          { stage: event.stage, tags: event.leadTags },
+        )
       );
     }
     if (event.kind !== 'stage_entered') return false;
@@ -1169,7 +1173,20 @@ export function triggerMatchesEvent(
   }
   if (trigger.kind === 'tag_added') {
     if (!trigger.leadTypes.includes(event.leadType)) return false;
-    if (event.kind === 'tag_added') return hasLeadTag(event.tags ?? [], trigger.tag);
+    if (event.kind === 'tag_added') {
+      if (hasLeadTag(event.tags ?? [], trigger.tag)) return true;
+      // It has the start's tag already, and gets the last tag the filter asks for.
+      return (
+        event.previousTags !== undefined &&
+        hasLeadTag(event.previousTags, trigger.tag) &&
+        hasLeadTag(event.leadTags ?? [], trigger.tag) &&
+        newlyPasses(
+          trigger.when,
+          { stage: event.stage, tags: event.previousTags },
+          { stage: event.stage, tags: event.leadTags },
+        )
+      );
+    }
     // A lead that already has the tag reaches the status the filter was waiting for.
     return (
       event.kind === 'stage_entered' &&

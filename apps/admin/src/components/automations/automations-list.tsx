@@ -107,7 +107,9 @@ function AutomationRow({
   const unfinished = flow.activeVersion === null && !flow.enabled;
   const sequence = Boolean(flow.outline?.campaign);
   const inside = leadCountsOf(counts, flow.key);
-  const waiting = (inside?.inside ?? 0) + (inside?.startingLater ?? 0);
+  const waiting = inside ? inside.inside + inside.startingLater : 0;
+  // Without the counts there may be leads inside, so turning it off asks.
+  const mayHoldLeads = counts === undefined || waiting > 0;
 
   async function change(enabled: boolean, paused?: boolean) {
     if (saving !== undefined) return;
@@ -226,7 +228,7 @@ function AutomationRow({
                 setError(undefined);
                 if (enabled && (emailsCustomers || flow.hasDraft)) setAsking(true);
                 // Turning a sequence off takes out the leads in it: offer to pause.
-                else if (!enabled && sequence && waiting > 0) setAskingOff(true);
+                else if (!enabled && sequence && mayHoldLeads) setAskingOff(true);
                 else void change(enabled);
               }}
             />
@@ -236,7 +238,7 @@ function AutomationRow({
       <TurnOffDialog
         open={askingOff}
         title={title}
-        leads={waiting}
+        leads={counts ? waiting : undefined}
         paused={flow.paused}
         busy={saving !== undefined}
         error={error}

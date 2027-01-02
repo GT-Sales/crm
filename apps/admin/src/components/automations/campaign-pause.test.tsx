@@ -113,10 +113,24 @@ describe('an email sequence in the automations list', () => {
     expect(sent()).toEqual([{ enabled: true, paused: false }]);
   });
 
+  it('asks before turning off when the counts cannot be read', async () => {
+    shows(true, false, 0);
+    mocks.getAutomationLeadCounts.mockRejectedValue(new mocks.FakeBackendError('not_found'));
+    open();
+    fireEvent.click(await screen.findByRole('switch', { name: 'Winter offer' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Pause it, or turn it off?' });
+    expect(dialog.textContent).toContain('takes every lead in it out for good');
+    expect(sent()).toEqual([]);
+  });
+
   it('turns an empty one off without asking', async () => {
     shows(true, false, 0);
     open();
-    fireEvent.click(await screen.findByRole('switch', { name: 'Winter offer' }));
+    // The empty counts have arrived.
+    await screen.findByRole('switch', { name: 'Winter offer' });
+    await waitFor(() => expect(mocks.getAutomationLeadCounts).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fireEvent.click(screen.getByRole('switch', { name: 'Winter offer' }));
     await waitFor(() => expect(sent()).toEqual([{ enabled: false }]));
   });
 });

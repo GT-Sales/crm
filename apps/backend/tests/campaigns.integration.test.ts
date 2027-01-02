@@ -1427,6 +1427,7 @@ databaseTest('campaigns', () => {
     describe('a status change filtered by tags', () => {
       const FILTERED = flowKey('8801', 40);
       const TAG_THEN_STAGE = flowKey('8801', 41);
+      const TAG_PAIR = flowKey('8801', 42);
       beforeAll(async () => {
         await addFlow(FILTERED, 'Qualified hot leads', {
           schemaVersion: 1,
@@ -1461,10 +1462,21 @@ databaseTest('campaigns', () => {
           campaign: RULES,
           steps: [written('s_one', 'Later first')],
         });
+        await addFlow(TAG_PAIR, 'Both tags', {
+          schemaVersion: 1,
+          trigger: {
+            kind: 'tag_added',
+            leadTypes: ['internet'],
+            tag: 'Pair',
+            when: { match: 'all', items: [{ kind: 'tag', op: 'has', tags: ['Second half'] }] },
+          },
+          campaign: RULES,
+          steps: [written('s_one', 'Both first')],
+        });
       });
       afterAll(async () => {
         await admin`update app.automations set enabled = false
-          where workspace_id = ${SITE} and key in (${FILTERED}, ${TAG_THEN_STAGE})`;
+          where workspace_id = ${SITE} and key in (${FILTERED}, ${TAG_THEN_STAGE}, ${TAG_PAIR})`;
       });
       const of = async (leadId: string, key: string) =>
         (await place(leadId)).filter((row) => row.key === key);
@@ -1517,6 +1529,14 @@ databaseTest('campaigns', () => {
         expect((await of(leadId, FILTERED))[0]?.status).toBe('active');
         await update(leadId, { removeTags: ['Warm'] });
         expect((await of(leadId, FILTERED))[0]?.status).toBe('stopped');
+      });
+
+      it('a tag start with a tag filter starts when the second tag comes', async () => {
+        const leadId = await insertLead('qualified');
+        await update(leadId, { addTags: ['Pair'] });
+        expect(await of(leadId, TAG_PAIR)).toEqual([]);
+        await update(leadId, { addTags: ['Second half'] });
+        expect(await of(leadId, TAG_PAIR)).toHaveLength(1);
       });
 
       it('a tag start with a status filter also waits for the status', async () => {

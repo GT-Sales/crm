@@ -3,6 +3,7 @@ import type { TenantTransaction } from '@gt-sales/db';
 import {
   LEAD_TAG_LIST_MAX,
   flowDefinitionSchemaFor,
+  leadStageLabel,
   leadTagKey,
   walkSteps,
   type Condition,
@@ -53,16 +54,23 @@ export async function readLeadTags(
     const definition = flowDefinitionSchemaFor(flow.origin).safeParse(flow.definition);
     if (!definition.success) continue;
     const { trigger } = definition.data;
-    const starts = (tag: string) => {
+    const starts = (tag: string, name: string) => {
       const summary = named(tag);
-      if (summary.automations.length < 50 && !summary.automations.includes(flow.name)) {
-        summary.automations.push(flow.name);
+      if (summary.automations.length < 50 && !summary.automations.includes(name)) {
+        summary.automations.push(name);
       }
     };
-    if (trigger.kind === 'tag_added') starts(trigger.tag);
-    // A tag a status automation filters on starts it too, for a lead in that status.
+    if (trigger.kind === 'tag_added') starts(trigger.tag, flow.name);
+    // A tag a status automation filters on starts it too, for a lead in that
+    // status; from a named earlier status only the move itself does.
+    const inStatus =
+      trigger.kind === 'stage_entered' &&
+      trigger.stage !== 'any' &&
+      (trigger.fromStage === undefined || trigger.fromStage === 'any')
+        ? `${flow.name} (if ${leadStageLabel(trigger.leadType, trigger.stage)})`.slice(0, 200)
+        : undefined;
     for (const tag of filterTags(trigger.when, 'has')) {
-      if (trigger.kind === 'stage_entered') starts(tag);
+      if (inStatus) starts(tag, inStatus);
       else named(tag);
     }
     for (const tag of filterTags(trigger.when, 'has_not')) named(tag);

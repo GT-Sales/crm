@@ -3,6 +3,7 @@
 import { useMemo, useState, type JSX } from 'react';
 import {
   campaignLeadStatusSchema,
+  type AutomationKey,
   type CampaignLeadStatus,
   type FlowCatalogResponse,
 } from '@gt-sales/contracts';
@@ -46,7 +47,7 @@ export function SequencePeople({
   onChanged,
 }: {
   workspaceSlug: string;
-  flowKey: string;
+  flowKey: AutomationKey;
   catalog: FlowCatalogResponse | undefined;
   onChanged(): void;
 }): JSX.Element {
@@ -62,23 +63,22 @@ export function SequencePeople({
   const summary = useResource(loadSummary);
   const campaign = summary.data?.campaigns.find((entry) => entry.key === flowKey);
   const canPick = summary.data?.canPick ?? false;
-  const key = campaign?.key;
   const load = useMemo(
     () =>
-      accessToken && workspaceId && key
-        ? () => listCampaignLeads(accessToken, workspaceId, key, { status, offset })
+      accessToken && workspaceId
+        ? () => listCampaignLeads(accessToken, workspaceId, flowKey, { status, offset })
         : undefined,
-    [accessToken, workspaceId, key, status, offset],
+    [accessToken, workspaceId, flowKey, status, offset],
   );
   const { data, error, failure, reload } = useResource(load);
   const names = catalog ? namesFromCatalog(catalog) : namesFromCode();
 
   async function takeOut(leadId: string) {
-    if (!accessToken || !workspaceId || !key) return;
+    if (!accessToken || !workspaceId) return;
     setBusy(leadId);
     setProblem(undefined);
     try {
-      await pickLeadCampaign(accessToken, workspaceId, leadId, null, key);
+      await pickLeadCampaign(accessToken, workspaceId, leadId, null, flowKey);
       toast('Taken out. No more emails from this sequence.');
       await reload();
       void summary.reload();
@@ -120,6 +120,16 @@ export function SequencePeople({
           ))}
         </NativeSelect>
       </div>
+      {summary.error && !summary.data ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-sm text-destructive">
+            {describeError(summary.failure, 'load this sequence’s numbers')}
+          </p>
+          <Button type="button" size="sm" variant="outline" onClick={() => void summary.reload()}>
+            Try again
+          </Button>
+        </div>
+      ) : null}
       {problem ? (
         <p role="alert" className="text-sm text-destructive">
           {problem}

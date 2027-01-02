@@ -92,7 +92,7 @@ describe('SequencePeople', () => {
     render(
       <SequencePeople
         workspaceSlug="canadawide"
-        flowKey={KEY}
+        flowKey={automationKeySchema.parse(KEY)}
         catalog={undefined}
         onChanged={onChanged}
       />,
