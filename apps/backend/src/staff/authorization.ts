@@ -22,6 +22,9 @@ const actionNames = tuple(
   'order.manage',
   // Adding and changing the site's plans: the owner and managers.
   'plan.manage',
+  // Making and deleting the site's lead tags: the owner and managers (owner,
+  // 2 Jan 2027). Everyone who works leads puts existing ones on them.
+  'tag.manage',
   'staff.invite',
   'staff.remove',
   'staff.roles.manage',
@@ -79,6 +82,7 @@ const roleActions = {
     'order.manage',
     'order.override',
     'plan.manage',
+    'tag.manage',
     'document.download',
     'sensitive.reveal',
     'hiring.manage',

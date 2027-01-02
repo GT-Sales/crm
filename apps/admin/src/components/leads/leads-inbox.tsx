@@ -1680,6 +1680,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
             label="Add a tag to the selected leads"
             align="end"
             known={siteTags}
+            canCreate={workspace.canManageTags}
             onPick={(tag) => void tagSelected(tag)}
           >
             <Button
@@ -1975,6 +1976,11 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
               catalog={catalog}
               waiting={waitingForCatalog || columnsPending}
               canUseProperties={canUseProperties}
+              tagging={{
+                known: siteTags,
+                canCreate: workspace.canManageTags,
+                onTagged: refreshInbox,
+              }}
               onPage={(page) => update({ page })}
               onSort={(next) => update({ sort: next })}
               onClearFilters={clearAllFilters}

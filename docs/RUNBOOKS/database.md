@@ -581,3 +581,12 @@ If processing stops, open Import history and resume the pending batch. Each
 completed chunk is committed independently. Retrying the same batch skips
 committed work. Check pending batches before rollback since pending rows
 contain contact information. Keep the tables intact during an app rollback.
+
+### Lead tag list (0089 and 0090)
+
+Not applied yet. Apply 0089 and then 0090, as the migration owner, before
+deploying backend and admin: the new backend reads `app.lead_tags`. Both are
+additive, so the running backend keeps working. 0090 first copies the tags
+already on leads into the list, then forces row-level security and grants
+`app_runtime` select, insert and delete. Verify forced row-level security,
+backup_reader SELECT, and that the row count matches the distinct tags on leads.

@@ -1378,6 +1378,102 @@ databaseTest('campaigns', () => {
       expect(tags.some((entry) => entry.tag === 'Loop')).toBe(true);
     });
 
+    it('keeps a made tag on the list with no lead, once whatever its capitals', async () => {
+      expect(await campaigns.createTag(scope(), 'Kept tag')).toEqual({
+        status: 'created',
+        tag: 'Kept tag',
+      });
+      expect(await campaigns.createTag(scope(), 'KEPT TAG')).toEqual({ status: 'exists' });
+      // One that only an automation names is there already.
+      expect(await campaigns.createTag(scope(), 'loop')).toEqual({ status: 'exists' });
+      // A tag first put on a lead stays after it comes off.
+      const leadId = await insertLead();
+      await update(leadId, { addTags: ['Came and went'] });
+      await update(leadId, { removeTags: ['Came and went'] });
+      const tags = await campaigns.tags(scope());
+      expect(tags.filter((entry) => /^(kept tag|came and went)$/i.test(entry.tag))).toEqual([
+        { tag: 'Came and went', leads: 0, automations: [] },
+        { tag: 'Kept tag', leads: 0, automations: [] },
+      ]);
+    });
+
+    it('lets an agent put on only the tags the site has', async () => {
+      await campaigns.createTag(scope(), 'For agents');
+      await admin`
+        insert into app.roles (workspace_id, name) values (${SITE}, 'leads') on conflict do nothing
+      `;
+      await admin`
+        update app.membership_roles set role_id =
+          (select id from app.roles where workspace_id = ${SITE} and name = 'leads')
+        where workspace_id = ${SITE} and membership_id =
+          (select id from app.memberships where workspace_id = ${SITE} and user_id = ${STAFF})
+      `;
+      try {
+        const leadId = await insertLead();
+        const refused = await work.updateLead({
+          ...scope(),
+          leadId,
+          catalog,
+          addTags: ['For agents', 'Made up'],
+        });
+        expect(refused).toEqual({ status: 'tag_not_allowed' });
+        expect(await tagsOf(leadId)).toEqual([]);
+        await update(leadId, { addTags: ['FOR AGENTS'] });
+        expect(await tagsOf(leadId)).toHaveLength(1);
+        // One an automation names counts as there.
+        await update(leadId, { addTags: ['Loop'] });
+        expect(await tagsOf(leadId)).toHaveLength(2);
+      } finally {
+        await admin`
+          update app.membership_roles set role_id =
+            (select id from app.roles where workspace_id = ${SITE} and name = 'owner')
+          where workspace_id = ${SITE} and membership_id =
+            (select id from app.memberships where workspace_id = ${SITE} and user_id = ${STAFF})
+        `;
+      }
+    });
+
+    it('deletes a tag from the list and every lead, with a line of history', async () => {
+      const [one, two] = [await insertLead(), await insertLead()];
+      await update(one, { addTags: ['Stays', 'Goes'] });
+      await update(two, { addTags: ['goes'] });
+      const [before] = await admin<{ at: Date }[]>`
+        select updated_at as at from app.leads where id = ${one}
+      `;
+      expect(await campaigns.deleteTag(scope(), 'GOES')).toEqual({ status: 'deleted', leads: 2 });
+      expect(await tagsOf(one)).toEqual(['Stays']);
+      expect(await tagsOf(two)).toEqual([]);
+      const [after] = await admin<{ at: Date }[]>`
+        select updated_at as at from app.leads where id = ${one}
+      `;
+      expect(after?.at).toEqual(before?.at);
+      const [history] = await admin<{ data: unknown }[]>`
+        select data from app.lead_activities
+        where lead_id = ${two} and data -> 'tagsRemoved' is not null
+      `;
+      expect(history?.data).toEqual({ event: 'tags_changed', tagsRemoved: ['GOES'] });
+      const tags = await campaigns.tags(scope());
+      expect(tags.some((entry) => entry.tag.toLowerCase() === 'goes')).toBe(false);
+    });
+
+    it('will not delete a tag an automation names, on or off', async () => {
+      const refused = await campaigns.deleteTag(scope(), 'CALL BACK');
+      expect(refused).toEqual({ status: 'in_use', automations: ['Tag series', 'Tag offer'] });
+      const leadId = await insertLead();
+      await update(leadId, { addTags: ['Call back'] });
+      await admin`update app.automations set enabled = false where workspace_id = ${SITE} and key = ${TAG_CHAIN}`;
+      try {
+        expect(await campaigns.deleteTag(scope(), 'Loop')).toEqual({
+          status: 'in_use',
+          automations: ['Tag chain'],
+        });
+        const listed = (await campaigns.tags(scope())).find((entry) => entry.tag === 'Loop');
+        expect(listed?.usedBy).toEqual(['Tag chain']);
+      } finally {
+        await admin`update app.automations set enabled = true where workspace_id = ${SITE} and key = ${TAG_CHAIN}`;
+      }
+    });
+
     it('finds leads by any of the tags, whatever their capitals', async () => {
       const [one, two, other] = [await insertLead(), await insertLead(), await insertLead()];
       await update(one, { addTags: ['Findable'] });

@@ -158,6 +158,12 @@ const KNOWN: Record<string, string | ((action: string) => string)> = {
   plan_name_taken: 'Another plan already has that name. Choose a different name.',
   plan_limit: 'This site has as many plans as it can hold. Switch off one you no longer sell.',
 
+  // Tags
+  lead_tag_exists: 'That tag already exists.',
+  lead_tag_limit: 'This site has as many tags as it can hold. Delete one you no longer use first.',
+  lead_tag_in_use: 'An automation uses this tag. Take it out of the automation first.',
+  lead_tag_not_allowed: 'Only an owner or manager can create a new tag. Pick an existing one.',
+
   // Properties and layouts
   property_not_found: `This property no longer exists. ${RELOAD}`,
   property_limit:

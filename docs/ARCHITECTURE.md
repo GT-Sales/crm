@@ -269,11 +269,11 @@ email settings or automations, by design.
 Three roles are in use (owner's decision, 24 December 2026), one per member
 and site:
 
-| Role      | Shown as | Actions                                                                                                          |
-| --------- | -------- | ---------------------------------------------------------------------------------------------------------------- |
-| `owner`   | Owner    | Everything                                                                                                       |
-| `manager` | Manager  | An agent's, and `lead.archive`, `order.override`, `plan.manage`, `staff.invite` and `staff.remove` (agents only) |
-| `leads`   | Agent    | `workspace.read`, `lead.manage`, `order.manage`, `document.download`, `sensitive.reveal`, `hiring.manage`        |
+| Role      | Shown as | Actions                                                                                                                        |
+| --------- | -------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `owner`   | Owner    | Everything                                                                                                                     |
+| `manager` | Manager  | An agent's, and `lead.archive`, `order.override`, `plan.manage`, `tag.manage`, `staff.invite` and `staff.remove` (agents only) |
+| `leads`   | Agent    | `workspace.read`, `lead.manage`, `order.manage`, `document.download`, `sensitive.reveal`, `hiring.manage`                      |
 
 The stored name of Agent stays `leads`, so saved data and history keep their
 meaning. `orders`, `partners`, `finance`, `content`, `viewer` and `hiring` are
@@ -281,7 +281,7 @@ retired: they stay in the enum and in `authorization.ts` for history, but an
 invitation or a role change accepts only `assignableStaffRoleNames`.
 
 Actions: `workspace.read`, `lead.manage`, `lead.archive`, `order.manage`,
-`order.override`, `plan.manage`, `hiring.manage`,
+`order.override`, `plan.manage`, `tag.manage`, `hiring.manage`,
 `staff.invite`, `staff.remove`, `staff.roles.manage`, `document.download`,
 `financial.read`, `export.bulk`, `lead.export`, `record.delete`,
 `invoice.approve`, `integration.manage`, `sensitive.reveal`,
@@ -703,8 +703,19 @@ time zone.
 
 A lead carries up to 20 **tags** (`leads.tags`, migration 0081): free text of
 up to 40 characters, no commas. Capitals do not make another tag; the first
-spelling stays. There is no tag table: `GET /lead-tags` lists the tags on the
-site's leads and those its live automations name, with what each one starts.
+spelling stays. Each site keeps a list of its tags (`app.lead_tags`, migrations
+0089 and 0090): `GET /lead-tags` answers that list together with the tags on
+the site's leads and those its automations name, with what each one starts.
+
+- **Who makes a tag.** The owner and managers (`tag.manage`): in Settings →
+  Tags, or by typing a new name on a lead. Everyone who works leads picks
+  from the existing ones; `applyLeadUpdate` refuses a new one from anyone else
+  (`lead_tag_not_allowed`). A tag a flow or an Excel import adds joins the list.
+- **Deleting** (`POST /lead-tags/delete`, Settings → Tags) takes the tag off
+  the list and off every lead, archived ones too, with a timeline line on each.
+  It starts and stops no flow and leaves `updated_at` alone. It is refused while
+  an automation names the tag (on or off, draft or live, or a version a run
+  still waits on), since a "does not have" filter would then take everyone.
 
 - `PATCH /leads/:id` takes `addTags` and `removeTags`, not a whole list, so two
   people never undo each other. The change is a `tags_changed` line on the

@@ -45,7 +45,7 @@ it('groups the sections under Workspace, Sales, Communication, AI and System for
   render(<SettingsNavigation workspaceSlug="canadawide" />);
   expect(linkGroups()).toEqual([
     { heading: 'Workspace', links: ['General', 'Team', 'Branding'] },
-    { heading: 'Sales', links: ['Plans', 'Fields and layouts'] },
+    { heading: 'Sales', links: ['Plans', 'Tags', 'Fields and layouts'] },
     { heading: 'Communication', links: ['Email'] },
     { heading: 'AI', links: ['AI usage', 'AI models'] },
     { heading: 'System', links: ['Integrations', 'Background jobs'] },
@@ -99,6 +99,18 @@ it('drops the AI group, heading and all, for everyone but the owner: AI usage sh
   expect(screen.queryByRole('group', { name: 'AI' })).toBeNull();
 });
 
+it('shows Tags to a manager, not to an agent', () => {
+  mocks.roles = ['manager'];
+  render(<SettingsNavigation workspaceSlug="canadawide" />);
+  expect(screen.getByRole('link', { name: 'Tags' }).getAttribute('href')).toBe(
+    '/w/canadawide/settings/tags',
+  );
+  cleanup();
+  mocks.roles = ['leads'];
+  render(<SettingsNavigation workspaceSlug="canadawide" />);
+  expect(screen.queryByRole('link', { name: 'Tags' })).toBeNull();
+});
+
 it('does the same for a viewer', () => {
   mocks.roles = ['viewer'];
   render(<SettingsNavigation workspaceSlug="canadawide" />);
@@ -122,7 +134,7 @@ it('offers a select with the same groups at phone width, showing the current pag
     }));
   expect(groups).toEqual([
     { label: 'Workspace', options: ['General', 'Team', 'Branding'] },
-    { label: 'Sales', options: ['Plans', 'Fields and layouts'] },
+    { label: 'Sales', options: ['Plans', 'Tags', 'Fields and layouts'] },
     { label: 'Communication', options: ['Email'] },
     { label: 'AI', options: ['AI usage', 'AI models'] },
     { label: 'System', options: ['Integrations', 'Background jobs'] },

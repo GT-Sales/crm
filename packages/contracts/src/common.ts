@@ -136,6 +136,13 @@ export const domainErrorCodeSchema = z.enum([
   'plan_not_found',
   'plan_name_taken',
   'plan_limit',
+  // The site's tag list (`lead-tags.ts`): a tag already there (409), a full
+  // list (409), a tag an automation names (409, `details.automations`), and a
+  // new tag from someone who may only pick existing ones (403).
+  'lead_tag_exists',
+  'lead_tag_limit',
+  'lead_tag_in_use',
+  'lead_tag_not_allowed',
   'illegal_stage_move',
   'lead_stage_locked',
   'activation_details_required',
