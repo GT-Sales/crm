@@ -9,7 +9,6 @@ import { describeError } from '../../lib/error-text';
 import { toast } from '../../lib/toast';
 import { useResource } from '../../lib/use-resource';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
-import { PageHeader } from '../page-header';
 import { NEEDS_INTEGRATIONS, SIGNED_OUT, changeError } from './change-error';
 import { hourText } from './flow-words';
 import { ModuleTabs } from './module-tabs';
@@ -105,7 +104,7 @@ function SettingsForm({
           </FormField>
         </div>
         <div className="flex flex-col gap-2">
-          <Label htmlFor={`${id}-max`}>Most campaign emails one customer gets in a day</Label>
+          <Label htmlFor={`${id}-max`}>Most sequence emails one customer gets in a day</Label>
           <NumberInput
             id={`${id}-max`}
             className="w-24"
@@ -155,11 +154,10 @@ export function CampaignSettingsPage({ workspaceSlug }: { workspaceSlug: string 
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        title="Automation settings"
-        description="When campaign emails go out. These count for every campaign on this website."
-      />
       <ModuleTabs workspaceSlug={workspaceSlug} current="settings" />
+      <p className="text-sm text-muted-foreground">
+        When the emails of email sequences go out. These count for every sequence on this website.
+      </p>
       {data ? (
         <>
           {data.canManage ? null : (
@@ -176,8 +174,8 @@ export function CampaignSettingsPage({ workspaceSlug }: { workspaceSlug: string 
             </h2>
             <p className="mt-1 text-muted-foreground">
               Owners, and people an owner gave the Integrations permission. The same people can let
-              Ask AI make, change and turn on automations. Anyone who works leads can put one lead
-              in a campaign.
+              Ask AI make, change and turn on automations. Anyone who works leads can add tags to a
+              lead, which can start them, and take a lead out of an email sequence.
             </p>
           </section>
         </>

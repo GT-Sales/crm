@@ -87,7 +87,11 @@ export function LeadCampaigns({
   }
 
   return (
-    <div role="group" aria-label="Campaigns" className="flex min-w-0 flex-col items-start gap-0.5">
+    <div
+      role="group"
+      aria-label="Email sequences"
+      className="flex min-w-0 flex-col items-start gap-0.5"
+    >
       {shown.map((entry) => (
         <span key={entry.id} className="text-xs text-muted-foreground">
           {entry.campaignName}: {progressText(entry)}

@@ -22,6 +22,7 @@ import {
   durationMs,
   flowDefinitionSchemaFor,
   flowTriggerSchema,
+  hasLeadTag,
   isBuiltInAutomationKey,
   triggerMatchesEvent,
   type AutomationKey,
@@ -107,6 +108,9 @@ export interface FlowEvent {
   changed?: Readonly<Record<string, unknown>>;
   /** `tag_added`: the tags the write added. */
   tags?: readonly string[];
+  /** The lead's tags before and after the write (see `triggerMatchesEvent`). */
+  previousTags?: readonly string[];
+  leadTags?: readonly string[];
 }
 
 /** The site snapshot, read once per write and only when a flow's trigger matches (P23). */
@@ -466,12 +470,18 @@ async function fireFlow(
     chain: event.chain,
     parentRunId: event.parentRunId,
     triggerKind: trigger.kind,
-    // Every automation of a tag runs: its campaign starts beside any other. A person's
-    // own tag starts it again, as picking the campaign by hand does.
-    ...(trigger.kind === 'tag_added'
+    // Every automation a tag takes part in runs: its sequence starts beside any
+    // other. A person adding a tag automation's own tag starts it again; one that
+    // a filter completes keeps to its "a lead can be in it again".
+    ...(trigger.kind === 'tag_added' || event.kind === 'tag_added'
       ? {
           join: {
-            source: event.depth === 0 ? ('staff' as const) : ('auto' as const),
+            source:
+              event.depth === 0 &&
+              trigger.kind === 'tag_added' &&
+              hasLeadTag(event.tags ?? [], trigger.tag)
+                ? ('staff' as const)
+                : ('auto' as const),
             addedBy: fire.actorId,
             alongside: true,
           },
@@ -586,6 +596,18 @@ export async function startFlowRun(
   if (issue) {
     return refuse(issue.code, issue.ref);
   }
+
+  // One change can complete a filter twice over: an automation it set off adds
+  // the tag the filter waits for and starts this flow, and then the change
+  // itself reaches it. The run from further down the chain is the one that counts.
+  const nested = await tx.execute(sql`
+    select 1 from app.automation_runs
+    where workspace_id = ${workspaceId} and automation_id = ${flow.id}
+      and lead_id = ${start.leadId} and status <> 'skipped' and depth > ${start.depth}
+      and created_at >= transaction_timestamp()
+    limit 1
+  `);
+  if (nested.length > 0) return emptyResult();
 
   const runId = await runInsert();
   if (!runId) return emptyResult();

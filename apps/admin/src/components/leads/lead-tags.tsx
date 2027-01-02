@@ -238,6 +238,46 @@ export function LeadTagsField({
   );
 }
 
+/** Several tags as a setting (an automation's tag filter). */
+export function TagListField({
+  workspaceSlug,
+  label,
+  value,
+  onChange,
+}: {
+  workspaceSlug: string;
+  label: string;
+  value: readonly string[];
+  onChange(tags: string[]): void;
+}): JSX.Element {
+  const { accessToken, workspaceId } = useLeadWorkspace(workspaceSlug);
+  const known = useSiteTags(accessToken, workspaceId);
+  return (
+    <div role="group" aria-label={label} className="flex min-w-0 flex-wrap items-center gap-1">
+      {value.map((tag) => (
+        <TagChip
+          key={tag}
+          tag={tag}
+          onRemove={() => onChange(value.filter((entry) => entry !== tag))}
+        />
+      ))}
+      {value.length < LEAD_TAGS_MAX ? (
+        <TagPicker
+          label={label}
+          known={known}
+          taken={value}
+          onPick={(tag) => onChange([...value, tag])}
+        >
+          <Button type="button" variant="outline" size="sm" className="h-7 gap-1 rounded-full">
+            <PlusIcon aria-hidden="true" className="size-3" />
+            {value.length === 0 ? 'Choose a tag' : 'Add tag'}
+          </Button>
+        </TagPicker>
+      ) : null}
+    </div>
+  );
+}
+
 /** One tag as a setting (an automation's start or step). */
 export function TagSelect({
   workspaceSlug,

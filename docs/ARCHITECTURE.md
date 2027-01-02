@@ -712,17 +712,28 @@ site's leads and those its live automations name, with what each one starts.
 - **`tag_added`** starts every live flow set for the tag. A campaign it starts
   runs beside any other campaign of the lead. Taking the tag off stops the
   campaigns that tag started. A tag on an unfinished checkout starts nothing.
+- **A `tag` condition** (`has` any of, `has_not` any of) filters a trigger's
+  `when` or an `if_else`. Where a status and a tag filter meet, whichever comes
+  last starts the flow (`triggerMatchesEvent`): a `stage_entered` trigger also
+  fires when a lead already in that status gets a tag the filter asks for, and
+  a `tag_added` trigger with a status condition also fires when a tagged lead
+  reaches the status. Either fires only when the lead did not pass before the
+  change (`conditionVerdict`, statuses and tags only: an “any of” group that
+  also names a plan, owner or detail never counts as newly passing), so a second
+  tag of the filter starts nothing. A
+  campaign whose tag filter a lead stops passing is stopped for that lead.
 - A tag a flow adds may start other flows, within the same chain limits.
 - Leads filter by the own filter key `tag` (`in`), Mail by `tag`, and Ask AI by
   the `tag` of `findLeads`. Ask AI changes tags on the lead edit card, which
   names what an added tag starts and a removed one stops.
 
-### 6.8b Campaigns
+### 6.8b Campaigns (“email sequences” on screen)
 
 A **campaign** is a flow whose definition has `campaign` rules: an email
 series a lead is put into. It runs on the same engine, versions, waits and
 builder as every other flow; there is no second engine. The **Automations**
-module has five pages: Campaigns, Automations, Templates, History, Settings.
+module has four pages: Automations (every flow, sequences included), Templates,
+History and Settings. A sequence's own page lists who is in it.
 
 - **Triggers added**: `campaign_picked` (a person or another flow puts the
   lead in), `property_changed`, `date_near` (days before, on or after a date
@@ -732,7 +743,9 @@ module has five pages: Campaigns, Automations, Templates, History, Settings.
   `move_campaign`.
 - **One campaign per lead** at a time (`app.campaign_leads`), except those a
   tag starts, which run side by side (migration 0082: once per campaign).
-  Leads are put in by hand from the Campaigns page. Picking another stops the
+  Staff no longer put leads in by hand: tags and statuses start sequences. (The
+  `pick` and `audience` routes remain, unused by the admin.) A `move_campaign`
+  step picking another stops the
   first. A lead enters once by itself; a person may put it
   in again. A lead put in by hand must have a status the campaign accepts.
 - **Before each email** the engine reads the lead again: the stop rules

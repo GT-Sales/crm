@@ -67,7 +67,7 @@ export const STEP_CHOICES: readonly { kind: FlowStepKind; hint: string }[] = [
   { kind: 'wait', hint: 'Hours or days, before the next step' },
   { kind: 'wait_until', hint: 'Days before, on or after a date on the lead' },
   { kind: 'wait_for', hint: 'Until your team fills something in' },
-  { kind: 'move_campaign', hint: 'Leave this one and start another' },
+  { kind: 'move_campaign', hint: 'Leave this one and start another sequence' },
   { kind: 'if_else', hint: 'Do different things for different leads' },
 ];
 

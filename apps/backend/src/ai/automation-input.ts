@@ -199,7 +199,7 @@ export const automationModelProposalSchema = z
             campaign: campaignRulesSchema
               .optional()
               .describe(
-                'Makes this a campaign: staff can see and add leads, and it stops by these rules. Use it for a series of customer emails.',
+                'Makes this an email sequence: staff see who is in it, and it stops by these rules. Use it for a series of customer emails.',
               ),
           })
           .strict(),

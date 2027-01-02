@@ -1,5 +1,6 @@
 import { auditEvents, type TenantTransaction } from '@gt-sales/db';
 import {
+  hasLeadTag,
   initialLeadStage,
   statusDestinations,
   isStageMoveAllowed,
@@ -34,6 +35,8 @@ export interface SampleLeadState {
   stage: string;
   planId: string | null;
   assignedActorId: string | null;
+  /** The sample lead's tags; none unless a filter asks for one. */
+  tags?: string[];
   properties: Map<string, string | number | boolean | null>;
 }
 
@@ -56,7 +59,12 @@ function seedFromGroup(
       seedFromGroup(item, site, lead);
       continue;
     }
-    if (item.kind === 'plan' && item.op === 'in' && lead.planId === null) {
+    if (item.kind === 'tag' && item.op === 'has') {
+      const tag = item.tags[0];
+      if (tag !== undefined && !hasLeadTag(lead.tags ?? [], tag)) {
+        lead.tags = [...(lead.tags ?? []), tag];
+      }
+    } else if (item.kind === 'plan' && item.op === 'in' && lead.planId === null) {
       const matching = item.planIds.find((id) => site.plans.has(id));
       if (matching) lead.planId = matching;
     } else if (
@@ -162,6 +170,7 @@ function initialSampleLead(
     stage: sampleStage ?? stage,
     planId: null,
     assignedActorId: null,
+    tags: definition.trigger.kind === 'tag_added' ? [definition.trigger.tag] : [],
     properties: new Map(),
   };
 
@@ -239,6 +248,10 @@ function evaluateCondition(
       return condition.actorId !== undefined && lead.assignedActorId === condition.actorId;
     case 'property':
       return evaluatePropertyFilter(condition.filter, lead, catalog);
+    case 'tag':
+      return (
+        condition.tags.some((tag) => hasLeadTag(lead.tags ?? [], tag)) === (condition.op === 'has')
+      );
   }
 }
 
@@ -302,6 +315,18 @@ function fitTrigger(
       [lead.stage, ...(leadTypeEntry(lead.leadType)?.stages.map((s) => s.key) ?? [])],
       (v) => {
         lead.stage = v;
+      },
+    );
+  }
+  const tagged = items.filter((item) => item.kind === 'tag');
+  if (tagged.length) {
+    const held = lead.tags ?? [];
+    const asked = tagged.flatMap((t) => (t.op === 'has' ? t.tags.slice(0, 1) : []));
+    choose(
+      tagged,
+      [held, [...held, ...asked], [], ...tagged.flatMap((t) => t.tags.map((tag) => [tag]))],
+      (v) => {
+        lead.tags = v;
       },
     );
   }

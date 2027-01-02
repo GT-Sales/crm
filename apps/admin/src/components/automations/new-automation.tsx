@@ -13,6 +13,7 @@ import {
 import { PlusIcon, SparklesIcon } from 'lucide-react';
 
 import { useOptionalAssistant } from '../ai/assistant-provider';
+import { CAMPAIGN_RECIPES } from './campaign-recipes';
 import { RECIPES } from './recipes';
 
 /** What a new automation made from nothing is called until it is renamed. */
@@ -76,8 +77,9 @@ export function NewAutomation({
             </p>
           ) : null}
           <ul className="grid gap-2 sm:grid-cols-2">
-            {RECIPES.filter((recipe) => recipe.fits?.(catalog) ?? true).map(
-              ({ id, icon: Icon, title, hint, build }) => (
+            {[...RECIPES, ...CAMPAIGN_RECIPES]
+              .filter((recipe) => recipe.fits?.(catalog) ?? true)
+              .map(({ id, icon: Icon, title, hint, build }) => (
                 <li key={id}>
                   <button
                     type="button"
@@ -98,8 +100,7 @@ export function NewAutomation({
                     </span>
                   </button>
                 </li>
-              ),
-            )}
+              ))}
           </ul>
           <div className="flex flex-wrap items-center gap-2 border-t pt-4">
             <Button

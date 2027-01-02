@@ -156,12 +156,14 @@ ENV.md and set on Railway, Coolify or GitHub.
   Railway; ENV.md says what is sent, and removing it switches this off.
 
 - **Tags on leads** (ARCHITECTURE 6.8a): live since 2026-12-29, migrations 0081
-  and 0082 applied (0082 on 2026-12-30). CanadaWide's four campaigns are off and
-  still start only from the Campaigns page.
+  and 0082 applied (0082 on 2026-12-30).
+
+- **Campaigns are part of Automations** (2027-01-02, no migration): one list,
+  tag and status filters (ARCHITECTURE 6.8a), no adding leads by hand.
 
 ## 3. Waiting for the owner
 
-- **Excel lead imports.** Apply [0087 and 0088](RUNBOOKS/database.md#excel-lead-imports-0087-and-0088) before deploying. Owners can download the blank template from Leads. No import runs automatically.
+- **Excel lead imports.** Migrations 0087 and 0088 were applied on 31 December 2026 ([runbook](RUNBOOKS/database.md#excel-lead-imports-0087-and-0088)). Owners can download the blank template from Leads. No import runs automatically.
 
 - **Agent goals.** Migrations 0085 and 0086 were applied on 31 December 2026. Each owner selects conversion and reversal stages and commission defaults for their workspace. See the [database runbook](RUNBOOKS/database.md#agent-goals-0085-and-0086).
 

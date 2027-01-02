@@ -4,11 +4,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { loadMachineRegistryOrDenyAll } from '../src/machines/registry.js';
-import { registerProcessHandlers } from '../src/process-handlers.js';
+import {
+  exitAfterShutdown,
+  registerProcessHandlers,
+  RESTART_DEADLINE_MS,
+} from '../src/process-handlers.js';
 import { createReadyHandler } from '../src/routes/health.js';
 import { requestId } from '../src/requestId.js';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe('loadMachineRegistryOrDenyAll (audit L-6)', () => {
   it('answers a deny-all registry for malformed JSON or a bad entry, and logs only a code', () => {
@@ -62,6 +69,27 @@ describe('registerProcessHandlers (audit L-6)', () => {
     listeners.get('uncaughtException')!(new Error('again'));
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1));
     expect(shutdown).toHaveBeenCalledTimes(1);
+    expect(exit).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs where an uncaught exception was thrown, never its message', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { listeners } = wire();
+    listeners.get('uncaughtException')!(new TypeError('ada@example.test is not a function'));
+    const line = String(errors.mock.calls[0]![0]);
+    expect(line).not.toContain('ada@example.test');
+    const logged = z.object({ at: z.array(z.string()) }).parse(JSON.parse(line));
+    expect(logged.at[0]).toMatch(/^at /);
+  });
+
+  it('exits non-zero at the deadline when a shutdown step never finishes', async () => {
+    vi.useFakeTimers();
+    const exit = vi.fn();
+    exitAfterShutdown(() => new Promise<void>(() => {}), exit);
+    await vi.advanceTimersByTimeAsync(RESTART_DEADLINE_MS - 1);
+    expect(exit).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(exit).toHaveBeenCalledWith(1);
     expect(exit).toHaveBeenCalledTimes(1);
   });
 });

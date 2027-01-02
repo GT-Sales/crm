@@ -12,6 +12,8 @@ import {
   aiCapabilitiesResponseSchema,
   aiCardDraftSchema,
   aiWirePartSchema,
+  automationKeySchema,
+  flowDefinitionSchemaFor,
   type AiActionCard,
   type AiStreamPart,
   type CreatePlanRequest,
@@ -47,7 +49,7 @@ import type { ReportStore } from '../src/reports/store.js';
 import type { StaffStore } from '../src/staff/store.js';
 import type { StaffAccessSnapshot } from '../src/staff/authorization.js';
 import type { WebsiteCredentialStore } from '../src/website/store.js';
-import { disposableTestDatabaseUrl, seedBuiltInFlow } from './support/flows.js';
+import { disposableTestDatabaseUrl, insertActiveFlow, seedBuiltInFlow } from './support/flows.js';
 import { TEST_RUNTIME_PASSWORD } from '@gt-sales/db/test-helpers';
 
 const migrationUrl = disposableTestDatabaseUrl();
@@ -813,6 +815,48 @@ databaseTest('Ask AI: wider cards (WRITES)', () => {
       expect(fresh.sideEffects).toEqual(['No automation runs for this move.']);
       expect((await confirm(fresh)).status).toBe(200);
       expect((await leadRow(leadId)).stage).toBe('cancelled');
+    });
+
+    it('counts the tags the same card adds when saying what its stage move starts', async () => {
+      const key = automationKeySchema.parse('flow_cardtags00000001');
+      const flow = await insertActiveFlow(admin, {
+        workspaceId: SITE,
+        key,
+        name: 'Hot and VIP',
+        enabled: true,
+        actorId: OWNER,
+        definition: flowDefinitionSchemaFor('custom').parse({
+          schemaVersion: 1,
+          trigger: {
+            kind: 'tag_added',
+            leadTypes: ['internet'],
+            tag: 'Hot',
+            when: {
+              match: 'all',
+              items: [
+                { kind: 'stage', op: 'in', stages: ['qualified'] },
+                { kind: 'tag', op: 'has', tags: ['VIP'] },
+              ],
+            },
+          },
+          steps: [
+            { id: 's_call', kind: 'update_lead', change: { kind: 'add_tag', tag: 'To call' } },
+          ],
+        }),
+      });
+      try {
+        const leadId = await insertLead({ leadType: 'internet', stage: 'new' });
+        await admin`update app.leads set tags = ${['Hot']} where id = ${leadId}`;
+        const { card } = await oneCard([
+          {
+            tool: 'prepareLeadEdit',
+            input: { leadId, stage: 'qualified', addTags: ['VIP'] },
+          },
+        ]);
+        expect(card.sideEffects?.join(' ')).toContain('“Hot and VIP”');
+      } finally {
+        await admin`update app.automations set enabled = false where id = ${flow.id}`;
+      }
     });
 
     it('moves the stage and changes the plan in one card, and confirms it (R1)', async () => {

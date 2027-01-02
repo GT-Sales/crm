@@ -32,7 +32,7 @@ export function CampaignRulesForm({ editor }: { editor: FlowStepsEditor }): JSX.
   const mustBe = draft.trigger?.kind === 'campaign_picked';
 
   return (
-    <section aria-label="Campaign rules" className="flex flex-col gap-3 border-t pt-4">
+    <section aria-label="Email sequence rules" className="flex flex-col gap-3 border-t pt-4">
       <CheckRow
         checked={rules !== undefined}
         disabled={mustBe && rules !== undefined}
@@ -40,7 +40,7 @@ export function CampaignRulesForm({ editor }: { editor: FlowStepsEditor }): JSX.
           editor.onChange(withRules(draft, checked ? DEFAULT_CAMPAIGN_RULES : undefined))
         }
       >
-        <span className="font-medium">This is a campaign</span>
+        <span className="font-medium">This is an email sequence</span>
         <span className="block text-muted-foreground">
           You can see which leads are in it, and choose what ends it early.
         </span>
@@ -78,7 +78,7 @@ export function CampaignRulesForm({ editor }: { editor: FlowStepsEditor }): JSX.
                 }
               />
               <p className="text-xs text-muted-foreground">
-                These end the campaign too, and count as finished.
+                These end the sequence too, and count as finished.
               </p>
             </div>
           ) : null}

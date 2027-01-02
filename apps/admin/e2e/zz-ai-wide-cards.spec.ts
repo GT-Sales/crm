@@ -809,7 +809,7 @@ test('wider reads: a lead’s timeline and documents, inbox counters and plans c
   expectNoContactDetails(shown);
 });
 
-test('a campaign made from a template is turned on, given to a lead, seen on Campaigns and stopped', async ({
+test('an email sequence from a template is turned on, given to a lead, seen in it and stopped', async ({
   page,
   request,
 }) => {
@@ -832,9 +832,13 @@ test('a campaign made from a template is turned on, given to a lead, seen on Cam
       .getByRole('button', { name: 'Add tag' })
       .click();
     await page.getByRole('option', { name: /^No answer/ }).click();
-    await expect(page.getByRole('group', { name: 'Campaigns' })).toContainText('Didn’t answer');
+    await expect(page.getByRole('group', { name: 'Email sequences' })).toContainText(
+      'Didn’t answer',
+    );
 
+    // The old Campaigns address lands on Automations, where sequences are listed.
     await page.goto('/w/canadawide/automations/campaigns');
+    await expect(page).toHaveURL('/w/canadawide/automations');
     // Paused, the lead stays in it; turning it off asks first.
     await page.getByRole('button', { name: 'Pause Didn’t answer' }).click();
     const again = page.getByRole('button', { name: 'Start Didn’t answer again' });
@@ -845,8 +849,8 @@ test('a campaign made from a template is turned on, given to a lead, seen on Cam
     await off.getByRole('button', { name: 'Cancel' }).click();
     await again.click();
     await expect(page.getByRole('button', { name: 'Pause Didn’t answer' })).toBeVisible();
-    const people = page.getByRole('region', { name: 'Who is in a campaign' });
-    await people.getByRole('combobox', { name: 'Campaign' }).selectOption('Didn’t answer');
+    await page.goto(created);
+    const people = page.getByRole('region', { name: 'Who is in it' });
     await expect(people.getByRole('link', { name })).toBeVisible();
     await people.getByRole('button', { name: `Take ${name} out` }).click();
     await expect(people.getByRole('link', { name })).toHaveCount(0);
@@ -857,6 +861,6 @@ test('a campaign made from a template is turned on, given to a lead, seen on Cam
     await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Archive' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Archive', exact: true }).click();
-    await expect(page).toHaveURL(/\/automations(\/campaigns)?$/);
+    await expect(page).toHaveURL(/\/automations$/);
   }
 });

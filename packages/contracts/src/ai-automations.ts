@@ -58,6 +58,8 @@ export const aiAutomationScenarioSchema = z
     previousStage: z.string().min(1).max(64).optional(),
     planId: z.uuid().nullable(),
     assignedActorId: z.uuid().nullable(),
+    /** The sample lead's tags; left out, it has the tag the automation starts on, if any. */
+    tags: z.array(z.string().min(1).max(40)).max(20).optional(),
     properties: z
       .record(
         z.string().max(80),
