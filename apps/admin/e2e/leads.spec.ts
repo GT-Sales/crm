@@ -524,14 +524,14 @@ test('the archive hides a lead and restores it', async ({ page }) => {
   await page.goto('/w/canadawide/leads?type=internet');
   await page.getByRole('link', { name: 'Blake Sample' }).click();
   await page.getByRole('link', { name: 'Open full page' }).click();
-  await page.getByRole('button', { name: 'Archive' }).click();
+  await page.getByRole('button', { name: 'Archive', exact: true }).click();
   await expect(page.getByText(/This lead is archived/)).toBeVisible();
   await expect(page.getByLabel('Stage')).toHaveCount(0);
 
   await page.goto('/w/canadawide/leads');
   await expect(page.getByRole('tab', { name: /All leads\s*4/ })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Blake Sample' })).toHaveCount(0);
-  await page.goto('/w/canadawide/leads?archived=1');
+  await page.getByRole('button', { name: 'Archived', exact: true }).click();
   await page.getByRole('link', { name: 'Blake Sample' }).click();
   await page.getByRole('button', { name: 'Restore' }).click();
   await expect(page.getByLabel('Stage')).toBeVisible();
@@ -875,7 +875,7 @@ test('a plan is added, an order is marked paid, filtered on, archived and restor
 
   // Archived from the side panel, it leaves the active list.
   await page.getByRole('link', { name: 'Nadia Khan' }).click();
-  await panel.getByRole('button', { name: 'Archive' }).click();
+  await panel.getByRole('button', { name: 'Archive', exact: true }).click();
   await expect(panel.getByText(/This lead is archived \(since /)).toBeVisible();
   await expect(panel.getByLabel('Stage')).toHaveCount(0);
   await panel.getByRole('button', { name: 'Close panel' }).click();

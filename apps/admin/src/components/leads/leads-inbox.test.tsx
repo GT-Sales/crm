@@ -493,6 +493,24 @@ describe('LeadsInbox', () => {
     expect(navigation.replace).not.toHaveBeenCalled();
   });
 
+  it('opens the archived list from the toolbar’s Archived button, and goes back', async () => {
+    render(<LeadsInbox workspaceSlug="canadawide" />);
+    const button = await screen.findByRole('button', { name: 'Archived' });
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(mocks.getStaffLeads).toHaveBeenCalledWith(
+        'staff-token',
+        WORKSPACE,
+        expect.objectContaining({ view: 'archived' }),
+      ),
+    );
+    expect(navigation.search).toContain('archived=1');
+    await waitFor(() => expect(button.getAttribute('aria-pressed')).toBe('true'));
+    fireEvent.click(button);
+    await waitFor(() => expect(navigation.search).not.toContain('archived'));
+  });
+
   it('reads a link from before Archive, ?trash=1, as the archive and rewrites it as archived=1', async () => {
     navigation.search = 'trash=1';
     render(<LeadsInbox workspaceSlug="canadawide" />);

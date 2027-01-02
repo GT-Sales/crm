@@ -437,8 +437,10 @@ selected-lead actions. The side panel stays mounted from lead to lead: it shows
 what the row holds at once and fills in the rest, in the same places, when the
 lead arrives.
 
-To **archive** a lead is to soft-delete it (`deleted_at`). Staff can restore
-it from its record or the archived list at `/w/<workspace>/leads?archived=1`.
+To **archive** a lead is to soft-delete it (`deleted_at`), which takes
+`lead.archive`. The toolbar's **Archived** button opens the archived list
+(`/w/<workspace>/leads?archived=1`); anyone who works leads (`lead.manage`)
+can restore from it or from the lead's record.
 Contacts are merged by normalized email across sites. The backend exposes a
 contact only through a lead of the current site.
 

@@ -319,6 +319,24 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
         : inboxSearch(next),
     );
   }
+  // The toolbar's Archived button: the archived list, and back again.
+  function toggleArchived() {
+    if (latestQuery.current.archived) {
+      update({ archived: false });
+      return;
+    }
+    update({
+      archived: true,
+      lead: undefined,
+      type: undefined,
+      stage: undefined,
+      due: false,
+      where: undefined,
+      sort: undefined,
+      columns: undefined,
+      layout: 'table',
+    });
+  }
   // Previous and Next in the panel follow the list on screen; a step onto
   // another page of the table opens its lead once that page is here.
   const [listing, setListing] = useState<LeadListing>();
@@ -1445,11 +1463,14 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
 
   // Export: the ticked leads, or every lead matching the filters as the list reads them.
   const canExport = access?.export === true;
-  // Archive (or, in the archived list, restore) the ticked leads, for the owner and managers.
-  // An older backend does not say; there, whoever manages leads may.
+  // Archive the ticked leads (owner and managers) or, in the archived list, restore
+  // them (anyone who works leads). An older backend does not say; there, restore
+  // goes with archive, and archive with managing leads.
   const canArchive = (access?.archive ?? access?.manage) === true;
+  const canRestore = access?.restore ?? canArchive;
+  const canMove = query.archived ? canRestore : canArchive;
   const canTag = access?.manage === true && !query.archived;
-  const canSelect = canExport || canArchive || canTag;
+  const canSelect = canExport || canMove || canTag;
   const [selection, setSelection] = useState<LeadSelection>(NO_LEAD_SELECTION);
   const [exportOpen, setExportOpen] = useState(false);
   const [tableTotal, setTableTotal] = useState<number>();
@@ -1688,7 +1709,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
             <DownloadIcon aria-hidden="true" className="size-3.5" /> Export
           </Button>
         ) : null}
-        {canArchive ? (
+        {canMove ? (
           <Button
             type="button"
             variant="ghost"
@@ -1839,6 +1860,21 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
                 refresh={refreshInbox}
               />
             ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-label="Archived"
+              aria-pressed={query.archived}
+              title={query.archived ? 'Back to active leads' : 'Archived leads'}
+              onClick={toggleArchived}
+              className={cn(TOOLBAR_BUTTON, query.archived && 'border-primary/30 bg-primary/10')}
+            >
+              <ArchiveIcon aria-hidden="true" className={TOOLBAR_ICON} />
+              <span aria-hidden="true" className={TOOLBAR_LABEL}>
+                Archived
+              </span>
+            </Button>
             <SavedViewSwitcher
               display={{ layout: layoutSwitch, settings: displaySettings }}
               views={views}
@@ -1997,7 +2033,7 @@ export function LeadsInbox({ workspaceSlug }: { workspaceSlug: string }) {
           />
         ) : null}
       </SidePanel>
-      {canArchive ? (
+      {canMove ? (
         <Dialog open={archiveOpen} onOpenChange={(open) => !changing && setArchiveOpen(open)}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
