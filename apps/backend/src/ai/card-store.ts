@@ -317,6 +317,8 @@ export async function stageMoveEffects(
   workspaceId: string,
   lead: { leadType: string; status: string; stage: string; tags?: readonly string[] },
   to: string,
+  /** The tags the same write leaves the lead with, when it changes them too. */
+  tagsAfter: readonly string[] = lead.tags ?? [],
 ): Promise<string[]> {
   const effects: string[] = [];
   const toLabel = leadStageLabel(lead.leadType, to);
@@ -344,7 +346,7 @@ export async function stageMoveEffects(
         stage: to,
         previousStage: lead.stage,
         previousTags: lead.tags ?? [],
-        leadTags: lead.tags ?? [],
+        leadTags: [...tagsAfter],
       }) ||
       (lead.status === 'incomplete' &&
         trigger.kind === 'lead_submitted' &&
@@ -613,8 +615,13 @@ export async function leadEditEffects(
   catalog: PropertyCatalog,
 ): Promise<string[] | undefined> {
   const effects: string[] = [];
-  if (changes.stage !== undefined && changes.stage !== lead.stage)
-    effects.push(...(await stageMoveEffects(tx, workspaceId, lead, changes.stage)));
+  if (changes.stage !== undefined && changes.stage !== lead.stage) {
+    const { tags } = editLeadTags(lead.tags, {
+      add: changes.addTags,
+      remove: changes.removeTags,
+    });
+    effects.push(...(await stageMoveEffects(tx, workspaceId, lead, changes.stage, tags)));
+  }
   effects.push(...(await detailEffects(tx, workspaceId, lead, changes, catalog)));
   effects.push(...(await tagEffects(tx, workspaceId, lead, changes)));
   const planId = changes.order?.planId;
