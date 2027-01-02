@@ -88,7 +88,7 @@ export function namesFromCatalog(
     member: (actorId) => members.get(actorId) ?? 'a former teammate',
     plan: (id) => plans.get(id) ?? 'a plan no longer on this site',
     connection: (id) => connections.get(id) ?? 'an app no longer connected',
-    campaign: (key) => campaigns.get(key) ?? 'a campaign no longer on this site',
+    campaign: (key) => campaigns.get(key) ?? 'a sequence no longer on this site',
     property: (key) => properties.get(key)?.label ?? key,
     option: (key, value) =>
       properties.get(key)?.options?.find((option) => option.value === value)?.label ?? value,
@@ -206,7 +206,7 @@ export function describeTrigger(trigger: FlowTrigger | FlowDraftTrigger, names: 
         trigger.tag === null ? 'a tag' : `the tag “${trigger.tag}”`
       }`;
     case 'campaign_picked':
-      return `When someone picks this campaign for ${typesInWords(trigger.leadTypes, names)}`;
+      return `When another automation moves ${typesInWords(trigger.leadTypes, names)} into it`;
     case 'customer_replied':
       return `When the customer of ${typesInWords(trigger.leadTypes, names)} replies to an email`;
     case 'property_changed': {
@@ -259,6 +259,16 @@ function conditionText(condition: Condition, names: FlowNames): string {
     case 'plan': {
       const plans = joined(condition.planIds.map(names.plan), 'or');
       return condition.op === 'in' ? `the plan is ${plans}` : `the plan is not ${plans}`;
+    }
+    case 'tag': {
+      const tags = joined(
+        condition.tags.map((tag) => `“${tag}”`),
+        'or',
+      );
+      if (condition.tags.length === 0) return 'the tags are not chosen yet';
+      return condition.op === 'has'
+        ? `the lead has the tag ${tags}`
+        : `the lead does not have the tag ${tags}`;
     }
     case 'assignee':
       if (condition.op === 'none') return 'no one owns the lead';
@@ -330,8 +340,8 @@ export function describeStep(step: FlowStep | FlowDraftStep, names: FlowNames): 
           })} at most`;
     case 'move_campaign':
       return step.flowKey === null
-        ? 'Move the lead to another campaign'
-        : `Move the lead to the campaign “${names.campaign(step.flowKey)}”`;
+        ? 'Move the lead to another email sequence'
+        : `Move the lead to the email sequence “${names.campaign(step.flowKey)}”`;
     case 'send_email':
       if (step.template === null) return 'Send the customer an email';
       return isSiteTemplateKey(step.template)
@@ -403,7 +413,7 @@ const STEP_KIND_NAMES: Readonly<Record<FlowStepKind, string>> = {
   wait: 'Wait',
   wait_until: 'Wait for a date',
   wait_for: 'Wait for a detail',
-  move_campaign: 'Move to another campaign',
+  move_campaign: 'Move to another email sequence',
   if_else: 'Yes or no check',
 };
 
@@ -450,10 +460,10 @@ const REASONS: Readonly<Record<AutomationReason, string>> = {
   unsubscribed: 'the customer no longer wants these emails',
   address_blocked: 'the customer’s address does not accept email',
   removed_by_staff: 'someone took the lead out',
-  switched_campaign: 'the lead moved to another campaign',
-  in_other_campaign: 'the lead is already in another campaign',
-  already_in_campaign: 'the lead was in this campaign before',
-  campaign_unavailable: 'uses a campaign that is not on this website',
+  switched_campaign: 'the lead moved to another email sequence',
+  in_other_campaign: 'the lead is already in another email sequence',
+  already_in_campaign: 'the lead was in this email sequence before',
+  campaign_unavailable: 'uses an email sequence that is not on this website',
   no_unsubscribe_link: 'the CRM could not add an unsubscribe link',
   date_passed: 'the date had already passed',
   date_missing: 'the date is not filled in',
@@ -652,5 +662,5 @@ export function campaignRulesText(
         ]
       : []),
   ];
-  return `Campaign: stops when ${joined(ends, 'or')}`;
+  return `Email sequence: stops when ${joined(ends, 'or')}`;
 }

@@ -8,7 +8,6 @@ import { getAutomationRun, getAutomationVersion, listAutomationRuns } from '../.
 import { describeError } from '../../lib/error-text';
 import { useResource } from '../../lib/use-resource';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
-import { PageHeader } from '../page-header';
 import { AutomationRuns } from './automation-runs';
 import { flowTitle, namesFromCatalog, namesFromCode, type FlowNames } from './flow-words';
 import { ModuleTabs } from './module-tabs';
@@ -110,13 +109,14 @@ export function HistoryPage({ workspaceSlug }: { workspaceSlug: string }): JSX.E
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        title="History"
-        description="What ran for which lead, and why something stopped."
+      <ModuleTabs
+        workspaceSlug={workspaceSlug}
+        current="history"
         actions={
           flow ? (
             <NativeSelect
               aria-label="Automation"
+              className="h-8 w-auto"
               value={flow.key}
               onChange={(event) => setPicked(event.target.value)}
             >
@@ -129,7 +129,9 @@ export function HistoryPage({ workspaceSlug }: { workspaceSlug: string }): JSX.E
           ) : null
         }
       />
-      <ModuleTabs workspaceSlug={workspaceSlug} current="history" />
+      <p className="text-sm text-muted-foreground">
+        What ran for which lead, and why something stopped.
+      </p>
       {!data ? (
         error ? (
           <div className="flex flex-col items-start gap-2">

@@ -31,7 +31,7 @@ const siteTypes = (catalog: FlowCatalogResponse | undefined) => {
 const dateNamed = (catalog: FlowCatalogResponse | undefined, word: RegExp) =>
   catalog?.properties.find((entry) => entry.kind === 'date' && word.test(entry.label))?.key ?? null;
 
-/** Ready-made email series. Everything can be changed before it is turned on. */
+/** Ready-made email sequences. Everything can be changed before it is turned on. */
 export const CAMPAIGN_RECIPES: readonly Recipe[] = [
   {
     id: 'campaign-no-answer',

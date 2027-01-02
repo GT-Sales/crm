@@ -884,10 +884,12 @@ export async function applyLeadUpdate(
       byRunId: automation?.runId ?? null,
     });
   }
-  if (tagEdit.removed.length > 0) {
+  if (tagEdit.added.length > 0 || tagEdit.removed.length > 0) {
     await stopLeadCampaign(tx, input.workspaceId, input.leadId, {
-      kind: 'tag_removed',
-      tags: tagEdit.removed,
+      kind: 'tags_changed',
+      removed: tagEdit.removed,
+      before: lead.tags,
+      after: tagEdit.tags,
       byRunId: automation?.runId ?? null,
     });
   }
@@ -917,6 +919,8 @@ export async function applyLeadUpdate(
       kind: 'stage_entered',
       previousStage: lead.stage,
       occurrence: statusChange.id,
+      previousTags: lead.tags,
+      leadTags: tagEdit.tags,
     });
   }
   if (detailsChanged) {
@@ -940,6 +944,9 @@ export async function applyLeadUpdate(
       occurrence: tagged.id,
       at: tagged.createdAt,
       tags: tagEdit.added,
+      leadTags: tagEdit.tags,
+      // With a status change in the same write, that event completes any filter.
+      ...(statusChange ? {} : { previousTags: lead.tags }),
     });
   }
   const fired = await fireFlows(

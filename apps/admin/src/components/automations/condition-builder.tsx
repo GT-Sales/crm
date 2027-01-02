@@ -13,6 +13,7 @@ import {
 import { Button, Input, NativeSelect } from '@gt-sales/ui';
 import { PlusIcon, XIcon } from 'lucide-react';
 
+import { TagListField } from '../leads/lead-tags';
 import { ChoiceChips } from './choice-chips';
 import { catalogLeadTypes, stagesOf } from './lead-type-choices';
 import { NumberInput } from './number-input';
@@ -36,6 +37,7 @@ const MAX_VALUES = 20;
 const SMALL_SELECT = 'h-8 w-auto max-w-full';
 
 interface Site {
+  readonly workspaceSlug: string;
   readonly catalog: FlowCatalogResponse | undefined;
   /** The lead types the automation starts for; [] when it is any. */
   readonly leadTypes: readonly string[];
@@ -87,6 +89,7 @@ function conditionFor(subject: string, site: Site): Condition {
     const op = property ? (leadPropertyOperators(property.kind)[0] ?? 'notEmpty') : 'notEmpty';
     return { kind: 'property', filter: filterFor(key, op, property) };
   }
+  if (subject === 'tag') return { kind: 'tag', op: 'has', tags: [] };
   if (subject === 'assignee') return { kind: 'assignee', op: 'any' };
   if (subject === 'lead_type') {
     const first = site.leadTypes[0] ?? catalogLeadTypes(site.catalog)[0]?.key ?? 'sim_order';
@@ -136,6 +139,7 @@ function ConditionRow({
             onChange={(event) => onChange(conditionFor(event.target.value, site))}
           >
             <option value="stage">Status</option>
+            <option value="tag">Tags</option>
             <option value="plan" disabled={plansOf(site).length === 0}>
               Plan
             </option>
@@ -166,6 +170,19 @@ function ConditionRow({
             >
               <option value="in">is</option>
               <option value="not_in">is not</option>
+            </NativeSelect>
+          ) : null}
+          {condition.kind === 'tag' ? (
+            <NativeSelect
+              aria-label={`${label}: has or has not`}
+              className={SMALL_SELECT}
+              value={condition.op}
+              onChange={(event) =>
+                onChange({ ...condition, op: event.target.value === 'has_not' ? 'has_not' : 'has' })
+              }
+            >
+              <option value="has">include any of</option>
+              <option value="has_not">include none of</option>
             </NativeSelect>
           ) : null}
           {condition.kind === 'lead_type' ? <span className="text-sm">is</span> : null}
@@ -223,6 +240,14 @@ function ConditionRow({
         ) : null}
       </div>
 
+      {condition.kind === 'tag' ? (
+        <TagListField
+          workspaceSlug={site.workspaceSlug}
+          label={`${label}: tags`}
+          value={condition.tags}
+          onChange={(tags) => onChange({ ...condition, tags })}
+        />
+      ) : null}
       {condition.kind === 'stage' ? (
         <ChoiceChips
           hideLabel
@@ -409,6 +434,7 @@ function MatchSelect({
  * editable in its own box.
  */
 export function ConditionBuilder({
+  workspaceSlug,
   label,
   value,
   allowNull = false,
@@ -417,6 +443,8 @@ export function ConditionBuilder({
   addLabel = 'Add a condition',
   onChange,
 }: {
+  /** The website whose tags a tag filter offers. */
+  workspaceSlug: string;
   label: string;
   value: ConditionGroup | null;
   /** Whether the last condition can be removed. */
@@ -427,7 +455,7 @@ export function ConditionBuilder({
   onChange(next: ConditionGroup | null): void;
 }): JSX.Element {
   const id = useId();
-  const site: Site = { catalog, leadTypes };
+  const site: Site = { workspaceSlug, catalog, leadTypes };
   const items = value?.items ?? [];
   const match = value?.match ?? 'all';
 

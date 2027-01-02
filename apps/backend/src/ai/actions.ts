@@ -1145,7 +1145,7 @@ export function createActionProposalTools(input: {
     }),
     prepareAutomationOn: tool({
       description:
-        'Prepare switching one automation flow or campaign ON, only when the person asks (find its key with listAutomations). A saved draft is made live with it. A draft card from proposeAutomationCreate or proposeAutomationEdit must be saved by the person first. The card says who starts, how many emails a customer gets and what stops it. No write occurs here.',
+        'Prepare switching one automation or email sequence ON, only when the person asks (find its key with listAutomations). A saved draft is made live with it. A draft card from proposeAutomationCreate or proposeAutomationEdit must be saved by the person first. The card says who starts, how many emails a customer gets and what stops it. No write occurs here.',
       inputSchema: automationSwitchToolInputSchema,
       execute: (raw) => prepare({ ...raw, kind: 'automation_on' }),
     }),

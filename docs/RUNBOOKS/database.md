@@ -564,7 +564,8 @@ Before rollout, have owners choose the qualifying and reversal stages and CAD te
 
 ### Excel lead imports (0087 and 0088)
 
-After 0086, apply 0087 and 0088 in order before deploying backend and admin.
+Applied on 31 December 2026. On a rebuilt database: after 0086, apply 0087 and
+0088 in order before deploying backend and admin.
 0088 also replaces `app.mirror_canadawide_legacy_lead()` so that imported
 leads are not copied to the old admin's `public.internet_leads`, whose required
 date of birth, city and plan an import does not have. They show in the CRM

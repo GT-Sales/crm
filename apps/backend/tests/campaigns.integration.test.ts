@@ -1272,7 +1272,9 @@ databaseTest('campaigns', () => {
     await pick(leadId, key);
     expect(await subjects(leadId)).toEqual(['Unlimited internet for $48/month']);
     expect(effects).not.toContain('It sends the customer no email.');
-    expect(effects.join(' ')).toContain('another campaign, which may then email the customer');
+    expect(effects.join(' ')).toContain(
+      'another email sequence, which may then email the customer',
+    );
   });
 
   describe('tags', () => {
@@ -1420,6 +1422,162 @@ databaseTest('campaigns', () => {
       if (off.status !== 'ready') throw new Error(off.status);
       expect(off.sideEffects.join(' ')).toMatch(/Stops “Tag (series|offer)”/);
       expect(off.sideEffects).toHaveLength(2);
+    });
+
+    describe('a status change filtered by tags', () => {
+      const FILTERED = flowKey('8801', 40);
+      const TAG_THEN_STAGE = flowKey('8801', 41);
+      const TAG_PAIR = flowKey('8801', 42);
+      const CHAIN = [flowKey('8801', 43), flowKey('8801', 44), flowKey('8801', 45)] as const;
+      beforeAll(async () => {
+        await addFlow(FILTERED, 'Qualified hot leads', {
+          schemaVersion: 1,
+          trigger: {
+            kind: 'stage_entered',
+            leadType: 'internet',
+            fromStage: 'any',
+            stage: 'qualified',
+            when: {
+              match: 'all',
+              items: [
+                { kind: 'tag', op: 'has', tags: ['Hot', 'Warm'] },
+                { kind: 'tag', op: 'has_not', tags: ['Do not email'] },
+              ],
+            },
+          },
+          campaign: RULES,
+          steps: [
+            written('s_one', 'Hot first'),
+            { id: 's_wait', kind: 'wait', for: { amount: 2, unit: 'days' } },
+            written('s_two', 'Hot second'),
+          ],
+        });
+        await addFlow(TAG_THEN_STAGE, 'Tagged and qualified', {
+          schemaVersion: 1,
+          trigger: {
+            kind: 'tag_added',
+            leadTypes: ['internet'],
+            tag: 'Later',
+            when: { match: 'all', items: [{ kind: 'stage', op: 'in', stages: ['qualified'] }] },
+          },
+          campaign: RULES,
+          steps: [written('s_one', 'Later first')],
+        });
+        await addFlow(TAG_PAIR, 'Both tags', {
+          schemaVersion: 1,
+          trigger: {
+            kind: 'tag_added',
+            leadTypes: ['internet'],
+            tag: 'Pair',
+            when: { match: 'all', items: [{ kind: 'tag', op: 'has', tags: ['Second half'] }] },
+          },
+          campaign: RULES,
+          steps: [written('s_one', 'Both first')],
+        });
+        const tagged = (tag: string, when: unknown, step: unknown) => ({
+          schemaVersion: 1,
+          trigger: { kind: 'tag_added', leadTypes: ['internet'], tag, when },
+          steps: [step],
+        });
+        const adds = (tag: string) => ({
+          id: 's_tag',
+          kind: 'update_lead',
+          change: { kind: 'add_tag', tag },
+        });
+        await addFlow(CHAIN[0], 'Chain one', tagged('Chain go', null, adds('Chain P')));
+        await addFlow(CHAIN[1], 'Chain two', tagged('Chain P', null, adds('Chain S')));
+        await addFlow(
+          CHAIN[2],
+          'Chain three',
+          tagged(
+            'Chain P',
+            { match: 'all', items: [{ kind: 'tag', op: 'has', tags: ['Chain S'] }] },
+            written('s_one', 'Chain end'),
+          ),
+        );
+      });
+      afterAll(async () => {
+        await admin`update app.automations set enabled = false
+          where workspace_id = ${SITE}
+          and key in ${admin([FILTERED, TAG_THEN_STAGE, TAG_PAIR, ...CHAIN])}`;
+      });
+      const of = async (leadId: string, key: string) =>
+        (await place(leadId)).filter((row) => row.key === key);
+
+      it('starts when the tag comes to a lead already in the status, once', async () => {
+        const leadId = await insertLead('qualified');
+        await update(leadId, { addTags: ['hot'] });
+        expect(await of(leadId, FILTERED)).toEqual([
+          { key: FILTERED, status: 'active', reason: null },
+        ]);
+        // A second tag of the filter changes nothing: the lead passed it already.
+        await update(leadId, { addTags: ['Warm'] });
+        expect(await of(leadId, FILTERED)).toHaveLength(1);
+        expect((await subjects(leadId)).filter((subject) => subject === 'Hot first')).toHaveLength(
+          1,
+        );
+      });
+
+      it('starts when the status comes to a lead that has the tag', async () => {
+        const leadId = await insertLead('new');
+        await update(leadId, { addTags: ['Warm'] });
+        expect(await of(leadId, FILTERED)).toEqual([]);
+        await update(leadId, { stage: 'contacted' });
+        await update(leadId, { stage: 'qualified' });
+        expect(await of(leadId, FILTERED)).toHaveLength(1);
+      });
+
+      it('leaves out a lead with an excluded tag, and stops one that gets it', async () => {
+        const out = await insertLead('new');
+        await update(out, { addTags: ['Hot', 'Do not email'] });
+        await update(out, { stage: 'contacted' });
+        await update(out, { stage: 'qualified' });
+        expect(await of(out, FILTERED)).toEqual([]);
+
+        const leadId = await insertLead('qualified');
+        await update(leadId, { addTags: ['Hot'] });
+        await update(leadId, { addTags: ['do not email'] });
+        expect(await of(leadId, FILTERED)).toEqual([
+          { key: FILTERED, status: 'stopped', reason: 'removed_by_staff' },
+        ]);
+        await tick(Date.now() + 5 * DAY);
+        expect(await subjects(leadId)).not.toContain('Hot second');
+      });
+
+      it('goes on while one of the asked tags is left, and stops without any', async () => {
+        const leadId = await insertLead('qualified');
+        await update(leadId, { addTags: ['Hot'] });
+        await update(leadId, { addTags: ['Warm'] });
+        await update(leadId, { removeTags: ['Hot'] });
+        expect((await of(leadId, FILTERED))[0]?.status).toBe('active');
+        await update(leadId, { removeTags: ['Warm'] });
+        expect((await of(leadId, FILTERED))[0]?.status).toBe('stopped');
+      });
+
+      it('a tag start with a tag filter starts when the second tag comes', async () => {
+        const leadId = await insertLead('qualified');
+        await update(leadId, { addTags: ['Pair'] });
+        expect(await of(leadId, TAG_PAIR)).toEqual([]);
+        await update(leadId, { addTags: ['Second half'] });
+        expect(await of(leadId, TAG_PAIR)).toHaveLength(1);
+      });
+
+      it('starts once when a chain and the change itself both complete its filter', async () => {
+        const leadId = await insertLead('qualified');
+        await update(leadId, { addTags: ['Chain go'] });
+        await tick(Date.now() + 60_000);
+        expect(await subjects(leadId)).toEqual(['Chain end']);
+      });
+
+      it('a tag start with a status filter also waits for the status', async () => {
+        const leadId = await insertLead('new');
+        await update(leadId, { addTags: ['Later'] });
+        expect(await of(leadId, TAG_THEN_STAGE)).toEqual([]);
+        await update(leadId, { stage: 'contacted' });
+        await update(leadId, { stage: 'qualified' });
+        expect(await of(leadId, TAG_THEN_STAGE)).toHaveLength(1);
+        expect(await subjects(leadId)).toContain('Later first');
+      });
     });
   });
 });

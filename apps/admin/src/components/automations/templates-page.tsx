@@ -6,14 +6,13 @@ import { Button } from '@gt-sales/ui';
 
 import { describeError } from '../../lib/error-text';
 import { LoadingSkeleton } from '../crm/loading-skeleton';
-import { PageHeader } from '../page-header';
 import { AskAiButton } from './ask-ai-button';
 import { CAMPAIGN_RECIPES } from './campaign-recipes';
 import { ModuleTabs } from './module-tabs';
 import { RECIPES, type Recipe } from './recipes';
 import { useCatalog, useCreateAutomation } from './use-site';
 
-/** Automations › Templates: ready-made campaigns and automations to start from. */
+/** Automations › Templates: ready-made email sequences and automations to start from. */
 export function TemplatesPage({ workspaceSlug }: { workspaceSlug: string }): JSX.Element {
   const catalog = useCatalog(workspaceSlug);
   const create = useCreateAutomation(workspaceSlug);
@@ -60,12 +59,14 @@ export function TemplatesPage({ workspaceSlug }: { workspaceSlug: string }): JSX
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        title="Templates"
-        description="Start from one of these. You can change everything, and nothing runs until you turn it on."
-        actions={<AskAiButton>Describe it to AI</AskAiButton>}
+      <ModuleTabs
+        workspaceSlug={workspaceSlug}
+        current="templates"
+        actions={<AskAiButton>Make with AI</AskAiButton>}
       />
-      <ModuleTabs workspaceSlug={workspaceSlug} current="templates" />
+      <p className="text-sm text-muted-foreground">
+        Start from one of these. You can change everything, and nothing runs until you turn it on.
+      </p>
       {message ? (
         <p role="alert" className="text-sm text-destructive">
           {message}
@@ -80,10 +81,10 @@ export function TemplatesPage({ workspaceSlug }: { workspaceSlug: string }): JSX
               {describeError(catalog.failure, 'load this website’s choices')}
             </p>
           ) : null}
-          <section aria-labelledby="campaign-templates" className="flex flex-col gap-3">
+          <section aria-labelledby="sequence-templates" className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="campaign-templates" className="text-base font-semibold">
-                Campaigns
+              <h2 id="sequence-templates" className="text-base font-semibold">
+                Email sequences
               </h2>
               <Button
                 type="button"
@@ -91,7 +92,7 @@ export function TemplatesPage({ workspaceSlug }: { workspaceSlug: string }): JSX
                 variant="outline"
                 disabled={creating !== undefined}
                 onClick={() =>
-                  void use('blank-campaign', 'New campaign', {
+                  void use('blank-campaign', 'New email sequence', {
                     schemaVersion: 1,
                     trigger: {
                       kind: 'tag_added',
@@ -106,14 +107,14 @@ export function TemplatesPage({ workspaceSlug }: { workspaceSlug: string }): JSX
                   })
                 }
               >
-                Empty campaign
+                Empty email sequence
               </Button>
             </div>
             {cards(CAMPAIGN_RECIPES)}
           </section>
           <section aria-labelledby="automation-templates" className="flex flex-col gap-3">
             <h2 id="automation-templates" className="text-base font-semibold">
-              Automations
+              Other automations
             </h2>
             {cards(RECIPES)}
           </section>

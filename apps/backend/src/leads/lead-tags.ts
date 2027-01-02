@@ -3,12 +3,27 @@ import type { TenantTransaction } from '@gt-sales/db';
 import {
   LEAD_TAG_LIST_MAX,
   flowDefinitionSchemaFor,
+  leadStageLabel,
   leadTagKey,
   walkSteps,
+  type Condition,
   type LeadTagSummary,
 } from '@gt-sales/contracts';
 
 import { readLiveFlows } from '../automations/engine.js';
+
+interface AnyConditionGroup {
+  readonly match: 'all' | 'any';
+  readonly items: readonly (Condition | AnyConditionGroup)[];
+}
+
+/** The tags a filter asks for (`has`) or leaves out (`has_not`). */
+function filterTags(group: AnyConditionGroup | null, op: 'has' | 'has_not'): string[] {
+  return (group?.items ?? []).flatMap((item) => {
+    if ('match' in item) return filterTags(item, op);
+    return item.kind === 'tag' && item.op === op ? item.tags : [];
+  });
+}
 
 /**
  * The tags in use on a site: those on its leads, and those a live automation
@@ -38,10 +53,31 @@ export async function readLeadTags(
   for (const flow of await readLiveFlows(tx, workspaceId)) {
     const definition = flowDefinitionSchemaFor(flow.origin).safeParse(flow.definition);
     if (!definition.success) continue;
-    if (definition.data.trigger.kind === 'tag_added') {
-      const summary = named(definition.data.trigger.tag);
-      if (summary.automations.length < 50) summary.automations.push(flow.name);
+    const { trigger } = definition.data;
+    const starts = (tag: string, name: string) => {
+      const summary = named(tag);
+      if (summary.automations.length < 50 && !summary.automations.includes(name)) {
+        summary.automations.push(name);
+      }
+    };
+    if (trigger.kind === 'tag_added') starts(trigger.tag, flow.name);
+    // A tag a status automation filters on starts it too, for a lead in that
+    // status; from a named earlier status only the move itself does.
+    const inStatus =
+      trigger.kind === 'stage_entered' &&
+      trigger.stage !== 'any' &&
+      (trigger.fromStage === undefined || trigger.fromStage === 'any')
+        ? `${flow.name} (if ${leadStageLabel(trigger.leadType, trigger.stage)})`.slice(0, 200)
+        : undefined;
+    // On a tag start, a further tag the filter asks for can be the last one needed.
+    const alsoTagged =
+      trigger.kind === 'tag_added' ? `${flow.name} (if tagged ${trigger.tag})`.slice(0, 200) : null;
+    for (const tag of filterTags(trigger.when, 'has')) {
+      const name = inStatus ?? alsoTagged;
+      if (name) starts(tag, name);
+      else named(tag);
     }
+    for (const tag of filterTags(trigger.when, 'has_not')) named(tag);
     walkSteps(definition.data.steps, (step) => {
       if (step.kind === 'update_lead' && step.change.kind === 'add_tag') named(step.change.tag);
     });
