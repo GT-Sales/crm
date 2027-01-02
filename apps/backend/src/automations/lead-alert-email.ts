@@ -47,6 +47,25 @@ const ADDRESS_KEYS: ReadonlySet<string> = new Set([
   'shippingAddress',
   'canadaAddress',
 ]);
+/**
+ * `landingCity` is the website page the lead came from. Most pages are a
+ * province's; the rest (Saskatoon) are a city's and keep the property's label.
+ */
+const PROVINCES: ReadonlySet<string> = new Set([
+  'alberta',
+  'british-columbia',
+  'manitoba',
+  'new-brunswick',
+  'newfoundland-and-labrador',
+  'northwest-territories',
+  'nova-scotia',
+  'nunavut',
+  'ontario',
+  'prince-edward-island',
+  'quebec',
+  'saskatchewan',
+  'yukon',
+]);
 /** Stamped by the website, not answered by the customer. */
 const NOT_ANSWERS: ReadonlySet<string> = new Set(['consentedAt']);
 
@@ -92,7 +111,9 @@ export function leadAlertSections(
       : ADDRESS_KEYS.has(property.key)
         ? address
         : plan;
-    section.rows.push({ label: property.label, value: shownValue(property, lead) });
+    const value = shownValue(property, lead);
+    const isProvince = property.key === 'landingCity' && PROVINCES.has(value.toLowerCase());
+    section.rows.push({ label: isProvince ? 'Province' : property.label, value });
   }
   return [contact, address, plan]
     .map((section) => ({ ...section, rows: section.rows.filter((row) => row.value !== '') }))
