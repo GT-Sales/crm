@@ -69,8 +69,12 @@ export async function readLeadTags(
       (trigger.fromStage === undefined || trigger.fromStage === 'any')
         ? `${flow.name} (if ${leadStageLabel(trigger.leadType, trigger.stage)})`.slice(0, 200)
         : undefined;
+    // On a tag start, a further tag the filter asks for can be the last one needed.
+    const alsoTagged =
+      trigger.kind === 'tag_added' ? `${flow.name} (if tagged ${trigger.tag})`.slice(0, 200) : null;
     for (const tag of filterTags(trigger.when, 'has')) {
-      if (inStatus) starts(tag, inStatus);
+      const name = inStatus ?? alsoTagged;
+      if (name) starts(tag, name);
       else named(tag);
     }
     for (const tag of filterTags(trigger.when, 'has_not')) named(tag);

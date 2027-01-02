@@ -1428,6 +1428,7 @@ databaseTest('campaigns', () => {
       const FILTERED = flowKey('8801', 40);
       const TAG_THEN_STAGE = flowKey('8801', 41);
       const TAG_PAIR = flowKey('8801', 42);
+      const CHAIN = [flowKey('8801', 43), flowKey('8801', 44), flowKey('8801', 45)] as const;
       beforeAll(async () => {
         await addFlow(FILTERED, 'Qualified hot leads', {
           schemaVersion: 1,
@@ -1473,10 +1474,32 @@ databaseTest('campaigns', () => {
           campaign: RULES,
           steps: [written('s_one', 'Both first')],
         });
+        const tagged = (tag: string, when: unknown, step: unknown) => ({
+          schemaVersion: 1,
+          trigger: { kind: 'tag_added', leadTypes: ['internet'], tag, when },
+          steps: [step],
+        });
+        const adds = (tag: string) => ({
+          id: 's_tag',
+          kind: 'update_lead',
+          change: { kind: 'add_tag', tag },
+        });
+        await addFlow(CHAIN[0], 'Chain one', tagged('Chain go', null, adds('Chain P')));
+        await addFlow(CHAIN[1], 'Chain two', tagged('Chain P', null, adds('Chain S')));
+        await addFlow(
+          CHAIN[2],
+          'Chain three',
+          tagged(
+            'Chain P',
+            { match: 'all', items: [{ kind: 'tag', op: 'has', tags: ['Chain S'] }] },
+            written('s_one', 'Chain end'),
+          ),
+        );
       });
       afterAll(async () => {
         await admin`update app.automations set enabled = false
-          where workspace_id = ${SITE} and key in (${FILTERED}, ${TAG_THEN_STAGE}, ${TAG_PAIR})`;
+          where workspace_id = ${SITE}
+          and key in ${admin([FILTERED, TAG_THEN_STAGE, TAG_PAIR, ...CHAIN])}`;
       });
       const of = async (leadId: string, key: string) =>
         (await place(leadId)).filter((row) => row.key === key);
@@ -1537,6 +1560,13 @@ databaseTest('campaigns', () => {
         expect(await of(leadId, TAG_PAIR)).toEqual([]);
         await update(leadId, { addTags: ['Second half'] });
         expect(await of(leadId, TAG_PAIR)).toHaveLength(1);
+      });
+
+      it('starts once when a chain and the change itself both complete its filter', async () => {
+        const leadId = await insertLead('qualified');
+        await update(leadId, { addTags: ['Chain go'] });
+        await tick(Date.now() + 60_000);
+        expect(await subjects(leadId)).toEqual(['Chain end']);
       });
 
       it('a tag start with a status filter also waits for the status', async () => {

@@ -1194,7 +1194,11 @@ export function triggerMatchesEvent(
       event.previousStage !== event.stage &&
       hasLeadTag(event.previousTags ?? [], trigger.tag) &&
       hasLeadTag(event.leadTags ?? [], trigger.tag) &&
-      newlyPasses(trigger.when, { stage: event.previousStage }, { stage: event.stage })
+      newlyPasses(
+        trigger.when,
+        { stage: event.previousStage, tags: event.previousTags },
+        { stage: event.stage, tags: event.leadTags },
+      )
     );
   }
   if (trigger.kind === 'property_changed') {

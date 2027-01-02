@@ -597,6 +597,18 @@ export async function startFlowRun(
     return refuse(issue.code, issue.ref);
   }
 
+  // One change can complete a filter twice over: an automation it set off adds
+  // the tag the filter waits for and starts this flow, and then the change
+  // itself reaches it. The run from further down the chain is the one that counts.
+  const nested = await tx.execute(sql`
+    select 1 from app.automation_runs
+    where workspace_id = ${workspaceId} and automation_id = ${flow.id}
+      and lead_id = ${start.leadId} and status <> 'skipped' and depth > ${start.depth}
+      and created_at >= transaction_timestamp()
+    limit 1
+  `);
+  if (nested.length > 0) return emptyResult();
+
   const runId = await runInsert();
   if (!runId) return emptyResult();
   if (definition.campaign) {
