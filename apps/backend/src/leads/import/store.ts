@@ -18,6 +18,7 @@ import {
   withTenantTx,
   type TenantTransaction,
 } from '@gt-sales/db';
+import { keepLeadTags } from '../lead-tags.js';
 import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 
 import type { Scope, WriteScope } from '../../tenant-scope.js';
@@ -231,6 +232,8 @@ export class LeadImportStore {
         })
         .returning();
       if (!batch) throw new Error('Batch creation did not return a row');
+      // The import's tags join the site's list (the owner's action).
+      await keepLeadTags(tx, scope.workspaceId, scope.actorId, batch.tags);
       for (let offset = 0; offset < rows.length; offset += STAGING_SIZE) {
         const chunk = rows.slice(offset, offset + STAGING_SIZE);
         await tx.insert(leadImportRows).values(

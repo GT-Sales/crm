@@ -46,6 +46,9 @@ export function sendLeadUpdateRefusal(
     case 'invalid_field':
       sendDomainError(res, requestId, 'validation_error', 400, { field: outcome.field });
       return;
+    case 'tag_not_allowed':
+      sendDomainError(res, requestId, 'lead_tag_not_allowed', 403);
+      return;
     case 'not_found':
       sendDomainError(res, requestId, 'lead_not_found', 404);
       return;

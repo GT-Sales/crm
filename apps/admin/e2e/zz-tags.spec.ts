@@ -39,8 +39,8 @@ test('a tag starts the automation set for it, and finds the lead again', async (
   const settings = page.getByRole('complementary', { name: 'Start: settings' });
   await settings.getByLabel('When should it start?').selectOption({ label: 'A lead gets a tag' });
   await settings.getByRole('button', { name: 'Which tag?' }).click();
-  await page.getByPlaceholder('Find or type a new tag').fill('Call back');
-  await page.getByRole('option', { name: 'New tag “Call back”' }).click();
+  await page.getByPlaceholder('Find or create a tag').fill('Call back');
+  await page.getByRole('option', { name: 'Create tag “Call back”' }).click();
   await expect(steps.getByRole('button').first()).toContainText('Call back');
   await shot(page, '1-automation');
   const status = page.getByRole('region', { name: 'Status' });
@@ -64,8 +64,8 @@ test('a tag starts the automation set for it, and finds the lead again', async (
   await page.getByRole('option', { name: /Call back/ }).click();
   await expect(tags.getByRole('button', { name: 'Remove tag Call back' })).toBeVisible();
   await tags.getByRole('button', { name: 'Add tag' }).click();
-  await page.getByPlaceholder('Find or type a new tag').fill('VIP');
-  await page.getByRole('option', { name: 'New tag “VIP”' }).click();
+  await page.getByPlaceholder('Find or create a tag').fill('VIP');
+  await page.getByRole('option', { name: 'Create tag “VIP”' }).click();
   await expect(tags.getByRole('button', { name: 'Remove tag VIP' })).toBeVisible();
   await page.reload();
   await expect(tags.getByRole('button', { name: 'Remove tag VIP' })).toBeVisible();
@@ -110,7 +110,7 @@ test('on a phone the tags of a lead fit', async ({ page }) => {
   const tags = page.getByRole('group', { name: 'Tags' }).first();
   await tags.scrollIntoViewIfNeeded();
   await tags.getByRole('button', { name: 'Add tag' }).click();
-  await expect(page.getByPlaceholder('Find or type a new tag')).toBeInViewport();
+  await expect(page.getByPlaceholder('Find or create a tag')).toBeInViewport();
   await shot(page, '7-phone');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,

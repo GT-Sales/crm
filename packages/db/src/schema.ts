@@ -507,6 +507,34 @@ export const contacts = appSchema
   .enableRLS();
 
 /**
+ * The tags a site keeps (Settings, Tags): made there or on a lead by the owner
+ * or a manager, or saved the first time one is put on a lead. It holds the
+ * names only; which leads carry one is `leads.tags`. `key` is the name as
+ * contracts `leadTagKey` compares it, so two capitalisations are one tag.
+ */
+export const leadTagCatalog = appSchema
+  .table(
+    'lead_tags',
+    {
+      workspaceId: uuid('workspace_id')
+        .notNull()
+        .references(() => workspaces.id, { onDelete: 'cascade' }),
+      key: text('key').notNull(),
+      name: text('name').notNull(),
+      /** Null for the tags already on leads when the table was made. */
+      createdBy: uuid('created_by'),
+      createdAt: createdAt(),
+    },
+    (table) => [
+      primaryKey({ columns: [table.workspaceId, table.key] }),
+      check('lead_tags_name_check', sql`char_length(${table.name}) between 1 and 40`),
+      tenantPolicy('lead_tags_tenant_policy', table.workspaceId),
+      backupReadPolicy('lead_tags'),
+    ],
+  )
+  .enableRLS();
+
+/**
  * Every submission a website sends: a SIM order, an internet or mobility
  * enquiry, a partner application, a contact message. `lead_type` names the
  * entry in the lead-type registry, which owns the `payload` schema and the
@@ -3961,6 +3989,7 @@ export const schema = {
   contacts,
   leads,
   leadActivities,
+  leadTagCatalog,
   leadImportBatches,
   leadImportRows,
   leadTasks,

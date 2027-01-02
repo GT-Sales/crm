@@ -168,7 +168,13 @@ import {
 } from './lead-work';
 import {} from './document-review';
 import { aiMailRequestSchema, aiMailResponseSchema } from './ai-mail';
-import { leadTagsResponseSchema } from './lead-tags';
+import {
+  createLeadTagRequestSchema,
+  createLeadTagResponseSchema,
+  deleteLeadTagRequestSchema,
+  deleteLeadTagResponseSchema,
+  leadTagsResponseSchema,
+} from './lead-tags';
 import { mailboxQuerySchema, mailboxResponseSchema, searchMailboxRequestSchema } from './mailbox';
 import { webAnalyticsQuerySchema, webAnalyticsResponseSchema } from './web-analytics';
 import {
@@ -1688,10 +1694,31 @@ export const endpoints: readonly EndpointDef[] = [
     method: 'GET',
     path: '/api/v1/staff/workspaces/{workspaceId}/lead-tags',
     summary:
-      'The tags in use on a site: on its leads, and those an automation names, with how many active leads carry each.',
+      'A site’s tags: its list, those on its leads and those an automation names, with how many active leads carry each.',
     auth: 'staff',
     successStatus: 200,
     response: leadTagsResponseSchema,
+  },
+  {
+    operationId: 'createLeadTag',
+    method: 'POST',
+    path: '/api/v1/staff/workspaces/{workspaceId}/lead-tags',
+    summary: 'Add a tag to the site’s list (owner and managers).',
+    auth: 'staff',
+    successStatus: 201,
+    request: createLeadTagRequestSchema,
+    response: createLeadTagResponseSchema,
+  },
+  {
+    operationId: 'deleteLeadTag',
+    method: 'POST',
+    path: '/api/v1/staff/workspaces/{workspaceId}/lead-tags/delete',
+    summary:
+      'Delete a tag from the site’s list and from every lead; refused while an automation names it (owner and managers).',
+    auth: 'staff',
+    successStatus: 200,
+    request: deleteLeadTagRequestSchema,
+    response: deleteLeadTagResponseSchema,
   },
   {
     operationId: 'getLeadCampaign',

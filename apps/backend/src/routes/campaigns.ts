@@ -4,12 +4,16 @@ import {
   campaignAudienceRequestSchema,
   campaignLeadsQuerySchema,
   campaignSettingsSchema,
+  createLeadTagRequestSchema,
+  deleteLeadTagRequestSchema,
   pickCampaignRequestSchema,
   type CampaignAudienceResponse,
   type CampaignLeadsResponse,
   type CampaignListResponse,
   type CampaignRefusal,
   type CampaignSettingsResponse,
+  type CreateLeadTagResponse,
+  type DeleteLeadTagResponse,
   type LeadCampaignResponse,
   type LeadTagsResponse,
 } from '@gt-sales/contracts';
@@ -30,7 +34,8 @@ export interface CampaignRouteDependencies {
 }
 
 /**
- * Campaigns, under `/workspaces/:workspaceId`. Reading needs `workspace.read`;
+ * Campaigns and the site's lead tags, under `/workspaces/:workspaceId`. Making
+ * and deleting a tag needs `tag.manage`. Reading needs `workspace.read`;
  * putting one lead in or taking it out, `lead.manage`; adding many leads and
  * the sending rules, `integration.manage`.
  */
@@ -39,7 +44,7 @@ export function createCampaignRoutes(dependencies: CampaignRouteDependencies): R
   const { store } = dependencies;
   const site = '/workspaces/:workspaceId';
 
-  type Action = 'workspace.read' | 'lead.manage' | 'integration.manage';
+  type Action = 'workspace.read' | 'lead.manage' | 'integration.manage' | 'tag.manage';
   type Caller = { scope: WriteScope; access: StaffAccessSnapshot };
 
   /** One route: the site and the body or query, the permission, then `run`. */
@@ -154,6 +159,45 @@ export function createCampaignRoutes(dependencies: CampaignRouteDependencies): R
     const answer: LeadTagsResponse = { tags: await store.tags(scope), requestId: req.id };
     res.status(200).json(answer);
   });
+
+  route(
+    'post',
+    '/lead-tags',
+    'tag.manage',
+    createLeadTagRequestSchema,
+    async (req, res, { scope }, body) => {
+      const outcome = await store.createTag(scope, body.tag);
+      if (outcome.status !== 'created') {
+        sendDomainError(
+          res,
+          req.id,
+          outcome.status === 'exists' ? 'lead_tag_exists' : 'lead_tag_limit',
+          409,
+        );
+        return;
+      }
+      const answer: CreateLeadTagResponse = { tag: outcome.tag, requestId: req.id };
+      res.status(201).json(answer);
+    },
+  );
+
+  route(
+    'post',
+    '/lead-tags/delete',
+    'tag.manage',
+    deleteLeadTagRequestSchema,
+    async (req, res, { scope }, body) => {
+      const outcome = await store.deleteTag(scope, body.tag);
+      if (outcome.status === 'in_use') {
+        sendDomainError(res, req.id, 'lead_tag_in_use', 409, {
+          automations: outcome.automations,
+        });
+        return;
+      }
+      const answer: DeleteLeadTagResponse = { leads: outcome.leads, requestId: req.id };
+      res.status(200).json(answer);
+    },
+  );
 
   route('get', '/leads/:leadId/campaign', 'workspace.read', nothing, async (req, res, caller) => {
     const leadId = z.uuid().safeParse(req.params['leadId']);

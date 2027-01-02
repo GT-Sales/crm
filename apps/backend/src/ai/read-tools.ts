@@ -198,6 +198,7 @@ const ACTION_WORDS: Readonly<Record<StaffAction, string>> = {
   'lead.archive': 'archive and restore leads',
   'order.manage': 'review documents',
   'plan.manage': 'add and change plans',
+  'tag.manage': 'create and delete lead tags',
   'order.override': 'move an order on without its required documents',
   'financial.read': 'see financial details',
   'revenue.view': 'see commission amounts and revenue',

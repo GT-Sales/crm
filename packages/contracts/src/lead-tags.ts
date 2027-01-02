@@ -4,8 +4,9 @@ import { requestIdSchema } from './common';
 
 /**
  * Tags: short labels staff (or an automation) put on a lead, as many as they
- * need. A tag is free text, so a site makes one by using it; two spellings
- * that differ only in capitals are the same tag, and the first one used stays.
+ * need. A site keeps a list of them: the owner and managers make and delete
+ * them, everyone who works leads picks from the list. Two spellings that
+ * differ only in capitals are the same tag, and the first one used stays.
  */
 export const LEAD_TAG_MAX_LENGTH = 40;
 export const LEAD_TAGS_MAX = 20;
@@ -44,7 +45,7 @@ export function editLeadTags(
   return { tags, added, removed };
 }
 
-/** `GET /workspaces/:id/lead-tags`: the tags in use here, for suggestions and filters. */
+/** `GET /workspaces/:id/lead-tags`: the site's tags, for the pickers, filters and Settings. */
 export const LEAD_TAG_LIST_MAX = 500;
 export const leadTagSummarySchema = z.object({
   tag: z.string().min(1).max(LEAD_TAG_MAX_LENGTH),
@@ -52,6 +53,8 @@ export const leadTagSummarySchema = z.object({
   leads: z.int().nonnegative(),
   /** An automation that is on starts when this tag is added. */
   automations: z.array(z.string().max(200)).max(50),
+  /** Automations that name the tag, on or off; it cannot be deleted while any does. */
+  usedBy: z.array(z.string().max(200)).max(50).optional(),
 });
 export type LeadTagSummary = z.infer<typeof leadTagSummarySchema>;
 export const leadTagsResponseSchema = z.object({
@@ -59,3 +62,25 @@ export const leadTagsResponseSchema = z.object({
   requestId: requestIdSchema,
 });
 export type LeadTagsResponse = z.infer<typeof leadTagsResponseSchema>;
+
+/** `POST …/lead-tags`: add a tag to the site's list (owner and managers). */
+export const createLeadTagRequestSchema = z.object({ tag: leadTagSchema }).strict();
+export type CreateLeadTagRequest = z.infer<typeof createLeadTagRequestSchema>;
+export const createLeadTagResponseSchema = z.object({
+  tag: z.string().min(1).max(LEAD_TAG_MAX_LENGTH),
+  requestId: requestIdSchema,
+});
+export type CreateLeadTagResponse = z.infer<typeof createLeadTagResponseSchema>;
+
+/**
+ * `POST …/lead-tags/delete`: take a tag off the list and off every lead (owner
+ * and managers). The tag travels in the body: free text has no place in a URL.
+ */
+export const deleteLeadTagRequestSchema = z.object({ tag: leadTagSchema }).strict();
+export type DeleteLeadTagRequest = z.infer<typeof deleteLeadTagRequestSchema>;
+export const deleteLeadTagResponseSchema = z.object({
+  /** Leads the tag was taken off. */
+  leads: z.int().nonnegative(),
+  requestId: requestIdSchema,
+});
+export type DeleteLeadTagResponse = z.infer<typeof deleteLeadTagResponseSchema>;

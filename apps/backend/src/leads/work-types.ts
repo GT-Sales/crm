@@ -44,6 +44,8 @@ export type UpdateLeadWorkOutcome =
   | { status: 'not_found' | 'trashed' | 'invalid_stage' | 'assignee_not_found' }
   /** A form correction the type does not allow; names the field, never the value. */
   | { status: 'invalid_field'; field: string }
+  /** A tag the site does not have, added by someone who may only pick existing ones. */
+  | { status: 'tag_not_allowed' }
   /** A move the type does not allow, or one whose dispatch or activation details are missing. */
   | StageMoveRefusal
   | { status: 'lead_stage_locked' }

@@ -13,6 +13,7 @@ import {
   type LeadAccess,
   type LeadListItem,
   type LeadTableColumn,
+  type LeadTagSummary,
   type PropertyCatalog,
 } from '@gt-sales/contracts';
 import {
@@ -75,7 +76,7 @@ import {
   PersonChip,
   StageBadge,
 } from './lead-display';
-import { TagSummary } from './lead-tags';
+import { RowTags, TagSummary } from './lead-tags';
 import { useRowPress } from './use-row-press';
 import { propertyColumnLabel, propertyColumnProperty } from './lead-fields';
 import { readableSource } from '../../lib/source-label';
@@ -265,6 +266,7 @@ export function LeadsTable({
   catalog,
   waiting,
   canUseProperties,
+  tagging,
   onPage,
   onSort,
   onClearFilters,
@@ -286,6 +288,8 @@ export function LeadsTable({
   catalog: PropertyCatalog;
   waiting?: boolean;
   canUseProperties?: boolean;
+  /** The site's tags: with them, whoever manages leads adds one from a row. */
+  tagging?: { known: readonly LeadTagSummary[]; canCreate: boolean; onTagged(): void };
   onPage(page: number): void;
   onSort?(sort: string | undefined): void;
   onClearFilters?(): void;
@@ -495,6 +499,20 @@ export function LeadsTable({
       setQuickBusy(undefined);
     }
   }
+  async function tagRow(lead: LeadListItem, tag: string) {
+    setQuickBusy(lead.id);
+    try {
+      await updateStaffLead(accessToken, workspaceId, lead.id, { addTags: [tag] });
+      notifyLeadWorkSaved(workspaceId, lead.id);
+      // The parent reads the list and the site's tags again.
+      tagging?.onTagged();
+      toast(`Added “${tag}”.`);
+    } catch (error) {
+      toast(describeError(error, 'add the tag'), { tone: 'error' });
+    } finally {
+      setQuickBusy(undefined);
+    }
+  }
   async function copyEmail(email: string) {
     try {
       await navigator.clipboard.writeText(email);
@@ -510,6 +528,19 @@ export function LeadsTable({
     if (stageGates(lead.leadType, to).length > 0) openLead(lead);
     else void quickUpdate(lead, { stage: to });
   }
+  const canTagRows = canQuickEdit && tagging !== undefined;
+  const rowTags = (lead: LeadListItem) =>
+    tagging ? (
+      <RowTags
+        name={leadDisplayName(lead.contact)}
+        tags={lead.tags ?? []}
+        known={tagging.known}
+        canCreate={tagging.canCreate}
+        unfinished={lead.status === 'incomplete'}
+        busy={quickBusy === lead.id}
+        onPick={(tag) => void tagRow(lead, tag)}
+      />
+    ) : null;
   const isTicked = (leadId: string) =>
     selecting && (selection.allMatching || selection.selected.has(leadId));
   const tickedOnPage = rows.filter((lead) => isTicked(lead.id)).length;
@@ -822,6 +853,7 @@ export function LeadsTable({
                           {leadDisplayName(lead.contact)}
                         </Link>
                         {lead.isNew ? <NewBadge /> : null}
+                        {canTagRows && (lead.tags?.length ?? 0) === 0 ? rowTags(lead) : null}
                         {showCol('stage') ? (
                           <span className="ml-auto shrink-0 pl-2 md:hidden">
                             <StageBadge leadType={lead.leadType} stage={lead.stage} />
@@ -841,7 +873,11 @@ export function LeadsTable({
                           .filter(Boolean)
                           .join(' · ')}
                       </span>
-                      <TagSummary tags={lead.tags} className="mt-1" />
+                      {canTagRows && (lead.tags?.length ?? 0) > 0 ? (
+                        rowTags(lead)
+                      ) : (
+                        <TagSummary tags={lead.tags} className="mt-1" />
+                      )}
                     </td>
                     {query.type || !showCol('type') ? null : (
                       <td

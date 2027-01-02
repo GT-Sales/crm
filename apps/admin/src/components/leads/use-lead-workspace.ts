@@ -30,6 +30,9 @@ export function useLeadWorkspace(workspaceSlug: string) {
   return {
     workspaceId,
     canImport: workspace?.roles?.includes('owner') ?? false,
+    // `tag.manage`: the backend checks it again on every new tag.
+    canManageTags:
+      workspace?.roles?.some((role) => role === 'owner' || role === 'manager') ?? false,
     accessToken,
     members: members.data?.members ?? NO_MEMBERS,
     reloadMembers: members.reload,

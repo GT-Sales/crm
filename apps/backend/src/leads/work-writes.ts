@@ -44,6 +44,7 @@ import { type CustomerEmailEnvironment } from '../email/senders.js';
 import { loadPlanForFreeze } from '../plans/store.js';
 import { revokeOrderLinks } from '../tracking/order-links.js';
 import { findMissingDocuments } from './documents-check.js';
+import { keepLeadTags, mayManageTags, newLeadTags } from './lead-tags.js';
 import { isPlanAvailable, submittedOrder, toLeadOrder } from './order.js';
 import { planStageMove, todayInToronto } from './stage-move.js';
 import { submittedAtReady } from './submitted-at-schema.js';
@@ -732,6 +733,14 @@ export async function applyLeadUpdate(
   if (tagEdit.added.length > 0 || tagEdit.removed.length > 0) {
     if (tagEdit.added.length > 0 && tagEdit.tags.length > LEAD_TAGS_MAX) {
       return { status: 'invalid_field', field: 'tags' };
+    }
+    // A new tag is made only by the owner or a manager; a connected app cannot send tags.
+    if (tagEdit.added.length > 0) {
+      const made = await newLeadTags(tx, input.workspaceId, tagEdit.added);
+      if (made.length > 0 && !(await mayManageTags(tx, input.workspaceId, input.actorId))) {
+        return { status: 'tag_not_allowed' };
+      }
+      await keepLeadTags(tx, input.workspaceId, input.actorId, tagEdit.added);
     }
     set.tags = tagEdit.tags;
     entries.push({

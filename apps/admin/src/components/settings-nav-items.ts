@@ -8,6 +8,7 @@ import {
   ShapesIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
+  TagsIcon,
   UsersIcon,
   type LucideIcon,
 } from 'lucide-react';
@@ -23,6 +24,8 @@ export interface SettingsNavItem {
   readonly ownerOnly?: true;
   /** A sales page (plans, fields, background jobs): not shown to a Hiring-only member. */
   readonly salesOnly?: true;
+  /** Only the owner and managers see it (tags). */
+  readonly managerOnly?: true;
 }
 
 const GENERAL: SettingsNavItem = { path: '', label: 'General', icon: SlidersHorizontalIcon };
@@ -46,6 +49,8 @@ const PLANS: SettingsNavItem = {
   icon: LayersIcon,
   salesOnly: true,
 };
+/** The site's lead tags: `tag.manage`, the owner's and managers'. */
+const TAGS: SettingsNavItem = { path: '/tags', label: 'Tags', icon: TagsIcon, managerOnly: true };
 /** Sender, templates and mail settings: `integration.manage`, the owner's. */
 const EMAIL: SettingsNavItem = { path: '/email', label: 'Email', icon: MailIcon, ownerOnly: true };
 const AI_USAGE: SettingsNavItem = {
@@ -76,7 +81,7 @@ const JOBS: SettingsNavItem = {
 
 const SETTINGS_LAYOUT: readonly NavGroup<SettingsNavItem>[] = [
   { id: 'workspace', label: 'Workspace', items: [GENERAL, TEAM, BRANDING] },
-  { id: 'sales', label: 'Sales', items: [PLANS, FIELDS] },
+  { id: 'sales', label: 'Sales', items: [PLANS, TAGS, FIELDS] },
   { id: 'communication', label: 'Communication', items: [EMAIL] },
   { id: 'ai', label: 'AI', items: [AI_USAGE, AI_MODELS] },
   { id: 'system', label: 'System', items: [INTEGRATIONS, JOBS] },
@@ -85,9 +90,10 @@ const SETTINGS_LAYOUT: readonly NavGroup<SettingsNavItem>[] = [
 /** Whether this person may open `item`. */
 export function settingsItemAllowed(
   item: SettingsNavItem,
-  { isOwner, sales }: { isOwner: boolean; sales: boolean },
+  { isOwner, isManager, sales }: { isOwner: boolean; isManager?: boolean; sales: boolean },
 ): boolean {
   if (item.ownerOnly && !isOwner) return false;
+  if (item.managerOnly && !isOwner && !isManager) return false;
   if (item.salesOnly && !sales) return false;
   return true;
 }
@@ -99,6 +105,7 @@ export function settingsItemAllowed(
  */
 export function settingsNavGroups(who: {
   isOwner: boolean;
+  isManager?: boolean;
   sales: boolean;
 }): readonly NavGroup<SettingsNavItem>[] {
   return SETTINGS_LAYOUT.map((group) => ({

@@ -984,6 +984,7 @@ function LeadRecordContent({
         tags={tags}
         known={siteTags}
         unfinished={lead.status === 'incomplete'}
+        canCreate={workspace.canManageTags}
         busy={saving}
         onEdit={(edit) => void update(edit)}
       />

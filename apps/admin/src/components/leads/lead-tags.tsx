@@ -17,6 +17,8 @@ import { useResource } from '../../lib/use-resource';
 import { useLeadWorkspace } from './use-lead-workspace';
 
 const NO_TAGS: readonly LeadTagSummary[] = [];
+const ALREADY = 'This tag is already there.';
+const ALREADY_ALL = 'Every tag is already there.';
 
 /** The website's tags; an empty list while they load or when they cannot be read. */
 export function useSiteTags(
@@ -47,17 +49,32 @@ function typedTag(text: string): string | undefined {
 export function TagChip({
   tag,
   onRemove,
+  onOpen,
   disabled = false,
 }: {
   tag: string;
   onRemove?: () => void;
+  /** Pressing the tag opens the list of tags. */
+  onOpen?: () => void;
   disabled?: boolean;
 }): JSX.Element {
   return (
     <span className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-foreground">
-      <span className="truncate" title={tag}>
-        {tag}
-      </span>
+      {onOpen ? (
+        <button
+          type="button"
+          title={tag}
+          disabled={disabled}
+          onClick={onOpen}
+          className="min-w-0 truncate rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {tag}
+        </button>
+      ) : (
+        <span className="truncate" title={tag}>
+          {tag}
+        </span>
+      )}
       {onRemove ? (
         <button
           type="button"
@@ -99,12 +116,18 @@ export function TagSummary({
   );
 }
 
-/** A list of the website's tags in a popover; typing a new one offers to make it. */
+/**
+ * A list of the website's tags in a popover, searched as you type. For the
+ * owner and managers (`canCreate`), a tag that is not there can be created.
+ */
 export function TagPicker({
   label,
   known,
   taken = [],
   unfinished = false,
+  canCreate = false,
+  open: openProp,
+  onOpenChange,
   children,
   align = 'start',
   onPick,
@@ -115,12 +138,21 @@ export function TagPicker({
   taken?: readonly string[];
   /** The lead's form is not finished yet, so no tag starts an automation. */
   unfinished?: boolean;
+  canCreate?: boolean;
+  /** Given together when something besides the button can open it. */
+  open?: boolean;
+  onOpenChange?(open: boolean): void;
   /** The button that opens it. */
   children: ReactNode;
   align?: 'start' | 'end';
   onPick(tag: string): void;
 }): JSX.Element {
-  const [open, setOpen] = useState(false);
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    onOpenChange?.(next);
+  };
   const [text, setText] = useState('');
   const wanted = leadTagKey(text);
   const made = typedTag(text);
@@ -141,6 +173,20 @@ export function TagPicker({
     made !== undefined &&
     !hasLeadTag(taken, made) &&
     !known.some((entry) => leadTagKey(entry.tag) === leadTagKey(made));
+  const offered = canCreate && isNew;
+  function emptyText(): string {
+    const typed = text.trim();
+    if (typed.length > LEAD_TAG_MAX_LENGTH) {
+      return `A tag has ${LEAD_TAG_MAX_LENGTH} letters at most.`;
+    }
+    if (typed) {
+      return isNew ? 'No tag by that name. An owner or manager can create it.' : ALREADY;
+    }
+    if (known.length > 0) return ALREADY_ALL;
+    return canCreate
+      ? 'Type a tag, for example VIP.'
+      : 'No tags yet. An owner or manager can create them.';
+  }
   return (
     <Popover
       open={open}
@@ -153,28 +199,22 @@ export function TagPicker({
       <PopoverContent align={align} aria-label={label} className="w-72 max-w-[90vw] p-0">
         <Command
           label={label}
-          placeholder="Find or type a new tag"
+          placeholder={canCreate ? 'Find or create a tag' : 'Find a tag'}
           shouldFilter={false}
           onQueryChange={setText}
           options={[
             ...options,
-            ...(isNew
+            ...(offered
               ? [
                   {
                     value: made,
-                    label: `New tag “${made}”`,
+                    label: `Create tag “${made}”`,
                     icon: <PlusIcon aria-hidden="true" className="size-4 shrink-0" />,
                   },
                 ]
               : []),
           ]}
-          emptyText={
-            text.trim().length > LEAD_TAG_MAX_LENGTH
-              ? `A tag has ${LEAD_TAG_MAX_LENGTH} letters at most.`
-              : text.trim()
-                ? 'This tag is already there.'
-                : 'Type a tag, for example VIP.'
-          }
+          emptyText={emptyText()}
           onSelect={(tag) => {
             setOpen(false);
             setText('');
@@ -186,20 +226,81 @@ export function TagPicker({
   );
 }
 
+/**
+ * A lead's tags in a list row: pressing them opens the site's tags to add one.
+ * With no tag yet, a small button that shows when the row is pointed at.
+ */
+export function RowTags({
+  name,
+  tags,
+  known,
+  unfinished,
+  canCreate,
+  busy,
+  onPick,
+}: {
+  name: string;
+  tags: readonly string[];
+  known: readonly LeadTagSummary[];
+  unfinished: boolean;
+  canCreate: boolean;
+  busy: boolean;
+  onPick(tag: string): void;
+}): JSX.Element {
+  const empty = tags.length === 0;
+  if (tags.length >= LEAD_TAGS_MAX) return <TagSummary tags={tags} className="mt-1" />;
+  return (
+    // The list is drawn outside the row, but its presses still reach the row through React.
+    <span
+      className={empty ? 'shrink-0 max-md:hidden' : 'mt-1 flex min-w-0'}
+      onClick={(event) => event.stopPropagation()}
+    >
+      <TagPicker
+        label={`Add a tag to ${name}`}
+        known={known}
+        taken={tags}
+        unfinished={unfinished}
+        canCreate={canCreate}
+        onPick={onPick}
+      >
+        <button
+          type="button"
+          disabled={busy}
+          aria-label={
+            empty ? `Add a tag to ${name}` : `Tags of ${name}: ${tags.join(', ')}. Add a tag`
+          }
+          className={cn(
+            'rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60',
+            empty
+              ? 'grid size-5 place-items-center text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:bg-muted focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100'
+              : '-mx-1 min-w-0 px-1 hover:bg-muted',
+          )}
+        >
+          {empty ? <TagIcon aria-hidden="true" className="size-3.5" /> : <TagSummary tags={tags} />}
+        </button>
+      </TagPicker>
+    </span>
+  );
+}
+
 /** The lead's tags with a button to add one. An automation set for a tag starts when it is added. */
 export function LeadTagsField({
   tags,
   known,
   unfinished = false,
+  canCreate = false,
   busy,
   onEdit,
 }: {
   tags: readonly string[];
   known: readonly LeadTagSummary[];
   unfinished?: boolean;
+  canCreate?: boolean;
   busy: boolean;
   onEdit(edit: { addTags: string[] } | { removeTags: string[] }): void;
 }): JSX.Element {
+  const [open, setOpen] = useState(false);
+  const room = tags.length < LEAD_TAGS_MAX;
   return (
     <div
       role="group"
@@ -211,15 +312,19 @@ export function LeadTagsField({
           key={tag}
           tag={tag}
           disabled={busy}
+          {...(room ? { onOpen: () => setOpen(true) } : {})}
           onRemove={() => onEdit({ removeTags: [tag] })}
         />
       ))}
-      {tags.length < LEAD_TAGS_MAX ? (
+      {room ? (
         <TagPicker
           label="Add a tag"
           known={known}
           taken={tags}
           unfinished={unfinished}
+          canCreate={canCreate}
+          open={open}
+          onOpenChange={setOpen}
           onPick={(tag) => onEdit({ addTags: [tag] })}
         >
           <Button
@@ -250,7 +355,7 @@ export function TagListField({
   value: readonly string[];
   onChange(tags: string[]): void;
 }): JSX.Element {
-  const { accessToken, workspaceId } = useLeadWorkspace(workspaceSlug);
+  const { accessToken, workspaceId, canManageTags } = useLeadWorkspace(workspaceSlug);
   const known = useSiteTags(accessToken, workspaceId);
   return (
     <div role="group" aria-label={label} className="flex min-w-0 flex-wrap items-center gap-1">
@@ -266,6 +371,7 @@ export function TagListField({
           label={label}
           known={known}
           taken={value}
+          canCreate={canManageTags}
           onPick={(tag) => onChange([...value, tag])}
         >
           <Button type="button" variant="outline" size="sm" className="h-7 gap-1 rounded-full">
@@ -290,12 +396,12 @@ export function TagSelect({
   value: string | null;
   onChange(tag: string): void;
 }): JSX.Element {
-  const { accessToken, workspaceId } = useLeadWorkspace(workspaceSlug);
+  const { accessToken, workspaceId, canManageTags } = useLeadWorkspace(workspaceSlug);
   const known = useSiteTags(accessToken, workspaceId);
   return (
     <div className="flex flex-col gap-2">
       <span className="text-sm font-medium">{label}</span>
-      <TagPicker label={label} known={known} onPick={onChange}>
+      <TagPicker label={label} known={known} canCreate={canManageTags} onPick={onChange}>
         <Button
           type="button"
           variant="outline"
@@ -304,7 +410,7 @@ export function TagSelect({
         >
           <TagIcon aria-hidden="true" className="text-muted-foreground" />
           <span className={cn('truncate', value === null && 'text-muted-foreground')}>
-            {value ?? 'Choose or type a tag…'}
+            {value ?? 'Choose a tag…'}
           </span>
         </Button>
       </TagPicker>

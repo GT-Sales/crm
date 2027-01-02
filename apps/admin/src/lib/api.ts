@@ -51,6 +51,8 @@ import {
   type FlowLeadCountsResponse,
   type FlowStatsResponse,
   type LeadCampaignResponse,
+  type CreateLeadTagResponse,
+  type DeleteLeadTagResponse,
   type LeadTagsResponse,
   type AutomationKey,
   type ActivateFlowRequest,
@@ -952,6 +954,22 @@ export async function listLeadTags(
   options?: { quiet?: boolean },
 ): Promise<LeadTagsResponse> {
   return client(accessToken, options).staff.listLeadTags(workspaceId);
+}
+
+export async function createLeadTag(
+  accessToken: string,
+  workspaceId: string,
+  tag: string,
+): Promise<CreateLeadTagResponse> {
+  return client(accessToken).staff.createLeadTag(workspaceId, { tag });
+}
+
+export async function deleteLeadTag(
+  accessToken: string,
+  workspaceId: string,
+  tag: string,
+): Promise<DeleteLeadTagResponse> {
+  return client(accessToken).staff.deleteLeadTag(workspaceId, { tag });
 }
 
 export async function getLeadCampaign(

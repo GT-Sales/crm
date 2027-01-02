@@ -42,6 +42,14 @@ function memoryStore() {
     tags: vi.fn<CampaignStore['tags']>(async () => [
       { tag: 'VIP', leads: 2, automations: ['Offer'] },
     ]),
+    createTag: vi.fn<CampaignStore['createTag']>(async (_ctx, tag) =>
+      tag === 'VIP' ? { status: 'exists' } : { status: 'created', tag },
+    ),
+    deleteTag: vi.fn<CampaignStore['deleteTag']>(async (_ctx, tag) =>
+      tag === 'Offer'
+        ? { status: 'in_use', automations: ['Offer'] }
+        : { status: 'deleted', leads: 2 },
+    ),
     addMany: vi.fn<CampaignStore['addMany']>(async () => ({ status: 'not_found' })),
     saveSettings: vi.fn<CampaignStore['saveSettings']>(async (_ctx, settings) => settings),
   } satisfies CampaignStore;
@@ -128,6 +136,35 @@ describe('campaign routes', () => {
     expect(leadTagsResponseSchema.parse(await answer.json()).tags).toEqual([
       { tag: 'VIP', leads: 2, automations: ['Offer'] },
     ]);
+  });
+
+  it('let the owner and managers make and delete tags, not an agent', async () => {
+    for (const role of ['owner', 'manager'] as const) {
+      roles = [role];
+      expect((await call('POST', '/lead-tags', { tag: 'Hot' })).status).toBe(201);
+      const gone = await call('POST', '/lead-tags/delete', { tag: 'Hot' });
+      expect(await gone.json()).toMatchObject({ leads: 2 });
+    }
+    store.createTag.mockClear();
+    store.deleteTag.mockClear();
+    roles = ['leads'];
+    for (const path of ['/lead-tags', '/lead-tags/delete']) {
+      const refused = await call('POST', path, { tag: 'Hot' });
+      expect(refused.status).toBe(403);
+      expect(await code(refused)).toBe('permission_denied');
+    }
+    expect(store.createTag).not.toHaveBeenCalled();
+    expect(store.deleteTag).not.toHaveBeenCalled();
+  });
+
+  it('say why a tag cannot be made or deleted', async () => {
+    const twice = await call('POST', '/lead-tags', { tag: 'VIP' });
+    expect(twice.status).toBe(409);
+    expect(await code(twice)).toBe('lead_tag_exists');
+    const used = await call('POST', '/lead-tags/delete', { tag: 'Offer' });
+    expect(used.status).toBe(409);
+    const { error } = apiErrorResponseSchema.parse(await used.json());
+    expect(error).toMatchObject({ code: 'lead_tag_in_use', details: { automations: ['Offer'] } });
   });
 
   it('refuse a pick from someone who does not work leads', async () => {

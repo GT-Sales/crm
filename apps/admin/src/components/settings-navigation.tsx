@@ -20,7 +20,8 @@ export function SettingsNavigation({ workspaceSlug }: { workspaceSlug: string })
   const roles = staff.workspaces.find((entry) => entry.slug === workspaceSlug)?.roles;
   const isOwner = roles?.includes('owner') ?? false;
   const base = `/w/${workspaceSlug}/settings`;
-  const groups = settingsNavGroups({ isOwner, sales: worksSales(roles) });
+  const isManager = roles?.includes('manager') ?? false;
+  const groups = settingsNavGroups({ isOwner, isManager, sales: worksSales(roles) });
   const current = groups
     .flatMap((group) => group.items)
     .find((item) => settingsItemActive(base, pathname, item));

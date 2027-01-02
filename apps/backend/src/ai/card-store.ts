@@ -49,7 +49,7 @@ import {
   storedTrigger,
   type LiveFlow,
 } from '../automations/engine.js';
-import { readLeadTags } from '../leads/lead-tags.js';
+import { mayManageTags, newLeadTags, readLeadTags } from '../leads/lead-tags.js';
 import { emailsInLongestPath } from '../automations/campaign-store.js';
 import { readEmailTemplate } from '../email/settings-store.js';
 import {
@@ -1057,6 +1057,12 @@ export class DatabaseAiCardStore implements AiCardStore {
         remove: changes.removeTags,
       });
       if (tagEdit.added.length > 0 && tagEdit.tags.length > LEAD_TAGS_MAX)
+        return { status: 'invalid', field: 'tags' };
+      // The card is not offered for a tag this person may not create.
+      if (
+        (await newLeadTags(tx, input.workspaceId, tagEdit.added)).length > 0 &&
+        !(await mayManageTags(tx, input.workspaceId, input.actorId))
+      )
         return { status: 'invalid', field: 'tags' };
       if (tagEdit.added.length > 0 || tagEdit.removed.length > 0) {
         rows.push({

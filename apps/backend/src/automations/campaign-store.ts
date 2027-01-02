@@ -42,7 +42,13 @@ import {
 } from '../email/senders.js';
 import type { Scope, WriteScope } from '../tenant-scope.js';
 import { nextSendingMoment, readCampaignSettings, stopLeadCampaign } from './campaigns.js';
-import { readLeadTags } from '../leads/lead-tags.js';
+import {
+  createSiteTag,
+  deleteSiteTag,
+  readLeadTags,
+  type CreateLeadTagOutcome,
+  type DeleteLeadTagOutcome,
+} from '../leads/lead-tags.js';
 import { pickCampaign, runQueuedStarts } from './engine.js';
 import { flowOutline, selectFlowsOf, type StoredFlow } from './flow-store.js';
 
@@ -73,6 +79,8 @@ export interface CampaignStore {
   >;
   /** The tags in use on the site. */
   tags(ctx: Scope): Promise<LeadTagSummary[]>;
+  createTag(ctx: WriteScope, tag: string): Promise<CreateLeadTagOutcome>;
+  deleteTag(ctx: WriteScope, tag: string): Promise<DeleteLeadTagOutcome>;
   addMany(
     ctx: WriteScope,
     key: AutomationKey,
@@ -313,6 +321,14 @@ export class DatabaseCampaignStore implements CampaignStore {
 
   tags(ctx: Scope) {
     return this.database.withTenantTx(ctx, (tx) => readLeadTags(tx, ctx.workspaceId));
+  }
+
+  createTag(ctx: WriteScope, tag: string) {
+    return this.database.withTenantTx(ctx, (tx) => createSiteTag(tx, ctx, tag));
+  }
+
+  deleteTag(ctx: WriteScope, tag: string) {
+    return this.database.withTenantTx(ctx, (tx) => deleteSiteTag(tx, ctx, tag));
   }
 
   async pick(ctx: WriteScope, leadId: string, key: AutomationKey | null, from?: AutomationKey) {

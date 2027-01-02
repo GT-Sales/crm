@@ -89,7 +89,18 @@ import {
   type MailboxResponse,
   type SearchMailboxRequest,
 } from './mailbox';
-import { leadTagsResponseSchema, type LeadTagsResponse } from './lead-tags';
+import {
+  createLeadTagRequestSchema,
+  createLeadTagResponseSchema,
+  deleteLeadTagRequestSchema,
+  deleteLeadTagResponseSchema,
+  leadTagsResponseSchema,
+  type CreateLeadTagRequest,
+  type CreateLeadTagResponse,
+  type DeleteLeadTagRequest,
+  type DeleteLeadTagResponse,
+  type LeadTagsResponse,
+} from './lead-tags';
 import {
   webAnalyticsResponseSchema,
   type WebAnalyticsQuery,
@@ -1119,6 +1130,8 @@ export interface BackendClient {
       body: CampaignAudienceRequest,
     ): Promise<CampaignAudienceResponse>;
     listLeadTags(workspaceId: string): Promise<LeadTagsResponse>;
+    createLeadTag(workspaceId: string, body: CreateLeadTagRequest): Promise<CreateLeadTagResponse>;
+    deleteLeadTag(workspaceId: string, body: DeleteLeadTagRequest): Promise<DeleteLeadTagResponse>;
     getLeadCampaign(workspaceId: string, leadId: string): Promise<LeadCampaignResponse>;
     pickLeadCampaign(
       workspaceId: string,
@@ -2555,6 +2568,20 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
           method: 'GET',
           path: `/api/v1/staff/workspaces/${encode(workspaceId)}/lead-tags`,
           responseSchema: leadTagsResponseSchema,
+        }),
+      createLeadTag: (workspaceId, body) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/lead-tags`,
+          body: createLeadTagRequestSchema.parse(body),
+          responseSchema: createLeadTagResponseSchema,
+        }),
+      deleteLeadTag: (workspaceId, body) =>
+        call({
+          method: 'POST',
+          path: `/api/v1/staff/workspaces/${encode(workspaceId)}/lead-tags/delete`,
+          body: deleteLeadTagRequestSchema.parse(body),
+          responseSchema: deleteLeadTagResponseSchema,
         }),
       getLeadCampaign: (workspaceId, leadId) =>
         call({
