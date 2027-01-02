@@ -12,7 +12,7 @@ import {
 } from './scheduler.js';
 import { createShutdownHandler, registerShutdownHandlers } from './shutdown.js';
 import { abortActiveAssistantTurns } from './routes/ai-assistant.js';
-import { registerProcessHandlers } from './process-handlers.js';
+import { exitAfterShutdown, registerProcessHandlers } from './process-handlers.js';
 import { startDbWatchdog } from './db-watchdog.js';
 
 const port = Number(process.env['PORT'] ?? 4000);
@@ -75,9 +75,7 @@ const stopForRestart = async () => {
 if (process.env['DATABASE_URL'] && process.env['DB_WATCHDOG'] !== 'off') {
   startDbWatchdog({
     ping: pingDatabase,
-    restart: () => {
-      void stopForRestart().finally(() => process.exit(1));
-    },
+    restart: () => exitAfterShutdown(stopForRestart, (code) => process.exit(code)),
   });
 }
 
