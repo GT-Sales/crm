@@ -163,7 +163,7 @@ ENV.md and set on Railway, Coolify or GitHub.
 
 ## 3. Waiting for the owner
 
-- **Lead tag list.** Migrations 0089 and 0090 are not applied. Apply them before this code is deployed ([runbook](RUNBOOKS/database.md#lead-tag-list-0089-and-0090)).
+- **Lead tag list.** Migrations 0089 and 0090 were applied on 2 January 2027 ([runbook](RUNBOOKS/database.md#lead-tag-list-0089-and-0090)). Owners and managers make and delete tags under Settings → Tags.
 
 - **Excel lead imports.** Migrations 0087 and 0088 were applied on 31 December 2026 ([runbook](RUNBOOKS/database.md#excel-lead-imports-0087-and-0088)). Owners can download the blank template from Leads. No import runs automatically.
 

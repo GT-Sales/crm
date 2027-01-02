@@ -584,9 +584,10 @@ contain contact information. Keep the tables intact during an app rollback.
 
 ### Lead tag list (0089 and 0090)
 
-Not applied yet. Apply 0089 and then 0090, as the migration owner, before
-deploying backend and admin: the new backend reads `app.lead_tags`. Both are
-additive, so the running backend keeps working. 0090 first copies the tags
+Applied on 2 January 2027, before the release. On a rebuilt database: apply
+0089 and then 0090, as the migration owner, before deploying backend and admin:
+the backend reads `app.lead_tags`. Both are additive, so an older backend keeps
+working. 0090 first copies the tags
 already on leads into the list, then forces row-level security and grants
 `app_runtime` select, insert and delete. Verify forced row-level security,
 backup_reader SELECT, and that the row count matches the distinct tags on leads.
